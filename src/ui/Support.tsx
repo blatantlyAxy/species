@@ -2,7 +2,8 @@ import { PixelHeading } from './pixel/PixelText';
 import { Component, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BUILD_DATE, FEEDBACK_EMAIL, FEEDBACK_SUBJECT, VERSION } from './version';
-import { LOG_LIVES, clearLogs, formatLife, lifeTitle, logFileName, loggedLives } from './playLog';
+import { LOG_LIVES, clearLogs, formatLife, lifeTitle, logFileName, loggedLives, markLogSent } from './playLog';
+import { uploadLog } from './logUpload';
 
 export const RUN_STORAGE_KEY = 'species_run_v1';
 export const ACCOUNT_STORAGE_KEY = 'species_account_v1';
@@ -116,36 +117,66 @@ function downloadText(text: string, fileName: string): boolean {
 function LogSender(p: { note: string; category: string }) {
   const [lives, setLives] = useState(() => loggedLives());
   const [pick, setPick] = useState(() => lives[0]?.id ?? '');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState<{ text: string; tone: 'good' | 'warn' } | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
   const [mailHref, setMailHref] = useState('');
   const life = lives.find((l) => l.id === pick) ?? lives[0];
   const subject = `${FEEDBACK_SUBJECT} [Log]`;
-  const text = () => (life ? formatLife(life, p.note ? `[${p.category}] ${p.note}` : '') : '');
+  const note = p.note ? `[${p.category}] ${p.note}` : '';
+  const text = () => (life ? formatLife(life, note) : '');
+  const say = (t: string, tone: 'good' | 'warn' = 'good') => setStatus({ text: t, tone });
+  const reset = () => { setStatus(null); setCode(''); setMailHref(''); };
 
+  // One tap: the log goes to the game's server and the player gets a reference code.
   const send = async () => {
+    if (!life || busy) return;
+    reset();
+    setBusy(true);
+    const res = await uploadLog(life, text(), note);
+    setBusy(false);
+    if (res.ok) {
+      markLogSent(life.id, res.code);
+      setLives(loggedLives());
+      setCode(res.code);
+      say(`Sent. Thank you! Your reference code is ${res.code}.`);
+      return;
+    }
+    say(`${res.message} You can share or copy the log instead.`, 'warn');
+  };
+
+  // The other way: the device's share sheet, or save and copy for an email.
+  const shareInstead = async () => {
     if (!life) return;
-    setMailHref('');
+    reset();
     const t = text();
     const res = await shareLog(t, logFileName(life), subject);
-    if (res === 'shared') { setStatus('Sent to the app you picked. Thank you.'); return; }
-    if (res === 'cancelled') { setStatus('Not sent.'); return; }
+    if (res === 'shared') { say('Sent to the app you picked. Thank you.'); return; }
+    if (res === 'cancelled') { say('Not sent.', 'warn'); return; }
     const saved = downloadText(t, logFileName(life));
     const copied = await copyText(t);
-    setStatus(
+    say(
       saved && copied ? `Saved as ${logFileName(life)} and copied. Attach the file, or paste the log, into an email${FEEDBACK_EMAIL ? ` to ${FEEDBACK_EMAIL}` : ''}.`
         : copied ? `Copied. Paste the log into an email${FEEDBACK_EMAIL ? ` to ${FEEDBACK_EMAIL}` : ''}.`
           : saved ? `Saved as ${logFileName(life)}. Attach it to an email${FEEDBACK_EMAIL ? ` to ${FEEDBACK_EMAIL}` : ''}.`
-            : 'Could not send or copy the log on this device.',
+            : 'Could not share or copy the log on this device.',
+      saved || copied ? 'good' : 'warn',
     );
     if (FEEDBACK_EMAIL) setMailHref(`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent('My Species log is attached (or pasted below).\n\n')}`);
   };
+
+  const statusLine = status && (
+    <div className="small" role="status" style={{ color: status.tone === 'good' ? 'var(--good)' : 'var(--warn)' }}>{status.text}</div>
+  );
 
   return (
     <div className="stack logsend" data-part="log">
       <div className="fbsub">Send a life's log</div>
       <p className="small dim">
         The game keeps a detailed log of your last {LOG_LIVES} lives on this device: every turn's choice, the dice rolls and odds,
-        what happened and why, your meters, the game version, your settings and your browser type. It stays here unless you press Send log.
+        what happened and why, your meters, the game version, your settings and your browser type. Nothing leaves this device
+        unless you press a button below. Send log sends the life you pick, with your note above, to the game's server so the
+        developer can read it. It is deleted after 90 days, and your network address is not stored with it.
       </p>
       {lives.length === 0 ? (
         <p className="small dim">No lives logged yet. Logs start with lives played on v{VERSION} or later.</p>
@@ -154,23 +185,31 @@ function LogSender(p: { note: string; category: string }) {
           <div className="stack loglist" role="radiogroup" aria-label="Which life">
             {lives.map((l) => (
               <button key={l.id} type="button" role="radio" aria-checked={l.id === life?.id}
-                className={`btn chipbtn logpick ${l.id === life?.id ? 'on' : ''}`} onClick={() => { setPick(l.id); setStatus(''); setMailHref(''); }}>
+                className={`btn chipbtn logpick ${l.id === life?.id ? 'on' : ''}`} onClick={() => { setPick(l.id); reset(); }}>
                 {lifeTitle(l)}
               </button>
             ))}
           </div>
-          <button className="btn primary center" onClick={send}>Send log</button>
-          <button className="btn center" onClick={async () => { setMailHref(''); setStatus((await copyText(text())) ? 'Log copied.' : 'Could not copy the log on this device.'); }}>
-            Copy log
-          </button>
-          {status && <div className="small" style={{ color: 'var(--good)' }}>{status}</div>}
+          <button className="btn primary center" onClick={send} disabled={busy} aria-busy={busy}>{busy ? 'Sending...' : 'Send log'}</button>
+          {statusLine}
+          {code && (
+            <button className="btn center" onClick={async () => say((await copyText(code)) ? `Code ${code} copied.` : `Your code is ${code}.`)}>
+              Copy code
+            </button>
+          )}
           {mailHref && <a className="btn center" href={mailHref}>Open email</a>}
-          <button className="linkbtn small" onClick={() => { clearLogs(); setLives([]); setPick(''); setStatus('Logs cleared.'); setMailHref(''); }}>
+          <div className="row logalt">
+            <button className="btn" onClick={shareInstead} disabled={busy}>Share log</button>
+            <button className="btn" disabled={busy} onClick={async () => { reset(); const ok = await copyText(text()); say(ok ? 'Log copied.' : 'Could not copy the log on this device.', ok ? 'good' : 'warn'); }}>
+              Copy log
+            </button>
+          </div>
+          <button className="linkbtn small" onClick={() => { clearLogs(); setLives([]); setPick(''); reset(); say('Logs cleared.'); }}>
             Clear logs
           </button>
         </>
       )}
-      {lives.length === 0 && status && <div className="small" style={{ color: 'var(--good)' }}>{status}</div>}
+      {lives.length === 0 && statusLine}
     </div>
   );
 }

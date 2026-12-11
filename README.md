@@ -21,13 +21,21 @@ evolution as if animals were players choosing builds. Species is an independent 
 ```bash
 npm install
 npm run dev            # local dev server
-npm test               # typecheck, sim snapshot, engine checks, tutorial rules, UI smoke test
+npm test               # typecheck, sim snapshot, engine checks, log service rules, tutorial rules, UI smoke test
 npm run build          # the site in dist/ (one HTML file plus the manifest, icons and service worker)
 npm run preview        # serve dist/ locally, with the service worker
 npm run sim            # headless balance simulation (a bot plays hundreds of lives)
 ```
 
-Pushing to `main` deploys to Cloudflare Workers (`wrangler.jsonc` serves `dist/`). GitHub Actions runs `npm test` and the build on every push.
+Pushing to `main` deploys to Cloudflare Workers. `wrangler.jsonc` serves `dist/` and runs `worker/index.ts` for the log service. GitHub Actions runs `npm test` and the build on every push.
+
+### Player logs (1.9.1)
+
+Send log on the feedback screen posts a life's log to `POST /api/log`, which stores it and answers with a reference code. Logs are kept in one SQLite-backed Durable Object (`LogBox`, created by the `v1` migration on deploy) and deleted after 90 days. Uploads are capped at 256 KB, 10 per device per hour, 300 a day and 5,000 stored. Network addresses are only kept as a salted hash, for the hourly limit.
+
+Read them at `/logs` (for example https://species.startswithakshay.workers.dev/logs). The page asks for a key, which is the Worker secret `LOG_ADMIN_KEY`. Set it once in the Cloudflare dashboard: Workers & Pages, species, Settings, Variables and Secrets, Add, type Secret, name `LOG_ADMIN_KEY`, value a long random string. Without it the page answers that the reader is not set up. Secrets stay across deploys.
+
+To try the Worker locally: `npm run build`, put `LOG_ADMIN_KEY=anything` in `.dev.vars` (ignored by git), then `npx wrangler dev`.
 
 ## Layout
 
@@ -39,6 +47,7 @@ Pushing to `main` deploys to Cloudflare Workers (`wrangler.jsonc` serves `dist/`
   - `save.ts` save codes; `tutorial.ts` tips and first-death coaching; `alerts.ts` meter warnings (for the Status button and the Meter low tip)
 - `src/ui/` React UI. `App.tsx` screens, `PlayParts.tsx` (the Play screen's Status button, scene bars, corner map, sheets and action dock), `pixel/art.ts` (sprites, palette and scene drawing as pure functions) and `pixel/PixelScene.tsx` (the canvas), `Minimap.tsx`, `Guide.tsx` (How to play), `storage.ts` (local saves and backup), `Support.tsx` (feedback, crash screen)
 - `public/` manifest, icons and `sw.js` (network first, cache as the offline fallback)
+- `worker/` the Cloudflare Worker: `index.ts` (serves the game, the log upload and the private `/logs` page), `logic.ts` (limits and checks, tested by `scripts/worker.ts`), `admin.ts` (the reader page)
 - `scripts/` `sim.ts` balance bot and `sim.snapshot.txt` (its expected output), `core.ts` engine checks, `tutorial.ts`, `uitest.tsx`, `trace.ts` (prints one life)
 - `epics/` planned work (the pixel scene layer; see its status section for what is built)
 
