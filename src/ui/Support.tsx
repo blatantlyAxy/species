@@ -2,6 +2,7 @@ import { PixelHeading } from './pixel/PixelText';
 import { Component, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BUILD_DATE, FEEDBACK_EMAIL, FEEDBACK_SUBJECT, VERSION } from './version';
+import { LOG_LIVES, clearLogs, formatLife, lifeTitle, logFileName, loggedLives } from './playLog';
 
 export const RUN_STORAGE_KEY = 'species_run_v1';
 export const ACCOUNT_STORAGE_KEY = 'species_account_v1';
@@ -72,6 +73,108 @@ export function VersionFooter(p: { onFeedback: () => void }) {
 
 const CATEGORIES = ['Bug', 'Balance', 'Idea', 'Confusing', 'Other'] as const;
 
+/**
+ * Hand a life's log to the player's own share sheet (as a .txt file where the device can share files, else as text).
+ * Returns 'fallback' where the device has no share sheet; the caller then saves the file and copies the text.
+ */
+export async function shareLog(text: string, fileName: string, title: string): Promise<'shared' | 'cancelled' | 'fallback'> {
+  const nav = (typeof navigator !== 'undefined' ? navigator : {}) as any;
+  try {
+    if (typeof File !== 'undefined' && typeof nav.canShare === 'function' && typeof nav.share === 'function') {
+      const file = new File([text], fileName, { type: 'text/plain' });
+      if (nav.canShare({ files: [file] })) {
+        await nav.share({ files: [file], title, text: title });
+        return 'shared';
+      }
+    }
+    if (typeof nav.share === 'function') {
+      await nav.share({ title, text });
+      return 'shared';
+    }
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') return 'cancelled';
+  }
+  return 'fallback';
+}
+
+/** Save the text as a file through the browser's download. Best effort. */
+function downloadText(text: string, fileName: string): boolean {
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return true;
+  } catch { return false; }
+}
+
+/** The "Send a life's log" part of the feedback screen. Nothing leaves the device unless the player presses Send log. */
+function LogSender(p: { note: string; category: string }) {
+  const [lives, setLives] = useState(() => loggedLives());
+  const [pick, setPick] = useState(() => lives[0]?.id ?? '');
+  const [status, setStatus] = useState('');
+  const [mailHref, setMailHref] = useState('');
+  const life = lives.find((l) => l.id === pick) ?? lives[0];
+  const subject = `${FEEDBACK_SUBJECT} [Log]`;
+  const text = () => (life ? formatLife(life, p.note ? `[${p.category}] ${p.note}` : '') : '');
+
+  const send = async () => {
+    if (!life) return;
+    setMailHref('');
+    const t = text();
+    const res = await shareLog(t, logFileName(life), subject);
+    if (res === 'shared') { setStatus('Sent to the app you picked. Thank you.'); return; }
+    if (res === 'cancelled') { setStatus('Not sent.'); return; }
+    const saved = downloadText(t, logFileName(life));
+    const copied = await copyText(t);
+    setStatus(
+      saved && copied ? `Saved as ${logFileName(life)} and copied. Attach the file, or paste the log, into an email${FEEDBACK_EMAIL ? ` to ${FEEDBACK_EMAIL}` : ''}.`
+        : copied ? `Copied. Paste the log into an email${FEEDBACK_EMAIL ? ` to ${FEEDBACK_EMAIL}` : ''}.`
+          : saved ? `Saved as ${logFileName(life)}. Attach it to an email${FEEDBACK_EMAIL ? ` to ${FEEDBACK_EMAIL}` : ''}.`
+            : 'Could not send or copy the log on this device.',
+    );
+    if (FEEDBACK_EMAIL) setMailHref(`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent('My Species log is attached (or pasted below).\n\n')}`);
+  };
+
+  return (
+    <div className="stack logsend" data-part="log">
+      <div className="fbsub">Send a life's log</div>
+      <p className="small dim">
+        The game keeps a detailed log of your last {LOG_LIVES} lives on this device: every turn's choice, the dice rolls and odds,
+        what happened and why, your meters, the game version, your settings and your browser type. It stays here unless you press Send log.
+      </p>
+      {lives.length === 0 ? (
+        <p className="small dim">No lives logged yet. Logs start with lives played on v{VERSION} or later.</p>
+      ) : (
+        <>
+          <div className="stack loglist" role="radiogroup" aria-label="Which life">
+            {lives.map((l) => (
+              <button key={l.id} type="button" role="radio" aria-checked={l.id === life?.id}
+                className={`btn chipbtn logpick ${l.id === life?.id ? 'on' : ''}`} onClick={() => { setPick(l.id); setStatus(''); setMailHref(''); }}>
+                {lifeTitle(l)}
+              </button>
+            ))}
+          </div>
+          <button className="btn primary center" onClick={send}>Send log</button>
+          <button className="btn center" onClick={async () => { setMailHref(''); setStatus((await copyText(text())) ? 'Log copied.' : 'Could not copy the log on this device.'); }}>
+            Copy log
+          </button>
+          {status && <div className="small" style={{ color: 'var(--good)' }}>{status}</div>}
+          {mailHref && <a className="btn center" href={mailHref}>Open email</a>}
+          <button className="linkbtn small" onClick={() => { clearLogs(); setLives([]); setPick(''); setStatus('Logs cleared.'); setMailHref(''); }}>
+            Clear logs
+          </button>
+        </>
+      )}
+      {lives.length === 0 && status && <div className="small" style={{ color: 'var(--good)' }}>{status}</div>}
+    </div>
+  );
+}
+
 export function Feedback(p: { context: string; onClose: () => void }) {
   const [cat, setCat] = useState<(typeof CATEGORIES)[number]>('Idea');
   const [text, setText] = useState('');
@@ -105,6 +208,7 @@ export function Feedback(p: { context: string; onClose: () => void }) {
         Copy feedback
       </button>
       {status && <div className="small" style={{ color: 'var(--good)' }}>{status}</div>}
+      <LogSender note={text.trim()} category={cat} />
       <button className="btn center" onClick={p.onClose}>Back to the game</button>
     </div>
   );

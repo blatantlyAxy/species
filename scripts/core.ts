@@ -515,4 +515,27 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   }
 }
 
-console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings, sound, illustrated map, pixel font, 1.8 food bar, quiet turns, caught resting, shortcut, save move');
+// --- 1.9.0: dice notes for the play log ---
+{
+  const acc = createAccount();
+  const born = startRun(acc, 'deer', {}, [], rollBirth('deer', 9), 31).run;
+  if (!born.report?.rolls?.some((r) => r.what === 'Event')) throw new Error('the first turn should note its event roll');
+  let run = born;
+  const seen = new Set<string>();
+  for (let i = 0; i < 400 && seen.size < 3; i++) {
+    if (run.ended) run = startRun(acc, 'deer', {}, [], rollBirth('deer', 100 + i), 200 + i).run;
+    const a = getActions(run).find((x) => !x.disabled && !x.targets)!;
+    const before = run.rng;
+    run = act(run, a.id);
+    for (const r of run.report?.rolls ?? []) {
+      seen.add(r.what === 'Event' ? 'event' : r.chance !== undefined && r.detail?.includes(' vs ') ? 'contest' : 'other');
+      if (r.chance !== undefined && (r.chance < 0 || r.chance > 100)) throw new Error('a chance should be a percent');
+    }
+    if (run.turnsTaken && run.rng === before && run.report?.rolls?.length) throw new Error('rolls were noted but none drawn');
+  }
+  for (const k of ['event', 'contest']) if (!seen.has(k)) throw new Error('no ' + k + ' roll was noted in 400 deer turns');
+  // a probe for the shortcut never leaves notes on the real turn
+  const r2 = act(born, 'rest');
+  if ((r2.report?.rolls ?? []).filter((r) => r.what === 'Event').length !== 1) throw new Error('one turn should note exactly one event roll');
+}
+console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings, sound, illustrated map, pixel font, 1.8 food bar, quiet turns, caught resting, shortcut, save move, play log rolls');

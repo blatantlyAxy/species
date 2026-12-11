@@ -321,6 +321,10 @@ td.num, th.num { text-align: right; }
 .fbtext:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
 .chipbtn { padding: 6px 12px; font-size: 13px; border-radius: 16px; box-shadow: 0 3px 0 #0c0e15; }
 .chipbtn.on { background: #3a3510; border-color: var(--accent); color: var(--accent); }
+.logsend { border-top: 2px solid var(--bezel-hi); padding-top: 12px; margin-top: 4px; }
+.fbsub { font-weight: bold; color: var(--ink); }
+.loglist { gap: 6px; }
+.logpick { text-align: left; border-radius: 8px; font-size: 12px; white-space: normal; }
 a.btn { text-decoration: none; display: block; }
 a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); }
 

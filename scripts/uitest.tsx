@@ -53,6 +53,12 @@ const typeInto = async (el: HTMLInputElement, text: string) => {
     el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   });
 };
+const typeIntoArea = async (el: HTMLTextAreaElement, text: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(el, text);
+    el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+};
 // every life is named on the birth screen before Into the wild opens
 const intoTheWild = async (name = 'Pip') => {
   await typeInto(document.querySelector('#animal-name') as HTMLInputElement, name);
@@ -1100,6 +1106,52 @@ console.log('flash screens seen:', flashes);
   await clickText('Sound off');
   if (savedAccount().settings.sound !== true || savedAccount().settings.music !== true || !has('Sound on')) throw new Error('the menu toggle should turn sound back on');
   console.log('sound switches ok');
+}
+
+// --- 1.9.0: the play log, kept on the device and sent only from the feedback screen ---
+{
+  const { createAccount, startRun, rollBirth } = await import('../src/engine');
+  const { loggedLives, LOG_KEY } = await import('../src/ui/playLog');
+  type Run = ReturnType<typeof startRun>['run'];
+  const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
+  const mouse: Run = { ...startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11, 'Pip').run, event: null };
+  await remount({ species_account_v1: JSON.stringify(played), species_run_v1: JSON.stringify(mouse) });
+  if (localStorage.getItem(LOG_KEY)) throw new Error('nothing should be logged before a turn is played');
+  await clickText('Continue your life');
+  const rest = Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > button.btn')).find((b) => b.textContent!.includes('Rest')) as HTMLElement;
+  await click(rest);
+  const lives = loggedLives();
+  if (lives.length !== 1) throw new Error('a life begun before logging should start a log on its next turn');
+  const entry = lives[0].turns.join('\n');
+  for (const w of ['Logging began at turn 1', '-- Turn 1 --', 'Chose: Rest', 'Rolls: Event', 'Before: Health', 'After: Health', 'Predators:']) {
+    if (!entry.includes(w) && !lives[0].head.join('\n').includes(w)) throw new Error('log entry missing: ' + w + '\n' + entry);
+  }
+  if (!lives[0].head.some((l) => l.includes('Settings: sound'))) throw new Error('log header should carry the settings');
+
+  // the feedback screen offers it, and Send log hands it to the share sheet as a file
+  await clickLabel('Menu');
+  await clickText('Send feedback');
+  if (!has("Send a life's log") || !has('Pip') || !has('in progress')) throw new Error('feedback screen should list the logged life');
+  await typeIntoArea(document.querySelector('textarea.fbtext') as HTMLTextAreaElement, 'never found a mate');
+  const nav = globalThis.navigator as any;
+  const shared: any[] = [];
+  nav.canShare = () => true;
+  nav.share = async (d: any) => { shared.push(d); };
+  await clickText('Send log');
+  if (shared.length !== 1 || !shared[0].files?.[0]?.name.startsWith('species-log-mouse')) throw new Error('Send log should share a log file');
+  const sent = await shared[0].files[0].text();
+  if (!sent.includes('-- Turn 1 --') || !sent.includes("Player's note: [Idea] never found a mate") || !sent.includes('Species play log')) {
+    throw new Error('the shared log should hold the turns and the note');
+  }
+  if (!has('Sent to the app you picked')) throw new Error('Send log should confirm');
+  nav.share = async () => { const e = new Error('cancel'); e.name = 'AbortError'; throw e; };
+  await clickText('Send log');
+  if (!has('Not sent.')) throw new Error('a cancelled share should say so');
+  delete nav.share; delete nav.canShare;
+  await clickText('Clear logs');
+  if (localStorage.getItem(LOG_KEY) || !has('No lives logged yet')) throw new Error('Clear logs should delete the logs');
+  await clickText('Back to the game');
+  console.log('play log ok');
 }
 console.log('UI smoke test passed');
 process.exit(0);

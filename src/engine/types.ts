@@ -132,6 +132,21 @@ export interface TurnReport {
   newEvent?: string;
   /** Health lost to the world (cold, wind, starving, sickness) as the turn began. */
   envHits?: EnvHit[];
+  /** Every roll made this turn, in order, for the player's log. Missing on reports saved before 1.9. */
+  rolls?: RollNote[];
+}
+
+/** One roll of the dice, as the player's log shows it. */
+export interface RollNote {
+  /** What was rolled for, for example "Flee", "Event" or "Forage yield". */
+  what: string;
+  /** The chance of success in percent, or for an event the chance of the one drawn. */
+  chance?: number;
+  /** The roll: 1 to 100 for contests, 0 to 100 for other draws. */
+  roll?: number;
+  ok?: boolean;
+  /** For contests, "your score vs theirs"; for events, which event was drawn. */
+  detail?: string;
 }
 
 export interface EnvHit {
