@@ -119,6 +119,8 @@ export interface Snap {
 export interface TurnReport {
   turn: number;
   action: string;
+  /** The id of the action taken (for example "forage" or "bolt"). Missing on reports saved before 1.6 and on the birth report. */
+  actionId?: string;
   resolve: string[];
   arrival: string[];
   before: Snap;
@@ -210,6 +212,10 @@ export interface Settings {
   actionList: boolean;
   /** Show the original emoji scene instead of the pixel scene. */
   classicScene: boolean;
+  /** Play sound effects (taps, actions, results, big moments). */
+  sound: boolean;
+  /** Play the menu music and the background sound of each place. */
+  music: boolean;
 }
 
 export interface Account {

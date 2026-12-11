@@ -213,6 +213,8 @@ td.num, th.num { text-align: right; }
 .seg.locked { border-style: dashed; border-color: #343954; opacity: 0.45; cursor: not-allowed; }
 .seg.base::after { content: ''; position: absolute; top: -5px; bottom: -5px; right: -4px; width: 3px; background: var(--accent); border-radius: 1px; pointer-events: none; }
 
+.titlecard { position: relative; }
+.soundtoggle { position: absolute; top: 6px; right: 8px; }
 .title-art { font-size: 56px; text-align: center; padding: 18px 0 6px; letter-spacing: 8px; }
 .pill { background: #0c0e15; border-radius: 10px; padding: 1px 8px; font-size: 11px; color: var(--accent); }
 

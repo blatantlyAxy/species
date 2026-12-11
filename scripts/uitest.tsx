@@ -473,9 +473,10 @@ console.log('flash screens seen:', flashes);
   await clickText('Main menu');
   // Settings shows the switch, and switching it off brings tips back
   await clickText('Settings');
-  if (!q1('[role="switch"][aria-checked="true"]') || !has("Don't show tips")) throw new Error('Settings should show the tips switch on');
-  await click(q1('[role="switch"]')!);
-  if (savedAccount().tutorial?.tipsOff !== false || !q1('[role="switch"][aria-checked="false"]')) throw new Error('the switch should turn tips back on');
+  const tipsSwitch = () => Array.from(document.querySelectorAll('[role="switch"]')).find((e) => e.textContent!.includes("Don't show tips")) as HTMLElement;
+  if (tipsSwitch()?.getAttribute('aria-checked') !== 'true') throw new Error('Settings should show the tips switch on');
+  await click(tipsSwitch());
+  if (savedAccount().tutorial?.tipsOff !== false || tipsSwitch().getAttribute('aria-checked') !== 'false') throw new Error('the switch should turn tips back on');
   await clickText('Back');
 
   // a save from before the tutorial that has played already skips the intro
@@ -680,7 +681,7 @@ console.log('flash screens seen:', flashes);
     gp: { mouse: 6, deer: 5, wolf: 3 }, wins: { mouse: 1, deer: 1, wolf: 0 }, traitUses: { zigzag: 11, keen_nose: 2, thick_coat: 0 },
     tutorial: { introSeen: true, tipsOff: false, coached: true, tipsSeen: { first_turn: true } } }) });
   const up = savedAccount();
-  if (up.version !== 3 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
+  if (up.version !== 4 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
     || !up.unlocked.wolf || up.traitUses.zigzag !== 11 || up.tutorial.tipsSeen.first_turn !== true) throw new Error('v0.7.0 save did not migrate cleanly: ' + JSON.stringify(up));
   console.log('v1.0 screens and saves ok');
 }
@@ -1005,6 +1006,47 @@ console.log('flash screens seen:', flashes);
     css.remove();
   }
   console.log('layout rules ok');
+}
+// v1.6: sound. The test runner has no Web Audio, so it checks which sounds the game asks for, and the switches.
+{
+  const { createAccount, rollBirth, startRun } = await import('../src/engine');
+  const { sfxLog, initSound } = await import('../src/ui/sound/audio');
+  initSound();
+  type Run = ReturnType<typeof startRun>['run'];
+  const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
+  const mouse: Run = { ...startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
+  const resume = async (acc: object, run: Run) => {
+    await remount({ species_account_v1: JSON.stringify(acc), species_run_v1: JSON.stringify(run) });
+    await clickText('Continue your life');
+  };
+  const actionBtn = (label: string) => Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > button.btn'))
+    .find((b) => b.textContent!.includes(label)) as HTMLButtonElement;
+  const newSounds = async (f: () => Promise<void>) => { sfxLog.length = 0; await f(); return [...sfxLog]; };
+
+  // a save from before 1.6 starts with sound and music on
+  await remount({ species_account_v1: JSON.stringify({ ...played, version: 3, settings: { actionList: false, classicScene: false } }) });
+  if (savedAccount().settings.sound !== true || savedAccount().settings.music !== true) throw new Error('older saves should start with sound on');
+  // a menu button clicks; an action makes its own sound, not the click
+  if (!(await newSounds(() => clickText('Codex'))).includes('tap')) throw new Error('a menu button should click');
+  await clickText('Back');
+  await resume(played, mouse);
+  const rest = await newSounds(() => click(actionBtn('Rest')));
+  if (rest[0] !== 'rest' || rest.includes('tap')) throw new Error('Rest should make the rest sound and no click, got ' + rest.join(','));
+  // the Sound effects switch silences them, and the menu toggle turns everything back on
+  await clickLabel('Menu');
+  await clickText('Settings');
+  await clickText('Sound effects');
+  if (savedAccount().settings.sound !== false || savedAccount().settings.music !== true) throw new Error('Sound effects switch not saved');
+  await clickText('Music and nature sounds');
+  if (savedAccount().settings.music !== false) throw new Error('Music switch not saved');
+  await clickText('Back');
+  if (!has('Sound off')) throw new Error('the menu should say the sound is off');
+  await clickText('Continue your life');
+  if ((await newSounds(() => click(actionBtn('Rest')))).length) throw new Error('no sounds once sound effects are off');
+  await clickLabel('Menu');
+  await clickText('Sound off');
+  if (savedAccount().settings.sound !== true || savedAccount().settings.music !== true || !has('Sound on')) throw new Error('the menu toggle should turn sound back on');
+  console.log('sound switches ok');
 }
 console.log('UI smoke test passed');
 process.exit(0);

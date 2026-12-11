@@ -283,5 +283,47 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   const deer = startRun(acc, 'deer', {}, [], rollBirth('deer', 4), 92).run;
   eq(getView({ ...deer, rank: 3, herd: 7 }).goalShort, 'Rank 3 · Herd 7/8', 'deer goal counter');
 }
+// --- sound: every effect is defined, short and quiet, and each turn asks for the right ones ---
+{
+  const { SFX, sfxLength } = await import('../src/ui/sound/recipes');
+  const { turnSounds } = await import('../src/ui/sound/turnSounds');
+  for (const [id, voices] of Object.entries(SFX)) {
+    if (!voices.length) fail(`sound ${id} has no voices`);
+    for (const v of voices) {
+      if (!(v.vol > 0 && v.vol <= 0.4)) fail(`sound ${id} is too loud or silent: ${v.vol}`);
+      if (!(v.dur > 0)) fail(`sound ${id} has a voice with no length`);
+      if (v.wave !== 'noise' && !(v.f?.length && v.f.every((f) => f > 20 && f < 12000))) fail(`sound ${id} has a pitch out of hearing`);
+    }
+    if (sfxLength(id as keyof typeof SFX) > 3) fail(`sound ${id} runs over 3 seconds`);
+  }
+  const acc = createAccount();
+  eq([acc.settings.sound, acc.settings.music], [true, true], 'sound and music start on');
+  eq(normalizeAccount({ version: 3, settings: { actionList: true, classicScene: false } }).settings,
+    { actionList: true, classicScene: false, sound: true, music: true }, 'a 1.5 save gains the sound switches, on');
+  const calm: RunState = { ...startRun(acc, 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
+  const rested = act(calm, 'rest');
+  eq(rested.report?.actionId, 'rest', 'the turn report names the action taken');
+  eq(turnSounds(calm, rested).now[0], 'rest', 'resting sounds like resting');
+  const forage = getActions(calm).find((a) => a.id === 'forage')!;
+  eq(turnSounds(calm, act(calm, forage.id)).now[0], 'eat', 'foraging sounds like eating');
+  eq(turnSounds(calm, calm), { now: [], next: [] }, 'no turn, no sound');
+  // a life that ends plays its ending and nothing after
+  const dying: RunState = { ...calm, hp: 1, energy: 0, exhaustion: 3 };
+  const dead = act(dying, 'forage');
+  if (dead.ended?.type === 'death') eq(turnSounds(dying, dead), { now: ['eat', 'death'], next: [] }, 'death plays after the action');
+  else fail('the exhausted mouse should collapse');
+  // a predator that arrives cries out once its turn shows, not with the result
+  let r = calm; let found = false;
+  for (let i = 0; i < 60 && !r.ended && !found; i++) {
+    const n = act(r, getActions(r).find((a) => !a.disabled && (a.id === 'rest' || a.id === 'hide'))?.id ?? 'rest');
+    if (n.event?.kind === 'threat' && n.event.name === n.report?.newEvent) {
+      const s = turnSounds(r, n);
+      if (!s.next.includes(`threat_${n.event.pred}` as never)) fail('a new predator should sound when its turn shows: ' + JSON.stringify(s));
+      found = true;
+    }
+    r = n;
+  }
+  if (!found) fail('no predator arrived in 60 turns of the seeded mouse');
+}
 
-console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings');
+console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings, sound');

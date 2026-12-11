@@ -105,7 +105,8 @@ export function Dock(p: {
         <span className="dockhint" aria-live="polite">{p.head}</span>
         <button type="button" className="linkbtn logbtn" onClick={p.onLog}>Log</button>
       </div>
-      <div className={p.actionsClass} data-panel="actions">
+      {/* the actions make their own sounds, so they skip the tap click; Continue keeps it */}
+      <div className={p.actionsClass} data-panel="actions" data-sfx={p.actionsClass.includes('hascard') ? undefined : 'off'}>
         {p.children}
       </div>
     </div>

@@ -12,8 +12,9 @@ export const CODEX_IDS: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
 /**
  * Save schema version. Bump it when the shape of Account changes and teach normalizeAccount the step.
  * 1: up to v0.7.0. 2: v1.0.0 (youthDeaths, settings). 3: v1.1.0 (settings.classicScene).
+ * 4: v1.6.0 (settings.sound, settings.music; both start on).
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export function createAccount(): Account {
   return {
@@ -21,7 +22,7 @@ export function createAccount(): Account {
     unlocked: { mouse: true, deer: true, wolf: false },
     hiddenFound: { mayfly: false },
     youthDeaths: 0,
-    settings: { actionList: false, classicScene: false },
+    settings: { actionList: false, classicScene: false, sound: true, music: true },
     codex: { mouse: 0, deer: 0, wolf: 0, hawk: 0, fox: 0 },
     mastery: { mouse: 0, deer: 0, wolf: 0 },
     gp: { mouse: SPECIES.mouse.startGp, deer: SPECIES.deer.startGp, wolf: 0 },

@@ -969,7 +969,7 @@ export function act(run0: RunState, actionId: string, target?: string): RunState
   }
   const arrival = run.last;
   const report: TurnReport = {
-    turn: turnNo, action: label, resolve, arrival, before, afterAction, afterArrival: snapOf(run),
+    turn: turnNo, action: label, actionId, resolve, arrival, before, afterAction, afterArrival: snapOf(run),
     newEvent: run.ended ? undefined : run.event?.name,
     envHits: run.envHits && run.envHits.length ? run.envHits : undefined,
   };

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.0 (11 Dec 2026)
+
+Species has sound.
+
+- **Sound effects for what you do and what happens.** Every button gives a soft click. Each action has its own sound: crunching when you forage or graze, footsteps when you travel, a sigh when you rest, a lullaby when you nurse, a howl, a clash when you fight or challenge, a dash when you bolt. Results answer back: a quick rising run when you escape, a hit when you are hurt, a jingle when a litter is weaned or you rise in rank, and endings of their own for death, victory and old age.
+- **Arrivals you can hear.** When the next turn shows, a new predator announces itself (a hawk's screech, a fox's yip, a wolf pack's howl, a rival's growl), and so do rain, a cold wind, sickness, a mate's call, a windfall, a new season and growing up. A heartbeat warns you when Health falls to a fifth or Energy runs out.
+- **Music and the sound of each place.** The menus have a calm looping tune. During a life each place has its own background: a breeze and birds in the meadow and forest, water at the river, wind on the highlands, and only wind in winter.
+- **Big moments.** Being born, a new species, a level up and the Mayfly reveal each have their own sound.
+- **Switches.** Settings has **Sound effects** and **Music and nature sounds**, both on to start. The main menu has a **Sound on / Sound off** toggle in its corner that turns both off or on at once.
+- **Polite on phones.** Nothing plays until your first tap. On iPhone the game follows the silent switch and plays alongside your own music instead of stopping it. Sound stops while the game is in the background.
+- All sound is made live in the game by the browser's audio engine, so there are no sound files to download and no licences. No game rules changed (the sim snapshot is unchanged). Saves gain the two sound settings and keep everything else.
+
 ## 1.5.0 (11 Dec 2026)
 
 Finding the mayfly feels like a find, and running on empty now hurts.
