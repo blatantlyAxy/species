@@ -1,7 +1,9 @@
 import { Feedback, VersionFooter } from './Support';
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
+import { ActionButtons, CornerMap, Dock, SceneBars, Sheet, StatusButton, hintLine } from './PlayParts';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
+import { skyTop } from './pixel/art';
 import type { SpriteId } from './pixel/art';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,10 +11,10 @@ import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, INTRO_CARDS, PERKS, SPECIES, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   MAYFLY_YOUTH_DEATHS, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep,
-  tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
 } from '../engine';
 import type {
-  Account, Action, BirthRoll, CodexId, DebriefReport, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
+  Account, Action, BirthRoll, CodexId, DebriefReport, MeterAlert, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
   TutorialState,
 } from '../engine';
 
@@ -706,6 +708,11 @@ function ResultBlock(p: { r: TurnReport; hideHead?: boolean }) {
   );
 }
 
+/** The named causes of Health lost at the start of the next turn, such as "Cold", or undefined if the world cost nothing. */
+function hpCauseOf(r: TurnReport): string | undefined {
+  return [...new Set((r.envHits ?? []).map((h) => h.chip))].join(', ') || undefined;
+}
+
 /** What the next turn opened with: upkeep, the new event, and what it cost you. */
 function ArrivalBlock(p: { r: TurnReport; ended: RunState['ended']; head: 'now' | 'next' }) {
   const { r } = p;
@@ -715,18 +722,8 @@ function ArrivalBlock(p: { r: TurnReport; ended: RunState['ended']; head: 'now' 
     <>
       <div className={`rhead ${p.head}`}>{r.turn === 0 ? 'The first moments' : `Turn ${r.turn + 1} begins`}</div>
       {r.arrival.map((l, i) => <div key={`a${i}`} className="rl">{l}</div>)}
-      <Chips a={r.afterAction} b={r.afterArrival} hpCause={[...new Set((r.envHits ?? []).map((h) => h.chip))].join(', ') || undefined} />
+      <Chips a={r.afterAction} b={r.afterArrival} hpCause={hpCauseOf(r)} />
     </>
-  );
-}
-
-/** Both halves in the order they happened. Used on the flashcard, which is read once. */
-function ReportBody(p: { r: TurnReport; ended: RunState['ended']; hideHead?: boolean }) {
-  return (
-    <div className="report">
-      <ResultBlock r={p.r} hideHead={p.hideHead} />
-      <ArrivalBlock r={p.r} ended={p.ended} head="next" />
-    </div>
   );
 }
 
@@ -762,7 +759,7 @@ function UnlockFlash(p: { species: NonNullable<DebriefReport['newSpecies']>; onC
   );
 }
 
-// ---- the Play screen is five panels: Environment, Turn log, Meters, Surroundings, Actions ----
+// ---- the Play screen (v1.3) fits one screen: top bar, scene, event, tip and the action dock. Details open in sheets ----
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -789,38 +786,63 @@ const SEASON_INDEX: Record<string, number> = { Spring: 0, Summer: 1, Autumn: 2, 
 const FOE_SPRITE: Record<string, SpriteId> = { hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf' };
 const FOE_TAG: Record<string, string> = { hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival' };
 
-function EnvironmentPanel(p: { run: RunState; view: RunView; classic: boolean; onMenu: () => void; onGuide: () => void }) {
+/** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
+function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void }) {
+  const { view } = p;
+  return (
+    <div className="playbar" data-panel="topbar">
+      <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
+      <div className="where">
+        <div className="place" title={view.blurb}>{view.locName}</div>
+        <div className="when">{view.seasonName} &middot; Turn {view.turn}/{view.maxTurns}</div>
+      </div>
+      <span className="goalpill" title={view.goalLine}>
+        <span aria-hidden="true">{view.goalShort}</span><span className="srhead">Goal: {view.goalLine}</span>
+      </span>
+      {p.status}
+      <button className="barbtn" aria-label="Guide" title="How to play" onClick={p.onGuide}>?</button>
+    </div>
+  );
+}
+
+/**
+ * The scene with Health and Hunger on its ground strip, the corner map, and the result of your last action
+ * laid over it. The space above a short scene continues its sky, so the scene can fill the screen.
+ */
+function EnvironmentPanel(p: {
+  run: RunState; view: RunView; classic: boolean; mapAlert: 'wary' | 'dangerous' | null; onMap: () => void; result: ReactNode;
+}) {
   const { run, view } = p;
   const pixel = !p.classic && canDrawPixels();
   const foe = view.event?.kind === 'threat' ? view.event.pred : undefined;
   const def = SPECIES[run.species];
   const ev = view.event;
   const rep = run.report;
+  const season = SEASON_INDEX[view.seasonName] ?? 0;
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
-      <div className="playbar">
-        <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
-        <div className="place" title={view.blurb}>{view.locName}</div>
-        <div className="when">{view.seasonName} &middot; Turn {view.turn}/{view.maxTurns}</div>
-        <button className="barbtn" aria-label="Guide" title="How to play" onClick={p.onGuide}>?</button>
+      <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
+        {pixel ? (
+          <PixelScene
+            spec={{
+              biome: view.biome, season, place: run.loc, player: run.species,
+              foe: foe ? FOE_SPRITE[foe] : undefined,
+              companions: run.species === 'deer' ? view.herd! - 1 : run.species === 'wolf' ? 3 : 0,
+              nest: run.species === 'mouse' && !!view.nest,
+            }}
+            playerTag="You" playerLabel={`You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} />
+        ) : (
+          <div className="sprites" data-scene="classic">
+            <span className="sprite">{def.emoji}</span>
+            {ev?.kind === 'threat' && ev.pred && <span className="sprite foe">{PRED_EMOJI[ev.pred]}</span>}
+            {run.species === 'deer' && <span className="sprite small">{'🦌'.repeat(Math.min(3, Math.max(0, view.herd! - 1)))}</span>}
+            {run.species === 'mouse' && view.nest && <span className="sprite small">🪺</span>}
+          </div>
+        )}
+        <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} />
+        <SceneBars view={view} />
+        {p.result}
       </div>
-      {pixel ? (
-        <PixelScene
-          spec={{
-            biome: view.biome, season: SEASON_INDEX[view.seasonName] ?? 0, place: run.loc, player: run.species,
-            foe: foe ? FOE_SPRITE[foe] : undefined,
-            companions: run.species === 'deer' ? view.herd! - 1 : run.species === 'wolf' ? 3 : 0,
-            nest: run.species === 'mouse' && !!view.nest,
-          }}
-          playerTag={`You · ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} />
-      ) : (
-      <div className="sprites" data-scene="classic">
-        <span className="sprite">{def.emoji}</span>
-        {ev?.kind === 'threat' && ev.pred && <span className="sprite foe">{PRED_EMOJI[ev.pred]}</span>}
-        {run.species === 'deer' && <span className="sprite small">{'🦌'.repeat(Math.min(3, Math.max(0, view.herd! - 1)))}</span>}
-        {run.species === 'mouse' && view.nest && <span className="sprite small">🪺</span>}
-      </div>
-      )}
       {ev && (
         <div className={`eventbox ${ev.kind}`}>
           {rep?.newEvent === ev.name && <span className="newtag">NEW THIS TURN</span>}
@@ -858,10 +880,17 @@ function TurnLogPanel(p: { run: RunState }) {
   );
 }
 
+/** Everything about your animal right now: the four meters, life stage, the six stats and the goal. Lives in the Status sheet. */
 function MetersPanel(p: { view: RunView }) {
   const { view } = p;
+  const alerts = meterAlerts(view);
   return (
     <div data-panel="meters">
+      {alerts.length > 0 && (
+        <ul className="alertlist">
+          {alerts.map((a) => <li key={a.meter} className={a.level}>{ALERT_ADVICE[a.meter]}</li>)}
+        </ul>
+      )}
       <div className="hud">
         <Bar cls="hp" label="Health" value={view.hp} max={view.maxHp} />
         <Bar cls="hun" label="Hunger" value={100 - view.satiety} max={100} />
@@ -870,12 +899,20 @@ function MetersPanel(p: { view: RunView }) {
       </div>
       <div className="stats">
         <span className="stage">{view.stage}</span>
-        {STATS.map((s) => <span key={s}>{STAT_LABEL[s].slice(0, 3)} <b>{view.stats[s]}</b></span>)}
+        {STATS.map((s) => <span key={s}>{STAT_LABEL[s]} <b>{view.stats[s]}</b></span>)}
       </div>
       <div className="goal">Goal: {view.goalLine}{view.nest ? ` Nest: ${view.nest.pups} pups, ${view.nest.turnsLeft} turns to wean.` : ''}</div>
     </div>
   );
 }
+
+/** What each warning on the Status button asks of you. */
+const ALERT_ADVICE: Record<MeterAlert['meter'], string> = {
+  hp: 'Hurt: rest to recover Health, and avoid fights.',
+  hunger: 'Hungry: eat soon, or move somewhere with more food.',
+  energy: 'Tired: rest before you need to run.',
+  safety: 'Exposed: find cover, or move somewhere calmer.',
+};
 
 const SIGHT_HELP = [
   'Tier 0: I only know the place I stand in.',
@@ -915,8 +952,22 @@ function SurroundingsPanel(p: { view: RunView; emoji: string; canTravel: boolean
   );
 }
 
-/** The result of the action you just took. It sits where the buttons are, then fades up into the Turn log. */
-function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismiss: () => void }) {
+/** One line for the result card: the threat's verdict, how a life ended, or the first thing that happened. */
+function resultLine(r: TurnReport, ended: RunState['ended'], tone: ReturnType<typeof reportTone>): string {
+  if (ended) return ended.cause;
+  if (r.threat) {
+    const verdict = r.threat.outcome === 'safe' ? 'you came through unharmed' : r.threat.outcome === 'hurt' ? 'you were hurt' : 'you did not survive';
+    return `${r.threat.name}: ${verdict}.`;
+  }
+  if (tone === 'warn') return r.arrival[0] ?? '';
+  return r.resolve[0] ?? r.arrival[0] ?? '';
+}
+
+/**
+ * The result of the action you just took, laid over the scene as a short card: what happened in one line and
+ * what it did to your meters. The whole report is in the Log. A quiet card fades by itself.
+ */
+function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismiss: () => void; onDetails: () => void }) {
   const rep = p.run.report!;
   const tone = reportTone(rep, p.run.ended);
   const title =
@@ -925,14 +976,22 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
         : tone === 'good' ? 'Close call, survived'
           : tone === 'warn' ? worldHeading(rep)
             : rep.action;
+  // The chip covers the whole turn, so it names a cause only when the world, not your action, took the Health.
+  const hpCause = rep.afterAction.hp === rep.before.hp ? hpCauseOf(rep) : undefined;
   return (
-    <div className={`flashcard ${tone} ${p.leaving ? 'leaving' : ''}`} role="button" tabIndex={0}
-      aria-label="Result of your action. Press Enter to continue." onClick={p.onDismiss}>
+    // Tapping anywhere on the card goes on. For the keyboard and screen readers it is a live region, and the
+    // dock's Continue button and the Details button are the controls.
+    <div className={`flashcard ${tone} ${p.leaving ? 'leaving' : ''}`} role="status" aria-live="polite" onClick={p.onDismiss} data-panel="result">
       <div className="flashtitle">{title}</div>
-      <ReportBody r={rep} ended={p.run.ended} hideHead={tone === 'plain'} />
-      {p.hold
-        ? <div className="cardhint small dim">{p.run.ended ? 'Tap or press Enter to continue' : `Tap or press Enter to continue to turn ${rep.turn + 1}`}</div>
-        : <div className="cardtimer" style={{ animationDuration: `${CARD_AUTO_MS}ms` }} />}
+      <div className="resultline">{resultLine(rep, p.run.ended, tone)}</div>
+      <Chips a={rep.before} b={rep.afterArrival} hpCause={hpCause} />
+      <div className="cardfoot">
+        <span className="cardhint small dim">
+          {p.hold ? (p.run.ended ? 'Tap or press Enter to continue' : `Tap or press Enter to continue to turn ${rep.turn + 1}`) : null}
+        </span>
+        <button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); p.onDetails(); }}>Details</button>
+      </div>
+      {!p.hold && <div className="cardtimer" style={{ animationDuration: `${CARD_AUTO_MS}ms` }} />}
     </div>
   );
 }
@@ -951,6 +1010,9 @@ function TipStrip(p: { text: string; onGotIt: () => void; onHide: () => void; on
   );
 }
 
+type SheetId = 'status' | 'log' | 'map';
+const SHEET_TITLE: Record<SheetId, string> = { status: 'Status', log: 'Turn log', map: 'Map' };
+
 function Play(p: {
   account: Account; run: RunState; onRun: (r: RunState) => void; onFinish: () => void; onMenu: () => void;
   onTipSeen: (id: TipId) => void; onHideTips: () => void; onGuide: () => void;
@@ -960,16 +1022,19 @@ function Play(p: {
   const [picking, setPicking] = useState<Action | null>(null);
   const rep = run.report;
   const [acked, setAcked] = useState(run.turnsTaken);
-  // The run as it was before your last action. The Environment, Turn log, Meters and Surroundings
-  // panels keep showing it while the flashcard is up, so the card lands before the new turn does.
+  // The run as it was before your last action. The scene, the bars and the sheets keep showing it while the
+  // result card is up, so the card lands before the new turn does.
   const [held, setHeld] = useState<RunState | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const [cardH, setCardH] = useState(0);
-  const actionsRef = useRef<HTMLDivElement>(null);
-  // One screen, no page scroll: the Turn log and the map share the space between the meters and the actions.
-  const [tab, setTab] = useState<'log' | 'map'>('log');
-  const tabBodyRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (tabBodyRef.current) tabBodyRef.current.scrollTop = 0; }, [run.turnsTaken, tab]);
+  const [dockH, setDockH] = useState(0);
+  const dockRef = useRef<HTMLDivElement>(null);
+  // One screen, no scrolling: the details live in sheets that open over the Play screen.
+  const [sheet, setSheet] = useState<SheetId | null>(null);
+  // the action whose ⓘ is pressed; a new turn starts with none
+  const [about, setAbout] = useState<string | null>(null);
+  // the element that opened the sheet, so focus can go back to it
+  const openerRef = useRef<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cardPending = !!rep && rep.turn > 0 && acked < run.turnsTaken;
@@ -987,7 +1052,10 @@ function Play(p: {
   const doAct = useCallback((id: string, target?: string) => {
     if (activeTip) onTipSeen(activeTip);
     setPicking(null);
-    setCardH(actionsRef.current?.offsetHeight ?? 0);
+    setSheet(null);
+    setAbout(null);
+    // the dock keeps its height while the card is up, so the screen does not jump
+    setDockH(dockRef.current?.offsetHeight ?? 0);
     setHeld(run);
     p.onRun(act(run, id, target));
   }, [run, p, activeTip, onTipSeen]);
@@ -998,7 +1066,7 @@ function Play(p: {
     else doAct(a.id);
   }, [doAct]);
 
-  /** Fade the card up into the Turn log. The panels show the new turn as the card leaves. */
+  /** Fade the card away. The scene and the bars show the new turn as the card leaves. */
   const dismiss = useCallback((instant = false) => {
     if (!cardPending || leaving) return;
     if (activeTip) onTipSeen(activeTip);
@@ -1010,17 +1078,49 @@ function Play(p: {
 
   useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
 
-  // quiet cards fade up by themselves
+  // quiet cards fade by themselves
   useEffect(() => {
     if (!cardPending || hold || leaving) return;
     const t = setTimeout(() => dismiss(), CARD_AUTO_MS);
     return () => clearTimeout(t);
   }, [cardPending, hold, leaving, dismiss]);
 
+  /**
+   * Open a sheet, or close it if it is the one already open. Sheets always show the newest turn, so opening one
+   * takes the result card away first. Focus goes back to the opener when the sheet closes; Details on the card
+   * goes away with the card, so the Log button stands in for it.
+   */
+  const toggleSheet = useCallback((id: SheetId) => {
+    const from = document.activeElement as HTMLElement | null;
+    openerRef.current = from?.closest('.flashcard') || !from || from === document.body
+      ? mainRef.current?.querySelector<HTMLElement>('.logbtn') ?? null
+      : from;
+    dismiss(true);
+    setSheet((s) => (s === id ? null : id));
+  }, [dismiss]);
+
+  // While a sheet is open, everything behind it on the Play screen is out of reach (the top bar stays, for the Status button).
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    for (const el of Array.from(main.children)) {
+      if (sheet && !el.classList.contains('sheet')) el.setAttribute('inert', '');
+      else el.removeAttribute('inert');
+    }
+  }, [sheet]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (sheet) {
+        // a sheet takes the keyboard: Esc closes it, and nothing behind it reacts
+        if (e.key === 'Escape') { e.preventDefault(); setSheet(null); }
+        return;
+      }
       if (cardPending) {
         if (leaving) return;
+        // Enter or Space on a focused button or link does that control's job, not the card's
+        const onControl = e.target instanceof window.Element && !!e.target.closest('button, a, input, select, textarea');
+        if ((e.key === 'Enter' || e.key === ' ') && onControl) return;
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); dismiss(); return; }
         if (/^[1-9]$/.test(e.key)) {
           e.preventDefault();
@@ -1034,7 +1134,7 @@ function Play(p: {
         return;
       }
       if (run.ended) return;
-      if (e.key === 'Escape') { setPicking(null); return; }
+      if (e.key === 'Escape') { setPicking(null); setAbout(null); return; }
       const n = Number(e.key);
       if (!n || n < 1) return;
       if (picking?.targets) {
@@ -1047,66 +1147,82 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss]);
+  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss]);
 
   const mapAlert = shownView.neighbours.some((n) => n.danger === 'dangerous') ? 'dangerous'
     : shownView.neighbours.some((n) => n.danger === 'wary') ? 'wary' : null;
+  const threat = !cardPending && run.event?.kind === 'threat';
+  const canTravel = !cardPending && !run.ended && view.actions.some((a) => a.id === 'travel' && !a.disabled);
+
+  let head: ReactNode = null;
+  let body: ReactNode;
+  let dockClass = 'actions';
+  if (cardPending) {
+    dockClass += ' hascard';
+    body = (
+      <button className={`btn center wide ${hold ? 'primary' : ''}`} onClick={() => dismiss()}>
+        {run.ended ? 'Continue' : `Continue to turn ${rep!.turn + 1}`}
+      </button>
+    );
+  } else if (run.ended) {
+    body = (
+      <>
+        <p className="endline"><b>{run.ended.type === 'win' ? 'Victory.' : run.ended.type === 'old_age' ? 'A full life.' : 'Life over.'}</b> {run.ended.cause}</p>
+        <button className="btn primary center" onClick={p.onFinish}>Your legacy</button>
+      </>
+    );
+  } else if (picking) {
+    if (!p.account.settings.actionList) dockClass += ' grid2';
+    head = <span className="dim">Where to? (Esc to cancel)</span>;
+    body = (
+      <>
+        {picking.targets!.map((t, i) => {
+          const n = view.neighbours.find((x) => x.id === t.id);
+          return (
+            <button key={t.id} className="btn" onClick={() => doAct(picking.id, t.id)}>
+              <span className="key">{i + 1}</span>{t.label}
+              {n?.danger ? <span className="hint">Danger: <span className={n.danger}>{n.danger}</span></span> : null}
+            </button>
+          );
+        })}
+        <button className="btn center wide" onClick={() => setPicking(null)}>Cancel</button>
+      </>
+    );
+  } else {
+    if (!p.account.settings.actionList) dockClass += ' grid2';
+    head = hintLine(view.actions, about, threat);
+    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} />;
+  }
+
   return (
     <div className="screen playshell">
-      <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene} onMenu={p.onMenu} onGuide={p.onGuide} />
-      <MetersPanel view={shownView} />
-      <div className="tabs" role="tablist" aria-label="Turn log or map">
-        <button type="button" role="tab" aria-selected={tab === 'log'} className={`tab ${tab === 'log' ? 'on' : ''}`} onClick={() => setTab('log')}>Log</button>
-        <button type="button" role="tab" aria-selected={tab === 'map'} className={`tab ${tab === 'map' ? 'on' : ''}`} onClick={() => setTab('map')}>
-          Map{mapAlert && <span className={`tabdot ${mapAlert}`} aria-label={`a neighbouring place is ${mapAlert}`} />}
-        </button>
-      </div>
-      <div className="tabbody" ref={tabBodyRef}>
-        <div hidden={tab !== 'log'}><TurnLogPanel run={shown} /></div>
-        <div hidden={tab !== 'map'}>
-          <SurroundingsPanel view={shownView} emoji={SPECIES[run.species].emoji}
-            canTravel={!cardPending && !run.ended && view.actions.some((a) => a.id === 'travel' && !a.disabled)}
-            onTravel={(id) => doAct('travel', id)} />
-        </div>
-      </div>
-      {activeTip && (
+      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide}
+        status={<StatusButton view={view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
+      <div className="playmain" ref={mainRef}>
+        <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
+          mapAlert={mapAlert} onMap={() => toggleSheet('map')}
+          result={cardPending && (
+            <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
+          )} />
+        {activeTip && (
           <TipStrip text={tipText(activeTip, tipCtx)} onGotIt={() => onTipSeen(activeTip)} onHide={p.onHideTips} onGuide={p.onGuide} />
         )}
-        <div className={`actions ${cardPending ? 'hascard' : ''} ${!cardPending && !run.ended && !p.account.settings.actionList ? 'grid2' : ''}`} data-panel="actions" ref={actionsRef}
-          style={cardPending && cardH ? { minHeight: cardH } : undefined}>
-          {cardPending ? (
-            <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} />
-          ) : run.ended ? (
-            <>
-              <p style={{ margin: 0 }}><b>{run.ended.type === 'win' ? 'Victory.' : run.ended.type === 'old_age' ? 'A full life.' : 'Life over.'}</b> {run.ended.cause}</p>
-              <button className="btn primary center" onClick={p.onFinish}>Your legacy</button>
-            </>
-          ) : picking ? (
-            <>
-              <div className="small dim wide">Where to? (Esc to cancel)</div>
-              {picking.targets!.map((t, i) => (
-                <button key={t.id} className="btn" onClick={() => doAct(picking.id, t.id)}>
-                  <span className="key">{i + 1}</span>{t.label}
-                  {(() => {
-                    const n = view.neighbours.find((x) => x.id === t.id);
-                    return n?.danger ? <span className="hint">Danger: <span className={n.danger}>{n.danger}</span></span> : null;
-                  })()}
-                </button>
-              ))}
-              <button className="btn center wide" onClick={() => setPicking(null)}>Cancel</button>
-            </>
-          ) : (
-            view.actions.map((a, i) => (
-              <button key={a.id} className="btn" disabled={!!a.disabled} onClick={() => choose(a)}>
-                <span className="key">{i + 1}</span>{a.label}
-                {(a.hint || a.disabled) && (
-                  <span className="hint">{a.hint}{a.disabled ? <span className="why"> {a.hint ? '· ' : ''}{a.disabled}</span> : null}</span>
-                )}
-              </button>
-            ))
-          )}
-        </div>
+        <Dock head={head} onLog={() => toggleSheet('log')} actionsClass={dockClass} actionsRef={dockRef}
+          minHeight={cardPending ? dockH : undefined}>
+          {body}
+        </Dock>
+        {sheet && (
+          <Sheet key={sheet} title={SHEET_TITLE[sheet]} panel={sheet} opener={openerRef.current} onClose={() => setSheet(null)}>
+            {sheet === 'status' && <MetersPanel view={shownView} />}
+            {sheet === 'log' && <TurnLogPanel run={shown} />}
+            {sheet === 'map' && (
+              <SurroundingsPanel view={shownView} emoji={SPECIES[run.species].emoji} canTravel={canTravel}
+                onTravel={(id) => doAct('travel', id)} />
+            )}
+          </Sheet>
+        )}
       </div>
+    </div>
   );
 }
 

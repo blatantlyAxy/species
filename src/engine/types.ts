@@ -285,6 +285,8 @@ export interface RunView {
   litters?: number;
   foodHere: string;
   goalLine: string;
+  /** The goal as a short counter for the top bar, such as "Litters 1/2". */
+  goalShort: string;
   map: { nodes: MapNode[]; paths: [string, string][] };
 }
 

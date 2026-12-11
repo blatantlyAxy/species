@@ -5,6 +5,8 @@
 export const SCENE_W = 160;
 export const SCENE_H = 64;
 export const SPRITE = 16;
+/** Height of an animal on screen: a 16 px sprite drawn at scale 2. */
+export const SPRITE_PX = SPRITE * 2;
 
 /** One shared palette. '.' is transparent. */
 export const PAL: Record<string, string> = {
@@ -212,6 +214,16 @@ const LOOKS: Record<Biome, Look[]> = {
   ],
 };
 
+/** A flying foe is drawn high in the sky instead of standing on the ground. */
+export const isFlying = (foe: SpriteId): boolean => foe === 'hawk';
+/** Top edge of the foe sprite, before the idle bob. Sprites are 32 px tall at scale 2. */
+export const foeTop = (foe: SpriteId): number => (isFlying(foe) ? GROUND_Y - 50 : GROUND_Y - SPRITE_PX);
+
+/** The colour at the top of the sky, so the space above a scene can continue it. */
+export function skyTop(biome: Biome, season: number): string {
+  return LOOKS[biome][((season % 4) + 4) % 4].sky[0];
+}
+
 class Canvas {
   px: Uint32Array;
   constructor(public w: number, public h: number) { this.px = new Uint32Array(w * h); }
@@ -341,11 +353,11 @@ export function drawScene(spec: SceneSpec): Frame {
   if (spec.nest) c.sprite('nest', PLAYER_X + 30, GROUND_Y - 16, 1);
   // the player, two scene pixels per sprite pixel
   c.rect(PLAYER_X + 4, GROUND_Y - 1, 24, 2, shadow);
-  c.sprite(spec.player, PLAYER_X, GROUND_Y - 32 - bob, 2);
+  c.sprite(spec.player, PLAYER_X, GROUND_Y - SPRITE_PX - bob, 2);
   if (spec.foe) {
-    const flying = spec.foe === 'hawk';
+    const flying = isFlying(spec.foe);
     const rival = spec.foe === spec.player;
-    const fy = flying ? GROUND_Y - 50 : GROUND_Y - 32;
+    const fy = foeTop(spec.foe);
     if (!flying) c.rect(FOE_X + 4, GROUND_Y - 1, 24, 2, shadow);
     c.sprite(spec.foe, FOE_X, fy + bob, 2, true, rival ? { G: 'D', g: 'G' } : undefined);
   }
