@@ -249,14 +249,16 @@ for (const species of ['Field Mouse', 'Deer']) {
   }
   {
     const t = document.body.textContent!;
-    if (!t.includes('Hunger')) throw new Error('Hunger bar missing');
+    if (!t.includes('Food')) throw new Error('Food bar missing');
+    if (/Hunger/.test(t)) throw new Error('the play screen should say Food, not Hunger');
     if (/Satiety|Heirloom|standing/i.test(t)) throw new Error('old wording on the play screen');
-    // Hunger on the scene's ground, and as a full meter in the Status sheet
-    const sceneHun = q1('[data-panel="scene-bars"] .scenebar.hun[role="meter"]');
-    if (!sceneHun || !/^\d+$/.test(sceneHun.getAttribute('aria-valuenow') ?? '')) throw new Error('bad Hunger bar on the scene');
+    // Food on the scene's ground, and as a full meter in the Status sheet; a new life starts fed, so it is green
+    const sceneHun = q1('[data-panel="scene-bars"] .scenebar.food[role="meter"]');
+    if (!sceneHun || !/^\d+$/.test(sceneHun.getAttribute('aria-valuenow') ?? '')) throw new Error('bad Food bar on the scene');
+    if (!sceneHun.classList.contains('fed') || !q1('[data-panel="scene-bars"] [data-icon="food"]')) throw new Error('a fed animal should have a green Food bar and a full acorn');
     await openSheet('status');
-    const hun = document.querySelector('[data-sheet="status"] .bar.hun .num')?.textContent ?? '';
-    if (hun !== `${sceneHun.getAttribute('aria-valuenow')}/100`) throw new Error('bad hunger bar in the Status sheet: ' + hun);
+    const hun = document.querySelector('[data-sheet="status"] .bar.food .num')?.textContent ?? '';
+    if (hun !== `${sceneHun.getAttribute('aria-valuenow')}/100`) throw new Error('bad Food bar in the Status sheet: ' + hun);
     if (!q1('[data-sheet="status"] .stage')!.textContent!.startsWith('Sir Squeak, ')) throw new Error('the Status sheet should name the animal');
     await closeSheet('status');
   }
@@ -431,12 +433,12 @@ console.log('flash screens seen:', flashes);
   await intoTheWild();
 
   // first turn tip, then Got it
-  if (!q1('[data-panel="tip"]') || !has('Hunger, Energy and Safety change as time passes')) throw new Error('first-turn tip missing');
+  if (!q1('[data-panel="tip"]') || !has('Food, Energy and Safety change as time passes')) throw new Error('first-turn tip missing');
   if (q1('[data-panel="actions"] [data-panel="tip"]') || !q1('[data-panel="actions"] .dockcell button.btn')) throw new Error('a tip must never cover the buttons');
   if (!q1('[data-panel="tip"] button[aria-label="How to play"]')) throw new Error('tip needs a ? button that opens How to play');
   await clickText('Got it');
   // another tip may follow at once (a predator or a low meter on the very first turn), so check this one is gone
-  if (has('Hunger, Energy and Safety change as time passes')) throw new Error('Got it should clear the tip');
+  if (has('Food, Energy and Safety change as time passes')) throw new Error('Got it should clear the tip');
   if (savedAccount().tutorial?.tipsSeen?.first_turn !== true) throw new Error('seen flag not saved');
 
   // the first card is held until you tap it, and explains itself
@@ -581,7 +583,7 @@ console.log('flash screens seen:', flashes);
   await clickText('How to play');
   if (!q1('[data-screen="guide"]') || !has('Dying is progress')) throw new Error('How to play screen missing');
   await clickText('Meters');
-  if (!has('A full Hunger bar means you are starving')) throw new Error('guide sections should open');
+  if (!has('Green is fed, amber is hungry')) throw new Error('guide sections should open');
   await clickText('Back');
   if (!has('Live one life')) throw new Error('How to play should return to the menu');
   if (buttons().some((b) => b.textContent === 'Erase save')) throw new Error('Erase save belongs in Settings, not the menu');
@@ -764,7 +766,7 @@ console.log('flash screens seen:', flashes);
 // v1.3: one screen per turn. The Status button, the goal pill, the sheets and their focus, the ⓘ hints, threat hints, Details.
 // These lives are seeded, so their dice are fixed and every check is the same on every run.
 {
-  const { createAccount, getView, meterAlerts, rollBirth, startRun } = await import('../src/engine');
+  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun } = await import('../src/engine');
   type Run = ReturnType<typeof startRun>['run'];
   const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
   // a young mouse in a calm turn: Forage, Rest and Travel are open, and the nest is greyed out until it is grown
@@ -801,11 +803,15 @@ console.log('flash screens seen:', flashes);
     if ((btn.querySelector('.statusmore')?.textContent ?? '') !== (c.more ? `+${c.more}` : '')) throw new Error(`${c.name}: wrong count of other warnings`);
     const spoken = alerts.length ? `Status: ${alerts.map((a) => a.label).join(', ')}` : 'Status: all meters fine';
     if (btn.getAttribute('aria-label') !== spoken) throw new Error(`${c.name}: Status button should be read as "${spoken}"`);
-    // the scene bars show the same Health and Hunger
+    // the scene bars show the same Health and Food, and the Food bar's colour and acorn follow how hungry you are
     const hp = q1('[data-panel="scene-bars"] .scenebar.hp')!;
-    const hun = q1('[data-panel="scene-bars"] .scenebar.hun')!;
+    const hun = q1('[data-panel="scene-bars"] .scenebar.food')!;
+    const fs = foodState(view.satiety);
+    if (!hun.classList.contains(fs)) throw new Error(`${c.name}: the Food bar should be ${fs}: ${hun.className}`);
+    const acorn = hun.querySelector('[data-icon]')?.getAttribute('data-icon');
+    if (acorn !== (fs === 'fed' ? 'food' : fs === 'hungry' ? 'food_half' : 'food_empty')) throw new Error(`${c.name}: wrong acorn for ${fs}: ${acorn}`);
     if (hp.getAttribute('aria-valuenow') !== String(view.hp) || hp.getAttribute('aria-valuemax') !== String(view.maxHp)) throw new Error(`${c.name}: Health bar on the scene is off`);
-    if (hun.getAttribute('aria-valuenow') !== String(100 - view.satiety)) throw new Error(`${c.name}: Hunger bar on the scene is off`);
+    if (hun.getAttribute('aria-valuenow') !== String(view.satiety)) throw new Error(`${c.name}: Food bar on the scene is off`);
     // the Status sheet lists the same warnings, each with its advice
     await openSheet('status');
     const items = Array.from(document.querySelectorAll('[data-sheet="status"] .alertlist li'));
@@ -863,7 +869,7 @@ console.log('flash screens seen:', flashes);
   {
     await openSheet('status');
     const meters = q1('[data-sheet="status"] [data-panel="meters"]')!.textContent!;
-    for (const w of ['Health', 'Hunger', 'Energy', 'Safety', 'Goal: Litters weaned: 0/2']) if (!meters.includes(w)) throw new Error('Status sheet missing: ' + w);
+    for (const w of ['Health', 'Food', 'Energy', 'Safety', 'Goal: Litters weaned: 0/2']) if (!meters.includes(w)) throw new Error('Status sheet missing: ' + w);
     await closeSheet('status');
   }
 
@@ -934,14 +940,53 @@ console.log('flash screens seen:', flashes);
   }
   console.log('action hints ok');
 
+  // 1.8: ⏩ rests (or eats) turn after turn until the meter is back to about 60, then one card says what happened
+  {
+    const tired: Run = { ...mouse, energy: 20, satiety: 90, safety: 90 };
+    const expect = actWhile(tired, 'rest');
+    const n = expect.steps.length;
+    if (n < 1) throw new Error('a tired mouse should be able to rest a while');
+    await resume(tired);
+    const ff = () => q1('[data-panel="actions"] button.ffbtn[aria-label="Rest a while"]') as HTMLButtonElement | null;
+    if (!ff()) throw new Error('Rest should have a ⏩ when Energy is low');
+    if (q1('[data-panel="actions"] button.ffbtn[aria-label="Forage a while"]')) throw new Error('no ⏩ on Forage when Food is already above 60');
+    // reduced motion: straight to the summary
+    await click(ff()!);
+    const card = () => q1('.flashcard.ffcard');
+    if (!card()) throw new Error('the shortcut should end on its summary card');
+    if (!card()!.textContent!.includes(`⏩ ${n} turn${n === 1 ? '' : 's'} passed`)) throw new Error('the summary should count the turns: ' + card()!.textContent);
+    if (!card()!.textContent!.includes(`Energy 20 to ${Math.round(expect.run.energy)}`)) throw new Error('the summary should say how Energy changed: ' + card()!.textContent);
+    if (!card()!.textContent!.includes(expect.why)) throw new Error('the summary should say why it stopped: ' + expect.why);
+    if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.run.turnsTaken) throw new Error('the shortcut should save every turn it played');
+    await key('Enter');
+    if (card() || turnNo() !== getView(expect.run).turn) throw new Error('Enter should close the summary on the new turn');
+    // with motion: a sun or moon crosses the sky and a badge counts the turns; Enter skips to the summary
+    g.__reduceMotion = false;
+    await resume(tired);
+    await click(ff()!);
+    if (!q1('.ffsky .ffarc') || !q1('.ffbadge')!.textContent!.includes(`Turn 1 of ${n}`)) throw new Error('fast forward should show the sky sweep and a turn badge');
+    if (turnNo() !== getView(tired).turn || card()) throw new Error('fast forward starts on the turn you were on, with no card yet');
+    if (!dockHint().includes('Rest a while')) throw new Error('the dock should say what is playing');
+    if (n > 1) {
+      await wait(560);
+      if (!q1('.ffbadge')!.textContent!.includes(`Turn 2 of ${n}`) || turnNo() !== getView(tired).turn + 1) throw new Error('each turn should go by in turn');
+    }
+    await key('Enter');
+    if (!card() || q1('.ffsky')) throw new Error('Enter should skip to the summary');
+    await key('Enter');
+    if (card()) throw new Error('a second Enter closes the summary');
+    g.__reduceMotion = true;
+  }
+  console.log('fast forward ok');
+
   // Details on the card takes the card away and opens the Log on the turn that just began
   await resume(mouse);
   await click(actionBtn('Forage'));
   {
     // the card's line has the words only; its chips carry the turn's sums, so the two never disagree
     const line = q1('.flashcard .resultline')!.textContent!;
-    if (/(Hunger|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums to the chips: ' + line);
-    if (!q1('.flashcard')!.textContent!.match(/Hunger [▲▼]/)) throw new Error('the card chips should still show the Hunger change');
+    if (/(Food|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums to the chips: ' + line);
+    if (!q1('.flashcard')!.textContent!.match(/Food [▲▼]/)) throw new Error('the card chips should still show the Food change');
     const details = Array.from(q1('.flashcard')!.querySelectorAll('button')).find((b) => b.textContent === 'Details')!;
     await press(details);
     if (q1('.flashcard')) throw new Error('Details should dismiss the card');

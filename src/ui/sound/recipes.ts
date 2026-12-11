@@ -25,7 +25,8 @@ export type SfxId =
   | 'escape' | 'hurt' | 'weaned' | 'rankup' | 'season' | 'grow' | 'warning'
   | 'threat_hawk' | 'threat_fox' | 'threat_wolf' | 'threat_rival'
   | 'windfall' | 'rain' | 'wind' | 'sick' | 'matecall' | 'distanthowl'
-  | 'death' | 'victory' | 'oldage' | 'levelup' | 'unlock' | 'mayfly';
+  | 'death' | 'victory' | 'oldage' | 'levelup' | 'unlock' | 'mayfly'
+  | 'whoosh';
 
 /** Note frequency, counted in semitones from A4 (440 Hz). */
 export const nt = (semi: number) => +(440 * Math.pow(2, semi / 12)).toFixed(2);
@@ -49,6 +50,11 @@ function bursts(times: number[], dur: number, vol: number, filter: Voice['filter
 export const SFX: Record<SfxId, Voice[]> = {
   // ---- taps and menus ----
   tap: [{ wave: 'square', f: [900, 620], dur: 0.035, vol: 0.05 }],
+  // one turn going by in fast forward: a soft rising rush of air and a tick
+  whoosh: [
+    { wave: 'noise', dur: 0.32, vol: 0.09, attack: 0.12, filter: { type: 'bandpass', f: [500, 2600], q: 0.8 } },
+    { wave: 'square', at: 0.28, f: [1320], dur: 0.03, vol: 0.04 },
+  ],
   born: tune('triangle', [C4, G4, C5, E5], 0.09, 0.18, { hold: 0.3 }),
 
   // ---- what you do ----

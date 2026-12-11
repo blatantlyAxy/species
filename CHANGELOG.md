@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.0 (11 Dec 2026)
+
+Changes from the first playtest: a Food bar that reads at a glance, fewer turns where nothing happens, and a way to rest or eat for a while without tapping through every turn.
+
+- **Food instead of Hunger.** The Hunger bar is now a Food bar. It is full when your animal is well fed and drains a little every turn, the same way Health and Energy read. It is green when fed, amber when hungry (below 30) and red and blinking when starving (below 15). The acorn beside it empties as your animal gets hungrier. The turn log, the cards, the prep screen's upkeep and the guide all say Food now ("Food +8", "Food used each turn").
+- **Livelier quiet turns.** After a turn where nothing happens, something small becomes much more likely: a scent on the wind (a predator nearby, or deer for a wolf), a small find of food, or a morning mist that makes a place feel safer. Quiet turns used to be about half of all turns; now they are about a third, and three quiet turns in a row are rare.
+- **Shorter seasons and lives.** A season is 6 turns instead of 8. Lives are about a quarter shorter: a mouse lives up to 24 turns, a deer and a wolf up to 30. Growing up, becoming an elder and the goals are retuned to fit, so the year still turns at the same feel: a mouse grows up at turn 5 and weans a litter in 3 turns, a deer can lead from turn 6, and the herd and pack moves pay off a little faster.
+- **⏩ Rest a while, Forage a while.** Rest, Forage, Graze and Hunt small prey have a ⏩ button beside them when the meter they fill (Energy or Food) is below 60. It repeats that action turn after turn until the meter is back to about 60, not full, so you can get on with the next decision. It stops early the moment anything happens: a threat, any event, lost Health, a lost herd-mate or pup, another meter dropping into a warning, or no progress two turns running. A threat is never answered for you; the turn it appears, the choice is yours. It does at most 10 turns.
+- **Time going by in fast forward.** While the shortcut plays, each turn takes half a second: a sun or a moon crosses the sky, a "⏩ Turn 2 of 4" badge counts the turns, the turn counter rolls up and the bars step down or up with each turn, with a rush of air for each one. Then one card says how many turns passed, what changed ("Energy 18 to 61, Food 70 to 52.") and why it stopped if it stopped early. Enter or Skip jumps to the end. With reduced motion it goes straight to the card.
+- **Caught resting.** A threat that arrives on a turn you rested may catch you asleep. Your Senses and the cover around you, against the hunter's senses, decide whether you wake in time (from 10% to 95%). Awake, you have every choice as usual. Caught asleep, you cannot bolt, and hiding, fighting and warning are 2 points harder. Keen Nose always wakes you.
+- **Saves.** A life in progress from 1.7 or earlier is moved onto the new calendar once when it loads: its start season keeps its place, and its age is scaled to the shorter life (an old animal is never ended by the move). Accounts are unchanged.
+- The sim snapshot changes on purpose. Over 300 lives each: mouse win 21% to 29% (it no longer starves late in a long life), deer win 21% to 22%, wolf win 41% to 34%. Lives are about a quarter shorter (mouse 30 to 23 turns, deer 36 to 27, wolf 35 to 28). XP per life stays about the same, since the survival part of XP now counts seasons rather than turns.
+
 ## 1.7.0 (11 Dec 2026)
 
 Species gets its own pixel-art look from the first screen to the last.

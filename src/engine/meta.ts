@@ -1,4 +1,4 @@
-import { LEVEL_XP, MASTERY_STEPS, PERKS, SPECIES, TIER2_USES, TRAITS, levelForXp } from './data';
+import { LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SPECIES, TIER2_USES, TRAITS, levelForXp } from './data';
 import { progressOf, stageOf } from './run';
 import { coachingFor } from './tutorial';
 import type {
@@ -32,7 +32,7 @@ export function createAccount(): Account {
   };
 }
 
-export const TIP_IDS: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season'];
+export const TIP_IDS: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season', 'shortcut'];
 
 export function createTutorial(): TutorialState {
   return {
@@ -110,7 +110,8 @@ export function wolfUnlockProgress(a: Account): { fam: number; deerWins: number 
 export function computePayout(run: RunState, newDiscoveries: number): PayoutBreakdown {
   const def = SPECIES[run.species];
   const end = run.ended!;
-  const survival = run.age;
+  // Survival is counted in pre-1.8 turns (eight to a season), so shorter lives earn the same XP for the same share of a year.
+  const survival = Math.round((run.age * 8) / SEASON_LEN);
   const progress = progressOf(run);
   const goal = Math.round(40 * progress);
   const speed = 1 - run.age / def.maxAge;

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { meterAlerts } from '../engine';
+import { foodState, meterAlerts } from '../engine';
 import type { Action, MeterAlert, RunView } from '../engine';
 import { Minimap } from './Minimap';
 import { MeterIcon } from './pixel/Art';
@@ -9,12 +9,12 @@ import { MeterIcon } from './pixel/Art';
 // the sheets that hold the details, and the action dock.
 
 /**
- * A report line for the turn's card, without the meter sums it ends with ("You eat well. Hunger -22, Energy -5."
+ * A report line for the turn's card, without the meter sums it ends with ("You eat well. Food +22, Energy -5."
  * becomes "You eat well."). The card's chips already show what the whole turn did to each meter, after time passing
  * and after meters stop at their limits, so the action's own sums there would disagree with them. The Log keeps them.
  */
 export function cardLine(text: string): string {
-  const words = text.replace(/\s*(?:(?:Health|Hunger|Energy|Safety) [+-]\d+(?:, |\.$))+$/, '').trim();
+  const words = text.replace(/\s*(?:(?:Health|Food|Hunger|Energy|Safety) [+-]\d+(?:, |\.$))+$/, '').trim();
   return words || text;
 }
 
@@ -59,24 +59,28 @@ export function StatusButton(p: { view: RunView; open: boolean; onToggle: () => 
   );
 }
 
-/** Health and Hunger as thin bars on the ground strip of the scene. */
+/** Health and Food as thin bars on the ground strip of the scene. Food is full when fed and drains, like Health. */
 export function SceneBars(p: { view: RunView }) {
   const { view } = p;
-  const hunger = 100 - view.satiety;
+  const fs = foodState(view.satiety);
   return (
     <div className="scenebars" data-panel="scene-bars">
       <SceneBar cls="hp" label="Health" value={view.hp} max={view.maxHp} />
-      <SceneBar cls="hun" label="Hunger" value={hunger} max={100} />
+      <SceneBar cls={`food ${fs}`} label="Food" value={view.satiety} max={100}
+        text={fs === 'fed' ? undefined : fs === 'hungry' ? 'hungry' : 'starving'} />
     </div>
   );
 }
 
-function SceneBar(p: { cls: string; label: string; value: number; max: number }) {
+function SceneBar(p: { cls: string; label: string; value: number; max: number; text?: string }) {
   const pct = Math.max(0, Math.min(100, (p.value / p.max) * 100));
+  const kind = p.cls.split(' ')[0];
   return (
     <div className={`scenebar ${p.cls}`} role="meter" aria-label={p.label} aria-valuemin={0} aria-valuemax={p.max} aria-valuenow={p.value}
-      aria-valuetext={`${p.value} of ${p.max}`}>
-      <span className="sblabel" aria-hidden="true">{(p.cls === 'hp' || p.cls === 'hun') && <MeterIcon kind={p.cls} />}{p.label}</span>
+      aria-valuetext={`${p.value} of ${p.max}${p.text ? `, ${p.text}` : ''}`}>
+      <span className="sblabel" aria-hidden="true">
+        {(kind === 'hp' || kind === 'food') && <MeterIcon kind={kind} food={kind === 'food' ? foodState(p.value) : undefined} />}{p.label}
+      </span>
       <span className="sbtrack" aria-hidden="true"><span className="sbfill" style={{ width: `${pct}%` }} /></span>
       <span className="sbnum" aria-hidden="true">{p.value}</span>
     </div>
@@ -118,7 +122,12 @@ export function Dock(p: {
 export function hintLine(actions: Action[], about: string | null, threat: boolean): ReactNode {
   const a = actions.find((x) => x.id === about);
   if (a) {
-    return <><b>{a.label}:</b> {a.hint}{a.disabled ? <span className="why"> {a.hint ? '· ' : ''}{a.disabled}</span> : null}</>;
+    return (
+      <>
+        <b>{a.label}:</b> {a.hint}{a.disabled ? <span className="why"> {a.hint ? '· ' : ''}{a.disabled}</span> : null}
+        {a.repeat && <> <b>⏩ {a.repeat.label}:</b> {a.repeat.hint}</>}
+      </>
+    );
   }
   if (threat || !actions.some((x) => x.hint)) return null;
   return <span className="dim">Tap ⓘ to see what an action does.</span>;
@@ -130,6 +139,7 @@ export function hintLine(actions: Action[], about: string | null, threat: boolea
  */
 export function ActionButtons(p: {
   actions: Action[]; threat: boolean; about: string | null; onAbout: (id: string | null) => void; onChoose: (a: Action) => void;
+  onRepeat: (a: Action) => void;
 }) {
   return (
     <>
@@ -137,13 +147,17 @@ export function ActionButtons(p: {
         const showHint = p.threat && !!a.hint;
         const hasInfo = !p.threat && !!a.hint;
         return (
-          <div key={a.id} className={`dockcell ${hasInfo ? 'hasinfo' : ''}`}>
+          <div key={a.id} className={`dockcell ${hasInfo ? 'hasinfo' : ''} ${a.repeat ? 'hasrepeat' : ''}`}>
             <button className="btn" disabled={!!a.disabled} onClick={() => p.onChoose(a)}>
               <span className="key">{i + 1}</span>{a.label}
               {(showHint || a.disabled) && (
                 <span className="hint">{showHint ? a.hint : null}{a.disabled ? <span className="why"> {showHint ? '· ' : ''}{a.disabled}</span> : null}</span>
               )}
             </button>
+            {a.repeat && (
+              <button type="button" className="ffbtn" aria-label={a.repeat.label} title={`${a.repeat.label}: ${a.repeat.hint}`}
+                onClick={() => p.onRepeat(a)}>⏩</button>
+            )}
             {hasInfo && (
               <button type="button" className="infobtn" aria-label={`About ${a.label}`} aria-pressed={p.about === a.id}
                 onClick={() => p.onAbout(p.about === a.id ? null : a.id)}>ⓘ</button>

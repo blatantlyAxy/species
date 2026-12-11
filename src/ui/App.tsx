@@ -16,11 +16,11 @@ import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  exhaustionLoss, meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  actWhile, exhaustionLoss, foodState, meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, MeterAlert, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
-  TutorialState,
+  TutorialState, WhileResult,
 } from '../engine';
 
 type Screen =
@@ -469,7 +469,7 @@ function upkeepRules(species: SpeciesId, s: Stat): string[] {
   for (let k = 1; k <= 8; k++) {
     const u = statUpkeep(species, s, base + k);
     const per = k === 1 ? 'per point' : `per ${k} points`;
-    if (u.hunger > 0 && !seen.has('hunger')) { seen.add('hunger'); out.push(`+${u.hunger} Hunger each turn ${per}`); }
+    if (u.hunger > 0 && !seen.has('hunger')) { seen.add('hunger'); out.push(`+${u.hunger} Food used each turn ${per}`); }
     if (u.energy > 0 && !seen.has('energy')) { seen.add('energy'); out.push(`+${u.energy} Energy each turn ${per}`); }
     if (u.move > 0 && !seen.has('move')) { seen.add('move'); out.push(`+${u.move} Energy per move ${per}`); }
     if (u.growUp > 0 && !seen.has('growUp')) { seen.add('growUp'); out.push(`+${u.growUp} turn${u.growUp === 1 ? '' : 's'} to grow up ${per}`); }
@@ -480,7 +480,7 @@ function upkeepRules(species: SpeciesId, s: Stat): string[] {
 function upkeepSummary(species: SpeciesId, stats: Record<Stat, number>): string {
   const u = upkeepOf(species, stats);
   const parts: string[] = [];
-  if (u.hunger) parts.push(`+${u.hunger} Hunger each turn`);
+  if (u.hunger) parts.push(`+${u.hunger} Food used each turn`);
   if (u.energy) parts.push(`+${u.energy} Energy each turn`);
   if (u.move) parts.push(`+${u.move} Energy per move`);
   if (u.growUp) parts.push(`+${u.growUp} turn${u.growUp === 1 ? '' : 's'} to grow up`);
@@ -641,7 +641,7 @@ function Prep(p: {
 
 const BIRTH_ROW_HELP: Record<string, string> = {
   Season: 'When in the year you are born. The later the season, the sooner winter arrives.',
-  Start: 'How well set up you are. A strong start adds Health and Hunger relief; a weak one takes them away.',
+  Start: 'How well set up you are. A strong start adds Health and a fuller Food bar; a weak one takes them away.',
   Place: 'Where you begin and how many predators live nearby.',
 };
 
@@ -695,9 +695,12 @@ function Birth(p: {
 
 function Bar(p: { cls: string; label: string; value: number; max: number }) {
   const pct = Math.max(0, Math.min(100, (p.value / p.max) * 100));
+  const kind = p.cls.split(' ')[0];
   return (
     <div className={`bar ${p.cls}`}>
-      <span className="barlabel">{(p.cls === 'hp' || p.cls === 'hun' || p.cls === 'en') && <MeterIcon kind={p.cls} />}{p.label}</span>
+      <span className="barlabel">
+        {(kind === 'hp' || kind === 'food' || kind === 'en') && <MeterIcon kind={kind} food={kind === 'food' ? foodState(p.value) : undefined} />}{p.label}
+      </span>
       <div className="track"><div className="fill" style={{ width: `${pct}%` }} /></div>
       <span className="num">{p.value}/{p.max}</span>
     </div>
@@ -707,11 +710,11 @@ function Bar(p: { cls: string; label: string; value: number; max: number }) {
 function Chips(p: { a: Snap; b: Snap; hpCause?: string }) {
   // Each chip shows the change in the number on screen (arrow = direction) and is coloured by whether it is good or bad.
   const hp = p.b.hp - p.a.hp;
-  const hunger = p.a.satiety - p.b.satiety; // Hunger is the inverse of how full the animal is
+  const food = p.b.satiety - p.a.satiety;
   const energy = p.b.energy - p.a.energy;
   const items: { name: string; d: number; cls: string; good: boolean }[] = [
     { name: hp < 0 && p.hpCause ? `Health (${p.hpCause})` : 'Health', d: hp, cls: 'hp', good: hp > 0 },
-    { name: 'Hunger', d: hunger, cls: 'hun', good: hunger < 0 },
+    { name: 'Food', d: food, cls: 'food', good: food > 0 },
     { name: 'Energy', d: energy, cls: 'en', good: energy > 0 },
   ];
   if (p.a.herd !== p.b.herd) items.push({ name: 'Herd', d: p.b.herd - p.a.herd, cls: 'herd', good: p.b.herd > p.a.herd });
@@ -837,14 +840,16 @@ const FOE_SPRITE: Record<string, SpriteId> = { hawk: 'hawk', fox: 'fox', wolf: '
 const FOE_TAG: Record<string, string> = { hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival' };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
-function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void }) {
+function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; rolling?: boolean }) {
   const { view } = p;
   return (
     <div className="playbar" data-panel="topbar">
       <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
       <div className="where">
         <div className="place" title={view.blurb}>{view.locName}</div>
-        <div className="when">{view.seasonName} &middot; Turn {view.turn}/{view.maxTurns}</div>
+        <div className="when">
+          {view.seasonName} &middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : undefined}>{view.turn}</span>/{view.maxTurns}
+        </div>
       </div>
       <span className="goalpill" title={view.goalLine}>
         <span aria-hidden="true">{view.goalShort}</span><span className="srhead">Goal: {view.goalLine}</span>
@@ -856,11 +861,13 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
 }
 
 /**
- * The scene with Health and Hunger on its ground strip, the corner map, and the result of your last action
+ * The scene with Health and Food on its ground strip, the corner map, and the result of your last action
  * laid over it. The pixel scene draws more sky above its picture to fill a tall stage, so there is no flat empty band.
  */
 function EnvironmentPanel(p: {
   run: RunState; view: RunView; classic: boolean; mapAlert: 'wary' | 'dangerous' | null; onMap: () => void; result: ReactNode;
+  /** While the shortcut plays: which turn is passing (1 = the first) and how many will. */
+  ff?: { turn: number; of: number };
 }) {
   const { run, view } = p;
   const pixel = !p.classic && canDrawPixels();
@@ -889,7 +896,14 @@ function EnvironmentPanel(p: {
             {run.species === 'mouse' && view.nest && <span className="sprite small">🪺</span>}
           </div>
         )}
+        {p.ff && (
+          // time going by: a sun or a moon crosses the sky once for each turn that passes
+          <div className="ffsky" aria-hidden="true">
+            <span key={p.ff.turn} className={`ffarc ${p.ff.turn % 2 ? 'sun' : 'moon'}`}><span className="fforb" /></span>
+          </div>
+        )}
         <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} />
+        {p.ff && <div className="ffbadge" aria-hidden="true">⏩ Turn {p.ff.turn} of {p.ff.of}</div>}
         <SceneBars view={view} />
         {p.result}
       </div>
@@ -943,7 +957,7 @@ function MetersPanel(p: { view: RunView }) {
       )}
       <div className="hud">
         <Bar cls="hp" label="Health" value={view.hp} max={view.maxHp} />
-        <Bar cls="hun" label="Hunger" value={100 - view.satiety} max={100} />
+        <Bar cls={`food ${foodState(view.satiety)}`} label="Food" value={view.satiety} max={100} />
         <Bar cls="en" label="Energy" value={view.energy} max={100} />
         <Bar cls="safe" label="Safety" value={view.safety} max={100} />
       </div>
@@ -1050,6 +1064,47 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
   );
 }
 
+/** The shortcut being played: the run before it, what it did, and how far the playback has got (-1 = not yet the first turn). */
+interface FastForward { from: RunState; res: WhileResult; label: string; i: number; done: boolean }
+
+const FF_STEP_MS = 500; // each skipped turn takes half a second to go by
+
+/** "Energy 18 to 61, Food 70 to 52": the meters the shortcut moved, the one it was filling first. */
+function ffChanges(ff: FastForward): string {
+  const a = ff.from;
+  const b = ff.res.run;
+  const rows: [string, number, number][] = [
+    ['Energy', Math.round(a.energy), Math.round(b.energy)],
+    ['Food', Math.round(a.satiety), Math.round(b.satiety)],
+  ];
+  if (ff.res.meter === 'satiety') rows.reverse();
+  rows.push(['Health', Math.max(0, a.hp), Math.max(0, b.hp)]);
+  if (a.species === 'deer') rows.push(['Herd', a.herd, b.herd]);
+  const parts = rows.filter(([n, x, y], i) => i < 2 || x !== y).map(([n, x, y]) => `${n} ${x} to ${y}`);
+  return `${parts.join(', ')}.`;
+}
+
+/** The one card after the shortcut: how many turns went by, what changed, and why it stopped. */
+function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails: () => void }) {
+  const { ff } = p;
+  const n = ff.res.steps.length;
+  const end = ff.res.run.ended;
+  const stop = ff.res.stop;
+  const tone = end?.type === 'win' ? 'gold' : end?.type === 'death' || stop === 'hurt' || stop === 'loss' ? 'bad'
+    : stop === 'reached' || stop === 'limit' || end ? 'plain' : 'warn';
+  return (
+    <div className={`flashcard ffcard ${tone}`} role="status" aria-live="polite" onClick={p.onDismiss} data-panel="result">
+      <div className="flashtitle">⏩ {n} turn{n === 1 ? '' : 's'} passed</div>
+      <div className="resultline">{ffChanges(ff)}</div>
+      <div className={`ffwhy ${tone}`}>{ff.res.why}</div>
+      <div className="cardfoot">
+        <span className="cardhint small dim">Tap or press Enter to continue</span>
+        <button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); p.onDetails(); }}>Details</button>
+      </div>
+    </div>
+  );
+}
+
 /** A one-line first-time tip, near the Actions panel and never in the way of it. */
 function TipStrip(p: { text: string; onGotIt: () => void; onHide: () => void; onGuide: () => void }) {
   return (
@@ -1091,14 +1146,19 @@ function Play(p: {
   // sounds for the new turn, played once its result card has gone
   const nextSounds = useRef<ReturnType<typeof turnSounds>['next']>([]);
 
-  const cardPending = !!rep && rep.turn > 0 && acked < run.turnsTaken;
-  const shown = cardPending && held ? held : run;
+  // the "a while" shortcut as it plays, turn by turn, then its summary card
+  const [ff, setFf] = useState<FastForward | null>(null);
+  // how the shortcut's last turn sounds (the meal, a hurt, a death), played as its summary card lands
+  const ffEnd = useRef<ReturnType<typeof turnSounds>['now']>([]);
+
+  const cardPending = !ff && !!rep && rep.turn > 0 && acked < run.turnsTaken;
+  const shown = ff ? (ff.i < 0 ? ff.from : ff.res.steps[ff.i]) : cardPending && held ? held : run;
   const shownView = useMemo(() => getView(shown), [shown]);
 
   // first-time tips: the first triggered tip you have not seen, unless you turned tips off
   const tutorial = p.account.tutorial;
   const tipCtx = { run: shown, view: shownView, cardUp: cardPending };
-  const activeTip: TipId | null = tutorial.tipsOff ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
+  const activeTip: TipId | null = tutorial.tipsOff || ff ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
   const { onTipSeen } = p;
   // hurt, threat, death and victory cards wait for you, and so does the card that explains cards
   const hold = (!!rep && isNotable(rep, run.ended)) || activeTip === 'flashcard';
@@ -1115,6 +1175,51 @@ function Play(p: {
     nextSounds.current = sounds.next;
     p.onRun(after);
   }, [run, p, activeTip, onTipSeen]);
+
+  /** Rest, forage, graze or hunt turn after turn. Every turn is played and saved at once; the screen then plays them back. */
+  const startWhile = useCallback((a: Action) => {
+    if (!a.repeat || a.disabled || run.ended) return;
+    if (activeTip) onTipSeen(activeTip);
+    setPicking(null);
+    setSheet(null);
+    setAbout(null);
+    setHeld(null);
+    const res = actWhile(run, a.id);
+    if (!res.steps.length) return;
+    const instant = prefersReducedMotion();
+    setFf({ from: run, res, label: a.repeat.label, i: instant ? res.steps.length - 1 : -1, done: instant });
+    // what the last turn brought (a predator's cry, a windfall) sounds once the summary has gone
+    const lastSounds = turnSounds(res.steps[res.steps.length - 2] ?? run, res.run);
+    ffEnd.current = lastSounds.now;
+    nextSounds.current = lastSounds.next;
+    p.onRun(res.run);
+  }, [run, p, activeTip, onTipSeen]);
+
+  const skipFf = useCallback(() => setFf((f) => (f && !f.done ? { ...f, i: f.res.steps.length - 1, done: true } : f)), []);
+
+  const dismissFf = useCallback(() => {
+    setAcked(run.turnsTaken);
+    setFf(null);
+  }, [run.turnsTaken]);
+
+  const ffDone = !!ff?.done;
+  useEffect(() => {
+    if (!ffDone || !ffEnd.current.length) return;
+    playSequence(ffEnd.current);
+    ffEnd.current = [];
+  }, [ffDone]);
+
+  // play the shortcut back: one turn every FF_STEP_MS, each with a rush of air, then stop on the last
+  useEffect(() => {
+    if (!ff || ff.done) return;
+    playSfx('whoosh');
+    const t = setTimeout(() => setFf((f) => {
+      if (!f || f.done) return f;
+      const last = f.res.steps.length - 1;
+      return f.i + 1 >= last ? { ...f, i: last, done: true } : { ...f, i: f.i + 1 };
+    }), FF_STEP_MS);
+    return () => clearTimeout(t);
+  }, [ff]);
 
   const choose = useCallback((a: Action) => {
     if (a.disabled) return;
@@ -1135,10 +1240,10 @@ function Play(p: {
   useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
 
   useEffect(() => {
-    if (cardPending || !nextSounds.current.length) return;
+    if (cardPending || ff || !nextSounds.current.length) return;
     playSequence(nextSounds.current);
     nextSounds.current = [];
-  }, [cardPending]);
+  }, [cardPending, ff]);
 
   // quiet cards fade by themselves
   useEffect(() => {
@@ -1173,6 +1278,16 @@ function Play(p: {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (ff && !sheet) {
+        // while the shortcut plays, Enter, Space or Esc skips to its end; on the summary they go on
+        const onControl = e.target instanceof window.Element && !!e.target.closest('button, a, input, select, textarea');
+        if ((e.key === 'Enter' || e.key === ' ') && onControl) return;
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+          e.preventDefault();
+          if (ff.done) dismissFf(); else skipFf();
+        }
+        return;
+      }
       if (sheet) {
         // a sheet takes the keyboard: Esc closes it, and nothing behind it reacts
         if (e.key === 'Escape') { e.preventDefault(); setSheet(null); }
@@ -1209,17 +1324,24 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss]);
+  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf]);
 
   const mapAlert = shownView.neighbours.some((n) => n.danger === 'dangerous') ? 'dangerous'
     : shownView.neighbours.some((n) => n.danger === 'wary') ? 'wary' : null;
-  const threat = !cardPending && run.event?.kind === 'threat';
-  const canTravel = !cardPending && !run.ended && view.actions.some((a) => a.id === 'travel' && !a.disabled);
+  const threat = !cardPending && !ff && run.event?.kind === 'threat';
+  const canTravel = !cardPending && !ff && !run.ended && view.actions.some((a) => a.id === 'travel' && !a.disabled);
 
   let head: ReactNode = null;
   let body: ReactNode;
   let dockClass = 'actions';
-  if (cardPending) {
+  if (ff && !ff.done) {
+    dockClass += ' hascard';
+    head = <span>⏩ {ff.label}…</span>;
+    body = <button className="btn center wide" onClick={skipFf}>Skip to the end</button>;
+  } else if (ff) {
+    dockClass += ' hascard';
+    body = <button className="btn center wide primary" autoFocus onClick={dismissFf}>Continue</button>;
+  } else if (cardPending) {
     dockClass += ' hascard';
     body = (
       <button className={`btn center wide ${hold ? 'primary' : ''}`} onClick={() => dismiss()}>
@@ -1253,19 +1375,21 @@ function Play(p: {
   } else {
     if (!p.account.settings.actionList) dockClass += ' grid2';
     head = hintLine(view.actions, about, threat);
-    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} />;
+    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} onRepeat={startWhile} />;
   }
 
   return (
     <div className="screen playshell">
-      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide}
-        status={<StatusButton view={view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
+      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide} rolling={!!ff && !ff.done}
+        status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
-          result={cardPending && (
-            <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
-          )} />
+          ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined}
+          result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
+            : cardPending && (
+              <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
+            )} />
         {activeTip && (
           <TipStrip text={tipText(activeTip, tipCtx)} onGotIt={() => onTipSeen(activeTip)} onHide={p.onHideTips} onGuide={p.onGuide} />
         )}

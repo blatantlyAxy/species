@@ -11,7 +11,7 @@
   --bad: #ff6b6b;
   --warn: #ffb04e;
   --hp: #ff6b6b;
-  --hun: #e5533d;
+  --food: var(--good);
   --en: #5ec2ff;
   --safe: #8ee08e;
   color-scheme: dark;
@@ -173,7 +173,11 @@ p { margin: 0 0 8px; line-height: 1.45; }
 }
 .bar .fill { height: 100%; background-image: repeating-linear-gradient(90deg, currentColor 0 7px, rgba(0,0,0,0.5) 7px 8px); transition: width 0.25s steps(8); }
 .bar.hp { color: var(--hp); }
-.bar.hun { color: var(--hun); }
+.bar.food, .scenebar.food { color: var(--good); }
+.bar.food.hungry, .scenebar.food.hungry { color: var(--warn); }
+.bar.food.starving, .scenebar.food.starving { color: var(--bad); }
+/* starving: the Food bar blinks, like the Status dot does when something is about to kill you */
+.bar.food.starving .fill, .scenebar.food.starving .sbfill { animation: alertpulse 0.8s steps(2) infinite; }
 .bar.en { color: var(--en); }
 .bar.safe { color: var(--safe); }
 .bar .num { text-align: right; color: var(--dim); }
@@ -442,7 +446,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .preppane[hidden] { display: none; }
 .srhead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* v1.3: one screen. The scene fills the space, Health and Hunger sit on its ground, the map in its corner,
+/* v1.3: one screen. The scene fills the space, Health and Food sit on its ground, the map in its corner,
    the result of an action is laid over it, and the details open in sheets over the Play screen. */
 .playshell { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
 .playshell > * { flex: none; }
@@ -481,7 +485,6 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .scenebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; padding: 2px 6px;
   border-radius: 4px; background: rgba(12, 14, 21, 0.78); font-size: 10px; font-weight: bold; letter-spacing: 0.04em; text-transform: uppercase; }
 .scenebar.hp { color: var(--hp); }
-.scenebar.hun { color: var(--hun); }
 .sbtrack { height: 6px; border-radius: 2px; background: #0c0e15; overflow: hidden; }
 .sbfill { display: block; height: 100%; background: currentColor; transition: width 0.25s steps(8); }
 .sbnum { color: var(--ink); min-width: 2ch; text-align: right; }
@@ -493,7 +496,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .cornermap .mlabel, .cornermap .mcompass { display: none; }
 .cornermap > .tabdot { position: absolute; top: 3px; right: 3px; margin: 0; }
 
-/* the card hangs from the top of the stage: on a tall screen it sits in the sky, and the picture and its Health and Hunger bars stay in view */
+/* the card hangs from the top of the stage: on a tall screen it sits in the sky, and the picture and its Health and Food bars stay in view */
 .scenestage > .flashcard { position: absolute; left: 6px; right: 6px; top: 6px; z-index: 3; height: auto; max-height: calc(100% - 12px);
   padding: 8px 10px; gap: 4px; overflow-y: auto; }
 .flashcard .resultline { font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -538,6 +541,34 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 /* after the grid2 rules, at their specificity: room for the ⓘ, and smaller labels on narrow phones */
 .playshell .actions .dockcell.hasinfo > .btn { padding-right: 32px; }
 @media (max-width: 380px) { .playshell .actions.grid2 .btn { font-size: 12.5px; padding: 8px; } .playshell .actions .dockcell.hasinfo > .btn { padding-right: 30px; } }
+
+/* ---- the "a while" shortcut (1.8): a ⏩ beside the ⓘ, then turns going by in fast forward ---- */
+.ffbtn { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 28px; height: 28px; padding: 0;
+  border: 2px solid var(--bezel-hi); border-radius: 6px; background: #0f111a; color: var(--accent); font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
+.dockcell.hasinfo > .ffbtn { right: 32px; }
+.ffbtn:hover, .ffbtn:focus-visible { border-color: var(--accent); outline: none; }
+.playshell .actions .dockcell.hasrepeat > .btn { padding-right: 36px; }
+.playshell .actions .dockcell.hasrepeat.hasinfo > .btn { padding-right: 62px; }
+@media (max-width: 380px) { .playshell .actions .dockcell.hasrepeat.hasinfo > .btn { padding-right: 58px; } }
+
+/* a sun or a moon crosses the sky once for each turn that goes by; the sky dims a little while it plays */
+.ffsky { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; background: rgba(8, 10, 30, 0.22); }
+.ffarc { position: absolute; left: 50%; bottom: 22%; width: 0; height: 0; animation: ffsweep 0.5s linear both; }
+.fforb { position: absolute; left: -9px; top: calc(-34cqw - 9px); width: 18px; height: 18px; border-radius: 50%; }
+.ffarc.sun .fforb { background: #ffd34e; box-shadow: 0 0 0 3px rgba(255, 211, 78, 0.35), 0 0 14px 4px rgba(255, 176, 78, 0.55); }
+.ffarc.moon .fforb { background: #e8ecff; box-shadow: inset -5px -2px 0 #b9c0e0, 0 0 10px 2px rgba(200, 210, 255, 0.4); }
+@keyframes ffsweep { 0% { transform: rotate(-80deg); } 100% { transform: rotate(80deg); } }
+.ffbadge { position: absolute; top: 6px; right: 6px; z-index: 2; padding: 3px 8px; border: 2px solid #0c0e15; border-radius: 6px;
+  background: rgba(15, 17, 26, 0.86); color: var(--accent); font-size: 12px; font-weight: bold; letter-spacing: 0.04em; }
+.turnroll { display: inline-block; animation: turnroll 0.3s steps(3) both; }
+@keyframes turnroll { 0% { transform: translateY(-80%); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.ffcard .ffwhy { font-size: 12px; color: var(--dim); }
+.ffcard .ffwhy.warn { color: var(--warn); }
+.ffcard .ffwhy.bad { color: #ff9c9c; }
+@media (prefers-reduced-motion: reduce) {
+  .ffarc, .turnroll, .bar.food.starving .fill, .scenebar.food.starving .sbfill { animation: none; }
+  .ffarc { transform: rotate(0deg); }
+}
 
 /* ---- hidden species found (1.5): a full-screen moment between the end of a life and its results ---- */
 .screen.reveal {

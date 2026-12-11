@@ -3,6 +3,7 @@ import {
   LOCATIONS, LOC_IDS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
   NAME_IDEAS, NAME_MAX, cleanName, exhaustionLoss, finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun,
   suggestName, triggeredTips,
+  CAUGHT_PENALTY, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
 
@@ -358,4 +359,117 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   if (pixelRuns('I').length === 0) fail('a letter should draw something');
 }
 
-console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings, sound, illustrated map, pixel font');
+// --- 1.8.0: tester feedback. Food bar states, livelier quiet turns, caught resting, the ⏩ shortcut, older saves ---
+{
+  eq([foodState(100), foodState(30), foodState(29), foodState(15), foodState(14), foodState(0)],
+    ['fed', 'fed', 'hungry', 'hungry', 'starving', 'starving'], 'Food bar states');
+  eq(SEASON_LEN, 6, 'six turns a season');
+  eq([SPECIES.mouse.maxAge, SPECIES.deer.maxAge, SPECIES.wolf.maxAge], [24, 30, 30], 'shorter lives');
+  for (const sp of ['mouse', 'deer', 'wolf'] as const) {
+    const d = SPECIES[sp];
+    if (!(d.adultAt < d.elderAt && d.elderAt < d.maxAge)) fail(`${sp}: life stages out of order`);
+  }
+
+  const life = (sp: 'mouse' | 'deer' | 'wolf', seed: number, traits: string[] = []): RunState =>
+    ({ ...startRun(createAccount(), sp, {}, traits as any, rollBirth(sp, seed), seed).run, event: null });
+
+  // quiet turns: long runs of nothing happening should be rare now
+  {
+    let quiet = 0; let turns = 0; let longest = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      let r = life('mouse', seed);
+      let streak = 0;
+      for (let t = 0; t < 20 && !r.ended; t++) {
+        r = act(r, r.event?.kind === 'threat' ? 'hide' : t % 2 ? 'rest' : 'forage');
+        turns++;
+        if (!r.event || r.event.kind === 'quiet') { quiet++; streak++; longest = Math.max(longest, streak); } else streak = 0;
+      }
+    }
+    if (quiet / turns > 0.45) fail(`too many quiet turns: ${Math.round((quiet / turns) * 100)}%`);
+    if (longest > 6) fail(`a run of ${longest} quiet turns`);
+  }
+
+  // caught resting: a threat on a Rest turn may catch you asleep; then there is no bolting, and Keen Nose always wakes you
+  {
+    for (const pid of Object.keys(PREDATORS)) {
+      const w = wakeChance(life('mouse', 3), PREDATORS[pid as keyof typeof PREDATORS]);
+      if (!(w >= 10 && w <= 95)) fail(`wake chance out of range for ${pid}: ${w}`);
+    }
+    let caught = 0; let woke = 0; let nosed = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const r = act(life('mouse', seed), 'rest');
+      if (r.event?.kind === 'threat') {
+        const ids = getActions(r).map((a) => a.id);
+        if (r.event.caught) {
+          caught++;
+          if (ids.includes('bolt')) fail('a mouse caught resting cannot bolt');
+          if (!r.event.text.includes('wake too late')) fail('the event should say you woke too late');
+        } else if (r.event.text.includes('You wake in time')) {
+          woke++;
+          if (!ids.includes('bolt')) fail('a mouse that wakes in time can still bolt');
+        }
+      }
+      const k = act(life('mouse', seed, ['keen_nose']), 'rest');
+      if (k.event?.kind === 'threat') {
+        if (k.event.caught) fail('Keen Nose always wakes you');
+        if (!k.event.text.includes('keen nose')) fail('the event should credit Keen Nose');
+        nosed++;
+      }
+      // a threat on any other turn never catches you
+      const f = act(life('mouse', seed), 'forage');
+      if (f.event?.caught) fail('only a rest can be caught out');
+    }
+    if (!caught || !woke || !nosed) fail(`caught resting should happen both ways: caught ${caught}, woke ${woke}, keen nose ${nosed}`);
+    if (CAUGHT_PENALTY <= 0) fail('being caught should cost something');
+  }
+
+  // the shortcut: ordinary turns, played until the meter is back to about 60 or anything happens; a threat is never answered
+  {
+    const stops = new Set<string>();
+    for (let seed = 1; seed <= 200; seed++) {
+      for (const [id, start] of [['rest', { energy: 15, satiety: 90 }], ['forage', { satiety: 25, energy: 90 }]] as const) {
+        const r0 = { ...life(seed % 3 ? 'mouse' : 'deer', seed), safety: 90, ...start };
+        if (!getActions(r0).find((a) => a.id === id)?.repeat) fail(`${id} should offer its shortcut below ${WHILE_TARGET}`);
+        const res = actWhile(r0, id);
+        stops.add(res.stop);
+        if (!res.steps.length || res.steps.length > WHILE_MAX) fail(`${id}: ${res.steps.length} turns`);
+        if (res.run !== res.steps[res.steps.length - 1]) fail('the result is the last turn');
+        res.steps.forEach((s, i) => {
+          if (s.turnsTaken !== r0.turnsTaken + i + 1) fail('one turn per step');
+          if (s.report?.actionId !== id) fail(`every step is a ${id}: ${s.report?.actionId}`);
+          if (s.report?.threat) fail('the shortcut never answers a threat');
+          if (i < res.steps.length - 1 && s.event && s.event.kind !== 'quiet') fail('it stops on the first event');
+        });
+        const meter = id === 'rest' ? 'energy' : 'satiety';
+        if (res.stop === 'reached' && res.run[meter] < WHILE_TARGET) fail('reached means back to the target');
+        if (res.stop !== 'reached' && res.stop !== 'ended' && res.steps.length < WHILE_MAX && !res.why.startsWith('Stopped early')) fail('an early stop says so: ' + res.why);
+        if (res.stop === 'threat' && res.run.event?.kind !== 'threat') fail('a threat stop leaves the threat waiting');
+        // the same turns, one at a time, end in the same place: the shortcut is only a faster way to play them
+        let manual: RunState = r0;
+        for (let i = 0; i < res.steps.length; i++) manual = act(manual, id);
+        eq(manual, res.run, 'the shortcut plays exactly the turns you would have played');
+      }
+    }
+    for (const s of ['reached', 'threat', 'event']) if (!stops.has(s)) fail(`the shortcut should sometimes stop with ${s}`);
+    const full = { ...life('mouse', 7), energy: 80 };
+    if (getActions(full).find((a) => a.id === 'rest')?.repeat) fail('no shortcut when the meter is already above the target');
+    eq(actWhile(full, 'travel').stop, 'unavailable', 'only rest and eating repeat');
+    const threatened = { ...life('mouse', 7), energy: 20, event: { id: 'fox_stalk', name: 'Fox', text: 'A fox.', kind: 'threat' as const, pred: 'fox' as const } };
+    if (getActions(threatened).some((a) => a.repeat)) fail('no shortcut during a threat');
+  }
+
+  // older saves: a life saved under the 8-turn seasons is moved onto the 6-turn calendar once, with its age scaled
+  {
+    const r = life('deer', 9);
+    const old = JSON.parse(JSON.stringify({ ...r, rules: undefined, startOffset: 16, age: 20, birth: r.birth ? { ...r.birth, startOffset: 16 } : r.birth }));
+    const n = normalizeRun(old)!;
+    eq([n.startOffset, n.age, n.rules], [START_OFFSETS[2], 15, RULES_VERSION], 'an 8-turn-season life moves to the new calendar');
+    if (n.birth) eq(n.birth.startOffset, START_OFFSETS[2], 'its birth row moves too');
+    const again = normalizeRun(JSON.parse(JSON.stringify(n)))!;
+    eq([again.startOffset, again.age], [n.startOffset, n.age], 'a migrated life is not moved twice');
+    const elder = normalizeRun(JSON.parse(JSON.stringify({ ...r, rules: undefined, age: 39 })))!;
+    if (elder.age >= SPECIES.deer.maxAge) fail('an old life is not ended by the move');
+  }
+}
+
+console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings, sound, illustrated map, pixel font, 1.8 food bar, quiet turns, caught resting, shortcut, save move');

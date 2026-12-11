@@ -60,7 +60,7 @@ export interface PredatorDef {
 }
 
 export type EventKind = 'threat' | 'windfall' | 'weather' | 'hazard' | 'social' | 'sight' | 'quiet';
-export type EventEffect = 'cold' | 'rain' | 'sick' | 'mate' | 'witness' | 'howl' | 'tracks' | 'sun';
+export type EventEffect = 'cold' | 'rain' | 'sick' | 'mate' | 'witness' | 'howl' | 'tracks' | 'sun' | 'scent' | 'snack' | 'mist';
 
 export interface EventDef {
   id: string;
@@ -84,6 +84,8 @@ export interface ActiveEvent {
   kind: EventKind;
   pred?: PredatorId;
   warned?: boolean;
+  /** The threat came on a Rest turn and the animal woke too late: no running, and worse odds. Since 1.8. */
+  caught?: boolean;
 }
 
 export interface BirthRoll {
@@ -189,6 +191,10 @@ export interface RunState {
   exhaustion?: number;
   /** Rest turns taken this life. A life that ends with none reveals the mayfly. Missing on runs saved before 1.4. */
   rests?: number;
+  /** Turns in a row that brought no event. Each one makes an event likelier next turn. Since 1.8. */
+  quietStreak?: number;
+  /** Which turn rules the run was made under: 2 = six-turn seasons (1.8). Missing on runs saved before 1.8. */
+  rules?: number;
 }
 
 export interface Perk {
@@ -197,7 +203,7 @@ export interface Perk {
   text: string;
 }
 
-export type TipId = 'first_turn' | 'meter_low' | 'predator' | 'flashcard' | 'travel' | 'hurt' | 'season';
+export type TipId = 'first_turn' | 'meter_low' | 'predator' | 'flashcard' | 'travel' | 'hurt' | 'season' | 'shortcut';
 
 /** Everything the tutorial remembers. Lives on the account, so it carries across lives and species. */
 export interface TutorialState {
@@ -243,6 +249,8 @@ export interface Action {
   hint?: string;
   disabled?: string;
   targets?: { id: string; label: string }[];
+  /** The "a while" shortcut for this action, when it has one now (Rest, Forage, Graze or Hunt small prey). Since 1.8. */
+  repeat?: { label: string; hint: string };
 }
 
 export interface Neighbour {
