@@ -381,7 +381,7 @@ Each species has a one-sentence win condition.
 
 **Save code** — Your account as one line of text starting with `SPECIES1.`, copied from Settings. Loading one replaces the progress on that device. It does not include a life in progress.
 
-**Play log** — A detailed turn-by-turn record of each of the last 5 lives (choices, greyed-out actions and why, dice rolls and odds, meters, events, predators, the ending), kept on the device. Sent only when the player presses Send log on the feedback screen (added in 1.9.0).
+**Play log** — A detailed turn-by-turn record of each of the last 5 lives (choices, greyed-out actions and why, dice rolls and odds, meters, events, predators, the ending), kept on the device. Sent only when the player presses Send log on the feedback screen (added in 1.9.0). From 1.9.1 Send log uploads it to the game's server, which answers with a reference code (like K7Q-4MX) and deletes the log after 90 days; Share log and Copy log are the other ways.
 
 **Youth deaths** — A count on the account of lives that ended in death before adulthood, as any species. Three reveal the mayfly.
 

@@ -1128,24 +1128,50 @@ console.log('flash screens seen:', flashes);
   }
   if (!lives[0].head.some((l) => l.includes('Settings: sound'))) throw new Error('log header should carry the settings');
 
-  // the feedback screen offers it, and Send log hands it to the share sheet as a file
+  // the feedback screen offers it; Send log uploads it to the game's server and shows a reference code
   await clickLabel('Menu');
   await clickText('Send feedback');
   if (!has("Send a life's log") || !has('Pip') || !has('in progress')) throw new Error('feedback screen should list the logged life');
+  if (!has('deleted after 90 days')) throw new Error('the log box should say how long a sent log is kept');
   await typeIntoArea(document.querySelector('textarea.fbtext') as HTMLTextAreaElement, 'never found a mate');
+  const g = globalThis as any;
+  const realFetch = g.fetch;
+  const posts: { url: string; body: any }[] = [];
+  let answer: () => Response = () => new Response(JSON.stringify({ code: 'K7Q-4MX' }), { status: 201 });
+  g.fetch = async (url: string, init: any) => { posts.push({ url: String(url), body: JSON.parse(init.body) }); return answer(); };
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await clickText('Send log');
+  await settle();
+  if (posts.length !== 1 || !posts[0].url.endsWith('/api/log')) throw new Error('Send log should post the log once: ' + JSON.stringify(posts.map((p) => p.url)));
+  const up = posts[0].body;
+  if (!up.log.includes('-- Turn 1 --') || !up.log.includes("Player's note: [Idea] never found a mate") || !up.log.startsWith('Species play log')) {
+    throw new Error('the uploaded log should hold the turns and the note');
+  }
+  if (up.species !== 'mouse' || up.turns !== 1 || up.note !== '[Idea] never found a mate' || typeof up.version !== 'string') throw new Error('upload details wrong: ' + JSON.stringify({ ...up, log: undefined }));
+  if (!has('Your reference code is K7Q-4MX') || !has('Copy code')) throw new Error('Send log should show the reference code');
+  if (!has('sent K7Q-4MX') || loggedLives()[0].sent?.[0] !== 'K7Q-4MX') throw new Error('the life should remember it was sent');
+  // a refusal or no connection offers the other ways
+  answer = () => new Response(JSON.stringify({ error: 'too many' }), { status: 429 });
+  await clickText('Send log');
+  await settle();
+  if (!has('taking no more logs') || !has('share or copy the log instead') || has('Copy code')) throw new Error('a refused upload should say so and offer share or copy');
+  g.fetch = async () => { throw new TypeError('network down'); };
+  await clickText('Send log');
+  await settle();
+  if (!has('could not reach the server')) throw new Error('a failed upload should say so');
+  g.fetch = realFetch;
+  // Share log still hands it to the share sheet as a file
   const nav = globalThis.navigator as any;
   const shared: any[] = [];
   nav.canShare = () => true;
   nav.share = async (d: any) => { shared.push(d); };
-  await clickText('Send log');
-  if (shared.length !== 1 || !shared[0].files?.[0]?.name.startsWith('species-log-mouse')) throw new Error('Send log should share a log file');
+  await clickText('Share log');
+  if (shared.length !== 1 || !shared[0].files?.[0]?.name.startsWith('species-log-mouse')) throw new Error('Share log should share a log file');
   const sent = await shared[0].files[0].text();
-  if (!sent.includes('-- Turn 1 --') || !sent.includes("Player's note: [Idea] never found a mate") || !sent.includes('Species play log')) {
-    throw new Error('the shared log should hold the turns and the note');
-  }
-  if (!has('Sent to the app you picked')) throw new Error('Send log should confirm');
+  if (!sent.includes('-- Turn 1 --') || !sent.includes("Player's note: [Idea] never found a mate")) throw new Error('the shared log should hold the turns and the note');
+  if (!has('Sent to the app you picked')) throw new Error('Share log should confirm');
   nav.share = async () => { const e = new Error('cancel'); e.name = 'AbortError'; throw e; };
-  await clickText('Send log');
+  await clickText('Share log');
   if (!has('Not sent.')) throw new Error('a cancelled share should say so');
   delete nav.share; delete nav.canShare;
   await clickText('Clear logs');

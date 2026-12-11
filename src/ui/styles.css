@@ -324,6 +324,8 @@ td.num, th.num { text-align: right; }
 .logsend { border-top: 2px solid var(--bezel-hi); padding-top: 12px; margin-top: 4px; }
 .fbsub { font-weight: bold; color: var(--ink); }
 .loglist { gap: 6px; }
+.logalt { gap: 8px; }
+.logalt .btn { flex: 1 1 0; }
 .logpick { text-align: left; border-radius: 8px; font-size: 12px; white-space: normal; }
 a.btn { text-decoration: none; display: block; }
 a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); }

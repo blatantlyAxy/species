@@ -30,6 +30,8 @@ export interface LifeLog {
   lastTurn: number;
   /** How the life ended, once it has. */
   end?: string;
+  /** Reference codes this log was sent under (1.9.1), oldest first. */
+  sent?: string[];
 }
 
 interface LogStore {
@@ -62,6 +64,15 @@ function writeStore(s: LogStore): void {
 /** The lives on record, newest first. */
 export function loggedLives(): LifeLog[] {
   return readStore().lives.slice().reverse();
+}
+
+/** Note that a life's log was sent and got this reference code. */
+export function markLogSent(id: string, code: string): void {
+  const s = readStore();
+  const l = s.lives.find((x) => x.id === id);
+  if (!l) return;
+  l.sent = [...(l.sent ?? []), code].slice(-5);
+  writeStore(s);
 }
 
 export function clearLogs(): void {
@@ -309,7 +320,8 @@ export function lifeTitle(l: LifeLog): string {
   const when = new Date(l.started);
   const at = Number.isNaN(when.getTime()) ? '' : ` · ${when.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
   const how = l.end ? l.end.split(':')[0].replace('old_age', 'old age') : 'in progress';
-  return `${sp}${l.name ? ` ${l.name}` : ''} · ${l.lastTurn} turns · ${how}${at}`;
+  const sent = l.sent?.length ? ` · sent ${l.sent[l.sent.length - 1]}` : '';
+  return `${sp}${l.name ? ` ${l.name}` : ''} · ${l.lastTurn} turns · ${how}${at}${sent}`;
 }
 
 /** The whole log of one life as text, with the player's note on top if they wrote one. */

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.1 (11 Dec 2026)
+
+Send log now sends the log in one tap, straight to the game's own server.
+
+- **One tap to send.** On the feedback screen, Send log uploads the life you picked (with anything you typed as feedback on top) to the game's server and shows a short reference code like K7Q-4MX, with Copy code. The life in the list then shows "sent" and its code, so you can quote it.
+- **The other ways stay.** If you are offline, the server is busy or the upload fails, the game says so and Share log (your share sheet, or save and copy for an email) and Copy log are right there.
+- **What the server keeps.** Only the log and its species, version, turn count, ending and the first words of your note. It is deleted after 90 days. Your network address is not stored: a scrambled form of it is kept for an hour or two, only to stop one device sending more than 10 logs an hour. The whole server takes at most 300 logs a day and keeps at most 5,000.
+- **For the developer.** The Worker now runs code: `POST /api/log` takes a log, and a private page at `/logs` lists and shows them, behind the `LOG_ADMIN_KEY` secret (see README). The logs live in one Durable Object, so there is nothing to create in the dashboard.
+- The offline cache never stores the log service or the reader page.
+
 ## 1.9.0 (11 Dec 2026)
 
 A play log you can send with your feedback, so a strange life can be traced turn by turn.
