@@ -1,11 +1,21 @@
 import { useEffect, useId, useRef } from 'react';
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode } from 'react';
 import { meterAlerts } from '../engine';
 import type { Action, MeterAlert, RunView } from '../engine';
 import { Minimap } from './Minimap';
 
 // Pieces of the one-screen Play screen (v1.3): the Status button, the bars and map drawn over the scene,
 // the sheets that hold the details, and the action dock.
+
+/**
+ * A report line for the turn's card, without the meter sums it ends with ("You eat well. Hunger -22, Energy -5."
+ * becomes "You eat well."). The card's chips already show what the whole turn did to each meter, after time passing
+ * and after meters stop at their limits, so the action's own sums there would disagree with them. The Log keeps them.
+ */
+export function cardLine(text: string): string {
+  const words = text.replace(/\s*(?:(?:Health|Hunger|Energy|Safety) [+-]\d+(?:, |\.$))+$/, '').trim();
+  return words || text;
+}
 
 /**
  * A panel that slides over the Play screen below the top bar. Esc and the close button shut it. Focus moves to
@@ -87,7 +97,7 @@ export function CornerMap(p: { view: RunView; emoji: string; alert: 'wary' | 'da
 
 /** The bottom of the Play screen: a line for hints and notes, the Log button, and the actions (or the result's Continue). */
 export function Dock(p: {
-  head: ReactNode; onLog: () => void; actionsClass: string; minHeight?: number; actionsRef: Ref<HTMLDivElement>; children: ReactNode;
+  head: ReactNode; onLog: () => void; actionsClass: string; children: ReactNode;
 }) {
   return (
     <div className="dock">
@@ -95,7 +105,7 @@ export function Dock(p: {
         <span className="dockhint" aria-live="polite">{p.head}</span>
         <button type="button" className="linkbtn logbtn" onClick={p.onLog}>Log</button>
       </div>
-      <div className={p.actionsClass} data-panel="actions" ref={p.actionsRef} style={p.minHeight ? { minHeight: p.minHeight } : undefined}>
+      <div className={p.actionsClass} data-panel="actions">
         {p.children}
       </div>
     </div>

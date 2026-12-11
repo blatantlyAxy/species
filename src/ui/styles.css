@@ -457,6 +457,10 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .scenestage { position: relative; min-height: 96px; min-height: calc(100cqw * 60 / 160); display: flex; flex-direction: column; justify-content: flex-end;
   overflow: hidden; background: #0f111a; }
 .scenestage > .pixelwrap { flex: none; border: none; }
+/* a filling scene lies on the stage floor and draws its own sky up to the top, so it never sets the stage's height
+   (which would make the stage and the sky grow each other); the stage is at least as tall as the picture */
+.scenestage > .pixelwrap.fill { position: absolute; left: 0; right: 0; bottom: 0; }
+.scene.haspixel > .scenestage { min-height: calc(100cqw * 64 / 160); }
 .scenestage > .sprites { flex: none; height: 84px; margin: 0 0 26px; }
 .scenebars { position: absolute; left: 4px; right: 4px; bottom: 3px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; z-index: 1; }
 .scenebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; padding: 2px 6px;
@@ -474,7 +478,8 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .cornermap .mlabel { display: none; }
 .cornermap > .tabdot { position: absolute; top: 3px; right: 3px; margin: 0; }
 
-.scenestage > .flashcard { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 3; height: auto; max-height: calc(100% - 12px);
+/* the card hangs from the top of the stage: on a tall screen it sits in the sky, and the picture and its Health and Hunger bars stay in view */
+.scenestage > .flashcard { position: absolute; left: 6px; right: 6px; top: 6px; z-index: 3; height: auto; max-height: calc(100% - 12px);
   padding: 8px 10px; gap: 4px; overflow-y: auto; }
 .flashcard .resultline { font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .flashcard .cardfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -496,7 +501,8 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .infobtn:hover, .infobtn:focus-visible, .infobtn[aria-pressed="true"] { color: var(--accent); outline: none; }
 .infobtn:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .actions .endline { margin: 0; }
-.playshell .actions.hascard { display: flex; flex-direction: column; justify-content: flex-end; }
+/* while the card is up the dock holds only Continue, so it shrinks and the scene takes the room */
+.playshell .actions.hascard { display: flex; flex-direction: column; }
 
 .sheet { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--panel);
   border: 3px solid var(--bezel); border-radius: 8px; box-shadow: 0 8px 0 #0c0e15; animation: sheetin 0.16s ease-out both; }

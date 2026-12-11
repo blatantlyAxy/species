@@ -338,8 +338,81 @@ function backdrop(c: Canvas, spec: SceneSpec) {
   }
 }
 
-/** Draw the whole scene for one frame. */
-export function drawScene(spec: SceneSpec): Frame {
+/** The most sky rows drawn above the picture, so a very tall screen doesn't make an endless canvas. */
+export const SKY_MAX = 240;
+
+/** Mix two packed colours: t = 0 gives a, t = 1 gives b. */
+function mix(a: number, b: number, t: number): number {
+  const ch = (c: number, s: number) => (c >>> s) & 0xff;
+  const m = (s: number) => Math.round(ch(a, s) + (ch(b, s) - ch(a, s)) * t) << s;
+  return ((0xff << 24) | m(16) | m(8) | m(0)) >>> 0;
+}
+
+/**
+ * Sky above the picture, for screens taller than the picture's own shape. It deepens in dithered bands toward
+ * the top and carries a few clouds and birds, so a tall screen shows more sky instead of a flat colour.
+ */
+function upperSky(c: Canvas, spec: SceneSpec, rows: number) {
+  const look = LOOKS[spec.biome][((spec.season % 4) + 4) % 4];
+  const r = rng(hash(`${spec.place}/sky`));
+  const top = rgb(look.sky[0]);
+  const deep = mix(top, rgb('#3a4a78'), 0.22);
+  const bands = 4;
+  // the band just above the picture is the picture's own top colour; each band higher is a little deeper,
+  // with a checker seam between bands like the picture's own sky
+  for (let y = 0; y < rows; y++) {
+    const f = ((rows - y) / rows) * bands;
+    const band = Math.min(bands - 1, Math.floor(f));
+    const seam = f - Math.floor(f) > 0.85 ? Math.min(bands - 1, band + 1) : band;
+    const plain = mix(top, deep, band / (bands - 1));
+    const dith = mix(top, deep, seam / (bands - 1));
+    for (let x = 0; x < c.w; x++) c.set(x, y, (x + y) % 2 === 0 ? dith : plain);
+  }
+  const winter = spec.season === 3;
+  const white = rgb('#ffffff');
+  const shade = mix(top, white, 0.55);
+  // clouds: one for about every 26 rows, each a soft stack of white bars
+  for (let i = 0; i < Math.max(1, Math.floor(rows / 26)); i++) {
+    const cx = Math.floor(r() * 130) - 4; const cy = 4 + Math.floor(r() * Math.max(1, rows - 14));
+    const w = 14 + Math.floor(r() * 16);
+    c.rect(cx + 4, cy, w - 10, 1, white);
+    c.rect(cx + 1, cy + 1, w - 3, 2, white);
+    c.rect(cx, cy + 3, w, 2, white);
+    c.rect(cx + 2, cy + 5, w - 4, 1, shade);
+  }
+  // birds: little Vs that flap between the two frames
+  if (!winter) {
+    const ink = mix(top, rgb('#1a1c2c'), 0.7);
+    for (let i = 0; i < Math.min(3, Math.floor(rows / 40)); i++) {
+      const bx = 10 + Math.floor(r() * 136); const by = 6 + Math.floor(r() * Math.max(1, rows - 12));
+      const up = spec.frame % 2 === i % 2;
+      c.set(bx, by + (up ? 0 : 1), ink); c.set(bx + 1, by + 1, ink); c.set(bx + 2, by + 2, ink);
+      c.set(bx + 3, by + 1, ink); c.set(bx + 4, by + (up ? 0 : 1), ink);
+    }
+  }
+  if (winter) {
+    for (let i = 0; i < Math.floor(rows * 0.6); i++) {
+      const sx = Math.floor(r() * c.w); const sy = (Math.floor(r() * rows) + spec.frame * 2) % rows;
+      c.set(sx, sy, white);
+    }
+  }
+}
+
+/**
+ * Draw the whole scene for one frame. `sky` adds that many rows of sky above the 160 by 64 picture (up to
+ * SKY_MAX), so the scene can fill a tall screen; the picture itself is the same at any height.
+ */
+export function drawScene(spec: SceneSpec, sky = 0): Frame {
+  const extra = Math.max(0, Math.min(SKY_MAX, Math.floor(sky)));
+  const pic = drawPicture(spec);
+  if (!extra) return pic;
+  const c = new Canvas(SCENE_W, SCENE_H + extra);
+  upperSky(c, spec, extra);
+  c.px.set(pic.px, extra * SCENE_W);
+  return { w: c.w, h: c.h, px: c.px };
+}
+
+function drawPicture(spec: SceneSpec): Frame {
   const c = new Canvas(SCENE_W, SCENE_H);
   backdrop(c, spec);
   const shadow = rgb('#1a1c2c');

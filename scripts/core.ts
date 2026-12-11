@@ -156,6 +156,45 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   for (const biome of ['meadow', 'forest', 'river', 'highlands']) for (let season = 0; season < 4; season++) {
     if (drawScene({ ...base, biome, season } as any).px.some((v) => v === 0)) fail(`unpainted pixels in ${biome}, season ${season}`);
   }
+  // v1.3.2: a tall stage gets more sky drawn above the same picture, never a flat empty band
+  const { SKY_MAX } = await import('../src/ui/pixel/art');
+  const { skyRowsFor } = await import('../src/ui/pixel/PixelScene');
+  eq(key(drawScene(base, 0)), key(a), 'no extra sky draws the plain picture');
+  for (const biome of ['meadow', 'forest', 'river', 'highlands']) for (let season = 0; season < 4; season++) for (const sky of [1, 30, 136, SKY_MAX]) {
+    const spec = { ...base, biome, season } as any;
+    const tall = drawScene(spec, sky);
+    if (tall.w !== SCENE_W || tall.h !== SCENE_H + sky) fail(`a scene with ${sky} sky rows should be ${SCENE_W} by ${SCENE_H + sky}, got ${tall.w} by ${tall.h}`);
+    if (tall.px.some((v) => v === 0)) fail(`unpainted sky in ${biome}, season ${season}, ${sky} rows`);
+    if (tall.px.subarray(sky * SCENE_W).join(',') !== key(drawScene(spec))) fail(`the picture under the sky should be unchanged in ${biome}, season ${season}`);
+    // the sky's bottom row continues the picture's top row, so there is no seam
+    const row = (f: { px: Uint32Array }, y: number) => Array.from(f.px.subarray(y * SCENE_W, (y + 1) * SCENE_W));
+    const under = row(drawScene(spec), 0).filter((_, x) => x < 100); // left of the sun
+    const over = row(tall, sky - 1).filter((_, x) => x < 100);
+    if (sky > 20 && over.filter((v, i) => v !== under[i]).length > 30) fail(`the sky should meet the picture's own sky colour in ${biome}, season ${season}`);
+  }
+  {
+    const tall = drawScene(base, 200);
+    if (new Set(Array.from(tall.px.subarray(0, 40 * SCENE_W))).size < 3) fail('a tall sky should have bands and clouds, not one flat colour');
+  }
+  eq(drawScene(base, 9999).h, SCENE_H + SKY_MAX, 'extra sky is capped');
+  eq(drawScene(base, -5).h, SCENE_H, 'negative sky is none');
+  eq(key(drawScene(base, 120)), key(drawScene(base, 120)), 'the same sky always draws the same picture');
+  eq(skyRowsFor(400, 160), 0, 'a stage exactly the picture\'s shape needs no sky');
+  eq(skyRowsFor(400, 100), 0, 'a short stage needs no sky');
+  eq(skyRowsFor(400, 500), 136, 'a tall stage gets enough sky to reach its top');
+  eq(skyRowsFor(390, 401), Math.ceil((160 * 401) / 390) - 64, 'sky rows round up so the canvas always reaches the top');
+  eq(skyRowsFor(300, 5000), SKY_MAX, 'sky rows are capped');
+  eq([skyRowsFor(0, 500), skyRowsFor(400, 0), skyRowsFor(NaN, 500)], [0, 0, 0], 'an unmeasured stage gets no sky');
+}
+// --- the card's line leaves the sums to its chips ---
+{
+  const { cardLine } = await import('../src/ui/PlayParts');
+  eq(cardLine('You eat well. Hunger -22, Energy -5.'), 'You eat well.', 'forage line without its sums');
+  eq(cardLine('You eat well (a windfall!). Hunger -40, Energy -5.'), 'You eat well (a windfall!).', 'windfall line without its sums');
+  eq(cardLine('Slim pickings. You search a long while. Hunger -6, Energy -10.'), 'Slim pickings. You search a long while.', 'slim line without its sums');
+  eq(cardLine('You rest and recover.'), 'You rest and recover.', 'a line with no sums is kept');
+  eq(cardLine('Hunger -6, Energy -10.'), 'Hunger -6, Energy -10.', 'a line that is only sums is kept rather than left empty');
+  eq(cardLine('Health -2 from the bite, and you run.'), 'Health -2 from the bite, and you run.', 'sums inside a sentence are kept');
 }
 // --- meter warnings and the short goal ---
 {
@@ -177,4 +216,4 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(getView({ ...deer, rank: 3, herd: 7 }).goalShort, 'Rank 3 · Herd 7/8', 'deer goal counter');
 }
 
-console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly counter, pixel art, meter warnings');
+console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly counter, pixel art and its sky, card lines, meter warnings');

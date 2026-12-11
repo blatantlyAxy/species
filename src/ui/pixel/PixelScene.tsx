@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { FOE_X, GROUND_Y, PLAYER_X, SCENE_H, SCENE_W, SPRITE_PX, drawScene, foeTop, isFlying } from './art';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FOE_X, GROUND_Y, PLAYER_X, SCENE_H, SCENE_W, SKY_MAX, SPRITE_PX, drawScene, foeTop, isFlying } from './art';
 import type { SceneSpec, SpriteId } from './art';
 
 /** True when this browser can draw the pixel scene. Checked once. */
@@ -17,19 +17,48 @@ const reducedMotion = () => typeof window.matchMedia === 'function' && window.ma
 
 /**
  * Name tags sit just above a standing sprite. A flying foe's tag hangs just below it instead, because there is
- * no room above. Positions are fractions of the canvas, which is always shown at its own shape.
+ * no room above. Positions are fractions of the canvas, which is always shown at its own shape; `sky` is the
+ * number of extra sky rows drawn above the picture.
  */
-const pct = (n: number) => `${(n / SCENE_H) * 100}%`;
-const TAG_ABOVE_STANDING = { bottom: pct(SCENE_H - GROUND_Y + SPRITE_PX) };
-const foeTagPlace = (foe: SpriteId) => (isFlying(foe) ? { top: pct(foeTop(foe) + SPRITE_PX) } : TAG_ABOVE_STANDING);
+const pct = (n: number, sky: number) => `${(n / (SCENE_H + sky)) * 100}%`;
+const tagAboveStanding = (sky: number) => ({ bottom: pct(SCENE_H - GROUND_Y + SPRITE_PX, sky) });
+const foeTagPlace = (foe: SpriteId, sky: number) =>
+  (isFlying(foe) ? { top: pct(sky + foeTop(foe) + SPRITE_PX, sky) } : tagAboveStanding(sky));
+
+/**
+ * How many sky rows to draw above the picture so the canvas, shown at the box's width, is at least as tall as the
+ * box. Rounds up: the canvas sits on the box's floor and any part past its top is clipped.
+ */
+export function skyRowsFor(boxW: number, boxH: number): number {
+  if (!(boxW > 0) || !(boxH > 0)) return 0;
+  return Math.max(0, Math.min(SKY_MAX, Math.ceil((SCENE_W * boxH) / boxW) - SCENE_H));
+}
 
 /**
  * The pixel scene: a small canvas scaled up with hard edges. It redraws when the scene changes and on a slow
  * two-step idle tick. The tick stops when the tab is hidden or the player prefers reduced motion.
  */
-export function PixelScene(p: { spec: Omit<SceneSpec, 'frame'>; playerTag: string; playerLabel: string; foeTag?: string }) {
+export function PixelScene(p: {
+  spec: Omit<SceneSpec, 'frame'>; playerTag: string; playerLabel: string; foeTag?: string;
+  /** Fill the parent box: the picture stays on the floor and more sky is drawn above it to reach the top. */
+  fill?: boolean;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState(0);
+  const [sky, setSky] = useState(0);
+
+  // measure the box this scene fills, and again whenever it changes size (a rotation, the dock growing or shrinking)
+  useLayoutEffect(() => {
+    const box = p.fill ? wrapRef.current?.parentElement : null;
+    if (!box) { setSky(0); return; }
+    const measure = () => setSky(skyRowsFor(box.clientWidth, box.clientHeight));
+    measure();
+    if (typeof ResizeObserver !== 'function') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [p.fill]);
   const { biome, season, place, player, foe, companions, nest } = p.spec;
 
   useEffect(() => {
@@ -46,18 +75,18 @@ export function PixelScene(p: { spec: Omit<SceneSpec, 'frame'>; playerTag: strin
   useEffect(() => {
     const ctx = ref.current?.getContext('2d');
     if (!ctx) return;
-    const f = drawScene({ biome, season, place, player, foe, companions, nest, frame });
+    const f = drawScene({ biome, season, place, player, foe, companions, nest, frame }, sky);
     const img = ctx.createImageData(f.w, f.h);
     img.data.set(new Uint8ClampedArray(f.px.buffer));
     ctx.putImageData(img, 0, 0);
-  }, [biome, season, place, player, foe, companions, nest, frame]);
+  }, [biome, season, place, player, foe, companions, nest, frame, sky]);
 
   return (
-    <div className="pixelwrap" data-scene="pixel">
-      <canvas ref={ref} className="pixelscene" width={SCENE_W} height={SCENE_H} role="img"
+    <div ref={wrapRef} className={`pixelwrap${p.fill ? ' fill' : ''}`} data-scene="pixel" data-sky={sky}>
+      <canvas ref={ref} className="pixelscene" width={SCENE_W} height={SCENE_H + sky} role="img"
         aria-label={`${p.playerLabel}${p.foeTag ? `, facing ${p.foeTag}` : ''}`} />
-      <span className="ptag you" aria-hidden="true" style={{ left: `${((PLAYER_X + 16) / SCENE_W) * 100}%`, ...TAG_ABOVE_STANDING }}>{p.playerTag}</span>
-      {p.foeTag && foe && <span className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe) }}>{p.foeTag}</span>}
+      <span className="ptag you" aria-hidden="true" style={{ left: `${((PLAYER_X + 16) / SCENE_W) * 100}%`, ...tagAboveStanding(sky) }}>{p.playerTag}</span>
+      {p.foeTag && foe && <span className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe, sky) }}>{p.foeTag}</span>}
     </div>
   );
 }
