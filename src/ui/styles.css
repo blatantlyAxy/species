@@ -566,11 +566,16 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
   78% { background: rgba(255, 130, 70, 0.18); } 100% { background: rgba(60, 40, 110, 0.32); } }
 @keyframes ffnight { 0% { background: rgba(40, 36, 100, 0.36); } 50% { background: rgba(8, 12, 46, 0.5); } 100% { background: rgba(70, 60, 130, 0.34); } }
 /* the sky above the hills: the orb is clipped as it sinks behind them */
-.ffhorizon { position: absolute; left: 0; right: 0; top: 0; bottom: 24%; overflow: hidden; }
-.fforb { position: absolute; width: 18px; height: 18px; margin: 0 0 -9px -9px; border-radius: 50%; animation: ffarc var(--ffturn) linear both; }
+.ffhorizon { position: absolute; left: 0; right: 0; top: 0; bottom: 24%; overflow: hidden; container-type: size; }
+/* The sun or moon rides a circle: a pivot below the horizon turns, the orb sits a fixed radius out and turns back so it stays upright.
+   The radius is one length for both directions, so the path stays round however wide or tall the scene is. */
+.ffpivot { --ffr: 90px; position: absolute; left: 50%; top: calc(100% + var(--ffr) * 0.3); width: 0; height: 0; animation: ffspin var(--ffturn) linear both; }
+@supports (width: 1cqmin) { .ffpivot { --ffr: min(46cqw, 118cqh); } }
+.fforb { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; transform: translateY(calc(-1 * var(--ffr))); animation: ffupright var(--ffturn) linear both; }
 .fforb.sun { background: #ffd34e; box-shadow: 0 0 0 3px rgba(255, 211, 78, 0.35), 0 0 16px 6px rgba(255, 176, 78, 0.5); }
 .fforb.moon { background: #e8ecff; box-shadow: inset -5px -2px 0 #b9c0e0, 0 0 12px 3px rgba(200, 210, 255, 0.4); }
-@keyframes ffarc { 0.0% { left: 4.0%; bottom: -14.0%; } 8.3% { left: 11.7%; bottom: 10.8%; } 16.7% { left: 19.3%; bottom: 34.0%; } 25.0% { left: 27.0%; bottom: 53.9%; } 33.3% { left: 34.7%; bottom: 69.1%; } 41.7% { left: 42.3%; bottom: 78.7%; } 50.0% { left: 50.0%; bottom: 82.0%; } 58.3% { left: 57.7%; bottom: 78.7%; } 66.7% { left: 65.3%; bottom: 69.1%; } 75.0% { left: 73.0%; bottom: 53.9%; } 83.3% { left: 80.7%; bottom: 34.0%; } 91.7% { left: 88.3%; bottom: 10.8%; } 100.0% { left: 96.0%; bottom: -14.0%; } }
+@keyframes ffspin { from { transform: rotate(-90deg); } to { transform: rotate(90deg); } }
+@keyframes ffupright { from { transform: translateY(calc(-1 * var(--ffr))) rotate(90deg); } to { transform: translateY(calc(-1 * var(--ffr))) rotate(-90deg); } }
 .ffgust { position: absolute; left: 0; width: 22%; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
   animation: ffgust 1s linear infinite; }
 @keyframes ffgust { 0% { transform: translateX(110cqw); opacity: 0; } 15% { opacity: 0.9; } 85% { opacity: 0.7; } 100% { transform: translateX(-30cqw); opacity: 0; } }

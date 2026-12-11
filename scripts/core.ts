@@ -3,7 +3,7 @@ import {
   LOCATIONS, LOC_IDS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
   NAME_IDEAS, NAME_MAX, cleanName, exhaustionLoss, finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun,
   suggestName, triggeredTips,
-  CAUGHT_PENALTY, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, foodState, wakeChance, PREDATORS,
+  CAUGHT_PENALTY, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
 
@@ -461,8 +461,19 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     }
     const tiredDeer = { ...life('deer', 4), energy: 5, satiety: 54, safety: 90 };
     if (getActions(tiredDeer).find((a) => a.id === 'forage')?.repeat) fail('no Graze a while on 5 Energy: the first graze would exhaust the deer');
+    // Food and Energy both low: only the more urgent need offers the shortcut
+    const ff = (r: RunState) => getActions(r).filter((a) => a.repeat).map((a) => a.id).join(',');
     const hungryAndTired = { ...life('mouse', 4), energy: 20, satiety: 20, safety: 90 };
-    if (getActions(hungryAndTired).find((a) => a.id === 'rest')?.repeat) fail('no Rest a while while Food is already in a warning');
+    eq(urgentNeed(hungryAndTired), 'satiety', 'Food comes first when Energy is not about to run out');
+    eq(ff(hungryAndTired), 'forage', 'hungry and tired: only Forage a while');
+    if (!getActions(hungryAndTired).find((a) => a.id === 'forage')!.repeat!.hint.includes('Food comes first')) fail('the shortcut says why Food comes first');
+    const nearlySpent = { ...life('mouse', 4), energy: 3, satiety: 20, safety: 90 };
+    eq(urgentNeed(nearlySpent), 'energy', 'Energy comes first when it is about to run out');
+    eq(ff(nearlySpent), 'rest', 'hungry and nearly out of Energy: only Rest a while');
+    const tiredOnly = { ...life('mouse', 4), energy: 20, satiety: 54, safety: 90 };
+    eq(ff(tiredOnly), 'rest', 'only tired: Rest a while as before');
+    const hurtAndTired = { ...life('mouse', 4), energy: 20, satiety: 54, safety: 90, hp: 1 };
+    eq(ff(hurtAndTired), '', 'low Health still hides the shortcut');
     const full = { ...life('mouse', 7), energy: 80 };
     if (getActions(full).find((a) => a.id === 'rest')?.repeat) fail('no shortcut when the meter is already above the target');
     eq(actWhile(full, 'travel').stop, 'unavailable', 'only rest and eating repeat');

@@ -1091,7 +1091,7 @@ function FastForwardSky(p: { turn: number; biome: string; season: string }) {
     <div className="ffsky" aria-hidden="true" style={{ ['--ffturn' as string]: `${FF_STEP_MS}ms` }}>
       <span key={`tint${p.turn}`} className={`fftint ${sun ? 'day' : 'night'}`} />
       <div className="ffhorizon">
-        <span key={`orb${p.turn}`} className={`fforb ${sun ? 'sun' : 'moon'}`} />
+        <span key={`orb${p.turn}`} className="ffpivot"><span className={`fforb ${sun ? 'sun' : 'moon'}`} /></span>
       </div>
       <div className="ffwind">
         {FF_GUSTS.map((g, i) => (

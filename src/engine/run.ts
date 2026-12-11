@@ -297,20 +297,43 @@ export function startRun(
 
 // ---------- turn start: upkeep and event ----------
 
+/** What one turn passing takes from Food and Energy, here and now. */
+function drainsOf(run: RunState): { food: number; energy: number } {
+  const def = SPECIES[run.species];
+  const season = seasonOf(run);
+  const upkeep = upkeepOf(run.species, run.stats);
+  let food = def.drain.satiety + upkeep.hunger;
+  if (season === 3) food += 2;
+  if (hasTrait(run, 'thick_coat') && season === 1) food += 1;
+  let energy = def.drain.energy + upkeep.energy;
+  if (hasTrait(run, 'keen_nose')) energy += 1;
+  if (season === 3 && !LOCATIONS[run.loc].sheltered) energy += 1;
+  return { food, energy };
+}
+
+/** Energy counts as close to costing Health when it would run out within this many turns. */
+const URGENT_TURNS = 2;
+
+/**
+ * When Food and Energy are both low, the one that needs seeing to first: whichever would start costing Health
+ * sooner. When Energy isn't close to running out, Food comes first, because starving costs Health straight away.
+ */
+export function urgentNeed(run: RunState): 'satiety' | 'energy' {
+  const d = drainsOf(run);
+  const turnsLeft = (v: number, per: number) => (v <= 0 ? 0 : Math.ceil(v / Math.max(1, per)));
+  const food = turnsLeft(run.satiety, d.food);
+  const energy = turnsLeft(run.energy, d.energy);
+  return energy < food && energy <= URGENT_TURNS ? 'energy' : 'satiety';
+}
+
 /** Start a turn: upkeep, then the turn's event. `rested` is true when the turn before it was spent resting. */
 function beginTurn(run: RunState, first = false, rested = false) {
   const def = SPECIES[run.species];
   const loc = LOCATIONS[run.loc];
   const season = seasonOf(run);
   if (!first) {
-    const upkeep = upkeepOf(run.species, run.stats);
-    let drain = def.drain.satiety + upkeep.hunger;
-    if (season === 3) drain += 2;
-    if (hasTrait(run, 'thick_coat') && season === 1) drain += 1;
+    const { food: drain, energy: eDrain } = drainsOf(run);
     gainSatiety(run, -drain);
-    let eDrain = def.drain.energy + upkeep.energy;
-    if (hasTrait(run, 'keen_nose')) eDrain += 1;
-    if (season === 3 && !loc.sheltered) eDrain += 1;
     energyCost(run, eDrain);
     say(run, `Time passes: Food -${drain}, Energy -${eDrain}.`);
 
@@ -715,19 +738,30 @@ function repeatOf(run: RunState, a: Action): Action['repeat'] | undefined {
   if (probing || !meter || a.disabled || run.event?.kind === 'threat') return undefined;
   if (run[meter] >= WHILE_TARGET) return undefined;
   const own = meter === 'energy' ? 'energy' : 'hunger';
+  const partner = own === 'energy' ? 'hunger' : 'energy';
+  // Another low meter hides the shortcut, except that when Food and Energy are both low it stays on the more
+  // urgent of the two, so only one of them ever offers it.
   const others = (r: RunState) => meterAlerts({ ...r, maxHp: maxHpOf(r) }).filter((x) => x.meter !== own && x.meter !== 'safety');
-  if (others(run).length) return undefined;
+  const startOthers = others(run);
+  const partnerAt = startOthers.find((x) => x.meter === partner)?.level;
+  if (startOthers.some((x) => x.meter !== partner) || (partnerAt && urgentNeed(run) !== meter)) return undefined;
+  const both = !!partnerAt;
   probing = true;
   let next: RunState;
   try { next = act(run, a.id); } finally { probing = false; }
   const after = next.report?.afterAction;
   if (!after || next.report?.actionId !== a.id) return undefined;
   const mid: RunState = { ...run, hp: after.hp, satiety: after.satiety, energy: after.energy };
-  if (mid.hp <= 0 || mid[meter] >= WHILE_TARGET || others(mid).length) return undefined;
+  // After one turn: no new low meter, and the other need no worse than it was (the shortcut would stop there anyway).
+  const midOthers = others(mid);
+  const partnerMid = midOthers.find((x) => x.meter === partner)?.level;
+  const worse = partnerMid && (!partnerAt || (partnerAt === 'warn' && partnerMid === 'bad'));
+  if (mid.hp <= 0 || mid[meter] >= WHILE_TARGET || midOthers.some((x) => x.meter !== partner) || worse) return undefined;
   const verb = a.id === 'rest' ? 'Rest' : a.id === 'hunt_small' ? 'Hunt' : run.species === 'deer' ? 'Graze' : 'Forage';
   return {
     label: repeatLabel(run, a.id),
-    hint: `${verb} turn after turn until ${METER_NAME[meter]} is back to about ${WHILE_TARGET}. Stops early if anything happens.`,
+    hint: `${verb} turn after turn until ${METER_NAME[meter]} is back to about ${WHILE_TARGET}. Stops early if anything happens.`
+      + (both ? ` ${METER_NAME[meter]} comes first: it would cost Health sooner.` : ''),
   };
 }
 
