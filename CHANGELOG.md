@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.0 (11 Dec 2026)
+
+A play log you can send with your feedback, so a strange life can be traced turn by turn.
+
+- **A detailed log of every life, kept on your device.** Each turn records where you were, your meters and goal before and after, the event you faced, every action on offer and why any were greyed out, what you chose (and whether the ⏩ shortcut played it), every dice roll with its odds (contests, the event drawn for the next turn, waking while resting, herd-mates lost, forage yield), what happened, Health lost to the world, where the predators were, and how the life ended. The ⏩ shortcut also logs why it stopped. The log's header has the game version, the rules version, your stats, mutations, birth roll, settings and browser type.
+- **Send log on the feedback screen.** Send feedback now has a "Send a life's log" part: pick one of your last 5 lives and press Send log. On phones it opens your share sheet with the log as a text file (or as text where files can't be shared), so you choose the app and the recipient. Where there's no share sheet, the log is saved as a file and copied, with an Open email button. Copy log copies it; Clear logs deletes them. Anything you typed as feedback goes at the top of the log.
+- **Nothing is sent on its own.** The log never leaves the device unless you press Send log or Copy log. It holds no personal data beyond the name you gave your animal and your browser type. Only the last 5 lives are kept, and Erase save deletes the logs too.
+- A life begun before 1.9 starts its log at the next turn, with the earlier story lines.
+- Rolls are noted as they happen without changing them: the sim snapshot is unchanged.
+
 ## 1.8.0 (11 Dec 2026)
 
 Changes from the first playtest: a Food bar that reads at a glance, fewer turns where nothing happens, and a way to rest or eat for a while without tapping through every turn.

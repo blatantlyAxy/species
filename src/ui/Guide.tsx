@@ -60,6 +60,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   ] },
   { id: 'saves', title: 'Saves', items: [
     ['Where your progress lives', 'On this device, in this browser. Nothing is sent anywhere. Clearing site data erases it.'],
+    ['Play log', 'The game keeps a detailed log of your last 5 lives on this device, to help track down bugs: each turn\'s choice, the actions you could not take and why, the dice rolls and their odds, what happened, your meters before and after, where predators were, and how the life ended, plus the game version, your settings, the name you gave your animal and your browser type. It is never sent on its own. Send feedback has a Send log button that hands one life\'s log to your own email or share sheet, only when you press it, and Clear logs to delete them. Erase save deletes them too.'],
     ['Sound', 'Actions, results and arrivals each have a sound, the menus have music and every place has its own background. Settings turns sound effects and music off separately; the Sound on / Sound off toggle on the main menu does both. On iPhone the silent switch keeps the game quiet.'],
     ['Save code', 'Settings can copy your progress as a save code. Paste it on another device, or keep it somewhere safe as a backup.'],
     ['Offline', 'Once loaded, the game works without a connection. Add it to your home screen to play it like an app.'],

@@ -1,4 +1,5 @@
 import { Feedback, VersionFooter } from './Support';
+import { clearLogs, logLifeDone, logLifeStart, logShortcut, logTurn } from './playLog';
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
 import { ActionButtons, CornerMap, Dock, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
@@ -120,6 +121,7 @@ export function App() {
     if (!birth || !cleanName(name)) return;
     try {
       const res = startRun(account, species, invest, traits, birth, newSeed(), name);
+      logLifeStart(account, res.run);
       setAccount(res.account);
       setRun(res.run);
       setReport(null);
@@ -134,6 +136,7 @@ export function App() {
   const finish = () => {
     if (!run || !run.ended) return;
     const res = finishRun(account, run);
+    logLifeDone();
     setAccount(res.account);
     setSpecies(run.species);
     setReport(res.report);
@@ -143,6 +146,7 @@ export function App() {
 
   const resetAll = () => {
     eraseAll();
+    clearLogs();
     setAccount(createAccount());
     setRun(null);
     setReport(null);
@@ -1228,6 +1232,7 @@ function Play(p: {
     setAbout(null);
     setHeld(run);
     const after = act(run, id, target);
+    logTurn(p.account, run, after, id, target);
     const sounds = turnSounds(run, after);
     playSequence(sounds.now);
     nextSounds.current = sounds.next;
@@ -1244,6 +1249,7 @@ function Play(p: {
     setHeld(null);
     const res = actWhile(run, a.id);
     if (!res.steps.length) return;
+    logShortcut(p.account, run, a.id, a.repeat.label, res);
     const instant = prefersReducedMotion();
     setFf({ from: run, res, label: a.repeat.label, i: instant ? res.steps.length - 1 : -1, done: instant });
     // what the last turn brought (a predator's cry, a windfall) sounds once the summary has gone

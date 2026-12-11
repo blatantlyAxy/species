@@ -9,7 +9,7 @@ import {
 } from './world';
 import type {
   Account, Action, ActiveEvent, BirthRoll, CodexId, EventDef, MapNode, Neighbour, PredatorDef, RunState,
-  RunView, SpeciesId, Snap, Stage, Stat, TraitId, TurnReport,
+  RollNote, RunView, SpeciesId, Snap, Stage, Stat, TraitId, TurnReport,
 } from './types';
 import { STATS, STAT_LABEL } from './types';
 import { meterAlerts } from './alerts';
@@ -22,6 +22,40 @@ const NPC_STR: Record<number, number> = { 1: 10, 2: 9, 3: 9, 4: 8 };
 // ---------- helpers ----------
 
 const rnd = (run: RunState) => nextRand(run);
+
+// ---------- dice notes for the player's log ----------
+// While a turn is played, every roll is noted here and kept on that turn's report, so the player's log can show the
+// odds and the roll behind each outcome. Noting a roll never changes it: the same numbers are drawn in the same order.
+
+let rollNotes: RollNote[] | null = null;
+
+function note(n: RollNote) {
+  if (rollNotes) rollNotes.push(n);
+}
+
+/** Run `f` with its rolls noted, and return them. Nested turns (the shortcut's look-ahead) keep their own notes. */
+function withNotes(f: () => void): RollNote[] {
+  const saved = rollNotes;
+  const mine: RollNote[] = [];
+  rollNotes = mine;
+  try { f(); } finally { rollNotes = saved; }
+  return mine;
+}
+
+/** A yes-or-no roll that comes up yes with probability `p`. Same draw as `rnd(run) < p`. */
+function chanceRoll(run: RunState, p: number, what: string): boolean {
+  const r = rnd(run);
+  const ok = r < p;
+  note({ what, chance: Math.round(p * 1000) / 10, roll: Math.round(r * 1000) / 10, ok });
+  return ok;
+}
+
+/** A random spread on an amount. Same draw as `rnd(run)`. */
+function spreadRoll(run: RunState, what: string): number {
+  const r = rnd(run);
+  note({ what, roll: Math.round(r * 1000) / 10 });
+  return r;
+}
 
 /** A trusted lead keeps the herd together. */
 function keep(run: RunState): number {
@@ -107,6 +141,7 @@ function clash(run: RunState, a: number, d: number, label: string) {
   const chance = clamp(50 + 8 * (a - d), 5, 95);
   const roll = 1 + Math.floor(rnd(run) * 100);
   const ok = roll <= chance;
+  note({ what: label, chance, roll, ok, detail: `${a} vs ${d}` });
   return { ok, chance, roll };
 }
 
@@ -285,11 +320,12 @@ export function startRun(
   const bornLines = run.last;
   run.last = [];
   const snap0 = snapOf(run);
-  beginTurn(run, true);
+  const rolls = withNotes(() => beginTurn(run, true));
   run.report = {
     turn: 0, action: 'Born', resolve: bornLines, arrival: run.last, before: snap0, afterAction: snap0,
     afterArrival: snapOf(run), newEvent: run.event?.name,
   };
+  if (rolls.length) run.report.rolls = rolls;
   run.last = bornLines;
   run.history.push(...bornLines, ...run.report.arrival);
   return { account: acc, run };
@@ -365,15 +401,15 @@ function beginTurn(run: RunState, first = false, rested = false) {
         say(run, 'The bitter wind bites. -1 Health.');
         if (run.hp <= 0) { die(run, 'You froze on the ridge.'); return; }
       }
-      if (run.species === 'deer' && run.herd > 1 && rnd(run) < 0.5 * keep(run)) {
+      if (run.species === 'deer' && run.herd > 1 && chanceRoll(run, 0.5 * keep(run), 'Herd-mate lost to the cold')) {
         run.herd--;
         say(run, 'A herd-mate falls to the cold.');
       }
-    } else if (run.species === 'deer' && season === 3 && !loc.sheltered && run.herd > 1 && rnd(run) < 0.2 * keep(run)) {
+    } else if (run.species === 'deer' && season === 3 && !loc.sheltered && run.herd > 1 && chanceRoll(run, 0.2 * keep(run), 'Herd-mate lost to winter')) {
       run.herd--;
       say(run, 'A weak herd-mate fails in the winter.');
     }
-    if (run.species === 'deer' && run.satiety < 20 && run.herd > 1 && rnd(run) < 0.2 * keep(run)) {
+    if (run.species === 'deer' && run.satiety < 20 && run.herd > 1 && chanceRoll(run, 0.2 * keep(run), 'Herd-mate lost to hunger')) {
       run.herd--;
       say(run, 'A hungry herd-mate drops behind.');
     }
@@ -457,8 +493,18 @@ export function wakeChance(run: RunState, pred: PredatorDef): number {
 }
 
 function drawEvent(run: RunState, rested = false) {
-  const def = weightedPick(eligibleEvents(run), rnd(run));
+  const options = eligibleEvents(run);
+  const r = rnd(run);
+  const def = weightedPick(options, r);
   const loc = LOCATIONS[run.loc];
+  if (rollNotes) {
+    const total = options.reduce((t, o) => t + Math.max(0, o.w), 0);
+    const w = def ? options.filter((o) => o.v === def).reduce((t, o) => t + Math.max(0, o.w), 0) : 0;
+    note({
+      what: 'Event', roll: Math.round(r * 1000) / 10, chance: total > 0 ? Math.round((w / total) * 1000) / 10 : 0,
+      detail: `${def ? def.id : 'none'} (of ${options.length} possible, ${run.quietStreak ?? 0} quiet turns before)`,
+    });
+  }
   if (!def) { run.event = null; run.quietStreak = (run.quietStreak ?? 0) + 1; return; }
   const ev: ActiveEvent = {
     id: def.id, name: def.name, kind: def.kind, pred: def.pred,
@@ -479,7 +525,9 @@ function drawEvent(run: RunState, rested = false) {
     } else if (rested && def.pred) {
       // caught resting: Senses decides whether the animal is awake before the threat is on it
       const roll = 1 + Math.floor(rnd(run) * 100);
-      if (roll <= wakeChance(run, PREDATORS[def.pred])) {
+      const wake = wakeChance(run, PREDATORS[def.pred]);
+      note({ what: 'Wake while resting', chance: wake, roll, ok: roll <= wake });
+      if (roll <= wake) {
         ev.text += ' You wake in time.';
         say(run, 'You wake in time.');
       } else {
@@ -990,7 +1038,7 @@ function resolveThreat(run: RunState, resp: string) {
   if (hit) takeHit(run, pred);
   if (!run.ended && wolfOnDeer && run.herd > 1) {
     const p = (hit ? 1 : herdP) * (run.cohesion ? 0.5 : 1) * keep(run);
-    if (rnd(run) < p) {
+    if (chanceRoll(run, p, 'Herd-mate dragged down')) {
       run.herd--;
       say(run, 'A herd-mate is dragged down.');
     }
@@ -1002,8 +1050,8 @@ function forage(run: RunState, mult = 1) {
   const stock = run.world.food[run.loc];
   const isMouse = run.species === 'mouse';
   let gain = (isMouse ? 8 : 11) + 3 * Math.min(stock, 5);
-  gain *= 0.8 + 0.4 * rnd(run);
-  if (stock < 0.5) gain = 4 + rnd(run) * 3;
+  gain *= 0.8 + 0.4 * spreadRoll(run, 'Forage yield');
+  if (stock < 0.5) gain = 4 + spreadRoll(run, 'Scraps found') * 3;
   const ev = run.event;
   const boosted = ev && ev.kind === 'windfall' && ev.id !== 'carcass' && !ev.id.startsWith('find_');
   if (boosted) gain *= 1.8;
@@ -1040,7 +1088,7 @@ function huntDeer(run: RunState) {
     addFam(run, 'deer', 20, 'ate it');
   } else {
     say(run, 'The deer bolts. The hunt fails.');
-    if (rnd(run) < 0.35) {
+    if (chanceRoll(run, 0.35, 'Kicked by the deer')) {
       run.hp -= 2;
       say(run, 'A hoof catches you. -2 Health.');
       if (run.hp <= 0) die(run, 'A deer\'s kick killed you.');
@@ -1160,7 +1208,7 @@ function perform(run: RunState, id: string, target?: string) {
     }
     case 'howl': {
       energyCost(run, 3);
-      if (rnd(run) < 0.5) { run.standing += 0.7; say(run, 'The pack answers. Your bond grows.'); }
+      if (chanceRoll(run, 0.5, 'Pack answers the howl')) { run.standing += 0.7; say(run, 'The pack answers. Your bond grows.'); }
       else say(run, 'Your howl fades into the dark.');
       break;
     }
@@ -1206,6 +1254,12 @@ export function act(run0: RunState, actionId: string, target?: string): RunState
     say(run, 'That cannot be done right now.');
     return run;
   }
+  const rolls = withNotes(() => playTurn(run, a, actionId, target));
+  if (rolls.length && run.report) run.report.rolls = rolls;
+  return run;
+}
+
+function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   run.turnsTaken++;
   const turnNo = run.age + 1;
   const ev0 = run.event;
@@ -1255,7 +1309,6 @@ export function act(run0: RunState, actionId: string, target?: string): RunState
   run.last = [...resolve, ...arrival];
   run.history.push(`— Turn ${turnNo} —`, ...resolve, ...arrival);
   if (run.history.length > 80) run.history = run.history.slice(-80);
-  return run;
 }
 
 // ---------- view ----------
