@@ -183,6 +183,8 @@ export interface RunState {
   envHits?: EnvHit[];
   /** The name the player gave this animal at birth. Missing on runs saved before 1.4. */
   name?: string;
+  /** Turns in a row begun with no Energy left. Each such turn costs that many Health; resting or recovering any Energy sets it back to 0. Missing on runs saved before 1.5. */
+  exhaustion?: number;
   /** Rest turns taken this life. A life that ends with none reveals the mayfly. Missing on runs saved before 1.4. */
   rests?: number;
 }
@@ -217,7 +219,7 @@ export interface Account {
   level: number;
   lives: number;
   unlocked: Record<SpeciesId, boolean>;
-  hiddenFound: { mayfly: boolean };
+  hiddenFound: Record<HiddenId, boolean>;
   /** Lives that ended in death before adulthood, any species. Kept as a record; since 1.4 it reveals nothing. */
   youthDeaths: number;
   settings: Settings;
@@ -276,6 +278,8 @@ export interface RunView {
   name?: string;
   hp: number;
   maxHp: number;
+  /** Turns in a row begun with no Energy. The next such turn costs one more Health than this. */
+  exhaustion: number;
   satiety: number;
   energy: number;
   safety: number;
@@ -307,6 +311,9 @@ export interface PayoutBreakdown {
   gpGain: number;
 }
 
+/** Species that are found rather than unlocked. */
+export type HiddenId = 'mayfly';
+
 export interface DebriefReport {
   species: SpeciesId;
   /** The animal's name, if it was given one. */
@@ -325,6 +332,8 @@ export interface DebriefReport {
   notes: string[];
   /** Playable species unlocked by this run, with the condition that triggered it. */
   newSpecies?: { id: SpeciesId; condition: string }[];
+  /** Hidden species this run revealed for the first time. The UI celebrates each one. */
+  hiddenSpecies?: HiddenId[];
   /** One-off coaching after the first death. */
   coaching?: Coaching;
 }

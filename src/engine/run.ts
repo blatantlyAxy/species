@@ -121,6 +121,11 @@ function gainSatiety(run: RunState, n: number) {
 }
 
 /** Record Health lost to the world, so the turn report can name the cause. */
+/** Health lost on a turn begun with no Energy, given how many such turns came just before it: 1, then 2, then 3, and so on. */
+export function exhaustionLoss(before: number | undefined): number {
+  return Math.max(0, before ?? 0) + 1;
+}
+
 function envHit(run: RunState, cause: string, chip: string, hp: number) {
   (run.envHits ??= []).push({ cause, chip, hp });
 }
@@ -250,7 +255,7 @@ export function startRun(
     herd: 8, rank: species === 'deer' ? (birth.litter === 'strong' ? 3 : 4) : birth.litter === 'strong' ? 4 : 5, standing: 0, cooldown: 0,
     nest: null, litters: 0, mateCall: false, trackBonus: false, cohesion: false,
     famGain: {}, famNotes: [], last: [], history: [], ended: null, visited: [birth.loc], visibilityTier: 0,
-    showOdds: acc.level >= 2, report: null, rests: 0,
+    showOdds: acc.level >= 2, report: null, rests: 0, exhaustion: 0,
   };
   const given = cleanName(name);
   if (given) run.name = given;
@@ -297,6 +302,18 @@ function beginTurn(run: RunState, first = false) {
     if (season === 3 && !loc.sheltered) eDrain += 1;
     energyCost(run, eDrain);
     say(run, `Time passes: Hunger +${drain}, Energy -${eDrain}.`);
+
+    // running on empty: each turn begun with no Energy costs one more Health than the last, until you rest
+    if (run.energy <= 0) {
+      const loss = exhaustionLoss(run.exhaustion);
+      run.exhaustion = (run.exhaustion ?? 0) + 1;
+      run.hp -= loss;
+      envHit(run, 'Exhaustion', 'exhaustion', loss);
+      say(run, run.exhaustion === 1
+        ? `You are out of Energy. -${loss} Health, and more each turn until you rest.`
+        : `Still no rest, ${run.exhaustion} turns running on empty. -${loss} Health.`);
+      if (run.hp <= 0) { die(run, 'You collapsed from exhaustion.'); return; }
+    } else run.exhaustion = 0;
 
     if (run.satiety <= 0) {
       run.hp -= 2;
@@ -488,8 +505,9 @@ export function getActions(run: RunState): Action[] {
     return acts;
   }
 
-  // forced rest when exhausted
+  // out of Energy: you can still feed, but every turn begun on empty costs Health, more each time (see beginTurn)
   const exhausted = run.energy <= 0;
+  const onEmpty = exhausted ? ` Out of Energy: -${exhaustionLoss(run.exhaustion)} Health next turn unless you rest.` : '';
 
   if (run.species === 'wolf') {
     const deerHere = run.world.deer[run.loc];
@@ -500,15 +518,14 @@ export function getActions(run: RunState): Action[] {
       hint: 'Your Mobility + Strength vs the deer\'s.',
       disabled: exhausted || run.energy < 15 ? 'Too tired' : deerHere < 1 ? 'No deer here' : undefined,
     });
-    acts.push({ id: 'hunt_small', label: 'Hunt small prey', hint: 'Easy, small meal', disabled: exhausted ? 'Too tired' : mouseHere < 0.8 ? 'Nothing here' : undefined });
+    acts.push({ id: 'hunt_small', label: 'Hunt small prey', hint: `Easy, small meal.${onEmpty}`, disabled: mouseHere < 0.8 ? 'Nothing here' : undefined });
   } else {
     acts.push({
       id: 'forage', label: run.species === 'mouse' ? 'Forage for seeds' : 'Graze',
-      hint: `Food here: ${foodLabel(run.world.food[run.loc], loc.food * 2)}, about ${foragingCost(run.world.food[run.loc])} Energy`,
-      disabled: exhausted ? 'Too tired' : undefined,
+      hint: `Food here: ${foodLabel(run.world.food[run.loc], loc.food * 2)}, about ${foragingCost(run.world.food[run.loc])} Energy.${onEmpty}`,
     });
   }
-  acts.push({ id: 'rest', label: 'Rest', hint: 'Recover Energy and a little Health' });
+  acts.push({ id: 'rest', label: 'Rest', hint: exhausted ? 'Recover Energy and stop losing Health' : 'Recover Energy and a little Health' });
 
   const tooTiredToMove = run.energy < 8;
   const moves = loc.adj.map((id) => ({ id, label: LOCATIONS[id].name }));
@@ -795,6 +812,7 @@ function perform(run: RunState, id: string, target?: string) {
       break;
     case 'rest': {
       run.rests = (run.rests ?? 0) + 1;
+      run.exhaustion = 0;
       energyCost(run, -30);
       heal(run, 1 + (loc.cover >= 3 && run.satiety >= 30 ? 1 : 0));
       say(run, 'You rest and recover.');
@@ -1008,7 +1026,7 @@ export function getView(run: RunState): RunView {
   return {
     locName: loc.name, biome: loc.biome, blurb: loc.blurb,
     seasonName: SEASON_NAMES[seasonOf(run)], turn: run.age + 1, maxTurns: def.maxAge,
-    stage: stageOf(run), name: run.name, hp: Math.max(0, run.hp), maxHp: maxHpOf(run),
+    stage: stageOf(run), name: run.name, hp: Math.max(0, run.hp), maxHp: maxHpOf(run), exhaustion: run.exhaustion ?? 0,
     satiety: Math.round(run.satiety), energy: Math.round(run.energy), safety: Math.round(run.safety),
     stats: Object.fromEntries(STATS.map((s) => [s, effStat(run, s)])) as Record<Stat, number>,
     event: run.event, actions: getActions(run), neighbours, tier,
@@ -1072,6 +1090,7 @@ export function normalizeRun(raw: any): RunState | null {
   if (name) run.name = name; else delete run.name;
   // a rest count that can't be trusted counts as unknown, which never reveals the mayfly
   if (typeof run.rests !== 'number' || !Number.isInteger(run.rests) || run.rests < 0) delete run.rests;
+  if (typeof run.exhaustion !== 'number' || !Number.isInteger(run.exhaustion) || run.exhaustion < 0) delete run.exhaustion;
   return run;
 }
 

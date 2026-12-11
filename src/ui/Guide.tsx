@@ -21,10 +21,10 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'meters', title: 'Meters', items: [
     ['Health', 'At 0 you die. Resting heals; so does being well fed.'],
     ['Hunger', 'Rises every turn and falls when you eat. A full Hunger bar means you are starving and losing Health.'],
-    ['Energy', 'Spent by moving, fleeing, hunting and foraging. Rest to recover. With too little you cannot bolt or travel.'],
+    ['Energy', 'Spent by moving, fleeing, hunting and foraging. Rest to recover. With too little you cannot bolt or travel. At 0 you can still eat, but every turn you begin with no Energy costs Health: 1 the first turn, 2 the next, then 3, until you rest.'],
     ['Safety', 'How calm this place is. Predators nearby push it down, and low Safety makes threats more likely.'],
     ['Scene bars', 'Health and Hunger are always on show as thin bars along the ground of the scene. Energy and Safety are in the Status sheet.'],
-    ['Status button', 'Names the meter that most needs you: Hurt (Health at a third or less), Hungry (Hunger above 70), Tired (Energy below 25) or Exposed (Safety below 30). Amber is a warning; red and pulsing means act now. +1 or more means other meters need you too. Tap it for the Status sheet: what to do about each warning, all four meters, your life stage, the six stats and the goal.'],
+    ['Status button', 'Names the meter that most needs you: Hurt (Health at a third or less), Hungry (Hunger above 70), Tired (Energy below 25; Exhausted at 0, when it costs Health every turn) or Exposed (Safety below 30). Amber is a warning; red and pulsing means act now. +1 or more means other meters need you too. Tap it for the Status sheet: what to do about each warning, all four meters, your life stage, the six stats and the goal.'],
   ] },
   { id: 'stats', title: 'Stats and Gene Points', items: [
     ['The six stats', 'Mobility (flee, chase), Strength (fight, hunt, challenge), Health (hit points, shaking off sickness), Stamina, Intelligence and Senses (hide, warn, lead).'],
