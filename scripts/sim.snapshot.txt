@@ -1,9 +1,9 @@
 
 MOUSE  (300 lives)
-  win 29%  death 0%  old age 71%
-  first-life win rate (fresh account): 32%
-  avg turns 22.7  avg xp 155
-  killers: {"hawk":1}
+  win 26%  death 1%  old age 73%
+  first-life win rate (fresh account): 29%
+  avg turns 22.7  avg xp 150
+  killers: {"hawk":2,"You froze.":1,"fox":1}
 
 DEER  (300 lives)
   win 22%  death 8%  old age 70%

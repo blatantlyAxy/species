@@ -396,6 +396,20 @@ function beginTurn(run: RunState, first = false, rested = false) {
   drawEvent(run, rested);
 }
 
+/** Neighbouring places with enough cover for a mouse to nest. */
+function coverNear(run: RunState): string[] {
+  return LOCATIONS[run.loc].adj.filter((id) => LOCATIONS[id].cover >= 2).map((id) => LOCATIONS[id].name);
+}
+
+/** One line on where a grown mouse can nest from here. */
+function nestAdvice(run: RunState): string {
+  if (LOCATIONS[run.loc].cover >= 2) return `There is cover here at ${LOCATIONS[run.loc].name} for a nest.`;
+  const near = coverNear(run);
+  return near.length
+    ? `${LOCATIONS[run.loc].name} is too open for a nest, but ${near.join(' and ')} next door ${near.length === 1 ? 'has' : 'have'} cover.`
+    : `${LOCATIONS[run.loc].name} is too open for a nest. Look for a place with cover.`;
+}
+
 function eligibleEvents(run: RunState): { w: number; v: EventDef }[] {
   const loc = LOCATIONS[run.loc];
   const season = seasonOf(run);
@@ -406,6 +420,7 @@ function eligibleEvents(run: RunState): { w: number; v: EventDef }[] {
     if (e.seasons && !e.seasons.includes(season)) continue;
     if (e.maxCover !== undefined && loc.cover > e.maxCover) continue;
     if (e.minAge !== undefined && run.age < e.minAge) continue;
+    if (e.effect === 'mate' && (stageOf(run) === 'juvenile' || run.nest || run.mateCall)) continue;
     let w = e.weight;
     if (e.kind === 'threat' && e.pred && e.pred !== 'rival') {
       w *= (0.15 + countPred(run.world, run.loc, e.pred) * 0.5) * (run.species === 'deer' ? 2.6 : 1);
@@ -449,6 +464,10 @@ function drawEvent(run: RunState, rested = false) {
     id: def.id, name: def.name, kind: def.kind, pred: def.pred,
     text: def.text.replace('{loc}', loc.name),
   };
+  if (def.effect === 'mate' && loc.cover < 2) {
+    const near = coverNear(run);
+    if (near.length) ev.text = `A mate is squeaking from ${near[0]}, next door. There is cover there for a nest: travel there and nest together.`;
+  } else if (def.effect === 'mate') ev.text += ' There is cover here for a nest.';
   run.event = ev;
   run.quietStreak = def.kind === 'quiet' ? (run.quietStreak ?? 0) + 1 : 0;
   if (def.kind === 'threat') {
@@ -1094,6 +1113,9 @@ function perform(run: RunState, id: string, target?: string) {
       run.loc = dest;
       if (!(run.visited ??= []).includes(dest)) run.visited.push(dest);
       say(run, `You move on to ${LOCATIONS[dest].name}.`);
+      if (run.species === 'mouse' && stageOf(run) !== 'juvenile' && LOCATIONS[dest].cover >= 2) {
+        say(run, run.mateCall ? 'There is cover here, and your mate is close. You can nest.' : 'There is cover here for a nest.');
+      }
       break;
     }
     case 'settle':
@@ -1203,6 +1225,7 @@ export function act(run0: RunState, actionId: string, target?: string): RunState
     worldStep(run, () => rnd(run));
     if (run.cooldown > 0) run.cooldown--;
     run.cohesion = false;
+    const wasYoung = stageOf(run) === 'juvenile';
     run.age++;
     if (run.species === 'deer' && stageOf(run) === 'adult' && run.herd >= 4) run.standing += 0.5;
     if (run.age >= SPECIES[run.species].maxAge) {
@@ -1210,6 +1233,9 @@ export function act(run0: RunState, actionId: string, target?: string): RunState
       say(run, 'You have grown old. Your time is done.');
     } else {
       beginTurn(run, false, actionId === 'rest');
+      if (!run.ended && run.species === 'mouse' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
+        say(run, `You are grown. Now you can find a mate and nest. ${nestAdvice(run)}`);
+      }
     }
   }
   const arrival = run.last;

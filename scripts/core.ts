@@ -488,6 +488,17 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     if (breed.disabled !== 'Too open to nest here' || !/cover/.test(breed.hint!) || !/Clover Field|Birch Edge/.test(breed.hint!)) fail('an open place should say it needs cover and name a place nearby: ' + breed.hint);
     const young = getActions({ ...m, age: 0, loc: 'birch_edge' as const }).find((a) => a.id === 'breed')!;
     if (young.disabled !== 'Not grown yet' || !/from turn \d+/.test(young.hint!)) fail('a young mouse should say when it can nest: ' + young.hint);
+    // the turn a mouse grows up it is told it can nest now, and where
+    let r: RunState = { ...life('mouse', 5), age: 0, loc: 'open_meadow' as const, hp: 99, satiety: 90, energy: 90 };
+    let grownLine = '';
+    for (let i = 0; i < 12 && !grownLine && !r.ended; i++) {
+      r = act({ ...r, loc: 'open_meadow' as const, event: null, hp: 99, satiety: 90, energy: 90 }, 'rest');
+      grownLine = (r.report?.arrival ?? []).find((l) => l.startsWith('You are grown')) ?? '';
+    }
+    if (!/find a mate and nest/.test(grownLine) || !/too open/.test(grownLine) || !/Clover Field|Birch Edge/.test(grownLine)) fail('growing up should say a mouse can nest and where: ' + grownLine);
+    // arriving somewhere with cover says so
+    const moved = act({ ...m, event: null }, 'travel', 'birch_edge');
+    if (!(moved.report?.resolve ?? []).some((l) => /cover here for a nest/.test(l))) fail('arriving at cover should say a nest is possible');
   }
 
   // older saves: a life saved under the 8-turn seasons is moved onto the 6-turn calendar once, with its age scaled
