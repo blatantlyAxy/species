@@ -1,3 +1,4 @@
+import { cleanName } from './names';
 import {
   CODEX_NOTES, EVENTS, LOCATIONS, PATHS, PREDATORS, SEASON_NAMES, SPECIES, TIER2_USES, TRAITS, MASTERY_STEPS,
 } from './data';
@@ -222,6 +223,7 @@ export function startRun(
   traits: TraitId[],
   birth: BirthRoll,
   seed: number,
+  name?: string,
 ): { account: Account; run: RunState } {
   const def = SPECIES[species];
   if (!account.unlocked[species]) throw new Error('Species is locked.');
@@ -248,8 +250,10 @@ export function startRun(
     herd: 8, rank: species === 'deer' ? (birth.litter === 'strong' ? 3 : 4) : birth.litter === 'strong' ? 4 : 5, standing: 0, cooldown: 0,
     nest: null, litters: 0, mateCall: false, trackBonus: false, cohesion: false,
     famGain: {}, famNotes: [], last: [], history: [], ended: null, visited: [birth.loc], visibilityTier: 0,
-    showOdds: acc.level >= 2, report: null,
+    showOdds: acc.level >= 2, report: null, rests: 0,
   };
+  const given = cleanName(name);
+  if (given) run.name = given;
   for (const t of run.traits) run.traitTiers[t] = (acc.traitUses[t] ?? 0) >= TIER2_USES ? 2 : 1;
 
   // mutation
@@ -790,6 +794,7 @@ function perform(run: RunState, id: string, target?: string) {
       say(run, 'You gorge on the carcass. Hunger -40.');
       break;
     case 'rest': {
+      run.rests = (run.rests ?? 0) + 1;
       energyCost(run, -30);
       heal(run, 1 + (loc.cover >= 3 && run.satiety >= 30 ? 1 : 0));
       say(run, 'You rest and recover.');
@@ -1003,7 +1008,7 @@ export function getView(run: RunState): RunView {
   return {
     locName: loc.name, biome: loc.biome, blurb: loc.blurb,
     seasonName: SEASON_NAMES[seasonOf(run)], turn: run.age + 1, maxTurns: def.maxAge,
-    stage: stageOf(run), hp: Math.max(0, run.hp), maxHp: maxHpOf(run),
+    stage: stageOf(run), name: run.name, hp: Math.max(0, run.hp), maxHp: maxHpOf(run),
     satiety: Math.round(run.satiety), energy: Math.round(run.energy), safety: Math.round(run.safety),
     stats: Object.fromEntries(STATS.map((s) => [s, effStat(run, s)])) as Record<Stat, number>,
     event: run.event, actions: getActions(run), neighbours, tier,
@@ -1063,6 +1068,10 @@ export function normalizeRun(raw: any): RunState | null {
   if (!Array.isArray(run.visited)) run.visited = [run.loc];
   run.visited = run.visited.filter((id) => !!LOCATIONS[id]);
   if (!run.visited.includes(run.loc)) run.visited.push(run.loc);
+  const name = cleanName(run.name);
+  if (name) run.name = name; else delete run.name;
+  // a rest count that can't be trusted counts as unknown, which never reveals the mayfly
+  if (typeof run.rests !== 'number' || !Number.isInteger(run.rests) || run.rests < 0) delete run.rests;
   return run;
 }
 

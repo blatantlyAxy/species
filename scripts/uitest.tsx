@@ -46,6 +46,18 @@ const clickLabel = async (l: string) => {
   await click(el);
 };
 const has = (t: string) => document.body.textContent!.includes(t);
+// type into a React text field the way a browser does: set the value natively, then fire input
+const typeInto = async (el: HTMLInputElement, text: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(el, text);
+    el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+};
+// every life is named on the birth screen before Into the wild opens
+const intoTheWild = async (name = 'Pip') => {
+  await typeInto(document.querySelector('#animal-name') as HTMLInputElement, name);
+  await clickText('Into the wild');
+};
 const q1 = (sel: string) => document.querySelector(sel) as HTMLElement | null;
 const savedAccount = () => JSON.parse(localStorage.getItem('species_account_v1') ?? '{}');
 // The action buttons (or the places to travel to). The ⓘ buttons beside them are not actions, so only .btn counts.
@@ -210,7 +222,26 @@ for (const species of ['Field Mouse', 'Deer']) {
     const t = document.body.textContent!;
     for (const w of ['Birth luck', 'Season', 'Start', 'Place', 'Into the wild']) if (!t.includes(w)) throw new Error('birth screen missing: ' + w);
   }
-  await clickText('Into the wild');
+  // 1.4: the player names every animal. Into the wild waits for a usable name; Suggest offers one.
+  {
+    const field = q1('#animal-name') as HTMLInputElement;
+    const go = () => buttons().find((b) => b.textContent!.includes('Into the wild')) as HTMLButtonElement;
+    if (!field || field.value !== '' || !go().disabled) throw new Error('the name starts empty and Into the wild waits for it');
+    if (!q1('label[for="animal-name"]')!.textContent!.startsWith('Name your')) throw new Error('the field needs a label');
+    await typeInto(field, '   ');
+    if (!go().disabled) throw new Error('spaces alone are not a name');
+    await click(buttons().find((b) => b.textContent === 'Suggest')!);
+    const offered = field.value;
+    if (!offered || go().disabled || !has(`${offered} it is.`)) throw new Error('Suggest should fill in a name and open the way: ' + offered);
+    await click(buttons().find((b) => b.textContent === 'Suggest')!);
+    if (field.value === offered) throw new Error('a second Suggest should offer a different name');
+    await typeInto(field, '  Sir  Squeak ');
+    if (!has('Sir Squeak it is.')) throw new Error('the hint should show the name as it will be kept');
+    // Enter in the field starts the life, like the button
+    await act(async () => { field.form!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })); });
+    if (q1('#animal-name') || !q1('[data-panel="environment"]')) throw new Error('submitting the name should start the life');
+    if (JSON.parse(localStorage.getItem('species_run_v1') ?? 'null')?.name !== 'Sir Squeak') throw new Error('the saved life should carry its name');
+  }
   {
     const t = document.body.textContent!;
     if (!t.includes('Hunger')) throw new Error('Hunger bar missing');
@@ -221,6 +252,7 @@ for (const species of ['Field Mouse', 'Deer']) {
     await openSheet('status');
     const hun = document.querySelector('[data-sheet="status"] .bar.hun .num')?.textContent ?? '';
     if (hun !== `${sceneHun.getAttribute('aria-valuenow')}/100`) throw new Error('bad hunger bar in the Status sheet: ' + hun);
+    if (!q1('[data-sheet="status"] .stage')!.textContent!.startsWith('Sir Squeak, ')) throw new Error('the Status sheet should name the animal');
     await closeSheet('status');
   }
   let steps = 0;
@@ -237,6 +269,7 @@ for (const species of ['Field Mouse', 'Deer']) {
   for (const w of ['Time survived', 'Goal bonus', 'New discoveries', 'Ending bonus', 'Difficulty bonus']) {
     if (!document.body.textContent!.includes(w)) throw new Error('debrief missing: ' + w);
   }
+  if (!/Sir Squeak lived \d+ turn/.test(document.body.textContent!)) throw new Error('the debrief should say how long the named animal lived');
   console.log(species, 'finished after', steps, 'clicks;', document.querySelector('h2')?.textContent);
   await clickText('Main menu');
 }
@@ -251,7 +284,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Begin');
   await clickText('Field Mouse');
   await clickText('Be born');
-  await clickText('Into the wild');
+  await intoTheWild();
   for (const panel of ['topbar', 'status', 'environment', 'scene-bars', 'cornermap', 'actions']) {
     if (!q1(`[data-panel="${panel}"]`)) throw new Error('missing panel: ' + panel);
   }
@@ -390,7 +423,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Begin');
   await clickText('Skip');
   if (!has('Birth luck') || has('Choose a species')) throw new Error('skipping the intro still starts the first life');
-  await clickText('Into the wild');
+  await intoTheWild();
 
   // first turn tip, then Got it
   if (!q1('[data-panel="tip"]') || !has('Hunger, Energy and Safety change as time passes')) throw new Error('first-turn tip missing');
@@ -421,7 +454,7 @@ console.log('flash screens seen:', flashes);
   }
   // Hide tips turns them all off
   await remount({});
-  await clickText('Begin'); await clickText('Skip'); await clickText('Into the wild');
+  await clickText('Begin'); await clickText('Skip'); await intoTheWild();
   await clickText('Hide tips');
   if (q1('[data-panel="tip"]') || savedAccount().tutorial?.tipsOff !== true) throw new Error('Hide tips should turn tips off');
   steps = 0;
@@ -481,7 +514,7 @@ console.log('flash screens seen:', flashes);
   await remount({ species_account_v1: JSON.stringify({ wins: { deer: 1 } }) });
   await clickText('Begin');
   await clickText('Skip');
-  await clickText('Into the wild');
+  await intoTheWild();
   await playToEnd();
   await clickText('Your legacy');
   const t = document.body.textContent!;
@@ -516,7 +549,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Begin');
   await clickText('Field Mouse');
   await clickText('Be born');
-  await clickText('Into the wild');
+  await intoTheWild();
   {
     const corner = Array.from(document.querySelectorAll('[data-panel="cornermap"] [data-node]'));
     if (corner.length !== 8) throw new Error('the corner map should draw all eight places, got ' + corner.length);
@@ -641,7 +674,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Begin');
   await clickText('Deer');
   await clickText('Be born');
-  await clickText('Into the wild');
+  await intoTheWild('Fern');
   if (!q1('[data-scene="pixel"] canvas') || q1('[data-scene="classic"]')) throw new Error('the pixel scene should be the default');
   if (blits < 1) throw new Error('the pixel scene never drew anything');
   // the Play screen's scene fills its stage: more sky above the same picture on a tall stage, re-measured on a resize
@@ -667,8 +700,8 @@ console.log('flash screens seen:', flashes);
     await resize(400, 500); // and back to portrait
     if (canvas().getAttribute('height') !== '200') throw new Error('turning back to portrait should bring the sky back');
   }
-  if (q1('.ptag.you')?.textContent !== 'You') throw new Error('the player name tag is missing');
-  if (!q1('[data-scene="pixel"] canvas')!.getAttribute('aria-label')!.includes('You, a Deer')) throw new Error('the scene should say which animal you are');
+  if (q1('.ptag.you')?.textContent !== 'Fern') throw new Error('the name tag over your animal should be its name, got ' + q1('.ptag.you')?.textContent);
+  if (!q1('[data-scene="pixel"] canvas')!.getAttribute('aria-label')!.includes('Fern, your Deer')) throw new Error('the scene should say which animal you are');
   if (!q1('[data-scene="pixel"]')!.closest('[data-panel="environment"]')!.querySelector('[data-panel="scene-bars"] .scenebar.hp'))
     throw new Error('the Health bar should sit on the pixel scene too');
   await clickLabel('Menu');
@@ -682,7 +715,7 @@ console.log('flash screens seen:', flashes);
   dom.window.HTMLCanvasElement.prototype.getContext = (() => null) as any;
   resetCanvasCheck();
   await remount({ species_account_v1: JSON.stringify(played) });
-  await clickText('Begin'); await clickText('Field Mouse'); await clickText('Be born'); await clickText('Into the wild');
+  await clickText('Begin'); await clickText('Field Mouse'); await clickText('Be born'); await intoTheWild();
   if (!q1('[data-scene="classic"]')) throw new Error('no canvas should mean the Classic scene');
   delete (globalThis as any).ResizeObserver;
   console.log('v1.1 pixel scene and credit ok');

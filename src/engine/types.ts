@@ -181,6 +181,10 @@ export interface RunState {
   report: TurnReport | null;
   /** Scratch list of world damage taken this turn; copied onto the turn report. */
   envHits?: EnvHit[];
+  /** The name the player gave this animal at birth. Missing on runs saved before 1.4. */
+  name?: string;
+  /** Rest turns taken this life. A life that ends with none reveals the mayfly. Missing on runs saved before 1.4. */
+  rests?: number;
 }
 
 export interface Perk {
@@ -214,7 +218,7 @@ export interface Account {
   lives: number;
   unlocked: Record<SpeciesId, boolean>;
   hiddenFound: { mayfly: boolean };
-  /** Lives that ended in death before adulthood, any species. Three reveal the mayfly. */
+  /** Lives that ended in death before adulthood, any species. Kept as a record; since 1.4 it reveals nothing. */
   youthDeaths: number;
   settings: Settings;
   codex: Record<CodexId, number>;
@@ -268,6 +272,8 @@ export interface RunView {
   turn: number;
   maxTurns: number;
   stage: Stage;
+  /** The name the player gave this animal, if any. */
+  name?: string;
   hp: number;
   maxHp: number;
   satiety: number;
@@ -303,6 +309,8 @@ export interface PayoutBreakdown {
 
 export interface DebriefReport {
   species: SpeciesId;
+  /** The animal's name, if it was given one. */
+  name?: string;
   end: RunEnd;
   turns: number;
   payout: PayoutBreakdown;

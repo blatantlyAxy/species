@@ -14,8 +14,6 @@ export const CODEX_IDS: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
  * 1: up to v0.7.0. 2: v1.0.0 (youthDeaths, settings). 3: v1.1.0 (settings.classicScene).
  */
 export const SAVE_VERSION = 3;
-/** Deaths before adulthood needed to reveal the mayfly. */
-export const MAYFLY_YOUTH_DEATHS = 3;
 
 export function createAccount(): Account {
   return {
@@ -194,13 +192,12 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
       condition: byCodex ? 'You filled the Wolf entry in your codex.' : 'You won a run as a deer.',
     });
   }
-  // the mayfly: cut short in youth, three times, as any species
-  if (end.type === 'death' && stageOf(run) === 'juvenile') {
-    acc.youthDeaths++;
-    if (!acc.hiddenFound.mayfly && acc.youthDeaths >= MAYFLY_YOUTH_DEATHS) {
-      acc.hiddenFound.mayfly = true;
-      unlocks.push('Something stirred in the margins of your codex. Three lives cut short have shown you a hidden species: the mayfly.');
-    }
+  // still counted, as a record of lives cut short
+  if (end.type === 'death' && stageOf(run) === 'juvenile') acc.youthDeaths++;
+  // the mayfly: a whole life, however it ends, without a single Rest turn
+  if (!acc.hiddenFound.mayfly && run.rests === 0) {
+    acc.hiddenFound.mayfly = true;
+    unlocks.push('Something stirred in the margins of your codex. A life lived without a single rest has shown you a hidden species: the mayfly.');
   }
 
   // the first death gets one coaching card, once
@@ -211,7 +208,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   }
 
   const report: DebriefReport = {
-    species, end, turns: run.age, payout, levelBefore, levelAfter: acc.level, newPerks, famChanges,
+    species, name: run.name, end, turns: run.age, payout, levelBefore, levelAfter: acc.level, newPerks, famChanges,
     masteryBefore, masteryAfter, unlocks, traitTierUps, notes, newSpecies, coaching,
   };
   return { account: acc, report };
