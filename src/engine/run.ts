@@ -1066,7 +1066,7 @@ function mapOf(run: RunState): RunView['map'] {
     }
     return n;
   });
-  return { nodes, paths: PATHS };
+  return { nodes, paths: PATHS, season: seasonOf(run) };
 }
 
 /**

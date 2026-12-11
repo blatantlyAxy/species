@@ -237,6 +237,12 @@ export const isFlying = (foe: SpriteId): boolean => foe === 'hawk';
 /** Top edge of the foe sprite, before the idle bob. Sprites are 32 px tall at scale 2. */
 export const foeTop = (foe: SpriteId): number => (isFlying(foe) ? GROUND_Y - 50 : GROUND_Y - SPRITE_PX);
 
+/** The ground colours (light, dark) and accent for a biome and season, so the map matches the scene. */
+export function groundLook(biome: Biome, season: number): { light: string; dark: string; accent: string } {
+  const l = LOOKS[biome][((season % 4) + 4) % 4];
+  return { light: l.ground[0], dark: l.ground[1], accent: l.accent };
+}
+
 /** The colour at the top of the sky, so the space above a scene can continue it. */
 export function skyTop(biome: Biome, season: number): string {
   return LOOKS[biome][((season % 4) + 4) % 4].sky[0];

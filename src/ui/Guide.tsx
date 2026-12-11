@@ -41,7 +41,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   ] },
   { id: 'map', title: 'The map', items: [
     ['Places and paths', 'The world is eight places joined by paths. Travel moves you one path at a time.'],
-    ['Minimap', 'A small copy sits in the top-left corner of the scene; tap it for the Map sheet. There your place is ringed in yellow. Tap a neighbouring place to travel there. Grey dots marked ? are places you have not visited and cannot see yet. The sheet also shows food here, your sight tier and your neighbours.'],
+    ['Minimap', 'A small copy sits in the top-left corner of the scene; tap it for the Map sheet. There your place is ringed in yellow. Tap a neighbouring place to travel there. Each place is painted in its own terrain, and trails join the places you can walk between. Places under cloud, marked ?, are ones you have not visited and cannot see yet. The sheet also shows food here, your sight tier and your neighbours.'],
     ['Sight tier', 'From 0 to 3. Higher tiers show danger, food and predators further away. It grows with account level, species mastery, high Senses, Keen Nose and a well-filled codex.'],
     ['Pixel scene', 'The picture under the top bar: your animal, your herd or pack, and whatever is hunting you, in the place and season you are in. Name tags mark you and the threat. Settings has a Classic view if you prefer the original.'],
     ['Markers', 'A coloured ring shows danger next door (green calm, amber wary, red dangerous). A dot on the corner map means a neighbour is wary or dangerous. A snowflake marks ground that is deadly this winter. A star marks where your goal lies.'],

@@ -326,4 +326,25 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   if (!found) fail('no predator arrived in 60 turns of the seeded mouse');
 }
 
-console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings, sound');
+// --- v1.6.1: the illustrated map ---
+{
+  const acc = createAccount();
+  const run = startRun(acc, 'mouse', {}, [], rollBirth('mouse', 4), 7).run;
+  const m = getView(run).map;
+  eq(m.season, 0, 'a new life starts in spring, and the map knows it');
+  const { layout } = await import('../src/ui/Minimap');
+  const areas = layout(m.nodes, m.paths);
+  eq(areas.map((a) => a.id), LOC_IDS, 'every place has an area of land');
+  for (const a of areas) {
+    if (!a.d.startsWith('M') || !a.d.endsWith('Z')) fail(`${a.id} has no outline`);
+    if (a.deco.length < 4) fail(`${a.id} needs something drawn on it, got ${a.deco.length}`);
+    for (const d of a.deco) if (d.x < 0 || d.x > 100 || d.y < 0 || d.y > 56) fail(`${a.id} draws off the map at ${d.x},${d.y}`);
+  }
+  const kinds = (id: string) => new Set(areas.find((a) => a.id === id)!.deco.map((d) => d.k));
+  for (const [id, k] of [['deep_pines', 'pine'], ['birch_edge', 'birch'], ['reed_bank', 'reed'], ['windy_ridge', 'peak'], ['sheltered_glen', 'hill'], ['clover_field', 'clover'], ['shallow_ford', 'stone']] as const) {
+    if (!kinds(id).has(k)) fail(`${id} should show ${k}`);
+  }
+  eq(JSON.stringify(layout(m.nodes, m.paths)), JSON.stringify(areas), 'the map is drawn the same way every time');
+}
+
+console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings, sound, illustrated map');
