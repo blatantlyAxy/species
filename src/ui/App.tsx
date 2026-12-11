@@ -4,6 +4,7 @@ import { Minimap } from './Minimap';
 import { ActionButtons, CornerMap, Dock, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
 import { skyTop } from './pixel/art';
+import { HiddenFind } from './Celebrate';
 import type { SpriteId } from './pixel/art';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,7 +12,7 @@ import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, INTRO_CARDS, PERKS, SPECIES, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  exhaustionLoss, meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, MeterAlert, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -19,7 +20,7 @@ import type {
 } from '../engine';
 
 type Screen =
-  | 'feedback' | 'guide' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
+  | 'feedback' | 'guide' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
 
 const PRED_EMOJI: Record<string, string> = { hawk: '🦅', fox: '🦊', wolf: '🐺', rival: '🐺' };
 
@@ -125,7 +126,7 @@ export function App() {
     setSpecies(run.species);
     setReport(res.report);
     setRun(null);
-    setScreen(res.report.newSpecies?.length ? 'unlock' : 'debrief');
+    setScreen(res.report.hiddenSpecies?.length ? 'hidden' : res.report.newSpecies?.length ? 'unlock' : 'debrief');
   };
 
   const resetAll = () => {
@@ -192,6 +193,10 @@ export function App() {
           onTipSeen={(id) => setTutorial((t) => (t.tipsSeen[id] ? t : { ...t, tipsSeen: { ...t.tipsSeen, [id]: true } }))}
           onHideTips={() => setTutorial((t) => ({ ...t, tipsOff: true }))} onGuide={openGuide} />
       )}
+      {screen === 'hidden' && report?.hiddenSpecies?.length ? (
+        <HiddenFind id={report.hiddenSpecies[0]} name={report.name}
+          onContinue={() => setScreen(report.newSpecies?.length ? 'unlock' : 'debrief')} />
+      ) : null}
       {screen === 'unlock' && report?.newSpecies?.length ? (
         <UnlockFlash species={report.newSpecies} onContinue={() => setScreen('debrief')} />
       ) : null}
@@ -905,7 +910,7 @@ function MetersPanel(p: { view: RunView }) {
     <div data-panel="meters">
       {alerts.length > 0 && (
         <ul className="alertlist">
-          {alerts.map((a) => <li key={a.meter} className={a.level}>{ALERT_ADVICE[a.meter]}</li>)}
+          {alerts.map((a) => <li key={a.meter} className={a.level}>{a.label === 'Exhausted' ? EXHAUSTED_ADVICE(view.exhaustion) : ALERT_ADVICE[a.meter]}</li>)}
         </ul>
       )}
       <div className="hud">
@@ -922,6 +927,10 @@ function MetersPanel(p: { view: RunView }) {
     </div>
   );
 }
+
+/** Out of Energy: what the next turn will cost, so the growing price is plain. */
+const EXHAUSTED_ADVICE = (streak: number) =>
+  `Exhausted: rest now. Each turn you begin with no Energy costs Health, ${exhaustionLoss(streak)} next turn and one more each turn after.`;
 
 /** What each warning on the Status button asks of you. */
 const ALERT_ADVICE: Record<MeterAlert['meter'], string> = {

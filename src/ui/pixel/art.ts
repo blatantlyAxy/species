@@ -25,7 +25,7 @@ export const PAL: Record<string, string> = {
   r: '#d9534f', // red
 };
 
-export type SpriteId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox' | 'nest';
+export type SpriteId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox' | 'nest' | 'mayfly';
 
 /** All sprites face right. Foes are mirrored when drawn. */
 export const SPRITES: Record<SpriteId, string[]> = {
@@ -118,6 +118,24 @@ export const SPRITES: Record<SpriteId, string[]> = {
     '..kOk.....kOk...',
     '..kOk.....kOk...',
     '..kkk.....kkk...',
+  ],
+  mayfly: [
+    '................',
+    '................',
+    '.......kk.......',
+    '......kwgk......',
+    '......kwgk......',
+    '.....kwwgk......',
+    '.....kwggk......',
+    'k....kwggk......',
+    '.k...kwwgk......',
+    '..k...kwgk...kk.',
+    '...k..kwgk..ktyk',
+    '....kkkkkkkkkttk',
+    '.....kbtbtbtbtk.',
+    '......kkkkkkkk..',
+    '.......k..k.k...',
+    '......k..k.k....',
   ],
   nest: [
     '................',

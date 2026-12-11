@@ -2,7 +2,7 @@ import { LEVEL_XP, MASTERY_STEPS, PERKS, SPECIES, TIER2_USES, TRAITS, levelForXp
 import { progressOf, stageOf } from './run';
 import { coachingFor } from './tutorial';
 import type {
-  Account, CodexId, DebriefReport, PayoutBreakdown, RunState, SpeciesId, TipId, TraitId, TutorialState,
+  Account, CodexId, DebriefReport, HiddenId, PayoutBreakdown, RunState, SpeciesId, TipId, TraitId, TutorialState,
 } from './types';
 
 void LEVEL_XP;
@@ -195,8 +195,10 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   // still counted, as a record of lives cut short
   if (end.type === 'death' && stageOf(run) === 'juvenile') acc.youthDeaths++;
   // the mayfly: a whole life, however it ends, without a single Rest turn
+  const hiddenSpecies: HiddenId[] = [];
   if (!acc.hiddenFound.mayfly && run.rests === 0) {
     acc.hiddenFound.mayfly = true;
+    hiddenSpecies.push('mayfly');
     unlocks.push('Something stirred in the margins of your codex. A life lived without a single rest has shown you a hidden species: the mayfly.');
   }
 
@@ -210,6 +212,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   const report: DebriefReport = {
     species, name: run.name, end, turns: run.age, payout, levelBefore, levelAfter: acc.level, newPerks, famChanges,
     masteryBefore, masteryAfter, unlocks, traitTierUps, notes, newSpecies, coaching,
+    ...(hiddenSpecies.length ? { hiddenSpecies } : {}),
   };
   return { account: acc, report };
 }

@@ -34,7 +34,8 @@ export function meterAlerts(v: Meters): MeterAlert[] {
   for (const meter of ['hunger', 'energy', 'safety'] as const) {
     const t = BELOW[meter];
     const value = v[t.key];
-    if (value < t.bad) out.push({ meter, label: t.label, level: 'bad' });
+    if (meter === 'energy' && value <= 0) out.push({ meter, label: 'Exhausted', level: 'bad' });
+    else if (value < t.bad) out.push({ meter, label: t.label, level: 'bad' });
     else if (value < t.warn) out.push({ meter, label: t.label, level: 'warn' });
   }
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1));

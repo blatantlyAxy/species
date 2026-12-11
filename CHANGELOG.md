@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0 (11 Dec 2026)
+
+Finding the mayfly feels like a find, and running on empty now hurts.
+
+- **A celebration for hidden species.** The life that first finds the mayfly now ends on a full-screen moment before its results: a glowing pixel mayfly rises through a slow swarm of lights, with its name in gold and a line on how your animal found it. Phones that allow it give a short buzz. It plays once, and with reduced motion turned on it shows without moving. The results screen still notes the find, and a life that also unlocks a species shows that next.
+- **Exhaustion costs Health.** Every turn you begin with no Energy now costs Health: 1 the first turn, 2 the next, then 3, and so on, until you rest or get Energy back. It can kill ("You collapsed from exhaustion."). In return, an animal with no Energy can still forage, graze or hunt small prey instead of being forced to rest; travelling, bolting, fighting and hunting deer still need Energy. The Status button says **Exhausted** at 0 Energy and the Status sheet gives the Health that the next turn will cost.
+- **Balance.** In the test bot's 300 lives per species, deaths rise by a point or two for the mouse and the wolf and by four for the deer, from collapses when the bot lets Energy run out.
+
 ## 1.4.0 (11 Dec 2026)
 
 Every life gets a name, and a new way to find the mayfly.

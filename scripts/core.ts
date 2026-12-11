@@ -1,7 +1,7 @@
 // Engine checks that need no UI: the map graph, save codes, account and run normalising, the mayfly rule, names.
 import {
   LOCATIONS, LOC_IDS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
-  NAME_IDEAS, NAME_MAX, cleanName, finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun,
+  NAME_IDEAS, NAME_MAX, cleanName, exhaustionLoss, finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun,
   suggestName, triggeredTips,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
@@ -131,6 +131,8 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   const once = endAs('death', 0).account;
   const again = endAs('death', 0, once);
   if (!again.account.hiddenFound.mayfly || again.report.unlocks.some((u) => u.includes('mayfly'))) fail('the mayfly is announced only the first time');
+  eq([endAs('win', 0).report.hiddenSpecies, again.report.hiddenSpecies, endAs('win', 1).report.hiddenSpecies], [['mayfly'], undefined, undefined],
+    'the report names a hidden species only on the life that first finds it, so the celebration plays once');
   // young deaths are still counted as a record, and no longer reveal anything by themselves
   let acc = createAccount();
   for (let i = 0; i < 3; i++) acc = endAs('death', 2, acc).account;
@@ -140,6 +142,33 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(keep.rests, 1, 'a saved rest count survives a reload');
   const bad = normalizeRun({ ...JSON.parse(JSON.stringify(rested)), rests: -2 })!;
   eq(bad.rests, undefined, 'a bad rest count becomes unknown');
+}
+// --- exhaustion (1.5): each turn begun with no Energy costs one more Health than the last, until you rest ---
+{
+  eq([exhaustionLoss(undefined), exhaustionLoss(0), exhaustionLoss(1), exhaustionLoss(4), exhaustionLoss(-3)], [1, 1, 2, 5, 1], 'losses grow 1, 2, 3 …');
+  const fresh = startRun(createAccount(), 'deer', {}, [], rollBirth('deer', 3), 21).run;
+  eq([fresh.exhaustion, getView(fresh).exhaustion], [0, 0], 'a new life is not exhausted');
+  const drained = (r: RunState): RunState => ({ ...r, energy: 0, satiety: 50, hp: 999 });
+  const step = (r: RunState, id?: string) => {
+    const pick = id ?? getActions(r).find((x) => x.id !== 'rest' && !x.disabled && !x.targets)!.id;
+    const next = act(r, pick);
+    const lost = (next.report?.envHits ?? []).filter((h) => h.cause === 'Exhaustion').map((h) => h.hp);
+    return { next, lost };
+  };
+  let r = drained(fresh);
+  const lostByTurn: number[][] = [];
+  for (let i = 0; i < 3; i++) { const s = step(drained(r)); lostByTurn.push(s.lost); r = s.next; }
+  eq([lostByTurn, r.exhaustion], [[[1], [2], [3]], 3], 'three turns on empty cost 1, then 2, then 3 Health');
+  if (!r.history.some((l) => l.includes('running on empty'))) fail('the log says why Health is falling');
+  const restedUp = step(drained(r), 'rest');
+  eq([restedUp.lost, restedUp.next.exhaustion], [[], 0], 'Rest clears exhaustion, and the next turn begins with Energy');
+  // getting Energy back any other way also ends the streak
+  const recovered = step({ ...drained(r), energy: 60 });
+  eq([recovered.lost, recovered.next.exhaustion], [[], 0], 'a turn begun with Energy costs nothing and resets the count');
+  const fatal = step({ ...drained(r), hp: 2 });
+  eq(fatal.next.ended?.cause, 'You collapsed from exhaustion.', 'running on empty long enough can kill');
+  eq(normalizeRun(JSON.parse(JSON.stringify({ ...r, exhaustion: 2 })))!.exhaustion, 2, 'a saved streak survives a reload');
+  eq(normalizeRun(JSON.parse(JSON.stringify({ ...r, exhaustion: 1.5 })))!.exhaustion, undefined, 'a bad saved streak is dropped');
 }
 // --- names (1.4): the player names each animal at birth ---
 {
@@ -242,6 +271,8 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(meterAlerts({ ...ok, hp: 10 }).map((a) => [a.label, a.level]), [['Hurt', 'warn']], 'a third of Health warns');
   eq(meterAlerts({ ...ok, hp: 6 }).map((a) => a.level), ['bad'], 'a fifth of Health is critical');
   eq(meterAlerts({ ...ok, energy: 20, safety: 10 }).map((a) => a.meter), ['safety', 'energy'], 'critical comes before a warning');
+  eq(meterAlerts({ ...ok, energy: 5 }).map((a) => [a.label, a.level]), [['Tired', 'bad']], 'low Energy is Tired');
+  eq(meterAlerts({ ...ok, energy: 0 }).map((a) => [a.label, a.level]), [['Exhausted', 'bad']], 'no Energy at all is Exhausted, which costs Health');
   // the running-low tip and the warning share thresholds; low Safety alone is not a reason to eat or rest
   const acc = createAccount();
   const run = startRun(acc, 'mouse', {}, [], rollBirth('mouse', 4), 91).run;
@@ -253,4 +284,4 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(getView({ ...deer, rank: 3, herd: 7 }).goalShort, 'Rank 3 · Herd 7/8', 'deer goal counter');
 }
 
-console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, names, pixel art and its sky, card lines, meter warnings');
+console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings');

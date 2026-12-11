@@ -60,6 +60,11 @@ const intoTheWild = async (name = 'Pip') => {
 };
 const q1 = (sel: string) => document.querySelector(sel) as HTMLElement | null;
 const savedAccount = () => JSON.parse(localStorage.getItem('species_account_v1') ?? '{}');
+/** From a finished life to its results. A life with no Rest turn may first show the hidden species moment, which is passed. */
+async function toResults() {
+  await clickText('Your legacy');
+  if (document.querySelector('[data-panel="hidden-find"]')) await clickText('See how the life went');
+}
 // The action buttons (or the places to travel to). The ⓘ buttons beside them are not actions, so only .btn counts.
 const liveActions = () => (Array.from(document.querySelectorAll('[data-panel="actions"] button.btn')) as HTMLButtonElement[])
   .filter((b) => !b.disabled && !b.textContent!.startsWith('Cancel'));
@@ -264,7 +269,7 @@ for (const species of ['Field Mouse', 'Deer']) {
     if (!live.length) throw new Error('no live actions');
     await click(live[Math.floor(Math.random() * live.length)]);
   }
-  await clickText('Your legacy');
+  await toResults();
   if (document.querySelector('.flash') && document.body.textContent!.includes('New species')) await clickText('Continue');
   for (const w of ['Time survived', 'Goal bonus', 'New discoveries', 'Ending bonus', 'Difficulty bonus']) {
     if (!document.body.textContent!.includes(w)) throw new Error('debrief missing: ' + w);
@@ -388,7 +393,7 @@ console.log('flash screens seen:', flashes);
   g.__reduceMotion = true;
   console.log('flashcard ok');
   await playToEnd();
-  await clickText('Your legacy');
+  await toResults();
   if (q1('.flash') && has('New species')) await clickText('Continue');
   await clickText('Main menu');
 }
@@ -463,7 +468,7 @@ console.log('flash screens seen:', flashes);
     if (q1('.flashcard')) { await click(q1('.flashcard')!); continue; }
     await click(liveActions()[Math.floor(Math.random() * liveActions().length)]);
   }
-  await clickText('Your legacy');
+  await toResults();
   if (has('New species')) await clickText('Continue');
   await clickText('Main menu');
   // Settings shows the switch, and switching it off brings tips back
@@ -490,6 +495,7 @@ console.log('flash screens seen:', flashes);
     r.ended = { type: 'death', cause, killedBy: killedBy as any };
     r.report = { ...r.report!, turn: 3, action: 'Bolt for cover' };
     r.age = 3; r.turnsTaken = 3;
+    r.rests = 1; // a life with a rest, so the mayfly celebration doesn't come first
     return JSON.stringify(r);
   };
   await remount({ species_account_v1: JSON.stringify(createAccount()), species_run_v1: mkDeadRun('A hawk killed you.', 'hawk') });
@@ -509,6 +515,40 @@ console.log('flash screens seen:', flashes);
   console.log('coaching ok');
 }
 
+// hidden species: a life with no Rest turn opens the full-screen Mayfly moment, once, before the results
+{
+  const { createAccount, rollBirth, startRun } = await import('../src/engine');
+  const noRestDeath = (acc: object) => {
+    const r = startRun(createAccount(), 'deer', {}, [], rollBirth('deer', 5), 11, 'Fern').run;
+    r.ended = { type: 'death', cause: 'You starved.' };
+    r.age = 38; r.turnsTaken = 38; r.rests = 0;
+    return { species_account_v1: JSON.stringify(acc), species_run_v1: JSON.stringify(r) };
+  };
+  // this account has also won as a deer, so the same life unlocks the wolf: the celebration comes first, then the unlock
+  await remount(noRestDeath({ ...createAccount(), wins: { deer: 1 }, tutorial: { ...createAccount().tutorial, coached: true } }));
+  await clickText('See how your last life ended');
+  await clickText('Your legacy');
+  const reveal = q1('[data-panel="hidden-find"]');
+  if (!reveal) throw new Error('a life with no rest should open the hidden species screen');
+  if (reveal.getAttribute('role') !== 'dialog' || !reveal.getAttribute('aria-labelledby')) throw new Error('the celebration is a labelled dialog');
+  for (const w of ['Hidden species found', 'The Mayfly', 'Fern lived a whole life without resting once', 'Codex']) {
+    if (!reveal.textContent!.includes(w)) throw new Error('celebration missing: ' + w);
+  }
+  if (!reveal.querySelector('svg[role="img"][aria-label="The Mayfly"] rect')) throw new Error('the celebration draws the mayfly');
+  if ((reveal.querySelectorAll('.swarm span').length) < 10) throw new Error('the celebration has its swarm');
+  if (!savedAccount().hiddenFound?.mayfly) throw new Error('the find is saved before the celebration');
+  await clickText('See how the life went');
+  if (q1('[data-panel="hidden-find"]') || !has('New species: Wolf')) throw new Error('the wolf unlock follows the celebration');
+  await clickText('Continue');
+  if (!has('Time survived') || !has('the mayfly')) throw new Error('the results follow, and still note the find');
+  // a second life with no rest: already found, so no celebration
+  await remount(noRestDeath(savedAccount()));
+  await clickText('See how your last life ended');
+  await clickText('Your legacy');
+  if (q1('[data-panel="hidden-find"]') || !has('Time survived')) throw new Error('the celebration plays only the first time');
+  console.log('hidden species celebration ok');
+}
+
 // unlock flash: seed an account that has already won as a deer, so the next finished life unlocks the wolf
 {
   await remount({ species_account_v1: JSON.stringify({ wins: { deer: 1 } }) });
@@ -516,7 +556,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Skip');
   await intoTheWild();
   await playToEnd();
-  await clickText('Your legacy');
+  await toResults();
   const t = document.body.textContent!;
   if (!document.querySelector('.flash') || !t.includes('New species: Wolf') || !t.includes('You won a run as a deer')) throw new Error('unlock flash missing: ' + t.slice(0, 200));
   await clickText('Continue');
@@ -747,6 +787,7 @@ console.log('flash screens seen:', flashes);
     { name: 'badly hurt', run: { ...mouse, hp: 1 }, label: 'Hurt', level: 'bad' },
     { name: 'hungry and exhausted', run: { ...mouse, satiety: 20, energy: 5 }, label: 'Tired', level: 'bad', more: 1 },
     { name: 'exposed', run: { ...mouse, satiety: 80, energy: 80, safety: 20 }, label: 'Exposed', level: 'warn' },
+    { name: 'exhausted', run: { ...mouse, satiety: 80, energy: 0, safety: 80 }, label: 'Exhausted', level: 'bad' },
   ];
   for (const c of statusCases) {
     await resume(c.run);
