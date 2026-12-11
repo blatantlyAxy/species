@@ -451,11 +451,32 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
       }
     }
     for (const s of ['reached', 'threat', 'event']) if (!stops.has(s)) fail(`the shortcut should sometimes stop with ${s}`);
+    // no ⏩ when one turn would do, or when another meter is already low or the action itself would push it into a warning
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const e of [20, 35, 45, 55]) {
+        const r = { ...life('mouse', seed), energy: e, satiety: 90, safety: 90 };
+        const one = act(r, 'rest');
+        if (getActions(r).find((a) => a.id === 'rest')?.repeat && one.report!.afterAction.energy >= WHILE_TARGET) fail('no ⏩ when one rest reaches the target');
+      }
+    }
+    const tiredDeer = { ...life('deer', 4), energy: 5, satiety: 54, safety: 90 };
+    if (getActions(tiredDeer).find((a) => a.id === 'forage')?.repeat) fail('no Graze a while on 5 Energy: the first graze would exhaust the deer');
+    const hungryAndTired = { ...life('mouse', 4), energy: 20, satiety: 20, safety: 90 };
+    if (getActions(hungryAndTired).find((a) => a.id === 'rest')?.repeat) fail('no Rest a while while Food is already in a warning');
     const full = { ...life('mouse', 7), energy: 80 };
     if (getActions(full).find((a) => a.id === 'rest')?.repeat) fail('no shortcut when the meter is already above the target');
     eq(actWhile(full, 'travel').stop, 'unavailable', 'only rest and eating repeat');
     const threatened = { ...life('mouse', 7), energy: 20, event: { id: 'fox_stalk', name: 'Fox', text: 'A fox.', kind: 'threat' as const, pred: 'fox' as const } };
     if (getActions(threatened).some((a) => a.repeat)) fail('no shortcut during a threat');
+  }
+
+  // a mouse that cannot nest is told why and what to do
+  {
+    const m = { ...life('mouse', 5), age: 10, satiety: 80, energy: 80, loc: 'open_meadow' as const };
+    const breed = getActions(m).find((a) => a.id === 'breed')!;
+    if (breed.disabled !== 'Too open to nest here' || !/cover/.test(breed.hint!) || !/Clover Field|Birch Edge/.test(breed.hint!)) fail('an open place should say it needs cover and name a place nearby: ' + breed.hint);
+    const young = getActions({ ...m, age: 0, loc: 'birch_edge' as const }).find((a) => a.id === 'breed')!;
+    if (young.disabled !== 'Not grown yet' || !/from turn \d+/.test(young.hint!)) fail('a young mouse should say when it can nest: ' + young.hint);
   }
 
   // older saves: a life saved under the 8-turn seasons is moved onto the 6-turn calendar once, with its age scaled

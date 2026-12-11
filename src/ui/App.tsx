@@ -840,7 +840,7 @@ const FOE_SPRITE: Record<string, SpriteId> = { hawk: 'hawk', fox: 'fox', wolf: '
 const FOE_TAG: Record<string, string> = { hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival' };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
-function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; rolling?: boolean }) {
+function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean }) {
   const { view } = p;
   return (
     <div className="playbar" data-panel="topbar">
@@ -851,9 +851,11 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
           {view.seasonName} &middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : undefined}>{view.turn}</span>/{view.maxTurns}
         </div>
       </div>
-      <span className="goalpill" title={view.goalLine}>
-        <span aria-hidden="true">{view.goalShort}</span><span className="srhead">Goal: {view.goalLine}</span>
-      </span>
+      {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Status sheet, which has the whole goal */}
+      <button type="button" className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''}`} title={view.goalLine} onClick={p.onGoal}>
+        <span aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
+        <span className="srhead">Goal: {view.goalLine}</span>
+      </button>
       {p.status}
       <button className="barbtn" aria-label="Guide" title="How to play" onClick={p.onGuide}>?</button>
     </div>
@@ -868,6 +870,8 @@ function EnvironmentPanel(p: {
   run: RunState; view: RunView; classic: boolean; mapAlert: 'wary' | 'dangerous' | null; onMap: () => void; result: ReactNode;
   /** While the shortcut plays: which turn is passing (1 = the first) and how many will. */
   ff?: { turn: number; of: number };
+  /** The shortcut was cut short: the stage flashes once (bad: red, warn: amber). */
+  alarm?: 'bad' | 'warn';
 }) {
   const { run, view } = p;
   const pixel = !p.classic && canDrawPixels();
@@ -896,12 +900,8 @@ function EnvironmentPanel(p: {
             {run.species === 'mouse' && view.nest && <span className="sprite small">🪺</span>}
           </div>
         )}
-        {p.ff && (
-          // time going by: a sun or a moon crosses the sky once for each turn that passes
-          <div className="ffsky" aria-hidden="true">
-            <span key={p.ff.turn} className={`ffarc ${p.ff.turn % 2 ? 'sun' : 'moon'}`}><span className="fforb" /></span>
-          </div>
-        )}
+        {p.ff && <FastForwardSky turn={p.ff.turn} biome={view.biome} season={view.seasonName} />}
+        {p.alarm && <div className={`ffflash ${p.alarm}`} aria-hidden="true" />}
         <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} />
         {p.ff && <div className="ffbadge" aria-hidden="true">⏩ Turn {p.ff.turn} of {p.ff.of}</div>}
         <SceneBars view={view} />
@@ -1064,10 +1064,56 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
   );
 }
 
+/** What the wind carries past while time goes by: snow in winter, leaves in autumn and in the woods, and so on. */
+function windCarries(biome: string, season: string): string {
+  if (season === 'Winter') return 'snow';
+  if (season === 'Autumn') return 'leaf autumn';
+  if (biome === 'forest') return 'leaf';
+  if (biome === 'river') return 'seed';
+  if (biome === 'highlands') return 'dust';
+  return season === 'Spring' ? 'petal' : 'grass';
+}
+
+// fixed places and timings for the drifting bits and the streaks of wind, so every playback looks the same
+const FF_BITS = Array.from({ length: 16 }, (_, i) => ({
+  top: 8 + ((i * 37) % 70), delay: -((i * 0.61) % 2.4), dur: 2 + (i % 4) * 0.45, size: 0.8 + (i % 3) * 0.25, dy: ((i * 13) % 5) * 9 - 10,
+}));
+const FF_GUSTS = Array.from({ length: 6 }, (_, i) => ({ top: 12 + ((i * 29) % 62), delay: -((i * 0.37) % 1.1), dur: 0.9 + (i % 3) * 0.25 }));
+
+/**
+ * Time going by while the shortcut plays. Each turn the sun (or, every other turn, the moon) rises from behind the
+ * hills, climbs, and sets on the other side while the light warms and cools; wind streaks past, carrying whatever this
+ * place has in this season. Keyed by turn, so each turn gets its own rise and set.
+ */
+function FastForwardSky(p: { turn: number; biome: string; season: string }) {
+  const sun = p.turn % 2 === 1;
+  return (
+    <div className="ffsky" aria-hidden="true" style={{ ['--ffturn' as string]: `${FF_STEP_MS}ms` }}>
+      <span key={`tint${p.turn}`} className={`fftint ${sun ? 'day' : 'night'}`} />
+      <div className="ffhorizon">
+        <span key={`orb${p.turn}`} className={`fforb ${sun ? 'sun' : 'moon'}`} />
+      </div>
+      <div className="ffwind">
+        {FF_GUSTS.map((g, i) => (
+          <span key={i} className="ffgust" style={{ top: `${g.top}%`, animationDelay: `${g.delay}s`, animationDuration: `${g.dur}s` }} />
+        ))}
+      </div>
+      <div className={`ffbits ${windCarries(p.biome, p.season)}`}>
+        {FF_BITS.map((b, i) => (
+          <span key={i} className="ffbit" style={{
+            top: `${b.top}%`, animationDelay: `${b.delay}s`, animationDuration: `${b.dur}s`,
+            ['--s' as string]: b.size, ['--dy' as string]: `${b.dy}px`,
+          }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** The shortcut being played: the run before it, what it did, and how far the playback has got (-1 = not yet the first turn). */
 interface FastForward { from: RunState; res: WhileResult; label: string; i: number; done: boolean }
 
-const FF_STEP_MS = 500; // each skipped turn takes half a second to go by
+const FF_STEP_MS = 1500; // each skipped turn is one slow rise and set of the sun or moon
 
 /** "Energy 18 to 61, Food 70 to 52": the meters the shortcut moved, the one it was filling first. */
 function ffChanges(ff: FastForward): string {
@@ -1084,19 +1130,31 @@ function ffChanges(ff: FastForward): string {
   return `${parts.join(', ')}.`;
 }
 
+/** Did the shortcut stop for something, rather than because it got there or the life ended? */
+const ffCutShort = (ff: FastForward) => !ff.res.run.ended && !['reached', 'limit', 'ended'].includes(ff.res.stop);
+
+/** gold for a win, red for danger (a threat, a hurt, a loss, a death), amber for any other early stop, plain otherwise */
+function ffTone(ff: FastForward): 'gold' | 'bad' | 'warn' | 'plain' {
+  const end = ff.res.run.ended;
+  if (end) return end.type === 'win' ? 'gold' : end.type === 'death' ? 'bad' : 'plain';
+  if (['threat', 'hurt', 'loss', 'warning'].includes(ff.res.stop)) return 'bad';
+  return ffCutShort(ff) ? 'warn' : 'plain';
+}
+
 /** The one card after the shortcut: how many turns went by, what changed, and why it stopped. */
 function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails: () => void }) {
   const { ff } = p;
   const n = ff.res.steps.length;
-  const end = ff.res.run.ended;
-  const stop = ff.res.stop;
-  const tone = end?.type === 'win' ? 'gold' : end?.type === 'death' || stop === 'hurt' || stop === 'loss' ? 'bad'
-    : stop === 'reached' || stop === 'limit' || end ? 'plain' : 'warn';
+  const tone = ffTone(ff);
+  const cut = ffCutShort(ff);
+  const turns = `${n} turn${n === 1 ? '' : 's'}`;
   return (
-    <div className={`flashcard ffcard ${tone}`} role="status" aria-live="polite" onClick={p.onDismiss} data-panel="result">
-      <div className="flashtitle">⏩ {n} turn{n === 1 ? '' : 's'} passed</div>
+    <div className={`flashcard ffcard ${tone} ${cut ? 'ffcut' : ''}`} role={cut ? 'alert' : 'status'} aria-live={cut ? 'assertive' : 'polite'}
+      onClick={p.onDismiss} data-panel="result">
+      <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : `⏩ ${turns} passed`}</div>
+      {cut && <div className={`ffwhy ${tone}`}>{ff.res.why.replace(/^Stopped early: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
-      <div className={`ffwhy ${tone}`}>{ff.res.why}</div>
+      {!cut && <div className="ffwhy">{ff.res.why}</div>}
       <div className="cardfoot">
         <span className="cardhint small dim">Tap or press Enter to continue</span>
         <button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); p.onDetails(); }}>Details</button>
@@ -1202,12 +1260,17 @@ function Play(p: {
     setFf(null);
   }, [run.turnsTaken]);
 
+  // when the playback ends: the last turn's own sounds, and if it was cut short, an alarm first, and the
+  // arrival (a predator's cry) at once rather than after the card
   const ffDone = !!ff?.done;
+  const ffAlarm = ff?.done && ffCutShort(ff) ? (ffTone(ff) === 'bad' ? 'bad' : 'warn') : undefined;
   useEffect(() => {
-    if (!ffDone || !ffEnd.current.length) return;
-    playSequence(ffEnd.current);
+    if (!ffDone) return;
+    const seq = [...(ffAlarm ? [ffAlarm === 'bad' ? 'interrupt' as const : 'notice' as const] : []), ...ffEnd.current];
+    if (ffAlarm) { seq.push(...nextSounds.current); nextSounds.current = []; }
+    if (seq.length) playSequence(seq);
     ffEnd.current = [];
-  }, [ffDone]);
+  }, [ffDone, ffAlarm]);
 
   // play the shortcut back: one turn every FF_STEP_MS, each with a rush of air, then stop on the last
   useEffect(() => {
@@ -1380,12 +1443,12 @@ function Play(p: {
 
   return (
     <div className="screen playshell">
-      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide} rolling={!!ff && !ff.done}
+      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('status')} rolling={!!ff && !ff.done}
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
-          ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined}
+          ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
             : cardPending && (
               <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />

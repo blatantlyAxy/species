@@ -459,8 +459,13 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 
 .playbar .where { min-width: 0; line-height: 1.2; }
 .playbar .when { overflow: hidden; text-overflow: ellipsis; }
-.goalpill { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: bold; white-space: nowrap;
-  padding: 3px 7px; border: 2px solid var(--bezel-hi); border-radius: 10px; background: #0f111a; color: var(--accent); }
+.goalpill { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: inherit; font-size: 11px; font-weight: bold; white-space: nowrap;
+  padding: 3px 7px; border: 2px solid var(--bezel-hi); border-radius: 10px; background: #0f111a; color: var(--accent); cursor: pointer; }
+.goalpill:hover, .goalpill:focus-visible { border-color: var(--accent); outline: none; }
+.goalpill .gline + .gline::before { content: ' · '; }
+.goalpill.twoline { padding: 1px 7px; line-height: 1.15; font-size: 10.5px; border-radius: 8px; }
+.goalpill.twoline .gline { display: block; }
+.goalpill.twoline .gline + .gline::before { content: none; }
 .statusbtn { height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border: 2px solid var(--bezel-hi);
   border-radius: 6px; background: var(--panel-2); color: var(--ink); font: inherit; font-size: 12px; font-weight: bold; cursor: pointer; }
 .statusbtn:hover, .statusbtn:focus-visible, .statusbtn[aria-expanded="true"] { border-color: var(--accent); outline: none; }
@@ -551,13 +556,51 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .playshell .actions .dockcell.hasrepeat.hasinfo > .btn { padding-right: 62px; }
 @media (max-width: 380px) { .playshell .actions .dockcell.hasrepeat.hasinfo > .btn { padding-right: 58px; } }
 
-/* a sun or a moon crosses the sky once for each turn that goes by; the sky dims a little while it plays */
-.ffsky { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; background: rgba(8, 10, 30, 0.22); }
-.ffarc { position: absolute; left: 50%; bottom: 22%; width: 0; height: 0; animation: ffsweep 0.5s linear both; }
-.fforb { position: absolute; left: -9px; top: calc(-34cqw - 9px); width: 18px; height: 18px; border-radius: 50%; }
-.ffarc.sun .fforb { background: #ffd34e; box-shadow: 0 0 0 3px rgba(255, 211, 78, 0.35), 0 0 14px 4px rgba(255, 176, 78, 0.55); }
-.ffarc.moon .fforb { background: #e8ecff; box-shadow: inset -5px -2px 0 #b9c0e0, 0 0 10px 2px rgba(200, 210, 255, 0.4); }
-@keyframes ffsweep { 0% { transform: rotate(-80deg); } 100% { transform: rotate(80deg); } }
+/* time going by: each turn the sun (or the moon) rises from behind the hills, climbs and sets, slowly, while the light
+   warms at dawn and dusk; wind streaks past carrying snow, leaves, petals, seeds or dust */
+.ffsky { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+.fftint { position: absolute; inset: 0; animation: var(--ffturn) linear both; }
+.fftint.day { animation-name: ffday; }
+.fftint.night { animation-name: ffnight; }
+@keyframes ffday { 0% { background: rgba(255, 120, 60, 0.32); } 22% { background: rgba(255, 190, 110, 0.1); } 50% { background: rgba(255, 255, 255, 0); }
+  78% { background: rgba(255, 130, 70, 0.18); } 100% { background: rgba(60, 40, 110, 0.32); } }
+@keyframes ffnight { 0% { background: rgba(40, 36, 100, 0.36); } 50% { background: rgba(8, 12, 46, 0.5); } 100% { background: rgba(70, 60, 130, 0.34); } }
+/* the sky above the hills: the orb is clipped as it sinks behind them */
+.ffhorizon { position: absolute; left: 0; right: 0; top: 0; bottom: 24%; overflow: hidden; }
+.fforb { position: absolute; width: 18px; height: 18px; margin: 0 0 -9px -9px; border-radius: 50%; animation: ffarc var(--ffturn) linear both; }
+.fforb.sun { background: #ffd34e; box-shadow: 0 0 0 3px rgba(255, 211, 78, 0.35), 0 0 16px 6px rgba(255, 176, 78, 0.5); }
+.fforb.moon { background: #e8ecff; box-shadow: inset -5px -2px 0 #b9c0e0, 0 0 12px 3px rgba(200, 210, 255, 0.4); }
+@keyframes ffarc { 0.0% { left: 4.0%; bottom: -14.0%; } 8.3% { left: 11.7%; bottom: 10.8%; } 16.7% { left: 19.3%; bottom: 34.0%; } 25.0% { left: 27.0%; bottom: 53.9%; } 33.3% { left: 34.7%; bottom: 69.1%; } 41.7% { left: 42.3%; bottom: 78.7%; } 50.0% { left: 50.0%; bottom: 82.0%; } 58.3% { left: 57.7%; bottom: 78.7%; } 66.7% { left: 65.3%; bottom: 69.1%; } 75.0% { left: 73.0%; bottom: 53.9%; } 83.3% { left: 80.7%; bottom: 34.0%; } 91.7% { left: 88.3%; bottom: 10.8%; } 100.0% { left: 96.0%; bottom: -14.0%; } }
+.ffgust { position: absolute; left: 0; width: 22%; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  animation: ffgust 1s linear infinite; }
+@keyframes ffgust { 0% { transform: translateX(110cqw); opacity: 0; } 15% { opacity: 0.9; } 85% { opacity: 0.7; } 100% { transform: translateX(-30cqw); opacity: 0; } }
+.ffbit { position: absolute; left: 0; width: calc(6px * var(--s)); height: calc(4px * var(--s)); animation: ffdrift 2s linear infinite; }
+@keyframes ffdrift { 0% { transform: translate(105cqw, 0) rotate(0deg); } 50% { transform: translate(48cqw, calc(var(--dy) * 0.4)) rotate(260deg); }
+  100% { transform: translate(-8cqw, var(--dy)) rotate(540deg); } }
+.leaf .ffbit { background: #6fbf4a; border-radius: 0 80% 0 80%; }
+.leaf.autumn .ffbit { background: #e07a2e; }
+.leaf.autumn .ffbit:nth-child(3n) { background: #c9a227; }
+.leaf.autumn .ffbit:nth-child(4n) { background: #b6462b; }
+.snow .ffbit { width: calc(4px * var(--s)); height: calc(4px * var(--s)); border-radius: 50%; background: #f4f8ff; }
+.snow .ffbit { animation-name: ffsnow; }
+@keyframes ffsnow { 0% { transform: translate(105cqw, -20px); } 100% { transform: translate(-8cqw, calc(var(--dy) + 60px)); } }
+.petal .ffbit { background: #f6a6c8; border-radius: 60% 60% 60% 0; }
+.petal .ffbit:nth-child(3n) { background: #fff4b0; }
+.grass .ffbit { width: 2px; height: calc(9px * var(--s)); background: #8fcf5a; border-radius: 1px; }
+.seed .ffbit { width: calc(5px * var(--s)); height: calc(3px * var(--s)); background: #efe6c8; border-radius: 50%; box-shadow: 0 0 3px rgba(255, 255, 255, 0.6); }
+.dust .ffbit { width: calc(3px * var(--s)); height: calc(3px * var(--s)); background: #c8b28a; opacity: 0.8; }
+/* while time goes by the bars glide rather than step */
+.scenestage:has(.ffsky) .sbfill { transition: width 1.1s ease-in-out; }
+/* the shortcut was cut short: the stage flashes red (danger) or amber, twice */
+.ffflash { position: absolute; inset: 0; z-index: 2; pointer-events: none; animation: ffflash 0.5s ease-out 2 both; }
+.ffflash.bad { --fc: rgba(255, 80, 80, 0.55); }
+.ffflash.warn { --fc: rgba(255, 176, 78, 0.5); }
+@keyframes ffflash { 0% { box-shadow: inset 0 0 0 6px var(--fc), inset 0 0 60px 20px var(--fc); } 100% { box-shadow: inset 0 0 0 0 transparent, inset 0 0 0 0 transparent; } }
+.ffcard.ffcut { animation: cardin 0.2s ease-out both, ffshake 0.42s 0.2s ease-in-out both; border-width: 3px; }
+.ffcard.ffcut.bad { border-color: var(--bad); }
+.ffcard.ffcut.warn { border-color: var(--warn); }
+.ffcard.ffcut .ffwhy { font-size: 14px; font-weight: bold; }
+@keyframes ffshake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
 .ffbadge { position: absolute; top: 6px; right: 6px; z-index: 2; padding: 3px 8px; border: 2px solid #0c0e15; border-radius: 6px;
   background: rgba(15, 17, 26, 0.86); color: var(--accent); font-size: 12px; font-weight: bold; letter-spacing: 0.04em; }
 .turnroll { display: inline-block; animation: turnroll 0.3s steps(3) both; }
@@ -566,8 +609,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .ffcard .ffwhy.warn { color: var(--warn); }
 .ffcard .ffwhy.bad { color: #ff9c9c; }
 @media (prefers-reduced-motion: reduce) {
-  .ffarc, .turnroll, .bar.food.starving .fill, .scenebar.food.starving .sbfill { animation: none; }
-  .ffarc { transform: rotate(0deg); }
+  .turnroll, .bar.food.starving .fill, .scenebar.food.starving .sbfill, .ffflash, .ffcard.ffcut { animation: none; }
 }
 
 /* ---- hidden species found (1.5): a full-screen moment between the end of a life and its results ---- */

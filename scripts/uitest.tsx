@@ -834,8 +834,13 @@ console.log('flash screens seen:', flashes);
   {
     const deer: Run = { ...startRun(createAccount(), 'deer', {}, [], rollBirth('deer', 4), 92).run, rank: 3, herd: 7 };
     await resume(deer);
-    const short = q1('.goalpill [aria-hidden="true"]')!.textContent;
-    if (short !== 'Rank 3 · Herd 7/8') throw new Error('deer goal pill wrong: ' + short);
+    // the deer's two-part goal stacks on two lines, so the top bar never cuts it off
+    const lines = Array.from(document.querySelectorAll('.goalpill .gline')).map((e) => e.textContent);
+    if (lines.join('|') !== 'Rank 3|Herd 7/8' || !q1('.goalpill.twoline')) throw new Error('deer goal pill wrong: ' + lines.join('|'));
+    // a tap on the goal opens the Status sheet, where the whole goal is
+    await click(q1('.goalpill')!);
+    if (!sheetOpen('status') || !q1('[data-sheet="status"] .goal')) throw new Error('the goal pill should open the Status sheet');
+    await closeSheet('status');
   }
   console.log('goal pill ok');
 
@@ -954,9 +959,12 @@ console.log('flash screens seen:', flashes);
     await click(ff()!);
     const card = () => q1('.flashcard.ffcard');
     if (!card()) throw new Error('the shortcut should end on its summary card');
-    if (!card()!.textContent!.includes(`⏩ ${n} turn${n === 1 ? '' : 's'} passed`)) throw new Error('the summary should count the turns: ' + card()!.textContent);
+    const cut = !['reached', 'limit', 'ended'].includes(expect.stop);
+    const title = cut ? `⚠ Interrupted after ${n} turn${n === 1 ? '' : 's'}` : `⏩ ${n} turn${n === 1 ? '' : 's'} passed`;
+    if (!card()!.textContent!.includes(title)) throw new Error('the summary should count the turns: ' + card()!.textContent);
+    if (cut !== card()!.classList.contains('ffcut') || cut !== !!q1('.ffflash')) throw new Error('a cut-short shortcut should flash and say so loudly');
     if (!card()!.textContent!.includes(`Energy 20 to ${Math.round(expect.run.energy)}`)) throw new Error('the summary should say how Energy changed: ' + card()!.textContent);
-    if (!card()!.textContent!.includes(expect.why)) throw new Error('the summary should say why it stopped: ' + expect.why);
+    if (!card()!.textContent!.includes(expect.why.replace(/^Stopped early: /, ''))) throw new Error('the summary should say why it stopped: ' + expect.why);
     if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.run.turnsTaken) throw new Error('the shortcut should save every turn it played');
     await key('Enter');
     if (card() || turnNo() !== getView(expect.run).turn) throw new Error('Enter should close the summary on the new turn');
@@ -964,11 +972,11 @@ console.log('flash screens seen:', flashes);
     g.__reduceMotion = false;
     await resume(tired);
     await click(ff()!);
-    if (!q1('.ffsky .ffarc') || !q1('.ffbadge')!.textContent!.includes(`Turn 1 of ${n}`)) throw new Error('fast forward should show the sky sweep and a turn badge');
+    if (!q1('.ffsky .fforb') || !q1('.ffsky .ffbit') || !q1('.ffbadge')!.textContent!.includes(`Turn 1 of ${n}`)) throw new Error('fast forward should show the sky sweep and a turn badge');
     if (turnNo() !== getView(tired).turn || card()) throw new Error('fast forward starts on the turn you were on, with no card yet');
     if (!dockHint().includes('Rest a while')) throw new Error('the dock should say what is playing');
     if (n > 1) {
-      await wait(560);
+      await wait(1560);
       if (!q1('.ffbadge')!.textContent!.includes(`Turn 2 of ${n}`) || turnNo() !== getView(tired).turn + 1) throw new Error('each turn should go by in turn');
     }
     await key('Enter');

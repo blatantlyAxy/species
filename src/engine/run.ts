@@ -626,12 +626,25 @@ export function getActions(run: RunState): Action[] {
     if (run.nest) {
       acts.push({ id: 'nurse', label: `Nurse the litter (${run.nest.turnsLeft} turn${run.nest.turnsLeft === 1 ? '' : 's'} to wean)`, hint: `${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'}`, disabled: run.nest.loc !== run.loc ? 'Not at the nest' : undefined });
     } else {
+      // each reason says what to do about it, so a greyed-out nest is never a puzzle
       let why: string | undefined;
-      if (stage === 'juvenile') why = 'Not grown yet';
-      else if (loc.cover < 2) why = 'Needs cover';
-      else if (run.satiety < 35) why = 'Too hungry';
-      else if (run.energy < 15) why = 'Too tired';
-      acts.push({ id: 'breed', label: run.mateCall ? 'Join the calling mate and nest' : 'Find a mate and nest', hint: 'Goal: two litters weaned', disabled: why });
+      let hint = 'Goal: two litters weaned. A nest needs cover, a fed mouse with some energy, and takes ' + NEST_TURNS + ' turns of nursing.';
+      if (stage === 'juvenile') {
+        why = 'Not grown yet';
+        hint = `A mouse can nest once it is grown, from turn ${SPECIES.mouse.adultAt + upkeepOf(run.species, run.stats).growUp + 1}.`;
+      } else if (loc.cover < 2) {
+        why = 'Too open to nest here';
+        const near = loc.adj.filter((id) => LOCATIONS[id].cover >= 2).map((id) => LOCATIONS[id].name);
+        hint = `Mates nest only where there is cover to hide the pups, and ${loc.name} is open ground. ` +
+          (near.length ? `Next door, ${near.join(' and ')} ${near.length === 1 ? 'has' : 'have'} cover.` : 'Travel somewhere with cover, like Clover Field or Birch Edge.');
+      } else if (run.satiety < 35) {
+        why = 'Too hungry to nest';
+        hint = 'A mouse needs Food at 35 or more to raise a litter. Eat first.';
+      } else if (run.energy < 15) {
+        why = 'Too tired to nest';
+        hint = 'A mouse needs Energy at 15 or more to build a nest. Rest first.';
+      }
+      acts.push({ id: 'breed', label: run.mateCall ? 'Join the calling mate and nest' : 'Find a mate and nest', hint, disabled: why });
     }
   }
   if (run.species === 'deer') {
@@ -687,11 +700,30 @@ function repeatLabel(run: RunState, id: string): string {
   return run.species === 'deer' ? 'Graze a while' : 'Forage a while';
 }
 
-/** The shortcut for an action, when it has one and the meter it fills is below the target. */
+// set while repeatOf plays one turn ahead, so that turn's own actions don't look ahead again
+let probing = false;
+
+/**
+ * The shortcut for an action, when it is worth having. Not when the meter it fills is already at the target, not
+ * when Health or the other of Energy and Food is already in a warning (the first turn could make it worse), and not
+ * when one turn would do. The action is played ahead and judged by where it leaves you before the next turn's event
+ * (so the ⏩ never gives away what is coming): if that alone reaches the target or pushes another meter into a
+ * warning, there is no ⏩.
+ */
 function repeatOf(run: RunState, a: Action): Action['repeat'] | undefined {
   const meter = REPEAT_METER[a.id];
-  if (!meter || a.disabled || run.event?.kind === 'threat') return undefined;
+  if (probing || !meter || a.disabled || run.event?.kind === 'threat') return undefined;
   if (run[meter] >= WHILE_TARGET) return undefined;
+  const own = meter === 'energy' ? 'energy' : 'hunger';
+  const others = (r: RunState) => meterAlerts({ ...r, maxHp: maxHpOf(r) }).filter((x) => x.meter !== own && x.meter !== 'safety');
+  if (others(run).length) return undefined;
+  probing = true;
+  let next: RunState;
+  try { next = act(run, a.id); } finally { probing = false; }
+  const after = next.report?.afterAction;
+  if (!after || next.report?.actionId !== a.id) return undefined;
+  const mid: RunState = { ...run, hp: after.hp, satiety: after.satiety, energy: after.energy };
+  if (mid.hp <= 0 || mid[meter] >= WHILE_TARGET || others(mid).length) return undefined;
   const verb = a.id === 'rest' ? 'Rest' : a.id === 'hunt_small' ? 'Hunt' : run.species === 'deer' ? 'Graze' : 'Forage';
   return {
     label: repeatLabel(run, a.id),
