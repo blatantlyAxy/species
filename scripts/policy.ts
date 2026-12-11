@@ -33,8 +33,8 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
   if (run.species === 'deer') {
     if (view.satiety < 40 && has('forage')) return { id: 'forage' };
     if (has('vie') && view.energy > 24 && view.satiety > 50) return { id: 'vie' };
-    if (run.age >= 8 && has('lead')) return { id: 'lead' };
-    if (run.age >= 6 && has('follow')) return { id: 'follow' };
+    if (run.age >= 6 && has('lead')) return { id: 'lead' };
+    if (run.age >= 5 && has('follow')) return { id: 'follow' };
     if (has('settle')) return { id: 'settle' };
     if (has('forage')) return { id: 'forage' };
     return { id: 'rest' };

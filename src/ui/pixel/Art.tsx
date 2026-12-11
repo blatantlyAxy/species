@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { PAL, SPRITES, type SpriteId } from './art';
+import type { FoodState } from '../../engine';
 
 /*
  * Small pixel pictures for the screens around the game: the title banner, the ending pictures, meter icons, and
@@ -48,23 +49,28 @@ export function SpeciesSprite(p: { id: SpriteId; px?: number; locked?: boolean; 
 }
 
 // ---- meter icons, 7 by 7 ----
-const ICONS: Record<'hp' | 'hun' | 'en', string[]> = {
+// The acorn is the Food meter: whole when fed, its kernel half gone when hungry, an empty shell when starving.
+const ICONS: Record<'hp' | 'food' | 'food_half' | 'food_empty' | 'en', string[]> = {
   hp: ['.rr.rr.', 'rrrrrrr', 'rrrrrrr', '.rrrrr.', '..rrr..', '...r...', '.......'],
-  hun: ['...B...', '.BBBBB.', '.BBBBB.', '.ttttt.', '.ttttt.', '..ttt..', '...t...'],
+  food: ['...B...', '.BBBBB.', '.BBBBB.', '.ttttt.', '.ttttt.', '..ttt..', '...t...'],
+  food_half: ['...B...', '.BBBBB.', '.BBBBB.', '.o...o.', '.ottto.', '..ttt..', '...t...'],
+  food_empty: ['...B...', '.BBBBB.', '.BBBBB.', '.o...o.', '.o...o.', '..o.o..', '...o...'],
   en: ['....yy.', '...yy..', '..yy...', '.yyyyy.', '...yy..', '..yy...', '.yy....'],
 };
-const ICON_COL: Record<string, string> = { r: '#ff6b74', B: '#8a5a30', t: '#e0b070', y: '#ffd34e' };
+const ICON_COL: Record<string, string> = { r: '#ff6b74', B: '#8a5a30', t: '#e0b070', o: '#9a7a52', y: '#ffd34e' };
 
-/** A tiny pixel icon for Health (a heart), Hunger (an acorn) or Energy (a bolt). Decorative. */
-export function MeterIcon(p: { kind: 'hp' | 'hun' | 'en' }) {
-  const map = ICONS[p.kind].join('');
+/** A tiny pixel icon for Health (a heart), Food (an acorn that empties as the animal starves) or Energy (a bolt). Decorative. */
+export function MeterIcon(p: { kind: 'hp' | 'food' | 'en'; food?: FoodState }) {
+  const key = p.kind === 'food' && p.food === 'starving' ? 'food_empty' : p.kind === 'food' && p.food === 'hungry' ? 'food_half' : p.kind;
+  const map = ICONS[key].join('');
   const cells: ReactElement[] = [];
   for (let i = 0; i < 49 && i < map.length; i++) {
     const col = ICON_COL[map[i]];
     if (col) cells.push(<rect key={i} x={i % 7} y={Math.floor(i / 7)} width={1} height={1} fill={col} />);
   }
   return (
-    <svg className="metericon" viewBox="-0.5 -0.5 8 8" width={12} height={12} shapeRendering="crispEdges" aria-hidden="true">{cells}</svg>
+    <svg className="metericon" viewBox="-0.5 -0.5 8 8" width={12} height={12} shapeRendering="crispEdges" aria-hidden="true"
+      data-icon={key}>{cells}</svg>
   );
 }
 

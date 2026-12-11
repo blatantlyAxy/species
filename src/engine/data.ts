@@ -1,8 +1,13 @@
 import type { EventDef, Location, PredatorDef, PredatorId, SpeciesDef, SpeciesId, TraitId, Perk } from './types';
 
 export const SEASON_NAMES = ['Spring', 'Summer', 'Autumn', 'Winter'];
-export const SEASON_LEN = 8;
+/** Turns in a season. 8 up to 1.7, 6 from 1.8 (a quarter fewer turns, so a life moves along). */
+export const SEASON_LEN = 6;
 export const YEAR_LEN = SEASON_LEN * 4;
+/** Where in the year a life can begin: spring, summer, autumn, or late autumn (two turns before winter). */
+export const START_OFFSETS = [0, SEASON_LEN, SEASON_LEN * 2, SEASON_LEN * 3 - 2];
+/** The turn rules runs are made under now. 2: six-turn seasons and shorter lives (1.8). Older runs are scaled on load. */
+export const RULES_VERSION = 2;
 
 /** Places (nodes). Paths are listed once in PATHS below; each place's neighbours are derived from them. */
 const PLACES: Omit<Location, 'adj'>[] = [
@@ -68,7 +73,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     difficulty: 1.5,
     baseStats: { mobility: 6, strength: 2, health: 3, stamina: 4, intelligence: 4, senses: 6 },
     caps: { mobility: 8, strength: 3, health: 5, stamina: 6, intelligence: 6, senses: 8 },
-    maxAge: 32, adultAt: 5, elderAt: 24,
+    maxAge: 24, adultAt: 5, elderAt: 18,
     drain: { satiety: 6, energy: 4 }, turnsPerDay: 2,
     spawn: { open_meadow: 3, clover_field: 2, birch_edge: 2, shallow_ford: 1, reed_bank: 1, windy_ridge: 0.5 },
     startGp: 3, unlockText: 'Available from the start.',
@@ -79,7 +84,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     difficulty: 1.0,
     baseStats: { mobility: 6, strength: 5, health: 6, stamina: 7, intelligence: 4, senses: 6 },
     caps: { mobility: 8, strength: 7, health: 8, stamina: 9, intelligence: 6, senses: 8 },
-    maxAge: 40, adultAt: 6, elderAt: 32,
+    maxAge: 30, adultAt: 5, elderAt: 24,
     drain: { satiety: 5, energy: 4 }, turnsPerDay: 1,
     spawn: { open_meadow: 3, clover_field: 2, birch_edge: 2, reed_bank: 1, windy_ridge: 0.5 },
     startGp: 3, unlockText: 'Available from the start.',
@@ -90,7 +95,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     difficulty: 2.0,
     baseStats: { mobility: 7, strength: 8, health: 6, stamina: 8, intelligence: 6, senses: 7 },
     caps: { mobility: 9, strength: 10, health: 8, stamina: 10, intelligence: 8, senses: 9 },
-    maxAge: 40, adultAt: 7, elderAt: 32,
+    maxAge: 30, adultAt: 5, elderAt: 24,
     drain: { satiety: 7, energy: 4 }, turnsPerDay: 1,
     spawn: { birch_edge: 3, deep_pines: 3, open_meadow: 1, windy_ridge: 1 },
     startGp: 3, unlockText: 'Fill the Wolf entry in your codex, or win a life as a deer.',
@@ -118,7 +123,7 @@ export const TRAITS: Record<TraitId, { id: TraitId; name: string; stat: string; 
   },
   thick_coat: {
     id: 'thick_coat', name: 'Thick Coat', stat: 'Health',
-    benefit: 'Shrug off winter cold', price: 'Hunger rises faster in summer',
+    benefit: 'Shrug off winter cold', price: 'Food drains faster in summer',
     tier2: 'Awakened: +1 maximum Health', unit: 'cold blasts shrugged off',
   },
 };
@@ -132,7 +137,7 @@ export const FIRST_SPECIES: SpeciesId = 'mouse';
 export const INTRO_CARDS: { title: string; emoji: string; text: string }[] = [
   { title: 'One life', emoji: '🐭', text: 'I get one life, and it is short. I eat, I hide, I move on. Sooner or later something finds me.' },
   { title: 'Dying makes me stronger', emoji: '🧬', text: 'When I die, what I learned stays. The next life starts stronger: Gene Points to spend, mutations to carry, a codex that fills.' },
-  { title: 'Read the world', emoji: '👁️', text: 'Watch my Hunger, Energy and Safety. Every choice costs something, and danger shows its odds before I act.' },
+  { title: 'Read the world', emoji: '👁️', text: 'Watch my Food, Energy and Safety. Every choice costs something, and danger shows its odds before I act.' },
 ];
 export const TIER2_USES = 10;
 
@@ -207,7 +212,7 @@ export const EVENTS: EventDef[] = [
     biomes: ['river'],
     text: 'Grey shapes wait in the reeds near the water at {loc}.' },
   { id: 'rival_wolf', name: 'A Pack-mate Bristles', kind: 'threat', pred: 'rival', weight: 4, species: ['wolf'],
-    minAge: 4, text: 'A pack-mate blocks your path, hackles up, testing your place in the order.' },
+    minAge: 3, text: 'A pack-mate blocks your path, hackles up, testing your place in the order.' },
   // Windfalls
   { id: 'seed_fall', name: 'Seed Fall', kind: 'windfall', weight: 3, species: ['mouse'],
     biomes: ['meadow', 'forest'], seasons: [1, 2],
@@ -239,6 +244,17 @@ export const EVENTS: EventDef[] = [
     text: 'Wolves are howling somewhere beyond {loc}.' },
   { id: 'fresh_tracks', name: 'Fresh Tracks', kind: 'sight', effect: 'tracks', weight: 2, species: ['wolf'],
     text: 'Fresh deer tracks cross {loc}. The trail is clear.' },
+  // Small things (1.8): something to notice on turns that would otherwise be empty
+  { id: 'scent', name: 'Scent on the Wind', kind: 'sight', effect: 'scent', weight: 3,
+    text: 'The wind shifts at {loc}.' },
+  { id: 'find_seeds', name: 'A Small Find', kind: 'windfall', effect: 'snack', weight: 2.5, species: ['mouse'],
+    seasons: [0, 1, 2], text: 'A few fallen seeds lie in the grass at {loc}. You eat them on the spot.' },
+  { id: 'find_shoots', name: 'A Small Find', kind: 'windfall', effect: 'snack', weight: 2.5, species: ['deer'],
+    seasons: [0, 1, 2], text: 'A patch of tender shoots grows at {loc}. You crop it on the spot.' },
+  { id: 'find_vole', name: 'A Small Find', kind: 'windfall', effect: 'snack', weight: 2.5, species: ['wolf'],
+    text: 'A vole bolts from under your paw at {loc}. You snap it up.' },
+  { id: 'mist', name: 'Morning Mist', kind: 'weather', effect: 'mist', weight: 2.5, seasons: [0, 2],
+    text: 'Mist rolls over {loc}. Harder to see, and harder to be seen.' },
   // Quiet
   { id: 'quiet_day', name: 'A Quiet Turn', kind: 'quiet', weight: 8,
     text: 'Nothing stirs around {loc}.' },

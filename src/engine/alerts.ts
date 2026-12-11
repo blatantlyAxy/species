@@ -26,7 +26,7 @@ const BELOW: Record<Exclude<AlertMeter, 'hp'>, { key: 'satiety' | 'energy' | 'sa
   safety: { key: 'safety', warn: 30, bad: 15, label: 'Exposed' },
 };
 
-/** Every meter that needs attention, the most urgent first (critical before warning, then Health, Hunger, Energy, Safety). */
+/** Every meter that needs attention, the most urgent first (critical before warning, then Health, Food, Energy, Safety). */
 export function meterAlerts(v: Meters): MeterAlert[] {
   const out: MeterAlert[] = [];
   const hp = hpLevel(v);
@@ -39,4 +39,11 @@ export function meterAlerts(v: Meters): MeterAlert[] {
     else if (value < t.warn) out.push({ meter, label: t.label, level: 'warn' });
   }
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1));
+}
+
+/** How the Food bar looks: green when fed, amber when hungry, red when starving. Same thresholds as the Hungry warning. */
+export type FoodState = 'fed' | 'hungry' | 'starving';
+
+export function foodState(satiety: number): FoodState {
+  return satiety < BELOW.hunger.bad ? 'starving' : satiety < BELOW.hunger.warn ? 'hungry' : 'fed';
 }

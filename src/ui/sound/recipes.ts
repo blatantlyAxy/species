@@ -25,7 +25,8 @@ export type SfxId =
   | 'escape' | 'hurt' | 'weaned' | 'rankup' | 'season' | 'grow' | 'warning'
   | 'threat_hawk' | 'threat_fox' | 'threat_wolf' | 'threat_rival'
   | 'windfall' | 'rain' | 'wind' | 'sick' | 'matecall' | 'distanthowl'
-  | 'death' | 'victory' | 'oldage' | 'levelup' | 'unlock' | 'mayfly';
+  | 'death' | 'victory' | 'oldage' | 'levelup' | 'unlock' | 'mayfly'
+  | 'whoosh' | 'interrupt' | 'notice';
 
 /** Note frequency, counted in semitones from A4 (440 Hz). */
 export const nt = (semi: number) => +(440 * Math.pow(2, semi / 12)).toFixed(2);
@@ -49,6 +50,20 @@ function bursts(times: number[], dur: number, vol: number, filter: Voice['filter
 export const SFX: Record<SfxId, Voice[]> = {
   // ---- taps and menus ----
   tap: [{ wave: 'square', f: [900, 620], dur: 0.035, vol: 0.05 }],
+  // one turn going by in fast forward: a gust of wind that swells and dies away with the sun's rise and set
+  whoosh: [
+    { wave: 'noise', dur: 1.4, vol: 0.075, attack: 0.55, filter: { type: 'bandpass', f: [320, 1500, 900, 420], q: 0.9 } },
+    { wave: 'noise', at: 0.25, dur: 0.9, vol: 0.035, attack: 0.35, filter: { type: 'highpass', f: [2400, 4200, 3000] } },
+  ],
+  // the shortcut was cut short by danger: three falling alarm notes over a thump
+  interrupt: [
+    { wave: 'square', f: [988], dur: 0.1, vol: 0.13 },
+    { wave: 'square', at: 0.13, f: [740], dur: 0.1, vol: 0.13 },
+    { wave: 'square', at: 0.26, f: [494], dur: 0.2, vol: 0.13 },
+    { wave: 'sine', f: [110, 55], dur: 0.25, vol: 0.3 },
+  ],
+  // the shortcut stopped for something that isn't danger (a find, the weather): two bright notes
+  notice: tune('triangle', [nt(7), nt(12)], 0.11, 0.14, { hold: 0.2 }),
   born: tune('triangle', [C4, G4, C5, E5], 0.09, 0.18, { hold: 0.3 }),
 
   // ---- what you do ----
