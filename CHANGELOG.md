@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1 (11 Dec 2026)
+
+Two fixes to the 1.3.0 Play screen, found on an iPhone.
+
+- **No more empty gap under the event.** On tall screens the scene now uses the spare height: the sky grows above the picture, and the corner map stays on the picture's top corner. Before, a large empty dark area opened between the event and the actions.
+- **Button text stays inside its button after turning the phone.** iOS Safari enlarged the text when the phone turned to landscape and could leave it enlarged when it turned back, so a long action like "Nurse the litter (4 turns to wean)" spilled out of its button. The page now tells iOS not to resize its text.
+
 ## 1.3.0 (11 Dec 2026)
 
 Everything important each turn fits on one screen. 1.2.0 stopped the page scrolling, but the Play screen still felt busy, so the details now open only when you ask for them. No game rules changed (the sim snapshot is unchanged), and saves are unchanged.

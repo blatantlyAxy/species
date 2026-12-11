@@ -20,6 +20,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--mono); }
+/* iOS Safari enlarges text after a turn to landscape and can leave it enlarged inside boxes sized for the old text. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { min-height: 100vh; }
 button { font-family: inherit; }
 
@@ -433,6 +435,8 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .playmain > * { flex: none; }
 .playmain > .scene { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border-radius: 6px 6px 0 0; container-type: inline-size; }
 .playmain > .scene > * { flex: none; }
+/* the stage takes the spare height, so the sky grows above the picture instead of an empty gap opening under the event */
+.playmain > .scene > .scenestage { flex: 1 1 auto; }
 
 .playbar .where { min-width: 0; line-height: 1.2; }
 .playbar .when { overflow: hidden; text-overflow: ellipsis; }
@@ -450,7 +454,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 @keyframes alertpulse { 0% { opacity: 1; } 100% { opacity: 0.35; } }
 @media (max-width: 380px) { .statusmore { display: none; } .goalpill { padding-inline: 5px; } }
 
-.scenestage { position: relative; flex: 1 1 auto; min-height: 96px; min-height: calc(100cqw * 60 / 160); display: flex; flex-direction: column; justify-content: flex-end;
+.scenestage { position: relative; min-height: 96px; min-height: calc(100cqw * 60 / 160); display: flex; flex-direction: column; justify-content: flex-end;
   overflow: hidden; background: #0f111a; }
 .scenestage > .pixelwrap { flex: none; border: none; }
 .scenestage > .sprites { flex: none; height: 84px; margin: 0 0 26px; }
@@ -462,7 +466,8 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .sbtrack { height: 6px; border-radius: 2px; background: #0c0e15; overflow: hidden; }
 .sbfill { display: block; height: 100%; background: currentColor; transition: width 0.25s steps(8); }
 .sbnum { color: var(--ink); min-width: 2ch; text-align: right; }
-.cornermap { position: absolute; top: 6px; left: 6px; z-index: 1; width: 24%; min-width: 84px; max-width: 128px; padding: 2px;
+/* pinned to the picture's top corner (the picture is 64/160 of the scene's width tall), not to the top of a tall sky */
+.cornermap { position: absolute; top: max(6px, calc(100% - 100cqw * 64 / 160 + 6px)); left: 6px; z-index: 1; width: 24%; min-width: 84px; max-width: 128px; padding: 2px;
   border: 2px solid #0c0e15; border-radius: 6px; background: rgba(15, 17, 26, 0.82); cursor: pointer; line-height: 0; }
 .cornermap:hover, .cornermap:focus-visible { border-color: var(--accent); outline: none; }
 .cornermap .minimap { margin: 0; border: none; background: transparent; max-height: none; pointer-events: none; }

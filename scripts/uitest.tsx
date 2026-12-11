@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true });
 const g = globalThis as any;
@@ -847,6 +848,50 @@ console.log('flash screens seen:', flashes);
     if (sheetOpen() || turnNo() !== 2 || !q1('[data-panel="actions"] .dockcell')) throw new Error('closing the Log should leave the new turn ready to play');
   }
   console.log('details ok');
+
+  // jsdom draws nothing, so these read the stylesheet's own cascade for the elements on screen:
+  // which rule wins for a property, by specificity and then by order, the way a browser picks it.
+  {
+    const css = document.createElement('style');
+    css.textContent = readFileSync(new URL('../src/ui/styles.css', import.meta.url), 'utf8');
+    document.head.appendChild(css);
+    const specificity = (sel: string) => {
+      const s = sel.replace(/::[\w-]+/g, '').replace(/:not\(/g, '(');
+      const ids = (s.match(/#[\w-]+/g) ?? []).length;
+      const classes = (s.match(/\.[\w-]+|\[[^\]]*\]|:[\w-]+/g) ?? []).length;
+      const types = (s.replace(/\[[^\]]*\]|[.#:][\w-]+/g, ' ').match(/(^|[\s>+~(])[a-z][\w-]*/gi) ?? []).length;
+      return ids * 10000 + classes * 100 + types;
+    };
+    // the value that wins for el, from top-level rules only (the media queries only tighten sizes on narrow screens)
+    const cascaded = (el: Element, prop: string) => {
+      let best = -1, value = '';
+      for (const rule of Array.from(css.sheet!.cssRules)) {
+        if (!(rule instanceof dom.window.CSSStyleRule)) continue;
+        const v = rule.style.getPropertyValue(prop);
+        if (!v) continue;
+        for (const part of rule.selectorText.split(',')) {
+          let hit = false;
+          try { hit = el.matches(part.trim()); } catch { /* a pseudo-element or a state jsdom can't match */ }
+          const spec = specificity(part.trim());
+          if (hit && spec >= best) { best = spec; value = v; }
+        }
+      }
+      return value;
+    };
+    await resume(mouse);
+    // the scene's spare height goes to the stage (the sky grows), not into an empty gap under the event
+    const stage = q1('[data-panel="environment"] .scenestage')!;
+    if (cascaded(stage, 'flex-grow') !== '1') throw new Error('the scene stage should take the spare height, got flex-grow ' + cascaded(stage, 'flex-grow'));
+    for (const other of Array.from(stage.parentElement!.children).filter((c) => c !== stage))
+      if (cascaded(other, 'flex-grow') === '1') throw new Error('only the stage should grow in the scene, not ' + other.className);
+    // iOS keeps enlarged text after a turn to landscape unless the page opts out, and the buttons must grow with their text
+    if (cascaded(document.documentElement, '-webkit-text-size-adjust') !== '100%') throw new Error('the page should stop iOS enlarging its text');
+    for (const btn of Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > .btn')))
+      for (const prop of ['height', 'max-height', 'overflow'])
+        if (cascaded(btn, prop)) throw new Error(`an action button must grow with its label, but it has ${prop}: ${cascaded(btn, prop)}`);
+    css.remove();
+  }
+  console.log('layout rules ok');
 }
 console.log('UI smoke test passed');
 process.exit(0);
