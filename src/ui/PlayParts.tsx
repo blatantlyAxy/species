@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { meterAlerts } from '../engine';
 import type { Action, MeterAlert, RunView } from '../engine';
 import { Minimap } from './Minimap';
+import { MeterIcon } from './pixel/Art';
 
 // Pieces of the one-screen Play screen (v1.3): the Status button, the bars and map drawn over the scene,
 // the sheets that hold the details, and the action dock.
@@ -75,7 +76,7 @@ function SceneBar(p: { cls: string; label: string; value: number; max: number })
   return (
     <div className={`scenebar ${p.cls}`} role="meter" aria-label={p.label} aria-valuemin={0} aria-valuemax={p.max} aria-valuenow={p.value}
       aria-valuetext={`${p.value} of ${p.max}`}>
-      <span className="sblabel" aria-hidden="true">{p.label}</span>
+      <span className="sblabel" aria-hidden="true">{(p.cls === 'hp' || p.cls === 'hun') && <MeterIcon kind={p.cls} />}{p.label}</span>
       <span className="sbtrack" aria-hidden="true"><span className="sbfill" style={{ width: `${pct}%` }} /></span>
       <span className="sbnum" aria-hidden="true">{p.value}</span>
     </div>

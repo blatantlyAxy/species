@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0 (11 Dec 2026)
+
+Species gets its own pixel-art look from the first screen to the last.
+
+- **A new app icon.** A pixel deer standing in a spring meadow under a big sun, drawn from the game's own sprites. It's used for the browser tab, the home screen on iPhone and Android, and the installed app (with a safe-zone version for round Android icons).
+- **A pixel title screen.** The main menu opens on a spring meadow with a mouse, a deer and a wolf gently bobbing, under a pixel "SPECIES" logo.
+- **Pixel headings.** Screen titles (the menu, Choose a species, Settings, Codex, Account, How to play, Send feedback, each species' page, the ending screen and the big flash titles) use the game's own blocky pixel font. Screen readers still read the plain words.
+- **Animals you can see in the picker.** Each species card shows its sprite. Species you have not unlocked yet show as a dark silhouette with "???", so you can see the shape of what's coming. The species page heading shows the animal too.
+- **A proper new-species moment.** When you unlock a species, its sprite pops in large on the celebration screen.
+- **Meter icons.** Health, Hunger and Energy have small pixel icons (a heart, an acorn and a lightning bolt) on the life screen and in the scene bar.
+- **Ending pictures.** The results screen opens with a picture for how the life ended: a dusk scene with a small stone and flowers for a death, a sunset for a long life ended by old age, and a golden sky with sparkles for a win.
+- Animations stay still when your device asks for reduced motion. No game rules changed (the sim snapshot is unchanged), and saves are untouched.
+
 ## 1.6.1 (11 Dec 2026)
 
 The map is now a little illustrated map.

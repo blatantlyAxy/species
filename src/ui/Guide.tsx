@@ -1,3 +1,4 @@
+import { PixelHeading } from './pixel/PixelText';
 import { useState } from 'react';
 
 // How to play: the short in-game version of GLOSSARY.md. Keep the two in step when a term changes.
@@ -51,7 +52,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Mutations', 'Small passive abilities with a price: Zigzag, Keen Nose, Thick Coat. Pick one before a life (two from level 4). After 10 uses a mutation reaches Tier II.'],
     ['Codex', 'What you know about each animal, 0 to 100. Spotting, escaping, watching and beating a species all add to it. Dying to it adds least.'],
     ['Mastery', 'Grows with time lived as a species. It widens your sight when you play that species.'],
-    ['Unlocking species', 'Wolf: fill the Wolf codex entry, or win a life as a deer. There is also a hidden species to find.'],
+    ['Unlocking species', 'Wolf: fill the Wolf codex entry, or win a life as a deer. There is also a hidden species to find. Species you have not unlocked show in the picker as a dark shape.'],
     ['Birth luck', 'Season, Start and Place are rolled for each life. Luck shifts the odds; it does not decide the life.'],
   ] },
   { id: 'saves', title: 'Saves', items: [
@@ -71,7 +72,7 @@ export function Guide(p: { onClose: () => void; closeLabel: string }) {
   const [open, setOpen] = useState<string>('loop');
   return (
     <div className="screen pad stack" data-screen="guide">
-      <h2>How to play</h2>
+      <PixelHeading text="How to play" />
       {SECTIONS.map((s) => (
         <div key={s.id} className="guidesec">
           <button type="button" className="btn guidehead" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? '' : s.id)}>
