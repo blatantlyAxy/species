@@ -1,23 +1,28 @@
 import { Feedback, VersionFooter } from './Support';
+import { clearLogs, logLifeDone, logLifeStart, logShortcut, logTurn } from './playLog';
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
 import { ActionButtons, CornerMap, Dock, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
 import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
+import { EndingArt, MeterIcon, SpeciesSprite, TitleArt } from './pixel/Art';
+import { PixelHeading, PixelText } from './pixel/PixelText';
 import type { SpriteId } from './pixel/art';
+import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
+import { turnSounds } from './sound/turnSounds';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { PRIVACY_URL } from './native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  CODEX_NOTES, FIRST_SPECIES, INTRO_CARDS, PERKS, SPECIES, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
+  CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  exhaustionLoss, meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  actWhile, exhaustionLoss, foodState, meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, MeterAlert, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
-  TutorialState,
+  TutorialState, WhileResult,
 } from '../engine';
 
 type Screen =
@@ -58,6 +63,13 @@ export function App() {
   useEffect(() => setAccSaved(saveAccount(account)), [account]);
   useEffect(() => setRunSaved(saveRun(run)), [run]);
   useEffect(() => requestPersistence(), []);
+  useEffect(() => setSoundPrefs(account.settings.sound, account.settings.music), [account.settings.sound, account.settings.music]);
+  // What plays in the background: the sound of the place during a life, quiet for endings and finds, menu music elsewhere.
+  const backdrop: Backdrop = screen === 'play' && run
+    ? (run.ended ? { kind: 'none' } : { kind: 'place', biome: LOCATIONS[run.loc].biome, winter: getView(run).seasonName === 'Winter' })
+    : screen === 'hidden' || screen === 'unlock' ? { kind: 'none' } : { kind: 'menu' };
+  const backdropKey = JSON.stringify(backdrop);
+  useEffect(() => setBackdrop(JSON.parse(backdropKey) as Backdrop), [backdropKey]);
 
   const [fbFrom, setFbFrom] = useState<Screen>('menu');
   const openFeedback = () => { if (screen !== 'feedback') setFbFrom(screen); setScreen('feedback'); };
@@ -110,10 +122,12 @@ export function App() {
     if (!birth || !cleanName(name)) return;
     try {
       const res = startRun(account, species, invest, traits, birth, newSeed(), name);
+      logLifeStart(account, res.run);
       setAccount(res.account);
       setRun(res.run);
       setReport(null);
       setCustomising(false);
+      playSfx('born');
       setScreen('play');
     } catch (e) {
       setStartError((e as Error).message);
@@ -123,6 +137,7 @@ export function App() {
   const finish = () => {
     if (!run || !run.ended) return;
     const res = finishRun(account, run);
+    logLifeDone();
     setAccount(res.account);
     setSpecies(run.species);
     setReport(res.report);
@@ -132,6 +147,7 @@ export function App() {
 
   const resetAll = () => {
     eraseAll();
+    clearLogs();
     setAccount(createAccount());
     setRun(null);
     setReport(null);
@@ -171,6 +187,10 @@ export function App() {
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
           onContinue={() => { if (run) setSpecies(run.species); setScreen('play'); }} onStart={goSelect}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
+          onSoundToggle={() => setAccount((a) => {
+            const on = !(a.settings.sound || a.settings.music);
+            return { ...a, settings: { ...a.settings, sound: on, music: on } };
+          })}
           onGuide={openGuide} />
       )}
       {screen === 'intro' && (introReplay
@@ -212,6 +232,8 @@ export function App() {
           onTipsOff={(v) => setTutorial((t) => ({ ...t, tipsOff: v }))}
           onActionList={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, actionList: v } }))}
           onClassicScene={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, classicScene: v } }))}
+          onSound={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, sound: v } }))}
+          onMusic={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, music: v } }))}
           onShowIntro={() => { setIntroReplay(true); setScreen('intro'); }}
           onImport={importSave} onErase={resetAll} />
       )}
@@ -232,13 +254,17 @@ function levelProgress(a: Account): number {
 
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
-  onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void;
+  onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
 }) {
+  const soundOn = p.account.settings.sound || p.account.settings.music;
   return (
     <>
-      <div className="screen pad">
-        <div className="title-art">🐭🦌🐺</div>
-        <h1 style={{ textAlign: 'center' }}>Species</h1>
+      <div className="screen pad titlecard">
+        <button type="button" className="linkbtn soundtoggle" aria-pressed={soundOn} onClick={p.onSoundToggle}>
+          {soundOn ? 'Sound on' : 'Sound off'}
+        </button>
+        <TitleArt />
+        <PixelHeading level={1} text="Species" className="logo" />
         <p className="dim" style={{ textAlign: 'center' }}>Live one life at a time. Die often. Come back stranger.</p>
         <div className="small dim">Level {p.account.level} &middot; {p.account.xp} XP &middot; {p.account.lives} lives lived</div>
         <div className="meter"><div style={{ width: `${levelProgress(p.account) * 100}%` }} /></div>
@@ -296,6 +322,7 @@ function Switch(p: { label: string; on: boolean; onChange: (v: boolean) => void 
 
 function SettingsScreen(p: {
   account: Account; hasRun: boolean; onTipsOff: (v: boolean) => void; onActionList: (v: boolean) => void; onClassicScene: (v: boolean) => void;
+  onSound: (v: boolean) => void; onMusic: (v: boolean) => void;
   onShowIntro: () => void; onImport: (code: string) => string | null; onErase: () => void; onBack: () => void;
 }) {
   const [code, setCode] = useState('');
@@ -322,7 +349,11 @@ function SettingsScreen(p: {
   };
   return (
     <div className="screen pad stack" data-screen="settings">
-      <h2>Settings</h2>
+      <PixelHeading text="Settings" />
+      <h3>Sound</h3>
+      <Switch label="Sound effects" on={p.account.settings.sound} onChange={p.onSound} />
+      <Switch label="Music and nature sounds" on={p.account.settings.music} onChange={p.onMusic} />
+      <p className="small dim">Music plays on the menus, and each place has its own background sound during a life. On iPhone the game stays quiet while the silent switch is on.</p>
       <h3>Play</h3>
       <Switch label="Don't show tips" on={p.account.tutorial.tipsOff} onChange={p.onTipsOff} />
       <p className="small dim">Tips are the one-line hints that appear the first time something comes up. Turning this on hides them all.</p>
@@ -362,14 +393,14 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
   const ids: SpeciesId[] = ['mouse', 'deer', 'wolf'];
   return (
     <div className="screen pad stack">
-      <h2>Choose a species</h2>
+      <PixelHeading text="Choose a species" />
       {ids.map((id) => {
         const d = SPECIES[id];
         const open = p.account.unlocked[id];
         return (
           <div key={id} className={`card ${open ? 'pick' : 'locked'}`} onClick={() => open && p.onPick(id)}>
             <div className="row spread">
-              <b>{open ? d.emoji : '❔'} {open ? d.name : '???'}</b>
+              <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
               <span className="badge">{open ? `${p.account.gp[id]} Gene Points` : 'Locked'}</span>
             </div>
             {open ? (
@@ -388,7 +419,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
       })}
       {p.account.hiddenFound.mayfly && (
         <div className="card locked">
-          <b>🪰 Mayfly</b> <span className="badge">Hidden species found</span>
+          <b className="pickname"><SpeciesSprite id="mayfly" px={3} /> Mayfly</b> <span className="badge">Hidden species found</span>
           <div className="small dim">You found it by living a whole life without resting once. Its one-day life arrives in a later update.</div>
         </div>
       )}
@@ -444,7 +475,7 @@ function upkeepRules(species: SpeciesId, s: Stat): string[] {
   for (let k = 1; k <= 8; k++) {
     const u = statUpkeep(species, s, base + k);
     const per = k === 1 ? 'per point' : `per ${k} points`;
-    if (u.hunger > 0 && !seen.has('hunger')) { seen.add('hunger'); out.push(`+${u.hunger} Hunger each turn ${per}`); }
+    if (u.hunger > 0 && !seen.has('hunger')) { seen.add('hunger'); out.push(`+${u.hunger} Food used each turn ${per}`); }
     if (u.energy > 0 && !seen.has('energy')) { seen.add('energy'); out.push(`+${u.energy} Energy each turn ${per}`); }
     if (u.move > 0 && !seen.has('move')) { seen.add('move'); out.push(`+${u.move} Energy per move ${per}`); }
     if (u.growUp > 0 && !seen.has('growUp')) { seen.add('growUp'); out.push(`+${u.growUp} turn${u.growUp === 1 ? '' : 's'} to grow up ${per}`); }
@@ -455,7 +486,7 @@ function upkeepRules(species: SpeciesId, s: Stat): string[] {
 function upkeepSummary(species: SpeciesId, stats: Record<Stat, number>): string {
   const u = upkeepOf(species, stats);
   const parts: string[] = [];
-  if (u.hunger) parts.push(`+${u.hunger} Hunger each turn`);
+  if (u.hunger) parts.push(`+${u.hunger} Food used each turn`);
   if (u.energy) parts.push(`+${u.energy} Energy each turn`);
   if (u.move) parts.push(`+${u.move} Energy per move`);
   if (u.growUp) parts.push(`+${u.growUp} turn${u.growUp === 1 ? '' : 's'} to grow up`);
@@ -521,7 +552,7 @@ function Prep(p: {
   };
   return (
     <div className="screen pad stack prep">
-      <h2>{d.emoji} {d.name}</h2>
+      <PixelHeading text={d.name}><SpeciesSprite id={p.species} px={2} className="headsprite" /></PixelHeading>
       <p className="small dim">Goal: {d.goal}</p>
       <div className="tabs preptabs" role="tablist" aria-label="Stats or mutations">
         <button type="button" role="tab" aria-selected={ptab === 'stats'} className={`tab ${ptab === 'stats' ? 'on' : ''}`} onClick={() => setPtab('stats')}>Stats &middot; {left} left</button>
@@ -616,7 +647,7 @@ function Prep(p: {
 
 const BIRTH_ROW_HELP: Record<string, string> = {
   Season: 'When in the year you are born. The later the season, the sooner winter arrives.',
-  Start: 'How well set up you are. A strong start adds Health and Hunger relief; a weak one takes them away.',
+  Start: 'How well set up you are. A strong start adds Health and a fuller Food bar; a weak one takes them away.',
   Place: 'Where you begin and how many predators live nearby.',
 };
 
@@ -632,7 +663,7 @@ function Birth(p: {
   const firstLife = p.account.lives === 0;
   return (
     <div className="screen pad stack">
-      <h2>Birth luck <span className={`badge ${p.birth.luck}`}>{p.birth.luck}</span></h2>
+      <PixelHeading text="Birth luck"><span className={`badge ${p.birth.luck}`}>{p.birth.luck}</span></PixelHeading>
       {firstLife && (
         <p className="small dim">Season is when in the year you begin, Start is how well set up you are, and Place is where you land and who lives nearby (tap a label for more).</p>
       )}
@@ -670,9 +701,12 @@ function Birth(p: {
 
 function Bar(p: { cls: string; label: string; value: number; max: number }) {
   const pct = Math.max(0, Math.min(100, (p.value / p.max) * 100));
+  const kind = p.cls.split(' ')[0];
   return (
     <div className={`bar ${p.cls}`}>
-      <span>{p.label}</span>
+      <span className="barlabel">
+        {(kind === 'hp' || kind === 'food' || kind === 'en') && <MeterIcon kind={kind} food={kind === 'food' ? foodState(p.value) : undefined} />}{p.label}
+      </span>
       <div className="track"><div className="fill" style={{ width: `${pct}%` }} /></div>
       <span className="num">{p.value}/{p.max}</span>
     </div>
@@ -682,11 +716,11 @@ function Bar(p: { cls: string; label: string; value: number; max: number }) {
 function Chips(p: { a: Snap; b: Snap; hpCause?: string }) {
   // Each chip shows the change in the number on screen (arrow = direction) and is coloured by whether it is good or bad.
   const hp = p.b.hp - p.a.hp;
-  const hunger = p.a.satiety - p.b.satiety; // Hunger is the inverse of how full the animal is
+  const food = p.b.satiety - p.a.satiety;
   const energy = p.b.energy - p.a.energy;
   const items: { name: string; d: number; cls: string; good: boolean }[] = [
     { name: hp < 0 && p.hpCause ? `Health (${p.hpCause})` : 'Health', d: hp, cls: 'hp', good: hp > 0 },
-    { name: 'Hunger', d: hunger, cls: 'hun', good: hunger < 0 },
+    { name: 'Food', d: food, cls: 'food', good: food > 0 },
     { name: 'Energy', d: energy, cls: 'en', good: energy > 0 },
   ];
   if (p.a.herd !== p.b.herd) items.push({ name: 'Herd', d: p.b.herd - p.a.herd, cls: 'herd', good: p.b.herd > p.a.herd });
@@ -754,7 +788,7 @@ function ArrivalBlock(p: { r: TurnReport; ended: RunState['ended']; head: 'now' 
 function FlashScreen(p: { tone: string; title: string; children: ReactNode; button: ReactNode; onContinue: () => void }) {
   return (
     <div className={`screen flash ${p.tone}`}>
-      <div className="flashtitle">{p.title}</div>
+      <div className="flashtitle"><span className="sr">{p.title}</span><PixelText text={p.title} /></div>
       <div className="flashbody">{p.children}</div>
       <button className="btn primary center" autoFocus onClick={p.onContinue}>{p.button}</button>
     </div>
@@ -770,11 +804,12 @@ function worldHeading(r: TurnReport): string {
 
 function UnlockFlash(p: { species: NonNullable<DebriefReport['newSpecies']>; onContinue: () => void }) {
   const names = p.species.map((u) => SPECIES[u.id].name).join(' and ');
+  useEffect(() => playSfx('unlock'), []);
   return (
     <FlashScreen tone="gold" title={`New species: ${names}`} button="Continue" onContinue={p.onContinue}>
       {p.species.map((u) => (
         <div key={u.id} className="report">
-          <div style={{ fontSize: 56, textAlign: 'center' }}>{SPECIES[u.id].emoji}</div>
+          <div className="unlocksprite"><SpeciesSprite id={u.id} px={6} label={SPECIES[u.id].name} /></div>
           <div className="rl">{u.condition}</div>
           <div className="small dim">Find it in the species list when you press Begin.</div>
         </div>
@@ -811,18 +846,22 @@ const FOE_SPRITE: Record<string, SpriteId> = { hawk: 'hawk', fox: 'fox', wolf: '
 const FOE_TAG: Record<string, string> = { hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival' };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
-function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void }) {
+function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean }) {
   const { view } = p;
   return (
     <div className="playbar" data-panel="topbar">
       <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
       <div className="where">
         <div className="place" title={view.blurb}>{view.locName}</div>
-        <div className="when">{view.seasonName} &middot; Turn {view.turn}/{view.maxTurns}</div>
+        <div className="when">
+          {view.seasonName} &middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : undefined}>{view.turn}</span>/{view.maxTurns}
+        </div>
       </div>
-      <span className="goalpill" title={view.goalLine}>
-        <span aria-hidden="true">{view.goalShort}</span><span className="srhead">Goal: {view.goalLine}</span>
-      </span>
+      {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Status sheet, which has the whole goal */}
+      <button type="button" className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''}`} title={view.goalLine} onClick={p.onGoal}>
+        <span aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
+        <span className="srhead">Goal: {view.goalLine}</span>
+      </button>
       {p.status}
       <button className="barbtn" aria-label="Guide" title="How to play" onClick={p.onGuide}>?</button>
     </div>
@@ -830,11 +869,15 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
 }
 
 /**
- * The scene with Health and Hunger on its ground strip, the corner map, and the result of your last action
+ * The scene with Health and Food on its ground strip, the corner map, and the result of your last action
  * laid over it. The pixel scene draws more sky above its picture to fill a tall stage, so there is no flat empty band.
  */
 function EnvironmentPanel(p: {
   run: RunState; view: RunView; classic: boolean; mapAlert: 'wary' | 'dangerous' | null; onMap: () => void; result: ReactNode;
+  /** While the shortcut plays: which turn is passing (1 = the first) and how many will. */
+  ff?: { turn: number; of: number };
+  /** The shortcut was cut short: the stage flashes once (bad: red, warn: amber). */
+  alarm?: 'bad' | 'warn';
 }) {
   const { run, view } = p;
   const pixel = !p.classic && canDrawPixels();
@@ -863,7 +906,10 @@ function EnvironmentPanel(p: {
             {run.species === 'mouse' && view.nest && <span className="sprite small">🪺</span>}
           </div>
         )}
+        {p.ff && <FastForwardSky turn={p.ff.turn} biome={view.biome} season={view.seasonName} />}
+        {p.alarm && <div className={`ffflash ${p.alarm}`} aria-hidden="true" />}
         <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} />
+        {p.ff && <div className="ffbadge" aria-hidden="true">⏩ Turn {p.ff.turn} of {p.ff.of}</div>}
         <SceneBars view={view} />
         {p.result}
       </div>
@@ -917,7 +963,7 @@ function MetersPanel(p: { view: RunView }) {
       )}
       <div className="hud">
         <Bar cls="hp" label="Health" value={view.hp} max={view.maxHp} />
-        <Bar cls="hun" label="Hunger" value={100 - view.satiety} max={100} />
+        <Bar cls={`food ${foodState(view.satiety)}`} label="Food" value={view.satiety} max={100} />
         <Bar cls="en" label="Energy" value={view.energy} max={100} />
         <Bar cls="safe" label="Safety" value={view.safety} max={100} />
       </div>
@@ -1024,6 +1070,105 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
   );
 }
 
+/** What the wind carries past while time goes by: snow in winter, leaves in autumn and in the woods, and so on. */
+function windCarries(biome: string, season: string): string {
+  if (season === 'Winter') return 'snow';
+  if (season === 'Autumn') return 'leaf autumn';
+  if (biome === 'forest') return 'leaf';
+  if (biome === 'river') return 'seed';
+  if (biome === 'highlands') return 'dust';
+  return season === 'Spring' ? 'petal' : 'grass';
+}
+
+// fixed places and timings for the drifting bits and the streaks of wind, so every playback looks the same
+const FF_BITS = Array.from({ length: 16 }, (_, i) => ({
+  top: 8 + ((i * 37) % 70), delay: -((i * 0.61) % 2.4), dur: 2 + (i % 4) * 0.45, size: 0.8 + (i % 3) * 0.25, dy: ((i * 13) % 5) * 9 - 10,
+}));
+const FF_GUSTS = Array.from({ length: 6 }, (_, i) => ({ top: 12 + ((i * 29) % 62), delay: -((i * 0.37) % 1.1), dur: 0.9 + (i % 3) * 0.25 }));
+
+/**
+ * Time going by while the shortcut plays. Each turn the sun (or, every other turn, the moon) rises from behind the
+ * hills, climbs, and sets on the other side while the light warms and cools; wind streaks past, carrying whatever this
+ * place has in this season. Keyed by turn, so each turn gets its own rise and set.
+ */
+function FastForwardSky(p: { turn: number; biome: string; season: string }) {
+  const sun = p.turn % 2 === 1;
+  return (
+    <div className="ffsky" aria-hidden="true" style={{ ['--ffturn' as string]: `${FF_STEP_MS}ms` }}>
+      <span key={`tint${p.turn}`} className={`fftint ${sun ? 'day' : 'night'}`} />
+      <div className="ffhorizon">
+        <span key={`orb${p.turn}`} className="ffpivot"><span className={`fforb ${sun ? 'sun' : 'moon'}`} /></span>
+      </div>
+      <div className="ffwind">
+        {FF_GUSTS.map((g, i) => (
+          <span key={i} className="ffgust" style={{ top: `${g.top}%`, animationDelay: `${g.delay}s`, animationDuration: `${g.dur}s` }} />
+        ))}
+      </div>
+      <div className={`ffbits ${windCarries(p.biome, p.season)}`}>
+        {FF_BITS.map((b, i) => (
+          <span key={i} className="ffbit" style={{
+            top: `${b.top}%`, animationDelay: `${b.delay}s`, animationDuration: `${b.dur}s`,
+            ['--s' as string]: b.size, ['--dy' as string]: `${b.dy}px`,
+          }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The shortcut being played: the run before it, what it did, and how far the playback has got (-1 = not yet the first turn). */
+interface FastForward { from: RunState; res: WhileResult; label: string; i: number; done: boolean }
+
+const FF_STEP_MS = 1500; // each skipped turn is one slow rise and set of the sun or moon
+
+/** "Energy 18 to 61, Food 70 to 52": the meters the shortcut moved, the one it was filling first. */
+function ffChanges(ff: FastForward): string {
+  const a = ff.from;
+  const b = ff.res.run;
+  const rows: [string, number, number][] = [
+    ['Energy', Math.round(a.energy), Math.round(b.energy)],
+    ['Food', Math.round(a.satiety), Math.round(b.satiety)],
+  ];
+  if (ff.res.meter === 'satiety') rows.reverse();
+  rows.push(['Health', Math.max(0, a.hp), Math.max(0, b.hp)]);
+  if (a.species === 'deer') rows.push(['Herd', a.herd, b.herd]);
+  const parts = rows.filter(([n, x, y], i) => i < 2 || x !== y).map(([n, x, y]) => `${n} ${x} to ${y}`);
+  return `${parts.join(', ')}.`;
+}
+
+/** Did the shortcut stop for something, rather than because it got there or the life ended? */
+const ffCutShort = (ff: FastForward) => !ff.res.run.ended && !['reached', 'limit', 'ended'].includes(ff.res.stop);
+
+/** gold for a win, red for danger (a threat, a hurt, a loss, a death), amber for any other early stop, plain otherwise */
+function ffTone(ff: FastForward): 'gold' | 'bad' | 'warn' | 'plain' {
+  const end = ff.res.run.ended;
+  if (end) return end.type === 'win' ? 'gold' : end.type === 'death' ? 'bad' : 'plain';
+  if (['threat', 'hurt', 'loss', 'warning'].includes(ff.res.stop)) return 'bad';
+  return ffCutShort(ff) ? 'warn' : 'plain';
+}
+
+/** The one card after the shortcut: how many turns went by, what changed, and why it stopped. */
+function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails: () => void }) {
+  const { ff } = p;
+  const n = ff.res.steps.length;
+  const tone = ffTone(ff);
+  const cut = ffCutShort(ff);
+  const turns = `${n} turn${n === 1 ? '' : 's'}`;
+  return (
+    <div className={`flashcard ffcard ${tone} ${cut ? 'ffcut' : ''}`} role={cut ? 'alert' : 'status'} aria-live={cut ? 'assertive' : 'polite'}
+      onClick={p.onDismiss} data-panel="result">
+      <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : `⏩ ${turns} passed`}</div>
+      {cut && <div className={`ffwhy ${tone}`}>{ff.res.why.replace(/^Stopped early: /, '')}</div>}
+      <div className="resultline">{ffChanges(ff)}</div>
+      {!cut && <div className="ffwhy">{ff.res.why}</div>}
+      <div className="cardfoot">
+        <span className="cardhint small dim">Tap or press Enter to continue</span>
+        <button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); p.onDetails(); }}>Details</button>
+      </div>
+    </div>
+  );
+}
+
 /** A one-line first-time tip, near the Actions panel and never in the way of it. */
 function TipStrip(p: { text: string; onGotIt: () => void; onHide: () => void; onGuide: () => void }) {
   return (
@@ -1062,15 +1207,22 @@ function Play(p: {
   const openerRef = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // sounds for the new turn, played once its result card has gone
+  const nextSounds = useRef<ReturnType<typeof turnSounds>['next']>([]);
 
-  const cardPending = !!rep && rep.turn > 0 && acked < run.turnsTaken;
-  const shown = cardPending && held ? held : run;
+  // the "a while" shortcut as it plays, turn by turn, then its summary card
+  const [ff, setFf] = useState<FastForward | null>(null);
+  // how the shortcut's last turn sounds (the meal, a hurt, a death), played as its summary card lands
+  const ffEnd = useRef<ReturnType<typeof turnSounds>['now']>([]);
+
+  const cardPending = !ff && !!rep && rep.turn > 0 && acked < run.turnsTaken;
+  const shown = ff ? (ff.i < 0 ? ff.from : ff.res.steps[ff.i]) : cardPending && held ? held : run;
   const shownView = useMemo(() => getView(shown), [shown]);
 
   // first-time tips: the first triggered tip you have not seen, unless you turned tips off
   const tutorial = p.account.tutorial;
   const tipCtx = { run: shown, view: shownView, cardUp: cardPending };
-  const activeTip: TipId | null = tutorial.tipsOff ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
+  const activeTip: TipId | null = tutorial.tipsOff || ff ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
   const { onTipSeen } = p;
   // hurt, threat, death and victory cards wait for you, and so does the card that explains cards
   const hold = (!!rep && isNotable(rep, run.ended)) || activeTip === 'flashcard';
@@ -1081,8 +1233,64 @@ function Play(p: {
     setSheet(null);
     setAbout(null);
     setHeld(run);
-    p.onRun(act(run, id, target));
+    const after = act(run, id, target);
+    logTurn(p.account, run, after, id, target);
+    const sounds = turnSounds(run, after);
+    playSequence(sounds.now);
+    nextSounds.current = sounds.next;
+    p.onRun(after);
   }, [run, p, activeTip, onTipSeen]);
+
+  /** Rest, forage, graze or hunt turn after turn. Every turn is played and saved at once; the screen then plays them back. */
+  const startWhile = useCallback((a: Action) => {
+    if (!a.repeat || a.disabled || run.ended) return;
+    if (activeTip) onTipSeen(activeTip);
+    setPicking(null);
+    setSheet(null);
+    setAbout(null);
+    setHeld(null);
+    const res = actWhile(run, a.id);
+    if (!res.steps.length) return;
+    logShortcut(p.account, run, a.id, a.repeat.label, res);
+    const instant = prefersReducedMotion();
+    setFf({ from: run, res, label: a.repeat.label, i: instant ? res.steps.length - 1 : -1, done: instant });
+    // what the last turn brought (a predator's cry, a windfall) sounds once the summary has gone
+    const lastSounds = turnSounds(res.steps[res.steps.length - 2] ?? run, res.run);
+    ffEnd.current = lastSounds.now;
+    nextSounds.current = lastSounds.next;
+    p.onRun(res.run);
+  }, [run, p, activeTip, onTipSeen]);
+
+  const skipFf = useCallback(() => setFf((f) => (f && !f.done ? { ...f, i: f.res.steps.length - 1, done: true } : f)), []);
+
+  const dismissFf = useCallback(() => {
+    setAcked(run.turnsTaken);
+    setFf(null);
+  }, [run.turnsTaken]);
+
+  // when the playback ends: the last turn's own sounds, and if it was cut short, an alarm first, and the
+  // arrival (a predator's cry) at once rather than after the card
+  const ffDone = !!ff?.done;
+  const ffAlarm = ff?.done && ffCutShort(ff) ? (ffTone(ff) === 'bad' ? 'bad' : 'warn') : undefined;
+  useEffect(() => {
+    if (!ffDone) return;
+    const seq = [...(ffAlarm ? [ffAlarm === 'bad' ? 'interrupt' as const : 'notice' as const] : []), ...ffEnd.current];
+    if (ffAlarm) { seq.push(...nextSounds.current); nextSounds.current = []; }
+    if (seq.length) playSequence(seq);
+    ffEnd.current = [];
+  }, [ffDone, ffAlarm]);
+
+  // play the shortcut back: one turn every FF_STEP_MS, each with a rush of air, then stop on the last
+  useEffect(() => {
+    if (!ff || ff.done) return;
+    playSfx('whoosh');
+    const t = setTimeout(() => setFf((f) => {
+      if (!f || f.done) return f;
+      const last = f.res.steps.length - 1;
+      return f.i + 1 >= last ? { ...f, i: last, done: true } : { ...f, i: f.i + 1 };
+    }), FF_STEP_MS);
+    return () => clearTimeout(t);
+  }, [ff]);
 
   const choose = useCallback((a: Action) => {
     if (a.disabled) return;
@@ -1101,6 +1309,12 @@ function Play(p: {
   }, [cardPending, leaving, run.turnsTaken, activeTip, onTipSeen]);
 
   useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
+
+  useEffect(() => {
+    if (cardPending || ff || !nextSounds.current.length) return;
+    playSequence(nextSounds.current);
+    nextSounds.current = [];
+  }, [cardPending, ff]);
 
   // quiet cards fade by themselves
   useEffect(() => {
@@ -1135,6 +1349,16 @@ function Play(p: {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (ff && !sheet) {
+        // while the shortcut plays, Enter, Space or Esc skips to its end; on the summary they go on
+        const onControl = e.target instanceof window.Element && !!e.target.closest('button, a, input, select, textarea');
+        if ((e.key === 'Enter' || e.key === ' ') && onControl) return;
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+          e.preventDefault();
+          if (ff.done) dismissFf(); else skipFf();
+        }
+        return;
+      }
       if (sheet) {
         // a sheet takes the keyboard: Esc closes it, and nothing behind it reacts
         if (e.key === 'Escape') { e.preventDefault(); setSheet(null); }
@@ -1171,17 +1395,24 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss]);
+  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf]);
 
   const mapAlert = shownView.neighbours.some((n) => n.danger === 'dangerous') ? 'dangerous'
     : shownView.neighbours.some((n) => n.danger === 'wary') ? 'wary' : null;
-  const threat = !cardPending && run.event?.kind === 'threat';
-  const canTravel = !cardPending && !run.ended && view.actions.some((a) => a.id === 'travel' && !a.disabled);
+  const threat = !cardPending && !ff && run.event?.kind === 'threat';
+  const canTravel = !cardPending && !ff && !run.ended && view.actions.some((a) => a.id === 'travel' && !a.disabled);
 
   let head: ReactNode = null;
   let body: ReactNode;
   let dockClass = 'actions';
-  if (cardPending) {
+  if (ff && !ff.done) {
+    dockClass += ' hascard';
+    head = <span>⏩ {ff.label}…</span>;
+    body = <button className="btn center wide" onClick={skipFf}>Skip to the end</button>;
+  } else if (ff) {
+    dockClass += ' hascard';
+    body = <button className="btn center wide primary" autoFocus onClick={dismissFf}>Continue</button>;
+  } else if (cardPending) {
     dockClass += ' hascard';
     body = (
       <button className={`btn center wide ${hold ? 'primary' : ''}`} onClick={() => dismiss()}>
@@ -1215,19 +1446,21 @@ function Play(p: {
   } else {
     if (!p.account.settings.actionList) dockClass += ' grid2';
     head = hintLine(view.actions, about, threat);
-    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} />;
+    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} onRepeat={startWhile} />;
   }
 
   return (
     <div className="screen playshell">
-      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide}
-        status={<StatusButton view={view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
+      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('status')} rolling={!!ff && !ff.done}
+        status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
-          result={cardPending && (
-            <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
-          )} />
+          ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm}
+          result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
+            : cardPending && (
+              <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
+            )} />
         {activeTip && (
           <TipStrip text={tipText(activeTip, tipCtx)} onGotIt={() => onTipSeen(activeTip)} onHide={p.onHideTips} onGuide={p.onGuide} />
         )}
@@ -1287,9 +1520,11 @@ function Debrief(p: {
   const r = p.report;
   const pay = r.payout;
   const title = r.end.type === 'win' ? 'Victory' : r.end.type === 'old_age' ? 'A full life' : 'Death';
+  useEffect(() => { if (r.levelAfter > r.levelBefore) playSfx('levelup', 0.6); }, [r]);
   return (
     <div className="screen pad stack">
-      <h2>{title}</h2>
+      <EndingArt kind={r.end.type === 'win' ? 'win' : r.end.type === 'old_age' ? 'old_age' : 'death'} species={p.species} />
+      <PixelHeading text={title} />
       <p>{r.end.cause} {r.name ?? 'You'} lived {r.turns} turn{r.turns === 1 ? '' : 's'}.</p>
       {r.coaching && (
         <div className="card coach" data-panel="coaching">
@@ -1368,7 +1603,7 @@ function Codex(p: { account: Account; onBack: () => void }) {
   const ids: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
   return (
     <div className="screen pad stack">
-      <h2>Codex</h2>
+      <PixelHeading text="Codex" />
       <p className="small dim">The more you learn about an animal, the closer you get to playing as it. Seeing, escaping, watching and beating a species all count. Dying to it counts least.</p>
       {ids.map((id) => {
         const f = p.account.codex[id];
@@ -1391,7 +1626,7 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
   const a = p.account;
   return (
     <div className="screen pad stack">
-      <h2>Account</h2>
+      <PixelHeading text="Account" />
       <p>Level {a.level} &middot; {a.xp} XP &middot; next level at {xpForLevel(a.level + 1)}</p>
       <div className="meter"><div style={{ width: `${levelProgress(a) * 100}%` }} /></div>
       <h3>Perks</h3>

@@ -53,6 +53,12 @@ const typeInto = async (el: HTMLInputElement, text: string) => {
     el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   });
 };
+const typeIntoArea = async (el: HTMLTextAreaElement, text: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(el, text);
+    el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+};
 // every life is named on the birth screen before Into the wild opens
 const intoTheWild = async (name = 'Pip') => {
   await typeInto(document.querySelector('#animal-name') as HTMLInputElement, name);
@@ -249,14 +255,16 @@ for (const species of ['Field Mouse', 'Deer']) {
   }
   {
     const t = document.body.textContent!;
-    if (!t.includes('Hunger')) throw new Error('Hunger bar missing');
+    if (!t.includes('Food')) throw new Error('Food bar missing');
+    if (/Hunger/.test(t)) throw new Error('the play screen should say Food, not Hunger');
     if (/Satiety|Heirloom|standing/i.test(t)) throw new Error('old wording on the play screen');
-    // Hunger on the scene's ground, and as a full meter in the Status sheet
-    const sceneHun = q1('[data-panel="scene-bars"] .scenebar.hun[role="meter"]');
-    if (!sceneHun || !/^\d+$/.test(sceneHun.getAttribute('aria-valuenow') ?? '')) throw new Error('bad Hunger bar on the scene');
+    // Food on the scene's ground, and as a full meter in the Status sheet; a new life starts fed, so it is green
+    const sceneHun = q1('[data-panel="scene-bars"] .scenebar.food[role="meter"]');
+    if (!sceneHun || !/^\d+$/.test(sceneHun.getAttribute('aria-valuenow') ?? '')) throw new Error('bad Food bar on the scene');
+    if (!sceneHun.classList.contains('fed') || !q1('[data-panel="scene-bars"] [data-icon="food"]')) throw new Error('a fed animal should have a green Food bar and a full acorn');
     await openSheet('status');
-    const hun = document.querySelector('[data-sheet="status"] .bar.hun .num')?.textContent ?? '';
-    if (hun !== `${sceneHun.getAttribute('aria-valuenow')}/100`) throw new Error('bad hunger bar in the Status sheet: ' + hun);
+    const hun = document.querySelector('[data-sheet="status"] .bar.food .num')?.textContent ?? '';
+    if (hun !== `${sceneHun.getAttribute('aria-valuenow')}/100`) throw new Error('bad Food bar in the Status sheet: ' + hun);
     if (!q1('[data-sheet="status"] .stage')!.textContent!.startsWith('Sir Squeak, ')) throw new Error('the Status sheet should name the animal');
     await closeSheet('status');
   }
@@ -431,12 +439,12 @@ console.log('flash screens seen:', flashes);
   await intoTheWild();
 
   // first turn tip, then Got it
-  if (!q1('[data-panel="tip"]') || !has('Hunger, Energy and Safety change as time passes')) throw new Error('first-turn tip missing');
+  if (!q1('[data-panel="tip"]') || !has('Food, Energy and Safety change as time passes')) throw new Error('first-turn tip missing');
   if (q1('[data-panel="actions"] [data-panel="tip"]') || !q1('[data-panel="actions"] .dockcell button.btn')) throw new Error('a tip must never cover the buttons');
   if (!q1('[data-panel="tip"] button[aria-label="How to play"]')) throw new Error('tip needs a ? button that opens How to play');
   await clickText('Got it');
   // another tip may follow at once (a predator or a low meter on the very first turn), so check this one is gone
-  if (has('Hunger, Energy and Safety change as time passes')) throw new Error('Got it should clear the tip');
+  if (has('Food, Energy and Safety change as time passes')) throw new Error('Got it should clear the tip');
   if (savedAccount().tutorial?.tipsSeen?.first_turn !== true) throw new Error('seen flag not saved');
 
   // the first card is held until you tap it, and explains itself
@@ -473,9 +481,10 @@ console.log('flash screens seen:', flashes);
   await clickText('Main menu');
   // Settings shows the switch, and switching it off brings tips back
   await clickText('Settings');
-  if (!q1('[role="switch"][aria-checked="true"]') || !has("Don't show tips")) throw new Error('Settings should show the tips switch on');
-  await click(q1('[role="switch"]')!);
-  if (savedAccount().tutorial?.tipsOff !== false || !q1('[role="switch"][aria-checked="false"]')) throw new Error('the switch should turn tips back on');
+  const tipsSwitch = () => Array.from(document.querySelectorAll('[role="switch"]')).find((e) => e.textContent!.includes("Don't show tips")) as HTMLElement;
+  if (tipsSwitch()?.getAttribute('aria-checked') !== 'true') throw new Error('Settings should show the tips switch on');
+  await click(tipsSwitch());
+  if (savedAccount().tutorial?.tipsOff !== false || tipsSwitch().getAttribute('aria-checked') !== 'false') throw new Error('the switch should turn tips back on');
   await clickText('Back');
 
   // a save from before the tutorial that has played already skips the intro
@@ -580,7 +589,7 @@ console.log('flash screens seen:', flashes);
   await clickText('How to play');
   if (!q1('[data-screen="guide"]') || !has('Dying is progress')) throw new Error('How to play screen missing');
   await clickText('Meters');
-  if (!has('A full Hunger bar means you are starving')) throw new Error('guide sections should open');
+  if (!has('Green is fed, amber is hungry')) throw new Error('guide sections should open');
   await clickText('Back');
   if (!has('Live one life')) throw new Error('How to play should return to the menu');
   if (buttons().some((b) => b.textContent === 'Erase save')) throw new Error('Erase save belongs in Settings, not the menu');
@@ -680,7 +689,7 @@ console.log('flash screens seen:', flashes);
     gp: { mouse: 6, deer: 5, wolf: 3 }, wins: { mouse: 1, deer: 1, wolf: 0 }, traitUses: { zigzag: 11, keen_nose: 2, thick_coat: 0 },
     tutorial: { introSeen: true, tipsOff: false, coached: true, tipsSeen: { first_turn: true } } }) });
   const up = savedAccount();
-  if (up.version !== 3 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
+  if (up.version !== 4 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
     || !up.unlocked.wolf || up.traitUses.zigzag !== 11 || up.tutorial.tipsSeen.first_turn !== true) throw new Error('v0.7.0 save did not migrate cleanly: ' + JSON.stringify(up));
   console.log('v1.0 screens and saves ok');
 }
@@ -707,10 +716,18 @@ console.log('flash screens seen:', flashes);
   if (!credit || !credit.textContent!.includes('Built on the foundation laid by TierZoo') || !credit.querySelector('a[href="https://www.tierzoo.com"]'))
     throw new Error('the menu needs the TierZoo credit with its link');
   if (!credit.textContent!.includes('not affiliated')) throw new Error('the credit must say the game is independent');
-  // v1.5.1: the stores require a privacy policy link inside the app
+  // 1.9.2: the stores require a privacy policy link inside the app
   const privacy = credit.querySelector('a[data-link="privacy"]') as HTMLAnchorElement | null;
   if (!privacy || privacy.getAttribute('href') !== 'https://species.startswithakshay.workers.dev/privacy' || privacy.target !== '_blank')
     throw new Error('the menu needs a Privacy policy link that opens the hosted page');
+  {
+    // the policy must keep up with what leaves the device: Send log, the 90-day keep, and no stored network address
+    const { readFileSync } = await import('node:fs');
+    const policy = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8');
+    for (const must of ['Send log', '90 days', 'does not store your network']) {
+      if (!policy.includes(must)) throw new Error(`the privacy policy should mention "${must}"`);
+    }
+  }
   await clickText('How to play');
   await clickText('Credits');
   if (!has('Patrick "Patch" Lacey')) throw new Error('How to play needs a Credits section');
@@ -767,7 +784,7 @@ console.log('flash screens seen:', flashes);
 // v1.3: one screen per turn. The Status button, the goal pill, the sheets and their focus, the ⓘ hints, threat hints, Details.
 // These lives are seeded, so their dice are fixed and every check is the same on every run.
 {
-  const { createAccount, getView, meterAlerts, rollBirth, startRun } = await import('../src/engine');
+  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun } = await import('../src/engine');
   type Run = ReturnType<typeof startRun>['run'];
   const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
   // a young mouse in a calm turn: Forage, Rest and Travel are open, and the nest is greyed out until it is grown
@@ -804,11 +821,15 @@ console.log('flash screens seen:', flashes);
     if ((btn.querySelector('.statusmore')?.textContent ?? '') !== (c.more ? `+${c.more}` : '')) throw new Error(`${c.name}: wrong count of other warnings`);
     const spoken = alerts.length ? `Status: ${alerts.map((a) => a.label).join(', ')}` : 'Status: all meters fine';
     if (btn.getAttribute('aria-label') !== spoken) throw new Error(`${c.name}: Status button should be read as "${spoken}"`);
-    // the scene bars show the same Health and Hunger
+    // the scene bars show the same Health and Food, and the Food bar's colour and acorn follow how hungry you are
     const hp = q1('[data-panel="scene-bars"] .scenebar.hp')!;
-    const hun = q1('[data-panel="scene-bars"] .scenebar.hun')!;
+    const hun = q1('[data-panel="scene-bars"] .scenebar.food')!;
+    const fs = foodState(view.satiety);
+    if (!hun.classList.contains(fs)) throw new Error(`${c.name}: the Food bar should be ${fs}: ${hun.className}`);
+    const acorn = hun.querySelector('[data-icon]')?.getAttribute('data-icon');
+    if (acorn !== (fs === 'fed' ? 'food' : fs === 'hungry' ? 'food_half' : 'food_empty')) throw new Error(`${c.name}: wrong acorn for ${fs}: ${acorn}`);
     if (hp.getAttribute('aria-valuenow') !== String(view.hp) || hp.getAttribute('aria-valuemax') !== String(view.maxHp)) throw new Error(`${c.name}: Health bar on the scene is off`);
-    if (hun.getAttribute('aria-valuenow') !== String(100 - view.satiety)) throw new Error(`${c.name}: Hunger bar on the scene is off`);
+    if (hun.getAttribute('aria-valuenow') !== String(view.satiety)) throw new Error(`${c.name}: Food bar on the scene is off`);
     // the Status sheet lists the same warnings, each with its advice
     await openSheet('status');
     const items = Array.from(document.querySelectorAll('[data-sheet="status"] .alertlist li'));
@@ -831,8 +852,13 @@ console.log('flash screens seen:', flashes);
   {
     const deer: Run = { ...startRun(createAccount(), 'deer', {}, [], rollBirth('deer', 4), 92).run, rank: 3, herd: 7 };
     await resume(deer);
-    const short = q1('.goalpill [aria-hidden="true"]')!.textContent;
-    if (short !== 'Rank 3 · Herd 7/8') throw new Error('deer goal pill wrong: ' + short);
+    // the deer's two-part goal stacks on two lines, so the top bar never cuts it off
+    const lines = Array.from(document.querySelectorAll('.goalpill .gline')).map((e) => e.textContent);
+    if (lines.join('|') !== 'Rank 3|Herd 7/8' || !q1('.goalpill.twoline')) throw new Error('deer goal pill wrong: ' + lines.join('|'));
+    // a tap on the goal opens the Status sheet, where the whole goal is
+    await click(q1('.goalpill')!);
+    if (!sheetOpen('status') || !q1('[data-sheet="status"] .goal')) throw new Error('the goal pill should open the Status sheet');
+    await closeSheet('status');
   }
   console.log('goal pill ok');
 
@@ -866,7 +892,7 @@ console.log('flash screens seen:', flashes);
   {
     await openSheet('status');
     const meters = q1('[data-sheet="status"] [data-panel="meters"]')!.textContent!;
-    for (const w of ['Health', 'Hunger', 'Energy', 'Safety', 'Goal: Litters weaned: 0/2']) if (!meters.includes(w)) throw new Error('Status sheet missing: ' + w);
+    for (const w of ['Health', 'Food', 'Energy', 'Safety', 'Goal: Litters weaned: 0/2']) if (!meters.includes(w)) throw new Error('Status sheet missing: ' + w);
     await closeSheet('status');
   }
 
@@ -937,14 +963,56 @@ console.log('flash screens seen:', flashes);
   }
   console.log('action hints ok');
 
+  // 1.8: ⏩ rests (or eats) turn after turn until the meter is back to about 60, then one card says what happened
+  {
+    const tired: Run = { ...mouse, energy: 20, satiety: 90, safety: 90 };
+    const expect = actWhile(tired, 'rest');
+    const n = expect.steps.length;
+    if (n < 1) throw new Error('a tired mouse should be able to rest a while');
+    await resume(tired);
+    const ff = () => q1('[data-panel="actions"] button.ffbtn[aria-label="Rest a while"]') as HTMLButtonElement | null;
+    if (!ff()) throw new Error('Rest should have a ⏩ when Energy is low');
+    if (q1('[data-panel="actions"] button.ffbtn[aria-label="Forage a while"]')) throw new Error('no ⏩ on Forage when Food is already above 60');
+    // reduced motion: straight to the summary
+    await click(ff()!);
+    const card = () => q1('.flashcard.ffcard');
+    if (!card()) throw new Error('the shortcut should end on its summary card');
+    const cut = !['reached', 'limit', 'ended'].includes(expect.stop);
+    const title = cut ? `⚠ Interrupted after ${n} turn${n === 1 ? '' : 's'}` : `⏩ ${n} turn${n === 1 ? '' : 's'} passed`;
+    if (!card()!.textContent!.includes(title)) throw new Error('the summary should count the turns: ' + card()!.textContent);
+    if (cut !== card()!.classList.contains('ffcut') || cut !== !!q1('.ffflash')) throw new Error('a cut-short shortcut should flash and say so loudly');
+    if (!card()!.textContent!.includes(`Energy 20 to ${Math.round(expect.run.energy)}`)) throw new Error('the summary should say how Energy changed: ' + card()!.textContent);
+    if (!card()!.textContent!.includes(expect.why.replace(/^Stopped early: /, ''))) throw new Error('the summary should say why it stopped: ' + expect.why);
+    if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.run.turnsTaken) throw new Error('the shortcut should save every turn it played');
+    await key('Enter');
+    if (card() || turnNo() !== getView(expect.run).turn) throw new Error('Enter should close the summary on the new turn');
+    // with motion: a sun or moon crosses the sky and a badge counts the turns; Enter skips to the summary
+    g.__reduceMotion = false;
+    await resume(tired);
+    await click(ff()!);
+    if (!q1('.ffsky .fforb') || !q1('.ffsky .ffbit') || !q1('.ffbadge')!.textContent!.includes(`Turn 1 of ${n}`)) throw new Error('fast forward should show the sky sweep and a turn badge');
+    if (turnNo() !== getView(tired).turn || card()) throw new Error('fast forward starts on the turn you were on, with no card yet');
+    if (!dockHint().includes('Rest a while')) throw new Error('the dock should say what is playing');
+    if (n > 1) {
+      await wait(1560);
+      if (!q1('.ffbadge')!.textContent!.includes(`Turn 2 of ${n}`) || turnNo() !== getView(tired).turn + 1) throw new Error('each turn should go by in turn');
+    }
+    await key('Enter');
+    if (!card() || q1('.ffsky')) throw new Error('Enter should skip to the summary');
+    await key('Enter');
+    if (card()) throw new Error('a second Enter closes the summary');
+    g.__reduceMotion = true;
+  }
+  console.log('fast forward ok');
+
   // Details on the card takes the card away and opens the Log on the turn that just began
   await resume(mouse);
   await click(actionBtn('Forage'));
   {
     // the card's line has the words only; its chips carry the turn's sums, so the two never disagree
     const line = q1('.flashcard .resultline')!.textContent!;
-    if (/(Hunger|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums to the chips: ' + line);
-    if (!q1('.flashcard')!.textContent!.match(/Hunger [▲▼]/)) throw new Error('the card chips should still show the Hunger change');
+    if (/(Food|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums to the chips: ' + line);
+    if (!q1('.flashcard')!.textContent!.match(/Food [▲▼]/)) throw new Error('the card chips should still show the Food change');
     const details = Array.from(q1('.flashcard')!.querySelectorAll('button')).find((b) => b.textContent === 'Details')!;
     await press(details);
     if (q1('.flashcard')) throw new Error('Details should dismiss the card');
@@ -1009,6 +1077,119 @@ console.log('flash screens seen:', flashes);
     css.remove();
   }
   console.log('layout rules ok');
+}
+// v1.6: sound. The test runner has no Web Audio, so it checks which sounds the game asks for, and the switches.
+{
+  const { createAccount, rollBirth, startRun } = await import('../src/engine');
+  const { sfxLog, initSound } = await import('../src/ui/sound/audio');
+  initSound();
+  type Run = ReturnType<typeof startRun>['run'];
+  const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
+  const mouse: Run = { ...startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
+  const resume = async (acc: object, run: Run) => {
+    await remount({ species_account_v1: JSON.stringify(acc), species_run_v1: JSON.stringify(run) });
+    await clickText('Continue your life');
+  };
+  const actionBtn = (label: string) => Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > button.btn'))
+    .find((b) => b.textContent!.includes(label)) as HTMLButtonElement;
+  const newSounds = async (f: () => Promise<void>) => { sfxLog.length = 0; await f(); return [...sfxLog]; };
+
+  // a save from before 1.6 starts with sound and music on
+  await remount({ species_account_v1: JSON.stringify({ ...played, version: 3, settings: { actionList: false, classicScene: false } }) });
+  if (savedAccount().settings.sound !== true || savedAccount().settings.music !== true) throw new Error('older saves should start with sound on');
+  // a menu button clicks; an action makes its own sound, not the click
+  if (!(await newSounds(() => clickText('Codex'))).includes('tap')) throw new Error('a menu button should click');
+  await clickText('Back');
+  await resume(played, mouse);
+  const rest = await newSounds(() => click(actionBtn('Rest')));
+  if (rest[0] !== 'rest' || rest.includes('tap')) throw new Error('Rest should make the rest sound and no click, got ' + rest.join(','));
+  // the Sound effects switch silences them, and the menu toggle turns everything back on
+  await clickLabel('Menu');
+  await clickText('Settings');
+  await clickText('Sound effects');
+  if (savedAccount().settings.sound !== false || savedAccount().settings.music !== true) throw new Error('Sound effects switch not saved');
+  await clickText('Music and nature sounds');
+  if (savedAccount().settings.music !== false) throw new Error('Music switch not saved');
+  await clickText('Back');
+  if (!has('Sound off')) throw new Error('the menu should say the sound is off');
+  await clickText('Continue your life');
+  if ((await newSounds(() => click(actionBtn('Rest')))).length) throw new Error('no sounds once sound effects are off');
+  await clickLabel('Menu');
+  await clickText('Sound off');
+  if (savedAccount().settings.sound !== true || savedAccount().settings.music !== true || !has('Sound on')) throw new Error('the menu toggle should turn sound back on');
+  console.log('sound switches ok');
+}
+
+// --- 1.9.0: the play log, kept on the device and sent only from the feedback screen ---
+{
+  const { createAccount, startRun, rollBirth } = await import('../src/engine');
+  const { loggedLives, LOG_KEY } = await import('../src/ui/playLog');
+  type Run = ReturnType<typeof startRun>['run'];
+  const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
+  const mouse: Run = { ...startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11, 'Pip').run, event: null };
+  await remount({ species_account_v1: JSON.stringify(played), species_run_v1: JSON.stringify(mouse) });
+  if (localStorage.getItem(LOG_KEY)) throw new Error('nothing should be logged before a turn is played');
+  await clickText('Continue your life');
+  const rest = Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > button.btn')).find((b) => b.textContent!.includes('Rest')) as HTMLElement;
+  await click(rest);
+  const lives = loggedLives();
+  if (lives.length !== 1) throw new Error('a life begun before logging should start a log on its next turn');
+  const entry = lives[0].turns.join('\n');
+  for (const w of ['Logging began at turn 1', '-- Turn 1 --', 'Chose: Rest', 'Rolls: Event', 'Before: Health', 'After: Health', 'Predators:']) {
+    if (!entry.includes(w) && !lives[0].head.join('\n').includes(w)) throw new Error('log entry missing: ' + w + '\n' + entry);
+  }
+  if (!lives[0].head.some((l) => l.includes('Settings: sound'))) throw new Error('log header should carry the settings');
+
+  // the feedback screen offers it; Send log uploads it to the game's server and shows a reference code
+  await clickLabel('Menu');
+  await clickText('Send feedback');
+  if (!has("Send a life's log") || !has('Pip') || !has('in progress')) throw new Error('feedback screen should list the logged life');
+  if (!has('deleted after 90 days')) throw new Error('the log box should say how long a sent log is kept');
+  await typeIntoArea(document.querySelector('textarea.fbtext') as HTMLTextAreaElement, 'never found a mate');
+  const g = globalThis as any;
+  const realFetch = g.fetch;
+  const posts: { url: string; body: any }[] = [];
+  let answer: () => Response = () => new Response(JSON.stringify({ code: 'K7Q-4MX' }), { status: 201 });
+  g.fetch = async (url: string, init: any) => { posts.push({ url: String(url), body: JSON.parse(init.body) }); return answer(); };
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await clickText('Send log');
+  await settle();
+  if (posts.length !== 1 || !posts[0].url.endsWith('/api/log')) throw new Error('Send log should post the log once: ' + JSON.stringify(posts.map((p) => p.url)));
+  const up = posts[0].body;
+  if (!up.log.includes('-- Turn 1 --') || !up.log.includes("Player's note: [Idea] never found a mate") || !up.log.startsWith('Species play log')) {
+    throw new Error('the uploaded log should hold the turns and the note');
+  }
+  if (up.species !== 'mouse' || up.turns !== 1 || up.note !== '[Idea] never found a mate' || typeof up.version !== 'string') throw new Error('upload details wrong: ' + JSON.stringify({ ...up, log: undefined }));
+  if (!has('Your reference code is K7Q-4MX') || !has('Copy code')) throw new Error('Send log should show the reference code');
+  if (!has('sent K7Q-4MX') || loggedLives()[0].sent?.[0] !== 'K7Q-4MX') throw new Error('the life should remember it was sent');
+  // a refusal or no connection offers the other ways
+  answer = () => new Response(JSON.stringify({ error: 'too many' }), { status: 429 });
+  await clickText('Send log');
+  await settle();
+  if (!has('taking no more logs') || !has('share or copy the log instead') || has('Copy code')) throw new Error('a refused upload should say so and offer share or copy');
+  g.fetch = async () => { throw new TypeError('network down'); };
+  await clickText('Send log');
+  await settle();
+  if (!has('could not reach the server')) throw new Error('a failed upload should say so');
+  g.fetch = realFetch;
+  // Share log still hands it to the share sheet as a file
+  const nav = globalThis.navigator as any;
+  const shared: any[] = [];
+  nav.canShare = () => true;
+  nav.share = async (d: any) => { shared.push(d); };
+  await clickText('Share log');
+  if (shared.length !== 1 || !shared[0].files?.[0]?.name.startsWith('species-log-mouse')) throw new Error('Share log should share a log file');
+  const sent = await shared[0].files[0].text();
+  if (!sent.includes('-- Turn 1 --') || !sent.includes("Player's note: [Idea] never found a mate")) throw new Error('the shared log should hold the turns and the note');
+  if (!has('Sent to the app you picked')) throw new Error('Share log should confirm');
+  nav.share = async () => { const e = new Error('cancel'); e.name = 'AbortError'; throw e; };
+  await clickText('Share log');
+  if (!has('Not sent.')) throw new Error('a cancelled share should say so');
+  delete nav.share; delete nav.canShare;
+  await clickText('Clear logs');
+  if (localStorage.getItem(LOG_KEY) || !has('No lives logged yet')) throw new Error('Clear logs should delete the logs');
+  await clickText('Back to the game');
+  console.log('play log ok');
 }
 console.log('UI smoke test passed');
 process.exit(0);

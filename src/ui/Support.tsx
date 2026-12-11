@@ -1,7 +1,10 @@
+import { PixelHeading } from './pixel/PixelText';
 import { Component, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BUILD_DATE, FEEDBACK_EMAIL, FEEDBACK_SUBJECT, VERSION } from './version';
 import { removeNativeCopy } from './native';
+import { LOG_LIVES, clearLogs, formatLife, lifeTitle, logFileName, loggedLives, markLogSent } from './playLog';
+import { uploadLog } from './logUpload';
 
 export const RUN_STORAGE_KEY = 'species_run_v1';
 export const ACCOUNT_STORAGE_KEY = 'species_account_v1';
@@ -72,6 +75,146 @@ export function VersionFooter(p: { onFeedback: () => void }) {
 
 const CATEGORIES = ['Bug', 'Balance', 'Idea', 'Confusing', 'Other'] as const;
 
+/**
+ * Hand a life's log to the player's own share sheet (as a .txt file where the device can share files, else as text).
+ * Returns 'fallback' where the device has no share sheet; the caller then saves the file and copies the text.
+ */
+export async function shareLog(text: string, fileName: string, title: string): Promise<'shared' | 'cancelled' | 'fallback'> {
+  const nav = (typeof navigator !== 'undefined' ? navigator : {}) as any;
+  try {
+    if (typeof File !== 'undefined' && typeof nav.canShare === 'function' && typeof nav.share === 'function') {
+      const file = new File([text], fileName, { type: 'text/plain' });
+      if (nav.canShare({ files: [file] })) {
+        await nav.share({ files: [file], title, text: title });
+        return 'shared';
+      }
+    }
+    if (typeof nav.share === 'function') {
+      await nav.share({ title, text });
+      return 'shared';
+    }
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') return 'cancelled';
+  }
+  return 'fallback';
+}
+
+/** Save the text as a file through the browser's download. Best effort. */
+function downloadText(text: string, fileName: string): boolean {
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return true;
+  } catch { return false; }
+}
+
+/** The "Send a life's log" part of the feedback screen. Nothing leaves the device unless the player presses Send log. */
+function LogSender(p: { note: string; category: string }) {
+  const [lives, setLives] = useState(() => loggedLives());
+  const [pick, setPick] = useState(() => lives[0]?.id ?? '');
+  const [status, setStatus] = useState<{ text: string; tone: 'good' | 'warn' } | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [mailHref, setMailHref] = useState('');
+  const life = lives.find((l) => l.id === pick) ?? lives[0];
+  const subject = `${FEEDBACK_SUBJECT} [Log]`;
+  const note = p.note ? `[${p.category}] ${p.note}` : '';
+  const text = () => (life ? formatLife(life, note) : '');
+  const say = (t: string, tone: 'good' | 'warn' = 'good') => setStatus({ text: t, tone });
+  const reset = () => { setStatus(null); setCode(''); setMailHref(''); };
+
+  // One tap: the log goes to the game's server and the player gets a reference code.
+  const send = async () => {
+    if (!life || busy) return;
+    reset();
+    setBusy(true);
+    const res = await uploadLog(life, text(), note);
+    setBusy(false);
+    if (res.ok) {
+      markLogSent(life.id, res.code);
+      setLives(loggedLives());
+      setCode(res.code);
+      say(`Sent. Thank you! Your reference code is ${res.code}.`);
+      return;
+    }
+    say(`${res.message} You can share or copy the log instead.`, 'warn');
+  };
+
+  // The other way: the device's share sheet, or save and copy for an email.
+  const shareInstead = async () => {
+    if (!life) return;
+    reset();
+    const t = text();
+    const res = await shareLog(t, logFileName(life), subject);
+    if (res === 'shared') { say('Sent to the app you picked. Thank you.'); return; }
+    if (res === 'cancelled') { say('Not sent.', 'warn'); return; }
+    const saved = downloadText(t, logFileName(life));
+    const copied = await copyText(t);
+    say(
+      saved && copied ? `Saved as ${logFileName(life)} and copied. Attach the file, or paste the log, into an email${FEEDBACK_EMAIL ? ` to ${FEEDBACK_EMAIL}` : ''}.`
+        : copied ? `Copied. Paste the log into an email${FEEDBACK_EMAIL ? ` to ${FEEDBACK_EMAIL}` : ''}.`
+          : saved ? `Saved as ${logFileName(life)}. Attach it to an email${FEEDBACK_EMAIL ? ` to ${FEEDBACK_EMAIL}` : ''}.`
+            : 'Could not share or copy the log on this device.',
+      saved || copied ? 'good' : 'warn',
+    );
+    if (FEEDBACK_EMAIL) setMailHref(`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent('My Species log is attached (or pasted below).\n\n')}`);
+  };
+
+  const statusLine = status && (
+    <div className="small" role="status" style={{ color: status.tone === 'good' ? 'var(--good)' : 'var(--warn)' }}>{status.text}</div>
+  );
+
+  return (
+    <div className="stack logsend" data-part="log">
+      <div className="fbsub">Send a life's log</div>
+      <p className="small dim">
+        The game keeps a detailed log of your last {LOG_LIVES} lives on this device: every turn's choice, the dice rolls and odds,
+        what happened and why, your meters, the game version, your settings and your browser type. Nothing leaves this device
+        unless you press a button below. Send log sends the life you pick, with your note above, to the game's server so the
+        developer can read it. It is deleted after 90 days, and your network address is not stored with it.
+      </p>
+      {lives.length === 0 ? (
+        <p className="small dim">No lives logged yet. Logs start with lives played on v{VERSION} or later.</p>
+      ) : (
+        <>
+          <div className="stack loglist" role="radiogroup" aria-label="Which life">
+            {lives.map((l) => (
+              <button key={l.id} type="button" role="radio" aria-checked={l.id === life?.id}
+                className={`btn chipbtn logpick ${l.id === life?.id ? 'on' : ''}`} onClick={() => { setPick(l.id); reset(); }}>
+                {lifeTitle(l)}
+              </button>
+            ))}
+          </div>
+          <button className="btn primary center" onClick={send} disabled={busy} aria-busy={busy}>{busy ? 'Sending...' : 'Send log'}</button>
+          {statusLine}
+          {code && (
+            <button className="btn center" onClick={async () => say((await copyText(code)) ? `Code ${code} copied.` : `Your code is ${code}.`)}>
+              Copy code
+            </button>
+          )}
+          {mailHref && <a className="btn center" href={mailHref}>Open email</a>}
+          <div className="row logalt">
+            <button className="btn" onClick={shareInstead} disabled={busy}>Share log</button>
+            <button className="btn" disabled={busy} onClick={async () => { reset(); const ok = await copyText(text()); say(ok ? 'Log copied.' : 'Could not copy the log on this device.', ok ? 'good' : 'warn'); }}>
+              Copy log
+            </button>
+          </div>
+          <button className="linkbtn small" onClick={() => { clearLogs(); setLives([]); setPick(''); reset(); say('Logs cleared.'); }}>
+            Clear logs
+          </button>
+        </>
+      )}
+      {lives.length === 0 && statusLine}
+    </div>
+  );
+}
+
 export function Feedback(p: { context: string; onClose: () => void }) {
   const [cat, setCat] = useState<(typeof CATEGORIES)[number]>('Idea');
   const [text, setText] = useState('');
@@ -81,7 +224,7 @@ export function Feedback(p: { context: string; onClose: () => void }) {
   const empty = text.trim().length === 0;
   return (
     <div className="screen pad stack">
-      <h2>Send feedback</h2>
+      <PixelHeading text="Send feedback" />
       <p className="small dim">Tell us what you noticed. The version and where you are in the game are attached automatically.</p>
       <div className="row">
         {CATEGORIES.map((c) => (
@@ -105,6 +248,7 @@ export function Feedback(p: { context: string; onClose: () => void }) {
         Copy feedback
       </button>
       {status && <div className="small" style={{ color: 'var(--good)' }}>{status}</div>}
+      <LogSender note={text.trim()} category={cat} />
       <button className="btn center" onClick={p.onClose}>Back to the game</button>
     </div>
   );

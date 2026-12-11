@@ -2,6 +2,7 @@ import { useEffect, type CSSProperties } from 'react';
 import type { HiddenId } from '../engine';
 import { PixelSprite } from './pixel/PixelSprite';
 import { celebrateBuzz } from './native';
+import { playSfx } from './sound/audio';
 
 // The full-screen moment for finding a hidden species. It plays once, on the life that first finds it,
 // between the end of that life and its results. Motion is decoration only: with reduced motion it all just shows.
@@ -28,6 +29,7 @@ export function HiddenFind(p: { id: HiddenId; name?: string; onContinue: () => v
   useEffect(() => {
     // a short buzz on phones that allow it; nothing happens elsewhere
     celebrateBuzz();
+    playSfx('mayfly', 0.3);
   }, []);
   return (
     <div className="screen reveal" role="dialog" aria-modal="true" aria-labelledby="reveal-title" data-panel="hidden-find">

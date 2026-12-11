@@ -6,7 +6,7 @@ import type { Coaching, RunState, RunView, SpeciesId, TipId } from './types';
 // voice (first person, short sentences); the language pass will finalise it.
 
 /** Tips in the order they are offered when more than one is eligible at once. */
-const ORDER: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season'];
+const ORDER: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season', 'shortcut'];
 
 export interface TipContext {
   /** The run as the panels show it (the previous turn while a flashcard is up). */
@@ -29,6 +29,7 @@ export function triggeredTips(c: TipContext): TipId[] {
   if (!run.ended && rep && rep.turn > 0 && /^(Travel|Lead the herd|Follow the herd)/.test(rep.action)) has('travel');
   if (!run.ended && rep && rep.turn > 0 && rep.afterArrival.hp < rep.before.hp) has('hurt');
   if (!run.ended && run.age > 0 && (run.age + run.startOffset) % SEASON_LEN === 0) has('season');
+  if (!run.ended && run.turnsTaken > 0 && view.actions.some((a) => a.repeat)) has('shortcut');
   return ORDER.filter((t) => out.includes(t));
 }
 
@@ -42,7 +43,7 @@ export function tipText(id: TipId, c: TipContext): string {
   const { run, view } = c;
   switch (id) {
     case 'first_turn':
-      return 'Hunger, Energy and Safety change as time passes. The Status button at the top warns me when one runs low.';
+      return 'Food, Energy and Safety change as time passes. The Status button at the top warns me when one runs low.';
     case 'meter_low':
       return 'I am running low. Eat or rest before it gets worse.';
     case 'predator':
@@ -57,6 +58,8 @@ export function tipText(id: TipId, c: TipContext): string {
       return 'That cost me Health. Resting helps me recover.';
     case 'season':
       return 'The season changed. Food and cold change with it.';
+    case 'shortcut':
+      return 'The ⏩ button repeats a rest or a meal until I am back to about 60. It stops the moment anything happens.';
   }
 }
 
@@ -95,7 +98,7 @@ const COACH: Record<Kind, Coaching> = {
   },
   starved: {
     ended: 'I starved.',
-    suggestion: 'I will eat before Hunger gets high, and move to a richer place when the food runs thin. Clover Field is the best.',
+    suggestion: 'I will eat before my Food runs low, and move to a richer place when the food runs thin. Clover Field is the best.',
     spend: 'Strength, Stamina and Intelligence make me hungrier, so I will keep those low.',
   },
   cold: {

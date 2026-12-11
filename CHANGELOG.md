@@ -1,13 +1,87 @@
 # Changelog
 
-## 1.5.1 (11 Dec 2026)
+## 1.9.2 (12 Dec 2026)
 
 Groundwork for the App Store and Google Play betas. Nothing changes in play (the sim snapshot is unchanged).
 
 - **Phone apps.** The repo now builds iPhone and Android apps with Capacitor 8 (`ios/`, `android/`, `capacitor.config.ts`). The apps carry the whole game inside them, so they work offline and never load the website. iPhone only, portrait only. See "Phone apps" in the README.
 - **Saves are kept safe in the apps.** Phones can clear a web view's storage when space runs low, so in the apps every save is also copied to native storage and put back at launch if it went missing. The website saves exactly as before.
 - **The Mayfly buzz works on iPhone.** The apps use native haptics; iPhone browsers ignore the web vibration call.
-- **A privacy policy.** It lives at /privacy on the game's site, and the title screen links to it. How to play gives the short version under Saves.
+- **A privacy policy.** It lives at /privacy on the game's site, and the title screen links to it. It covers Send log: what a sent log holds, that the server keeps it for 90 days, and the scrambled network address kept only for the hourly limit. How to play gives the short version under Saves.
+- **Send log works from the apps.** The apps run from their own local address, so they send logs to the hosted game's server, as 1.9.1 already allows.
+
+## 1.9.1 (11 Dec 2026)
+
+Send log now sends the log in one tap, straight to the game's own server.
+
+- **One tap to send.** On the feedback screen, Send log uploads the life you picked (with anything you typed as feedback on top) to the game's server and shows a short reference code like K7Q-4MX, with Copy code. The life in the list then shows "sent" and its code, so you can quote it.
+- **The other ways stay.** If you are offline, the server is busy or the upload fails, the game says so and Share log (your share sheet, or save and copy for an email) and Copy log are right there.
+- **What the server keeps.** Only the log and its species, version, turn count, ending and the first words of your note. It is deleted after 90 days. Your network address is not stored: a scrambled form of it is kept for an hour or two, only to stop one device sending more than 10 logs an hour. The whole server takes at most 300 logs a day and keeps at most 5,000.
+- **For the developer.** The Worker now runs code: `POST /api/log` takes a log, and a private page at `/logs` lists and shows them, behind the `LOG_ADMIN_KEY` secret (see README). The logs live in one Durable Object, so there is nothing to create in the dashboard.
+- The offline cache never stores the log service or the reader page.
+
+## 1.9.0 (11 Dec 2026)
+
+A play log you can send with your feedback, so a strange life can be traced turn by turn.
+
+- **A detailed log of every life, kept on your device.** Each turn records where you were, your meters and goal before and after, the event you faced, every action on offer and why any were greyed out, what you chose (and whether the ⏩ shortcut played it), every dice roll with its odds (contests, the event drawn for the next turn, waking while resting, herd-mates lost, forage yield), what happened, Health lost to the world, where the predators were, and how the life ended. The ⏩ shortcut also logs why it stopped. The log's header has the game version, the rules version, your stats, mutations, birth roll, settings and browser type.
+- **Send log on the feedback screen.** Send feedback now has a "Send a life's log" part: pick one of your last 5 lives and press Send log. On phones it opens your share sheet with the log as a text file (or as text where files can't be shared), so you choose the app and the recipient. Where there's no share sheet, the log is saved as a file and copied, with an Open email button. Copy log copies it; Clear logs deletes them. Anything you typed as feedback goes at the top of the log.
+- **Nothing is sent on its own.** The log never leaves the device unless you press Send log or Copy log. It holds no personal data beyond the name you gave your animal and your browser type. Only the last 5 lives are kept, and Erase save deletes the logs too.
+- A life begun before 1.9 starts its log at the next turn, with the earlier story lines.
+- Rolls are noted as they happen without changing them: the sim snapshot is unchanged.
+
+## 1.8.0 (11 Dec 2026)
+
+Changes from the first playtest: a Food bar that reads at a glance, fewer turns where nothing happens, and a way to rest or eat for a while without tapping through every turn.
+
+- **Food instead of Hunger.** The Hunger bar is now a Food bar. It is full when your animal is well fed and drains a little every turn, the same way Health and Energy read. It is green when fed, amber when hungry (below 30) and red and blinking when starving (below 15). The acorn beside it empties as your animal gets hungrier. The turn log, the cards, the prep screen's upkeep and the guide all say Food now ("Food +8", "Food used each turn").
+- **Livelier quiet turns.** After a turn where nothing happens, something small becomes much more likely: a scent on the wind (a predator nearby, or deer for a wolf), a small find of food, or a morning mist that makes a place feel safer. Quiet turns used to be about half of all turns; now they are about a third, and three quiet turns in a row are rare.
+- **Shorter seasons and lives.** A season is 6 turns instead of 8. Lives are about a quarter shorter: a mouse lives up to 24 turns, a deer and a wolf up to 30. Growing up, becoming an elder and the goals are retuned to fit, so the year still turns at the same feel: a mouse grows up at turn 5 and weans a litter in 3 turns, a deer can lead from turn 6, and the herd and pack moves pay off a little faster.
+- **⏩ Rest a while, Forage a while.** Rest, Forage, Graze and Hunt small prey have a ⏩ button beside them when the meter they fill (Energy or Food) is below 60. It repeats that action turn after turn until the meter is back to about 60, not full, so you can get on with the next decision. It stops early the moment anything happens: a threat, any event, lost Health, a lost herd-mate or pup, another meter dropping into a warning, or no progress two turns running. A threat is never answered for you; the turn it appears, the choice is yours. It does at most 10 turns.
+- **No ⏩ when it isn't worth it.** The ⏩ is hidden when one turn would get the meter there, when Health is low, and when the action itself would push another meter into a warning (so it can no longer graze a tired deer into exhaustion).
+- **One ⏩ when Food and Energy are both low.** Only the more urgent need gets the ⏩: whichever would start costing Health sooner, and Food when Energy isn't about to run out, since starving costs Health straight away. The other action is still there as a single turn, and the ⏩'s hint says which need comes first.
+- **Time going by in fast forward.** While the shortcut plays, each turn takes a second and a half: the sun rises from behind the hills, climbs in a round arc and sets on the other side (the moon every other turn) while the light warms at dawn and dusk, wind streaks past carrying snow, autumn leaves, forest leaves, petals, grass, river seeds or highland dust depending on the place and season, and a gust of wind sounds with each turn. A "⏩ Turn 2 of 4" badge counts the turns, the turn counter rolls up and the bars glide. Then one card says how many turns passed and what changed ("Energy 18 to 61, Food 70 to 52."). Enter or Skip jumps to the end. With reduced motion it goes straight to the card.
+- **A clear warning when it is cut short.** If something stops the shortcut early, the card reads "⚠ Interrupted after 2 turns" with the reason in bold, the stage flashes red for danger (a threat, a hurt, a loss, a meter in trouble) or amber for anything else, the card shakes, and an alarm sounds (a bright two-note chime for a harmless stop), followed at once by the predator's cry if one arrived.
+- **A mouse is told when and where it can nest.** The turn a mouse grows up, the log says it can find a mate and nest now, and whether this place has cover or which place next door does. Moving into a place with cover says there is cover for a nest. A calling mate now only calls a grown mouse with no nest, and on open ground it calls from the place with cover next door, so you know where to go. In tests, about 4 in 10 mice are born on open ground (Open Meadow or Shallow Ford), where nesting has never been possible, and a mouse that stays there all its life never nests.
+- **Why a mouse can't nest.** A greyed-out "Find a mate and nest" now says why and what to do: "Too open to nest here" names the places next door with cover, and growing up, Food and Energy each say the number needed.
+- **The deer's goal fits.** The deer's "Rank 3 · Herd 7/8" counter stacks on two short lines in the top bar so it is no longer cut off, and tapping the goal counter opens the Status sheet with the whole goal.
+- **Caught resting.** A threat that arrives on a turn you rested may catch you asleep. Your Senses and the cover around you, against the hunter's senses, decide whether you wake in time (from 10% to 95%). Awake, you have every choice as usual. Caught asleep, you cannot bolt, and hiding, fighting and warning are 2 points harder. Keen Nose always wakes you.
+- **Saves.** A life in progress from 1.7 or earlier is moved onto the new calendar once when it loads: its start season keeps its place, and its age is scaled to the shorter life (an old animal is never ended by the move). Accounts are unchanged.
+- The sim snapshot changes on purpose. Over 300 lives each: mouse win 21% to 26% (it no longer starves late in a long life), deer win 21% to 22%, wolf win 41% to 34%. Lives are about a quarter shorter (mouse 30 to 23 turns, deer 36 to 27, wolf 35 to 28). XP per life stays about the same, since the survival part of XP now counts seasons rather than turns.
+
+## 1.7.0 (11 Dec 2026)
+
+Species gets its own pixel-art look from the first screen to the last.
+
+- **A new app icon.** A pixel deer standing in a spring meadow under a big sun, drawn from the game's own sprites. It's used for the browser tab, the home screen on iPhone and Android, and the installed app (with a safe-zone version for round Android icons).
+- **A pixel title screen.** The main menu opens on a spring meadow with a mouse, a deer and a wolf gently bobbing, under a pixel "SPECIES" logo.
+- **Pixel headings.** Screen titles (the menu, Choose a species, Settings, Codex, Account, How to play, Send feedback, each species' page, the ending screen and the big flash titles) use the game's own blocky pixel font. Screen readers still read the plain words.
+- **Animals you can see in the picker.** Each species card shows its sprite. Species you have not unlocked yet show as a dark silhouette with "???", so you can see the shape of what's coming. The species page heading shows the animal too.
+- **A proper new-species moment.** When you unlock a species, its sprite pops in large on the celebration screen.
+- **Meter icons.** Health, Hunger and Energy have small pixel icons (a heart, an acorn and a lightning bolt) on the life screen and in the scene bar.
+- **Ending pictures.** The results screen opens with a picture for how the life ended: a dusk scene with a small stone and flowers for a death, a sunset for a long life ended by old age, and a golden sky with sparkles for a win.
+- Animations stay still when your device asks for reduced motion. No game rules changed (the sim snapshot is unchanged), and saves are untouched.
+
+## 1.6.1 (11 Dec 2026)
+
+The map is now a little illustrated map.
+
+- **Each place looks like what it is.** Every place owns the land around it, painted in its own terrain: grass and flowers on the Open Meadow, clover in the Clover Field, pale birches at Birch Edge, dark pines in the Deep Pines, a river running past the Shallow Ford with stepping stones, reeds along the Reed Bank, bare rock and snowy peaks on Windy Ridge, and a green hollow among the hills at the Sheltered Glen.
+- **It follows the seasons.** The land wears the same colours as the scene: gold and orange in autumn, and snow, white treetops and an icy river in winter.
+- **Easier to read.** Trails are drawn as sandy paths, and the ones from where you stand light up in yellow. Names have a dark outline so they stand out on any ground. Where you are is a larger marker with your animal on it and a gently glowing ring. A small compass sits in the corner of the full map.
+- **Clouds for what you have not seen.** Places you have not visited and cannot see yet are under cloud, and clear as you explore.
+
+## 1.6.0 (11 Dec 2026)
+
+Species has sound.
+
+- **Sound effects for what you do and what happens.** Every button gives a soft click. Each action has its own sound: crunching when you forage or graze, footsteps when you travel, a sigh when you rest, a lullaby when you nurse, a howl, a clash when you fight or challenge, a dash when you bolt. Results answer back: a quick rising run when you escape, a hit when you are hurt, a jingle when a litter is weaned or you rise in rank, and endings of their own for death, victory and old age.
+- **Arrivals you can hear.** When the next turn shows, a new predator announces itself (a hawk's screech, a fox's yip, a wolf pack's howl, a rival's growl), and so do rain, a cold wind, sickness, a mate's call, a windfall, a new season and growing up. A heartbeat warns you when Health falls to a fifth or Energy runs out.
+- **Music and the sound of each place.** The menus have a calm looping tune. During a life each place has its own background: a breeze and birds in the meadow and forest, water at the river, wind on the highlands, and only wind in winter.
+- **Big moments.** Being born, a new species, a level up and the Mayfly reveal each have their own sound.
+- **Switches.** Settings has **Sound effects** and **Music and nature sounds**, both on to start. The main menu has a **Sound on / Sound off** toggle in its corner that turns both off or on at once.
+- **Polite on phones.** Nothing plays until your first tap. On iPhone the game follows the silent switch and plays alongside your own music instead of stopping it. Sound stops while the game is in the background.
+- All sound is made live in the game by the browser's audio engine, so there are no sound files to download and no licences. No game rules changed (the sim snapshot is unchanged). Saves gain the two sound settings and keep everything else.
 
 ## 1.5.0 (11 Dec 2026)
 

@@ -60,7 +60,7 @@ export interface PredatorDef {
 }
 
 export type EventKind = 'threat' | 'windfall' | 'weather' | 'hazard' | 'social' | 'sight' | 'quiet';
-export type EventEffect = 'cold' | 'rain' | 'sick' | 'mate' | 'witness' | 'howl' | 'tracks' | 'sun';
+export type EventEffect = 'cold' | 'rain' | 'sick' | 'mate' | 'witness' | 'howl' | 'tracks' | 'sun' | 'scent' | 'snack' | 'mist';
 
 export interface EventDef {
   id: string;
@@ -84,6 +84,8 @@ export interface ActiveEvent {
   kind: EventKind;
   pred?: PredatorId;
   warned?: boolean;
+  /** The threat came on a Rest turn and the animal woke too late: no running, and worse odds. Since 1.8. */
+  caught?: boolean;
 }
 
 export interface BirthRoll {
@@ -119,6 +121,8 @@ export interface Snap {
 export interface TurnReport {
   turn: number;
   action: string;
+  /** The id of the action taken (for example "forage" or "bolt"). Missing on reports saved before 1.6 and on the birth report. */
+  actionId?: string;
   resolve: string[];
   arrival: string[];
   before: Snap;
@@ -128,6 +132,21 @@ export interface TurnReport {
   newEvent?: string;
   /** Health lost to the world (cold, wind, starving, sickness) as the turn began. */
   envHits?: EnvHit[];
+  /** Every roll made this turn, in order, for the player's log. Missing on reports saved before 1.9. */
+  rolls?: RollNote[];
+}
+
+/** One roll of the dice, as the player's log shows it. */
+export interface RollNote {
+  /** What was rolled for, for example "Flee", "Event" or "Forage yield". */
+  what: string;
+  /** The chance of success in percent, or for an event the chance of the one drawn. */
+  chance?: number;
+  /** The roll: 1 to 100 for contests, 0 to 100 for other draws. */
+  roll?: number;
+  ok?: boolean;
+  /** For contests, "your score vs theirs"; for events, which event was drawn. */
+  detail?: string;
 }
 
 export interface EnvHit {
@@ -187,6 +206,10 @@ export interface RunState {
   exhaustion?: number;
   /** Rest turns taken this life. A life that ends with none reveals the mayfly. Missing on runs saved before 1.4. */
   rests?: number;
+  /** Turns in a row that brought no event. Each one makes an event likelier next turn. Since 1.8. */
+  quietStreak?: number;
+  /** Which turn rules the run was made under: 2 = six-turn seasons (1.8). Missing on runs saved before 1.8. */
+  rules?: number;
 }
 
 export interface Perk {
@@ -195,7 +218,7 @@ export interface Perk {
   text: string;
 }
 
-export type TipId = 'first_turn' | 'meter_low' | 'predator' | 'flashcard' | 'travel' | 'hurt' | 'season';
+export type TipId = 'first_turn' | 'meter_low' | 'predator' | 'flashcard' | 'travel' | 'hurt' | 'season' | 'shortcut';
 
 /** Everything the tutorial remembers. Lives on the account, so it carries across lives and species. */
 export interface TutorialState {
@@ -210,6 +233,10 @@ export interface Settings {
   actionList: boolean;
   /** Show the original emoji scene instead of the pixel scene. */
   classicScene: boolean;
+  /** Play sound effects (taps, actions, results, big moments). */
+  sound: boolean;
+  /** Play the menu music and the background sound of each place. */
+  music: boolean;
 }
 
 export interface Account {
@@ -237,6 +264,8 @@ export interface Action {
   hint?: string;
   disabled?: string;
   targets?: { id: string; label: string }[];
+  /** The "a while" shortcut for this action, when it has one now (Rest, Forage, Graze or Hunt small prey). Since 1.8. */
+  repeat?: { label: string; hint: string };
 }
 
 export interface Neighbour {
@@ -297,7 +326,8 @@ export interface RunView {
   goalLine: string;
   /** The goal as a short counter for the top bar, such as "Litters 1/2". */
   goalShort: string;
-  map: { nodes: MapNode[]; paths: [string, string][] };
+  /** season: 0 spring to 3 winter, so the map can wear the season's colours. */
+  map: { nodes: MapNode[]; paths: [string, string][]; season: number };
 }
 
 export interface PayoutBreakdown {

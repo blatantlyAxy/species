@@ -1,6 +1,6 @@
 // Offline support. Network first, so a reload always gets the newest build when online; the cache is only
 // the fallback when there is no connection. The whole game is one HTML file, so there is little to cache.
-const CACHE = 'species-shell-v1';
+const CACHE = 'species-shell-v2';
 const SHELL = ['./', './manifest.webmanifest', './icon-192.png', './favicon.png'];
 
 self.addEventListener('install', (event) => {
@@ -17,7 +17,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // The log service and its private reading page are never cached.
+  if (url.pathname.startsWith('/api/') || url.pathname === '/logs' || url.pathname === '/logs/') return;
   event.respondWith(
     fetch(req)
       .then((res) => {

@@ -2,9 +2,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import { CrashBoundary } from './ui/Support';
+import { initSound } from './ui/sound/audio';
 import { isNativeApp } from './ui/native';
 import { restoreSaves } from './ui/storage';
 import './ui/styles.css';
+
+initSound();
 
 // In the phone apps, saves lost by the web view are restored first; on the website this resolves at once.
 void restoreSaves().finally(() => {
