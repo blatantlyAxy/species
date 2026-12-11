@@ -29,6 +29,18 @@ npm run sim            # headless balance simulation (a bot plays hundreds of li
 
 Pushing to `main` deploys to Cloudflare Workers (`wrangler.jsonc` serves `dist/`). GitHub Actions runs `npm test` and the build on every push.
 
+## Phone apps
+
+The App Store and Google Play builds wrap the same game with [Capacitor 8](https://capacitorjs.com). The built `dist/` is copied into each app, so the apps work offline and never load the website.
+
+- App ID (iOS bundle ID and Play package name): `dev.startswithakshay.species`. It can never change after the first upload to either store.
+- `npm run app:sync` builds the site and copies it into `ios/` and `android/`. Run it before opening either project.
+- Android: open `android/` in Android Studio 2025.2.1 or newer (JDK 21). Targets API 36. Before each upload, raise `versionCode` in `android/app/build.gradle` (scheme: 1.5.1 is 10501) and set `versionName`.
+- iPhone: needs macOS with Xcode 26 or newer. Open `ios/App/App.xcodeproj`, pick your team under Signing, then Product > Archive. Set the version in the target's General tab. iPhone only and portrait only; `ITSAppUsesNonExemptEncryption` is false.
+- App-only code is in `src/ui/native.ts`: save mirroring to native storage, haptics, the privacy link. On the website it all falls back to the browser.
+- Icons and splash screens come from `assets/` (1024 px sources). Change those, then `npm run app:icons`.
+- The privacy policy is `public/privacy.html`, served at `/privacy`. Both stores require its URL. Update it before shipping anything that sends data off the device.
+
 ## Layout
 
 - `src/engine/` all game rules in plain TypeScript, no UI code. Reusable for pixel and mobile builds.

@@ -7,6 +7,7 @@ import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
 import type { SpriteId } from './pixel/art';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
+import { PRIVACY_URL } from './native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -255,6 +256,7 @@ function Menu(p: {
           Built on the foundation laid by{' '}
           <a href="https://www.tierzoo.com" target="_blank" rel="noopener noreferrer">TierZoo</a>.
           <br />An independent fan-made game, not affiliated with TierZoo.
+          <br /><a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" data-link="privacy">Privacy policy</a>
         </p>
       </div>
     </>

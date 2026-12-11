@@ -1,9 +1,12 @@
 import { createAccount, normalizeAccount, normalizeRun } from '../engine';
 import type { Account, RunState } from '../engine';
+import { mirrorToNative, restoreFromNative } from './native';
 
 // Everything the game keeps on this device. Three keys: the account, a backup of the account taken at the
 // end of each life, and the life in progress. The key names keep their "_v1" suffix so saves from every
 // earlier build still load; the schema version lives inside the account (SAVE_VERSION).
+// In the iPhone and Android apps every write is also copied to native storage (see native.ts), because the
+// phone may clear web view storage when space runs low; restoreSaves() puts lost slots back at launch.
 
 export const ACCOUNT_KEY = 'species_account_v1';
 export const BACKUP_KEY = 'species_account_backup_v1';
@@ -27,6 +30,7 @@ function write(key: string, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
+    mirrorToNative(key, value);
     return true;
   } catch {
     return false;
@@ -34,6 +38,11 @@ function write(key: string, value: string | null): boolean {
 }
 
 let backupLives = -1;
+
+/** In the apps, bring back any save slot the web view lost. Call once before the first load. No-op on the web. */
+export function restoreSaves(): Promise<void> {
+  return restoreFromNative([ACCOUNT_KEY, BACKUP_KEY, RUN_KEY]);
+}
 
 export function loadAccount(): { account: Account; state: LoadState } {
   const main = read(ACCOUNT_KEY);

@@ -55,7 +55,8 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Birth luck', 'Season, Start and Place are rolled for each life. Luck shifts the odds; it does not decide the life.'],
   ] },
   { id: 'saves', title: 'Saves', items: [
-    ['Where your progress lives', 'On this device, in this browser. Nothing is sent anywhere. Clearing site data erases it.'],
+    ['Where your progress lives', 'On this device, in this browser or app. Nothing is sent anywhere. Clearing site data, or uninstalling the app, erases it.'],
+    ['Privacy', 'Species collects no data: no account, no ads, no analytics. The full privacy policy is at species.startswithakshay.workers.dev/privacy.'],
     ['Save code', 'Settings can copy your progress as a save code. Paste it on another device, or keep it somewhere safe as a backup.'],
     ['Offline', 'Once loaded, the game works without a connection. Add it to your home screen to play it like an app.'],
   ] },

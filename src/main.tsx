@@ -2,17 +2,23 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import { CrashBoundary } from './ui/Support';
+import { isNativeApp } from './ui/native';
+import { restoreSaves } from './ui/storage';
 import './ui/styles.css';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <CrashBoundary>
-      <App />
-    </CrashBoundary>
-  </StrictMode>,
-);
+// In the phone apps, saves lost by the web view are restored first; on the website this resolves at once.
+void restoreSaves().finally(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <CrashBoundary>
+        <App />
+      </CrashBoundary>
+    </StrictMode>,
+  );
+});
 
-// Offline support and install. Only in the built site; the dev server stays uncached.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// Offline support and install. Only in the built site; the dev server stays uncached, and the phone apps
+// already carry the whole game, so they skip it.
+if (import.meta.env.PROD && !isNativeApp() && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => undefined); });
 }

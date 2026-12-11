@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.1 (11 Dec 2026)
+
+Groundwork for the App Store and Google Play betas. Nothing changes in play (the sim snapshot is unchanged).
+
+- **Phone apps.** The repo now builds iPhone and Android apps with Capacitor 8 (`ios/`, `android/`, `capacitor.config.ts`). The apps carry the whole game inside them, so they work offline and never load the website. iPhone only, portrait only. See "Phone apps" in the README.
+- **Saves are kept safe in the apps.** Phones can clear a web view's storage when space runs low, so in the apps every save is also copied to native storage and put back at launch if it went missing. The website saves exactly as before.
+- **The Mayfly buzz works on iPhone.** The apps use native haptics; iPhone browsers ignore the web vibration call.
+- **A privacy policy.** It lives at /privacy on the game's site, and the title screen links to it. How to play gives the short version under Saves.
+
 ## 1.5.0 (11 Dec 2026)
 
 Finding the mayfly feels like a find, and running on empty now hurts.

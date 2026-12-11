@@ -707,6 +707,10 @@ console.log('flash screens seen:', flashes);
   if (!credit || !credit.textContent!.includes('Built on the foundation laid by TierZoo') || !credit.querySelector('a[href="https://www.tierzoo.com"]'))
     throw new Error('the menu needs the TierZoo credit with its link');
   if (!credit.textContent!.includes('not affiliated')) throw new Error('the credit must say the game is independent');
+  // v1.5.1: the stores require a privacy policy link inside the app
+  const privacy = credit.querySelector('a[data-link="privacy"]') as HTMLAnchorElement | null;
+  if (!privacy || privacy.getAttribute('href') !== 'https://species.startswithakshay.workers.dev/privacy' || privacy.target !== '_blank')
+    throw new Error('the menu needs a Privacy policy link that opens the hosted page');
   await clickText('How to play');
   await clickText('Credits');
   if (!has('Patrick "Patch" Lacey')) throw new Error('How to play needs a Credits section');
