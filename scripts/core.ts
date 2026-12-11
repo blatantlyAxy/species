@@ -1,7 +1,8 @@
-// Engine checks that need no UI: the map graph, save codes, account and run normalising, the mayfly counter.
+// Engine checks that need no UI: the map graph, save codes, account and run normalising, the mayfly rule, names.
 import {
-  LOCATIONS, LOC_IDS, MAYFLY_YOUTH_DEATHS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
-  finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun, triggeredTips,
+  LOCATIONS, LOC_IDS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
+  NAME_IDEAS, NAME_MAX, cleanName, finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun,
+  suggestName, triggeredTips,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
 
@@ -105,29 +106,65 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq([b.age, b.hp, b.loc, b.rng, b.ended], [a.age, a.hp, a.loc, a.rng, a.ended], 'a reloaded run stays in step');
 }
 
-// --- mayfly: three deaths before adulthood ---
+// --- mayfly (1.4): any life that ends without a single Rest turn, win or lose ---
 {
-  let acc = createAccount();
-  const dieAs = (stage: 'young' | 'adult') => {
-    const r = startRun(acc, 'mouse', {}, [], rollBirth('mouse', 3), 9).run;
-    if (stage === 'adult') r.age = 10;
-    r.ended = { type: 'death', cause: 'You starved.' };
+  const born = (seed = 9) => startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 3), seed).run;
+  const r0 = born();
+  eq(r0.rests, 0, 'a new life has rested 0 times');
+  const rested = act(r0, 'rest');
+  eq([rested.rests, r0.rests], [1, 0], 'Rest counts once, on a copy');
+  const pick = getActions(rested).find((x) => x.id !== 'rest' && !x.disabled && !x.targets)!;
+  eq(act(rested, pick.id).rests, 1, 'other actions do not count as rest');
+  const endAs = (type: 'death' | 'win' | 'old_age', rests: number | undefined, acc = createAccount()) => {
+    const r = born();
+    r.age = 2; r.turnsTaken = 2;
+    if (rests === undefined) delete r.rests; else r.rests = rests;
+    r.ended = { type, cause: 'The end.' };
     return finishRun(acc, r);
   };
-  let f = dieAs('adult');
-  eq([f.account.youthDeaths, f.account.hiddenFound.mayfly], [0, false], 'an adult death does not count');
-  acc = f.account;
-  for (let i = 1; i <= MAYFLY_YOUTH_DEATHS; i++) {
-    f = dieAs('young');
-    acc = f.account;
-    eq([acc.youthDeaths, acc.hiddenFound.mayfly], [i, i >= MAYFLY_YOUTH_DEATHS], `young death ${i}`);
-    if ((i === MAYFLY_YOUTH_DEATHS) !== f.report.unlocks.some((u) => u.includes('mayfly'))) fail('the mayfly is announced exactly once, on the third');
+  for (const type of ['death', 'win', 'old_age'] as const) {
+    const f = endAs(type, 0);
+    if (!f.account.hiddenFound.mayfly || !f.report.unlocks.some((u) => u.includes('mayfly'))) fail(`a ${type} with no rest should reveal the mayfly`);
   }
-  f = dieAs('young');
-  if (f.report.unlocks.some((u) => u.includes('mayfly'))) fail('the mayfly must not be announced again');
-  const quick = startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 3), 9).run;
-  quick.age = 10; quick.turnsTaken = 1; quick.ended = { type: 'old_age', cause: '' };
-  if (finishRun(createAccount(), quick).account.hiddenFound.mayfly) fail('the old one-day rule is gone');
+  if (endAs('win', 1).account.hiddenFound.mayfly) fail('a life with a Rest turn does not reveal the mayfly, even a win');
+  if (endAs('death', undefined).account.hiddenFound.mayfly) fail('a run saved before rests were counted cannot reveal the mayfly');
+  const once = endAs('death', 0).account;
+  const again = endAs('death', 0, once);
+  if (!again.account.hiddenFound.mayfly || again.report.unlocks.some((u) => u.includes('mayfly'))) fail('the mayfly is announced only the first time');
+  // young deaths are still counted as a record, and no longer reveal anything by themselves
+  let acc = createAccount();
+  for (let i = 0; i < 3; i++) acc = endAs('death', 2, acc).account;
+  eq([acc.youthDeaths, acc.hiddenFound.mayfly], [3, false], 'three young deaths with rests are only a record now');
+  // a reloaded run keeps a sound count and drops a bad one
+  const keep = normalizeRun(JSON.parse(JSON.stringify(rested)))!;
+  eq(keep.rests, 1, 'a saved rest count survives a reload');
+  const bad = normalizeRun({ ...JSON.parse(JSON.stringify(rested)), rests: -2 })!;
+  eq(bad.rests, undefined, 'a bad rest count becomes unknown');
+}
+// --- names (1.4): the player names each animal at birth ---
+{
+  eq(cleanName('  Pip  '), 'Pip', 'trimmed');
+  eq(cleanName('Sir   Nibbles'), 'Sir Nibbles', 'spaces collapsed');
+  eq(cleanName('<b>Pip</b>'), 'bPipb', 'markup characters dropped');
+  eq(cleanName('Tilly-Mae O’Hare'), 'Tilly-Mae O’Ha', `cut to ${NAME_MAX} characters`);
+  eq(cleanName('चूहा'), 'चूहा', 'names in any script are kept whole');
+  eq([cleanName(''), cleanName('   '), cleanName('!!!'), cleanName(42)], ['', '', '', ''], 'nothing usable is empty');
+  for (const sp of ['mouse', 'deer', 'wolf'] as const) {
+    for (const n of NAME_IDEAS[sp]) if (cleanName(n) !== n) fail(`suggested name ${n} must already be clean`);
+    for (let i = 0; i < 20; i++) {
+      const cur = NAME_IDEAS[sp][i % NAME_IDEAS[sp].length];
+      const next = suggestName(sp, i / 20, cur);
+      if (next === cur || !NAME_IDEAS[sp].includes(next)) fail(`a suggestion should be a new ${sp} name, got ${next} after ${cur}`);
+    }
+    if (!suggestName(sp, 0.999999)) fail('a suggestion at the top of the range is still a name');
+  }
+  const named = startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 3), 9, '  Pip ').run;
+  eq(named.name, 'Pip', 'the run keeps the cleaned name');
+  eq(startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 3), 9, '***').run.name, undefined, 'an unusable name is left off');
+  eq(normalizeRun(JSON.parse(JSON.stringify({ ...named, name: '<i>x</i>' })))!.name, 'ixi', 'a saved name is cleaned on load');
+  eq(normalizeRun(JSON.parse(JSON.stringify({ ...named, name: 7 })))!.name, undefined, 'a bad saved name is dropped');
+  const done = { ...named, age: 3, ended: { type: 'death' as const, cause: 'x' } };
+  eq(finishRun(createAccount(), done).report.name, 'Pip', 'the debrief knows the name');
 }
 // --- pixel scene art ---
 {
@@ -216,4 +253,4 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(getView({ ...deer, rank: 3, herd: 7 }).goalShort, 'Rank 3 · Herd 7/8', 'deer goal counter');
 }
 
-console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly counter, pixel art and its sky, card lines, meter warnings');
+console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, names, pixel art and its sky, card lines, meter warnings');

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, INTRO_CARDS, PERKS, SPECIES, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
-  MAYFLY_YOUTH_DEATHS, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep,
+  NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
 } from '../engine';
 import type {
@@ -48,6 +48,8 @@ export function App() {
   const [traits, setTraits] = useState<TraitId[]>([]);
   const [birth, setBirth] = useState<BirthRoll | null>(null);
   const [rerolled, setRerolled] = useState(false);
+  /** What the player has typed for the newborn's name. Starts empty for every new life. */
+  const [name, setName] = useState('');
   const [report, setReport] = useState<DebriefReport | null>(null);
   const [customising, setCustomising] = useState(false);
 
@@ -98,13 +100,14 @@ export function App() {
     setStartError(null);
     setBirth(rollBirth(sp, newSeed()));
     setRerolled(false);
+    setName('');
     setScreen('birth');
   };
 
   const begin = () => {
-    if (!birth) return;
+    if (!birth || !cleanName(name)) return;
     try {
-      const res = startRun(account, species, invest, traits, birth, newSeed());
+      const res = startRun(account, species, invest, traits, birth, newSeed(), name);
       setAccount(res.account);
       setRun(res.run);
       setReport(null);
@@ -179,7 +182,7 @@ export function App() {
           onBack={() => (customising ? setScreen('birth') : goSelect())} />
       )}
       {screen === 'birth' && birth && (
-        <Birth account={account} birth={birth} species={species} rerolled={rerolled}
+        <Birth account={account} birth={birth} species={species} rerolled={rerolled} name={name} onName={setName}
           onReroll={() => { setBirth(rollBirth(species, newSeed())); setRerolled(true); }}
           onCustomise={account.lives === 0 ? () => { setCustomising(true); setScreen('prep'); } : undefined}
           error={startError} onBegin={begin} onBack={() => setScreen(account.lives === 0 ? 'menu' : 'prep')} />
@@ -379,7 +382,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
       {p.account.hiddenFound.mayfly && (
         <div className="card locked">
           <b>🪰 Mayfly</b> <span className="badge">Hidden species found</span>
-          <div className="small dim">You found it by dying young {MAYFLY_YOUTH_DEATHS} times. Its one-day life arrives in a later update.</div>
+          <div className="small dim">You found it by living a whole life without resting once. Its one-day life arrives in a later update.</div>
         </div>
       )}
       <button className="btn center" onClick={p.onBack}>Back</button>
@@ -612,9 +615,12 @@ const BIRTH_ROW_HELP: Record<string, string> = {
 
 function Birth(p: {
   account: Account; birth: BirthRoll; species: SpeciesId; rerolled: boolean; onReroll: () => void;
+  name: string; onName: (n: string) => void;
   onCustomise?: () => void; onBegin: () => void; onBack: () => void; error?: string | null;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const kind = SPECIES[p.species].name.toLowerCase();
+  const named = cleanName(p.name);
   const canReroll = p.account.level >= 3 && !p.rerolled;
   const firstLife = p.account.lives === 0;
   return (
@@ -634,7 +640,18 @@ function Birth(p: {
         </div>
       ))}
       {p.error && <p className="small warnline" role="alert">{p.error} Go back and adjust your build.</p>}
-      <button className="btn primary center" onClick={p.onBegin}>Into the wild {SPECIES[p.species].emoji}</button>
+      {/* every life gets a name the player chooses; Into the wild waits for one */}
+      <form className="namebox" data-panel="name" onSubmit={(e) => { e.preventDefault(); if (named) p.onBegin(); }}>
+        <label htmlFor="animal-name">Name your {kind}</label>
+        <div className="namerow">
+          <input id="animal-name" type="text" value={p.name} maxLength={NAME_MAX} autoComplete="off" autoCapitalize="words"
+            spellCheck={false} enterKeyHint="go" placeholder={`Your ${kind}'s name`} aria-describedby="animal-name-hint"
+            onChange={(e) => p.onName(e.target.value)} />
+          <button type="button" className="btn" onClick={() => p.onName(suggestName(p.species, Math.random(), named))}>Suggest</button>
+        </div>
+        <div id="animal-name-hint" className="small dim">{named ? `${named} it is.` : `Up to ${NAME_MAX} letters. You'll see it over your ${kind} all life.`}</div>
+        <button type="submit" className="btn primary center" disabled={!named}>Into the wild {SPECIES[p.species].emoji}</button>
+      </form>
       {canReroll && <button className="btn center" onClick={p.onReroll}>Reroll this birth (once)</button>}
       {p.onCustomise && <button className="linkbtn" onClick={p.onCustomise}>Customise your {SPECIES[p.species].name.toLowerCase()}</button>}
       <button className="btn center" onClick={p.onBack}>Back</button>
@@ -830,7 +847,7 @@ function EnvironmentPanel(p: {
               companions: run.species === 'deer' ? view.herd! - 1 : run.species === 'wolf' ? 3 : 0,
               nest: run.species === 'mouse' && !!view.nest,
             }}
-            playerTag="You" playerLabel={`You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill />
+            playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill />
         ) : (
           <div className="sprites" data-scene="classic">
             <span className="sprite">{def.emoji}</span>
@@ -898,7 +915,7 @@ function MetersPanel(p: { view: RunView }) {
         <Bar cls="safe" label="Safety" value={view.safety} max={100} />
       </div>
       <div className="stats">
-        <span className="stage">{view.stage}</span>
+        <span className="stage">{view.name ? `${view.name}, ${view.stage}` : view.stage}</span>
         {STATS.map((s) => <span key={s}>{STAT_LABEL[s]} <b>{view.stats[s]}</b></span>)}
       </div>
       <div className="goal">Goal: {view.goalLine}{view.nest ? ` Nest: ${view.nest.pups} pups, ${view.nest.turnsLeft} turns to wean.` : ''}</div>
@@ -1262,7 +1279,7 @@ function Debrief(p: {
   return (
     <div className="screen pad stack">
       <h2>{title}</h2>
-      <p>{r.end.cause} You lived {r.turns} turn{r.turns === 1 ? '' : 's'}.</p>
+      <p>{r.end.cause} {r.name ?? 'You'} lived {r.turns} turn{r.turns === 1 ? '' : 's'}.</p>
       {r.coaching && (
         <div className="card coach" data-panel="coaching">
           <b>What I take with me</b>

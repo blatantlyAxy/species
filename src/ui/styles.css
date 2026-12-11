@@ -115,6 +115,15 @@ p { margin: 0 0 8px; line-height: 1.45; }
 .card.pick:disabled .badge, .card.pick:disabled .dim { color: #565c74; }
 .warnline { color: var(--warn); margin: 0; }
 .upkeep { margin: 8px 0 4px; line-height: 1.35; }
+.namebox { display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed #2b2f42; }
+.namebox > label { font-weight: bold; color: var(--accent); }
+.namerow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+/* 16px stops iOS zooming into the field */
+.namerow input { min-width: 0; height: 44px; padding: 0 10px; border: 2px solid var(--bezel-hi); border-radius: 6px; background: #0f111a;
+  color: var(--ink); font: inherit; font-size: 16px; }
+.namerow input:focus-visible { border-color: var(--accent); outline: none; }
+.namerow .btn { min-height: 44px; }
+.namebox .btn.primary[disabled] { opacity: 0.5; cursor: not-allowed; }
 .birthrow { display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: start; padding: 6px 0; border-top: 1px dashed #2b2f42; font-size: 14px; }
 .rowlabel { background: #0c0e15; color: var(--accent); border: 2px solid var(--bezel-hi); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; cursor: pointer; text-align: center; }
 .rowlabel:hover { border-color: var(--accent); }

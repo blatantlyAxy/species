@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 (11 Dec 2026)
+
+Every life gets a name, and a new way to find the mayfly.
+
+- **Name your animal.** The birth screen now asks you to name your mouse, deer or wolf before **Into the wild** opens. Type any name up to 14 letters, in any script, or tap **Suggest** for one that suits the animal. Enter starts the life. The name floats over your animal in the scene instead of "You", and the Status sheet and the end-of-life screen use it too ("Pip lived 18 turns."). Lives saved before this update carry on as "You".
+- **A new mayfly rule.** The hidden mayfly is now revealed by any life that ends without a single Rest turn, whether it ends in victory, old age or death. Dying young three times no longer reveals it, though those deaths are still counted. A life already under way when you update can't count, because its rests weren't recorded. If you have already found the mayfly, it stays found.
+
 ## 1.3.2 (11 Dec 2026)
 
 The result screen fits too.
