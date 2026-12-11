@@ -6,11 +6,13 @@ import { PixelScene, canDrawPixels } from './pixel/PixelScene';
 import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
 import type { SpriteId } from './pixel/art';
+import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
+import { turnSounds } from './sound/turnSounds';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  CODEX_NOTES, FIRST_SPECIES, INTRO_CARDS, PERKS, SPECIES, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
+  CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   exhaustionLoss, meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
 } from '../engine';
@@ -57,6 +59,13 @@ export function App() {
   useEffect(() => setAccSaved(saveAccount(account)), [account]);
   useEffect(() => setRunSaved(saveRun(run)), [run]);
   useEffect(() => requestPersistence(), []);
+  useEffect(() => setSoundPrefs(account.settings.sound, account.settings.music), [account.settings.sound, account.settings.music]);
+  // What plays in the background: the sound of the place during a life, quiet for endings and finds, menu music elsewhere.
+  const backdrop: Backdrop = screen === 'play' && run
+    ? (run.ended ? { kind: 'none' } : { kind: 'place', biome: LOCATIONS[run.loc].biome, winter: getView(run).seasonName === 'Winter' })
+    : screen === 'hidden' || screen === 'unlock' ? { kind: 'none' } : { kind: 'menu' };
+  const backdropKey = JSON.stringify(backdrop);
+  useEffect(() => setBackdrop(JSON.parse(backdropKey) as Backdrop), [backdropKey]);
 
   const [fbFrom, setFbFrom] = useState<Screen>('menu');
   const openFeedback = () => { if (screen !== 'feedback') setFbFrom(screen); setScreen('feedback'); };
@@ -113,6 +122,7 @@ export function App() {
       setRun(res.run);
       setReport(null);
       setCustomising(false);
+      playSfx('born');
       setScreen('play');
     } catch (e) {
       setStartError((e as Error).message);
@@ -170,6 +180,10 @@ export function App() {
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
           onContinue={() => { if (run) setSpecies(run.species); setScreen('play'); }} onStart={goSelect}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
+          onSoundToggle={() => setAccount((a) => {
+            const on = !(a.settings.sound || a.settings.music);
+            return { ...a, settings: { ...a.settings, sound: on, music: on } };
+          })}
           onGuide={openGuide} />
       )}
       {screen === 'intro' && (introReplay
@@ -211,6 +225,8 @@ export function App() {
           onTipsOff={(v) => setTutorial((t) => ({ ...t, tipsOff: v }))}
           onActionList={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, actionList: v } }))}
           onClassicScene={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, classicScene: v } }))}
+          onSound={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, sound: v } }))}
+          onMusic={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, music: v } }))}
           onShowIntro={() => { setIntroReplay(true); setScreen('intro'); }}
           onImport={importSave} onErase={resetAll} />
       )}
@@ -231,11 +247,15 @@ function levelProgress(a: Account): number {
 
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
-  onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void;
+  onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
 }) {
+  const soundOn = p.account.settings.sound || p.account.settings.music;
   return (
     <>
-      <div className="screen pad">
+      <div className="screen pad titlecard">
+        <button type="button" className="linkbtn soundtoggle" aria-pressed={soundOn} onClick={p.onSoundToggle}>
+          {soundOn ? 'Sound on' : 'Sound off'}
+        </button>
         <div className="title-art">🐭🦌🐺</div>
         <h1 style={{ textAlign: 'center' }}>Species</h1>
         <p className="dim" style={{ textAlign: 'center' }}>Live one life at a time. Die often. Come back stranger.</p>
@@ -294,6 +314,7 @@ function Switch(p: { label: string; on: boolean; onChange: (v: boolean) => void 
 
 function SettingsScreen(p: {
   account: Account; hasRun: boolean; onTipsOff: (v: boolean) => void; onActionList: (v: boolean) => void; onClassicScene: (v: boolean) => void;
+  onSound: (v: boolean) => void; onMusic: (v: boolean) => void;
   onShowIntro: () => void; onImport: (code: string) => string | null; onErase: () => void; onBack: () => void;
 }) {
   const [code, setCode] = useState('');
@@ -321,6 +342,10 @@ function SettingsScreen(p: {
   return (
     <div className="screen pad stack" data-screen="settings">
       <h2>Settings</h2>
+      <h3>Sound</h3>
+      <Switch label="Sound effects" on={p.account.settings.sound} onChange={p.onSound} />
+      <Switch label="Music and nature sounds" on={p.account.settings.music} onChange={p.onMusic} />
+      <p className="small dim">Music plays on the menus, and each place has its own background sound during a life. On iPhone the game stays quiet while the silent switch is on.</p>
       <h3>Play</h3>
       <Switch label="Don't show tips" on={p.account.tutorial.tipsOff} onChange={p.onTipsOff} />
       <p className="small dim">Tips are the one-line hints that appear the first time something comes up. Turning this on hides them all.</p>
@@ -768,6 +793,7 @@ function worldHeading(r: TurnReport): string {
 
 function UnlockFlash(p: { species: NonNullable<DebriefReport['newSpecies']>; onContinue: () => void }) {
   const names = p.species.map((u) => SPECIES[u.id].name).join(' and ');
+  useEffect(() => playSfx('unlock'), []);
   return (
     <FlashScreen tone="gold" title={`New species: ${names}`} button="Continue" onContinue={p.onContinue}>
       {p.species.map((u) => (
@@ -1060,6 +1086,8 @@ function Play(p: {
   const openerRef = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // sounds for the new turn, played once its result card has gone
+  const nextSounds = useRef<ReturnType<typeof turnSounds>['next']>([]);
 
   const cardPending = !!rep && rep.turn > 0 && acked < run.turnsTaken;
   const shown = cardPending && held ? held : run;
@@ -1079,7 +1107,11 @@ function Play(p: {
     setSheet(null);
     setAbout(null);
     setHeld(run);
-    p.onRun(act(run, id, target));
+    const after = act(run, id, target);
+    const sounds = turnSounds(run, after);
+    playSequence(sounds.now);
+    nextSounds.current = sounds.next;
+    p.onRun(after);
   }, [run, p, activeTip, onTipSeen]);
 
   const choose = useCallback((a: Action) => {
@@ -1099,6 +1131,12 @@ function Play(p: {
   }, [cardPending, leaving, run.turnsTaken, activeTip, onTipSeen]);
 
   useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
+
+  useEffect(() => {
+    if (cardPending || !nextSounds.current.length) return;
+    playSequence(nextSounds.current);
+    nextSounds.current = [];
+  }, [cardPending]);
 
   // quiet cards fade by themselves
   useEffect(() => {
@@ -1285,6 +1323,7 @@ function Debrief(p: {
   const r = p.report;
   const pay = r.payout;
   const title = r.end.type === 'win' ? 'Victory' : r.end.type === 'old_age' ? 'A full life' : 'Death';
+  useEffect(() => { if (r.levelAfter > r.levelBefore) playSfx('levelup', 0.6); }, [r]);
   return (
     <div className="screen pad stack">
       <h2>{title}</h2>
