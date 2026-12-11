@@ -1,3 +1,4 @@
+import { PixelHeading } from './pixel/PixelText';
 import { Component, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BUILD_DATE, FEEDBACK_EMAIL, FEEDBACK_SUBJECT, VERSION } from './version';
@@ -80,7 +81,7 @@ export function Feedback(p: { context: string; onClose: () => void }) {
   const empty = text.trim().length === 0;
   return (
     <div className="screen pad stack">
-      <h2>Send feedback</h2>
+      <PixelHeading text="Send feedback" />
       <p className="small dim">Tell us what you noticed. The version and where you are in the game are attached automatically.</p>
       <div className="row">
         {CATEGORIES.map((c) => (

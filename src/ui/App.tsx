@@ -5,6 +5,8 @@ import { ActionButtons, CornerMap, Dock, SceneBars, Sheet, StatusButton, cardLin
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
 import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
+import { EndingArt, MeterIcon, SpeciesSprite, TitleArt } from './pixel/Art';
+import { PixelHeading, PixelText } from './pixel/PixelText';
 import type { SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
 import { turnSounds } from './sound/turnSounds';
@@ -256,8 +258,8 @@ function Menu(p: {
         <button type="button" className="linkbtn soundtoggle" aria-pressed={soundOn} onClick={p.onSoundToggle}>
           {soundOn ? 'Sound on' : 'Sound off'}
         </button>
-        <div className="title-art">🐭🦌🐺</div>
-        <h1 style={{ textAlign: 'center' }}>Species</h1>
+        <TitleArt />
+        <PixelHeading level={1} text="Species" className="logo" />
         <p className="dim" style={{ textAlign: 'center' }}>Live one life at a time. Die often. Come back stranger.</p>
         <div className="small dim">Level {p.account.level} &middot; {p.account.xp} XP &middot; {p.account.lives} lives lived</div>
         <div className="meter"><div style={{ width: `${levelProgress(p.account) * 100}%` }} /></div>
@@ -341,7 +343,7 @@ function SettingsScreen(p: {
   };
   return (
     <div className="screen pad stack" data-screen="settings">
-      <h2>Settings</h2>
+      <PixelHeading text="Settings" />
       <h3>Sound</h3>
       <Switch label="Sound effects" on={p.account.settings.sound} onChange={p.onSound} />
       <Switch label="Music and nature sounds" on={p.account.settings.music} onChange={p.onMusic} />
@@ -385,14 +387,14 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
   const ids: SpeciesId[] = ['mouse', 'deer', 'wolf'];
   return (
     <div className="screen pad stack">
-      <h2>Choose a species</h2>
+      <PixelHeading text="Choose a species" />
       {ids.map((id) => {
         const d = SPECIES[id];
         const open = p.account.unlocked[id];
         return (
           <div key={id} className={`card ${open ? 'pick' : 'locked'}`} onClick={() => open && p.onPick(id)}>
             <div className="row spread">
-              <b>{open ? d.emoji : '❔'} {open ? d.name : '???'}</b>
+              <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
               <span className="badge">{open ? `${p.account.gp[id]} Gene Points` : 'Locked'}</span>
             </div>
             {open ? (
@@ -411,7 +413,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
       })}
       {p.account.hiddenFound.mayfly && (
         <div className="card locked">
-          <b>🪰 Mayfly</b> <span className="badge">Hidden species found</span>
+          <b className="pickname"><SpeciesSprite id="mayfly" px={3} /> Mayfly</b> <span className="badge">Hidden species found</span>
           <div className="small dim">You found it by living a whole life without resting once. Its one-day life arrives in a later update.</div>
         </div>
       )}
@@ -544,7 +546,7 @@ function Prep(p: {
   };
   return (
     <div className="screen pad stack prep">
-      <h2>{d.emoji} {d.name}</h2>
+      <PixelHeading text={d.name}><SpeciesSprite id={p.species} px={2} className="headsprite" /></PixelHeading>
       <p className="small dim">Goal: {d.goal}</p>
       <div className="tabs preptabs" role="tablist" aria-label="Stats or mutations">
         <button type="button" role="tab" aria-selected={ptab === 'stats'} className={`tab ${ptab === 'stats' ? 'on' : ''}`} onClick={() => setPtab('stats')}>Stats &middot; {left} left</button>
@@ -655,7 +657,7 @@ function Birth(p: {
   const firstLife = p.account.lives === 0;
   return (
     <div className="screen pad stack">
-      <h2>Birth luck <span className={`badge ${p.birth.luck}`}>{p.birth.luck}</span></h2>
+      <PixelHeading text="Birth luck"><span className={`badge ${p.birth.luck}`}>{p.birth.luck}</span></PixelHeading>
       {firstLife && (
         <p className="small dim">Season is when in the year you begin, Start is how well set up you are, and Place is where you land and who lives nearby (tap a label for more).</p>
       )}
@@ -695,7 +697,7 @@ function Bar(p: { cls: string; label: string; value: number; max: number }) {
   const pct = Math.max(0, Math.min(100, (p.value / p.max) * 100));
   return (
     <div className={`bar ${p.cls}`}>
-      <span>{p.label}</span>
+      <span className="barlabel">{(p.cls === 'hp' || p.cls === 'hun' || p.cls === 'en') && <MeterIcon kind={p.cls} />}{p.label}</span>
       <div className="track"><div className="fill" style={{ width: `${pct}%` }} /></div>
       <span className="num">{p.value}/{p.max}</span>
     </div>
@@ -777,7 +779,7 @@ function ArrivalBlock(p: { r: TurnReport; ended: RunState['ended']; head: 'now' 
 function FlashScreen(p: { tone: string; title: string; children: ReactNode; button: ReactNode; onContinue: () => void }) {
   return (
     <div className={`screen flash ${p.tone}`}>
-      <div className="flashtitle">{p.title}</div>
+      <div className="flashtitle"><span className="sr">{p.title}</span><PixelText text={p.title} /></div>
       <div className="flashbody">{p.children}</div>
       <button className="btn primary center" autoFocus onClick={p.onContinue}>{p.button}</button>
     </div>
@@ -798,7 +800,7 @@ function UnlockFlash(p: { species: NonNullable<DebriefReport['newSpecies']>; onC
     <FlashScreen tone="gold" title={`New species: ${names}`} button="Continue" onContinue={p.onContinue}>
       {p.species.map((u) => (
         <div key={u.id} className="report">
-          <div style={{ fontSize: 56, textAlign: 'center' }}>{SPECIES[u.id].emoji}</div>
+          <div className="unlocksprite"><SpeciesSprite id={u.id} px={6} label={SPECIES[u.id].name} /></div>
           <div className="rl">{u.condition}</div>
           <div className="small dim">Find it in the species list when you press Begin.</div>
         </div>
@@ -1326,7 +1328,8 @@ function Debrief(p: {
   useEffect(() => { if (r.levelAfter > r.levelBefore) playSfx('levelup', 0.6); }, [r]);
   return (
     <div className="screen pad stack">
-      <h2>{title}</h2>
+      <EndingArt kind={r.end.type === 'win' ? 'win' : r.end.type === 'old_age' ? 'old_age' : 'death'} species={p.species} />
+      <PixelHeading text={title} />
       <p>{r.end.cause} {r.name ?? 'You'} lived {r.turns} turn{r.turns === 1 ? '' : 's'}.</p>
       {r.coaching && (
         <div className="card coach" data-panel="coaching">
@@ -1405,7 +1408,7 @@ function Codex(p: { account: Account; onBack: () => void }) {
   const ids: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
   return (
     <div className="screen pad stack">
-      <h2>Codex</h2>
+      <PixelHeading text="Codex" />
       <p className="small dim">The more you learn about an animal, the closer you get to playing as it. Seeing, escaping, watching and beating a species all count. Dying to it counts least.</p>
       {ids.map((id) => {
         const f = p.account.codex[id];
@@ -1428,7 +1431,7 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
   const a = p.account;
   return (
     <div className="screen pad stack">
-      <h2>Account</h2>
+      <PixelHeading text="Account" />
       <p>Level {a.level} &middot; {a.xp} XP &middot; next level at {xpForLevel(a.level + 1)}</p>
       <div className="meter"><div style={{ width: `${levelProgress(a) * 100}%` }} /></div>
       <h3>Perks</h3>

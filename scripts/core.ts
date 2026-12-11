@@ -347,4 +347,15 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(JSON.stringify(layout(m.nodes, m.paths)), JSON.stringify(areas), 'the map is drawn the same way every time');
 }
 
-console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings, sound, illustrated map');
+// --- v1.7.0: pixel font ---
+{
+  const { GLYPHS, pixelTextWidth, pixelRuns } = await import('../src/ui/pixel/PixelText');
+  for (const [ch, g] of Object.entries(GLYPHS)) if (g.length !== 35 || /[^.#]/.test(g)) fail(`glyph ${ch} should be 5x7`);
+  for (const t of ['Species', 'Choose a species', 'Settings', 'Codex', 'Account', 'How to play', 'Send feedback', 'Victory', 'A full life?']) {
+    for (const ch of t.toUpperCase()) if (ch !== ' ' && !(ch in GLYPHS)) fail(`the pixel font is missing "${ch}" for "${t}"`);
+  }
+  eq(pixelTextWidth('AB'), 11, 'two letters are 5 wide with a 1 pixel gap');
+  if (pixelRuns('I').length === 0) fail('a letter should draw something');
+}
+
+console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings, sound, illustrated map, pixel font');

@@ -1,7 +1,7 @@
 {
   "name": "species-game",
   "private": true,
-  "version": "1.6.1",
+  "version": "1.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "sim": "tsx scripts/sim.ts",
+    "icons": "tsx scripts/icons.ts",
     "test:sim": "tsx scripts/sim.ts 300 | diff - scripts/sim.snapshot.txt",
     "test:core": "tsx scripts/core.ts",
     "test:tutorial": "tsx scripts/tutorial.ts",
