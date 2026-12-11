@@ -8,6 +8,16 @@ import { Minimap } from './Minimap';
 // the sheets that hold the details, and the action dock.
 
 /**
+ * A report line for the turn's card, without the meter sums it ends with ("You eat well. Hunger -22, Energy -5."
+ * becomes "You eat well."). The card's chips already show what the whole turn did to each meter, after time passing
+ * and after meters stop at their limits, so the action's own sums there would disagree with them. The Log keeps them.
+ */
+export function cardLine(text: string): string {
+  const words = text.replace(/\s*(?:(?:Health|Hunger|Energy|Safety) [+-]\d+(?:, |\.$))+$/, '').trim();
+  return words || text;
+}
+
+/**
  * A panel that slides over the Play screen below the top bar. Esc and the close button shut it. Focus moves to
  * its close button when it opens and back to `opener` when it closes. Give each sheet its own `key`.
  */

@@ -1,7 +1,7 @@
 import { Feedback, VersionFooter } from './Support';
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
-import { ActionButtons, CornerMap, Dock, SceneBars, Sheet, StatusButton, hintLine } from './PlayParts';
+import { ActionButtons, CornerMap, Dock, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
 import { skyTop } from './pixel/art';
 import type { SpriteId } from './pixel/art';
@@ -807,7 +807,7 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
 
 /**
  * The scene with Health and Hunger on its ground strip, the corner map, and the result of your last action
- * laid over it. The space above a short scene continues its sky, so the scene can fill the screen.
+ * laid over it. The pixel scene draws more sky above its picture to fill a tall stage, so there is no flat empty band.
  */
 function EnvironmentPanel(p: {
   run: RunState; view: RunView; classic: boolean; mapAlert: 'wary' | 'dangerous' | null; onMap: () => void; result: ReactNode;
@@ -830,7 +830,7 @@ function EnvironmentPanel(p: {
               companions: run.species === 'deer' ? view.herd! - 1 : run.species === 'wolf' ? 3 : 0,
               nest: run.species === 'mouse' && !!view.nest,
             }}
-            playerTag="You" playerLabel={`You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} />
+            playerTag="You" playerLabel={`You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill />
         ) : (
           <div className="sprites" data-scene="classic">
             <span className="sprite">{def.emoji}</span>
@@ -960,7 +960,7 @@ function resultLine(r: TurnReport, ended: RunState['ended'], tone: ReturnType<ty
     return `${r.threat.name}: ${verdict}.`;
   }
   if (tone === 'warn') return r.arrival[0] ?? '';
-  return r.resolve[0] ?? r.arrival[0] ?? '';
+  return r.resolve[0] !== undefined ? cardLine(r.resolve[0]) : r.arrival[0] ?? '';
 }
 
 /**

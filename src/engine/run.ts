@@ -727,9 +727,10 @@ function forage(run: RunState, mult = 1) {
   run.world.food[run.loc] = Math.max(0, stock - (isMouse ? 1 : 1.5));
   const cost = foragingCost(stock);
   energyCost(run, cost);
+  // the numbers come last, as their own sentence, so the turn's card can show the words and leave the sums to its chips
   const tail = boosted ? ' (a windfall!)' : '';
-  if (stock < 1) say(run, `Slim pickings. You search a long while. Hunger -${gain}, Energy -${cost}.${tail}`);
-  else say(run, `You eat well. Hunger -${gain}, Energy -${cost}${tail}.`);
+  if (stock < 1) say(run, `Slim pickings. You search a long while${tail}. Hunger -${gain}, Energy -${cost}.`);
+  else say(run, `You eat well${tail}. Hunger -${gain}, Energy -${cost}.`);
 }
 
 export function foragingCost(stock: number): number {

@@ -622,6 +622,13 @@ console.log('flash screens seen:', flashes);
     putImageData: (img: any) => { if (img.data.some((v: number) => v !== 0)) blits++; },
   })) as any;
   resetCanvasCheck();
+  // jsdom has no layout: a stand-in ResizeObserver lets the test resize the stage the way a rotation would
+  const observers: { cb: () => void; el: Element }[] = [];
+  (globalThis as any).ResizeObserver = class {
+    constructor(private cb: () => void) {}
+    observe(el: Element) { observers.push({ cb: this.cb, el }); }
+    disconnect() { for (let i = observers.length - 1; i >= 0; i--) if (observers[i].cb === this.cb) observers.splice(i, 1); }
+  };
   await remount({ species_account_v1: JSON.stringify(played) });
   const credit = q1('[data-credit="tierzoo"]');
   if (!credit || !credit.textContent!.includes('Built on the foundation laid by TierZoo') || !credit.querySelector('a[href="https://www.tierzoo.com"]'))
@@ -637,6 +644,29 @@ console.log('flash screens seen:', flashes);
   await clickText('Into the wild');
   if (!q1('[data-scene="pixel"] canvas') || q1('[data-scene="classic"]')) throw new Error('the pixel scene should be the default');
   if (blits < 1) throw new Error('the pixel scene never drew anything');
+  // the Play screen's scene fills its stage: more sky above the same picture on a tall stage, re-measured on a resize
+  {
+    const wrap = q1('[data-scene="pixel"]')!;
+    const stage = q1('[data-panel="environment"] .scenestage')!;
+    if (!wrap.classList.contains('fill') || wrap.parentElement !== stage) throw new Error('the Play scene should fill its stage');
+    const resize = async (w: number, h: number) => {
+      Object.defineProperty(stage, 'clientWidth', { configurable: true, value: w });
+      Object.defineProperty(stage, 'clientHeight', { configurable: true, value: h });
+      await act(async () => { for (const o of observers.filter((o) => o.el === stage)) o.cb(); });
+    };
+    const canvas = () => q1('[data-scene="pixel"] canvas')!;
+    await resize(400, 500); // a tall portrait stage
+    if (canvas().getAttribute('height') !== '200' || wrap.getAttribute('data-sky') !== '136')
+      throw new Error(`a 400 by 500 stage should get a 160 by 200 canvas, got height ${canvas().getAttribute('height')}`);
+    const tagBottom = () => (q1('.ptag.you') as HTMLElement).style.bottom;
+    if (tagBottom() !== '21%') throw new Error('the You tag should stay just above the animal under a tall sky, got bottom ' + tagBottom());
+    const drawn = blits;
+    await resize(900, 300); // turned to landscape: the picture alone fills it
+    if (canvas().getAttribute('height') !== '64' || tagBottom() !== '65.625%') throw new Error('a wide stage should drop the extra sky, got height ' + canvas().getAttribute('height'));
+    if (blits <= drawn) throw new Error('the scene should redraw after a resize');
+    await resize(400, 500); // and back to portrait
+    if (canvas().getAttribute('height') !== '200') throw new Error('turning back to portrait should bring the sky back');
+  }
   if (q1('.ptag.you')?.textContent !== 'You') throw new Error('the player name tag is missing');
   if (!q1('[data-scene="pixel"] canvas')!.getAttribute('aria-label')!.includes('You, a Deer')) throw new Error('the scene should say which animal you are');
   if (!q1('[data-scene="pixel"]')!.closest('[data-panel="environment"]')!.querySelector('[data-panel="scene-bars"] .scenebar.hp'))
@@ -654,6 +684,7 @@ console.log('flash screens seen:', flashes);
   await remount({ species_account_v1: JSON.stringify(played) });
   await clickText('Begin'); await clickText('Field Mouse'); await clickText('Be born'); await clickText('Into the wild');
   if (!q1('[data-scene="classic"]')) throw new Error('no canvas should mean the Classic scene');
+  delete (globalThis as any).ResizeObserver;
   console.log('v1.1 pixel scene and credit ok');
 }
 // v1.3: one screen per turn. The Status button, the goal pill, the sheets and their focus, the ⓘ hints, threat hints, Details.
@@ -832,6 +863,10 @@ console.log('flash screens seen:', flashes);
   await resume(mouse);
   await click(actionBtn('Forage'));
   {
+    // the card's line has the words only; its chips carry the turn's sums, so the two never disagree
+    const line = q1('.flashcard .resultline')!.textContent!;
+    if (/(Hunger|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums to the chips: ' + line);
+    if (!q1('.flashcard')!.textContent!.match(/Hunger [▲▼]/)) throw new Error('the card chips should still show the Hunger change');
     const details = Array.from(q1('.flashcard')!.querySelectorAll('button')).find((b) => b.textContent === 'Details')!;
     await press(details);
     if (q1('.flashcard')) throw new Error('Details should dismiss the card');

@@ -6,6 +6,8 @@ The result screen fits too.
 
 - **No empty panel under a result.** While a result card is up, the actions panel holds only the Continue button and shrinks to fit it. Before, it kept the height of the actions it replaced, which after a threat turn left a large empty panel above Continue. The scene takes the room instead.
 - **The result card sits at the top of the scene.** On a tall screen it lands in the sky, so the picture and the Health and Hunger bars stay in view while you read it.
+- **A real sky instead of a flat band.** On a tall phone screen the scene now draws more sky above the picture, deepening toward the top, with clouds and a few birds (snow in winter). It is measured again when the phone turns, so the scene always fills its space and the picture stays on the ground.
+- **The card's numbers agree with its chips.** A foraging card said "You eat well. Hunger -22, Energy -5." beside chips of Hunger -16 and Energy -9, because the line counted only the meal and the chips count the whole turn. The card now shows just "You eat well." and leaves the numbers to the chips. The Turn log still has both. Foraging's log line now puts its numbers last ("You eat well (a windfall!). Hunger -40, Energy -5."). No game rules changed (the sim snapshot is unchanged).
 
 ## 1.3.1 (11 Dec 2026)
 
