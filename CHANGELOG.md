@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.2 (11 Dec 2026)
+
+The result screen fits too.
+
+- **No empty panel under a result.** While a result card is up, the actions panel holds only the Continue button and shrinks to fit it. Before, it kept the height of the actions it replaced, which after a threat turn left a large empty panel above Continue. The scene takes the room instead.
+- **The result card sits at the top of the scene.** On a tall screen it lands in the sky, so the picture and the Health and Hunger bars stay in view while you read it.
+
 ## 1.3.1 (11 Dec 2026)
 
 Two fixes to the 1.3.0 Play screen, found on an iPhone.

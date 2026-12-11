@@ -1026,8 +1026,6 @@ function Play(p: {
   // result card is up, so the card lands before the new turn does.
   const [held, setHeld] = useState<RunState | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const [dockH, setDockH] = useState(0);
-  const dockRef = useRef<HTMLDivElement>(null);
   // One screen, no scrolling: the details live in sheets that open over the Play screen.
   const [sheet, setSheet] = useState<SheetId | null>(null);
   // the action whose ⓘ is pressed; a new turn starts with none
@@ -1054,8 +1052,6 @@ function Play(p: {
     setPicking(null);
     setSheet(null);
     setAbout(null);
-    // the dock keeps its height while the card is up, so the screen does not jump
-    setDockH(dockRef.current?.offsetHeight ?? 0);
     setHeld(run);
     p.onRun(act(run, id, target));
   }, [run, p, activeTip, onTipSeen]);
@@ -1207,8 +1203,7 @@ function Play(p: {
         {activeTip && (
           <TipStrip text={tipText(activeTip, tipCtx)} onGotIt={() => onTipSeen(activeTip)} onHide={p.onHideTips} onGuide={p.onGuide} />
         )}
-        <Dock head={head} onLog={() => toggleSheet('log')} actionsClass={dockClass} actionsRef={dockRef}
-          minHeight={cardPending ? dockH : undefined}>
+        <Dock head={head} onLog={() => toggleSheet('log')} actionsClass={dockClass}>
           {body}
         </Dock>
         {sheet && (

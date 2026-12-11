@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode } from 'react';
 import { meterAlerts } from '../engine';
 import type { Action, MeterAlert, RunView } from '../engine';
 import { Minimap } from './Minimap';
@@ -87,7 +87,7 @@ export function CornerMap(p: { view: RunView; emoji: string; alert: 'wary' | 'da
 
 /** The bottom of the Play screen: a line for hints and notes, the Log button, and the actions (or the result's Continue). */
 export function Dock(p: {
-  head: ReactNode; onLog: () => void; actionsClass: string; minHeight?: number; actionsRef: Ref<HTMLDivElement>; children: ReactNode;
+  head: ReactNode; onLog: () => void; actionsClass: string; children: ReactNode;
 }) {
   return (
     <div className="dock">
@@ -95,7 +95,7 @@ export function Dock(p: {
         <span className="dockhint" aria-live="polite">{p.head}</span>
         <button type="button" className="linkbtn logbtn" onClick={p.onLog}>Log</button>
       </div>
-      <div className={p.actionsClass} data-panel="actions" ref={p.actionsRef} style={p.minHeight ? { minHeight: p.minHeight } : undefined}>
+      <div className={p.actionsClass} data-panel="actions">
         {p.children}
       </div>
     </div>

@@ -11,11 +11,6 @@ dom.window.matchMedia = ((q: string) => ({
   matches: g.__reduceMotion === true && q.includes('reduced-motion'), media: q,
   addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
 })) as any;
-// jsdom has no layout, so give the Actions panel a fixed height to check that the card keeps it.
-Object.defineProperty(dom.window.HTMLElement.prototype, 'offsetHeight', {
-  configurable: true,
-  get() { return (this as HTMLElement).classList?.contains('actions') ? 300 : 0; },
-});
 // jsdom has no canvas. Most of the run uses the Classic scene; one block below installs a fake 2d context.
 dom.window.HTMLCanvasElement.prototype.getContext = (() => null) as any;
 g.confirm = () => true; g.alert = (m: string) => { throw new Error('alert: ' + m); };
@@ -277,13 +272,14 @@ console.log('flash screens seen:', flashes);
     const btns = Array.from(dock.querySelectorAll('button'));
     if (dock.querySelector('.dockcell') || btns.length !== 1 || btns[0].textContent !== 'Continue to turn 2')
       throw new Error('under the card the dock should offer only "Continue to turn 2": ' + dock.textContent);
-    if (dock.style.minHeight !== '300px') throw new Error('card must keep at least the Actions panel height');
+    // the dock holds only Continue, at its own height, so the room the actions took goes to the scene
+    if (dock.style.minHeight || dock.style.height) throw new Error('under the card the dock should shrink to its Continue button');
   }
   if (turnNo() !== 1) throw new Error('the top bar should hold the old turn while the card is up');
   await key('Enter');
   if (q1('.flashcard')) throw new Error('Enter should dismiss the card');
   if (turnNo() !== 2) throw new Error('new turn should show once the card is gone');
-  if (!q1('[data-panel="actions"] .dockcell') || q1('[data-panel="actions"]')!.style.minHeight) throw new Error('the actions should come back at their own height');
+  if (!q1('[data-panel="actions"] .dockcell')) throw new Error('the actions should come back once the card is gone');
   {
     await openSheet('log');
     const log = q1('[data-sheet="log"] [data-panel="turn-log"]')!.textContent!;
@@ -886,6 +882,14 @@ console.log('flash screens seen:', flashes);
       if (cascaded(other, 'flex-grow') === '1') throw new Error('only the stage should grow in the scene, not ' + other.className);
     // iOS keeps enlarged text after a turn to landscape unless the page opts out, and the buttons must grow with their text
     if (cascaded(document.documentElement, '-webkit-text-size-adjust') !== '100%') throw new Error('the page should stop iOS enlarging its text');
+    // a held card hangs from the top of the stage, into the sky, so the picture and its Health and Hunger bars stay in view
+    await click(actionBtn('Rest'));
+    const card = q1('.scenestage > .flashcard')!;
+    if (cascaded(card, 'top') !== '6px' || cascaded(card, 'bottom')) throw new Error(`the card should hang from the top of the stage, got top ${cascaded(card, 'top')} bottom ${cascaded(card, 'bottom')}`);
+    const dock = q1('[data-panel="actions"]')!;
+    for (const prop of ['min-height', 'height', 'flex-grow', 'justify-content'])
+      if (cascaded(dock, prop) && cascaded(dock, prop) !== '0' && cascaded(dock, prop) !== 'normal') throw new Error(`under the card the dock should be only as tall as Continue, but it has ${prop}: ${cascaded(dock, prop)}`);
+    await key('Escape');
     for (const btn of Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > .btn')))
       for (const prop of ['height', 'max-height', 'overflow'])
         if (cascaded(btn, prop)) throw new Error(`an action button must grow with its label, but it has ${prop}: ${cascaded(btn, prop)}`);
