@@ -36,8 +36,8 @@ Pushing to `main` deploys to Cloudflare Workers (`wrangler.jsonc` serves `dist/`
   - `world.ts` food, populations, wandering predators, path finding
   - `run.ts` the turn loop: upkeep, event draw, actions, threat rolls, goals, the view and the minimap
   - `meta.ts` account, save schema and migration, death payout, codex, unlocks
-  - `save.ts` save codes; `tutorial.ts` tips and first-death coaching
-- `src/ui/` React UI. `App.tsx` screens, `pixel/art.ts` (sprites, palette and scene drawing as pure functions) and `pixel/PixelScene.tsx` (the canvas), `Minimap.tsx`, `Guide.tsx` (How to play), `storage.ts` (local saves and backup), `Support.tsx` (feedback, crash screen)
+  - `save.ts` save codes; `tutorial.ts` tips and first-death coaching; `alerts.ts` meter warnings (for the Status button and the Meter low tip)
+- `src/ui/` React UI. `App.tsx` screens, `PlayParts.tsx` (the Play screen's Status button, scene bars, corner map, sheets and action dock), `pixel/art.ts` (sprites, palette and scene drawing as pure functions) and `pixel/PixelScene.tsx` (the canvas), `Minimap.tsx`, `Guide.tsx` (How to play), `storage.ts` (local saves and backup), `Support.tsx` (feedback, crash screen)
 - `public/` manifest, icons and `sw.js` (network first, cache as the offline fallback)
 - `scripts/` `sim.ts` balance bot and `sim.snapshot.txt` (its expected output), `core.ts` engine checks, `tutorial.ts`, `uitest.tsx`, `trace.ts` (prints one life)
 - `epics/` planned work (the pixel scene layer; see its status section for what is built)

@@ -1,7 +1,7 @@
 // Engine checks that need no UI: the map graph, save codes, account and run normalising, the mayfly counter.
 import {
   LOCATIONS, LOC_IDS, MAYFLY_YOUTH_DEATHS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
-  finishRun, getActions, getView, normalizeAccount, normalizeRun, rollBirth, startRun,
+  finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun, triggeredTips,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
 
@@ -157,4 +157,24 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     if (drawScene({ ...base, biome, season } as any).px.some((v) => v === 0)) fail(`unpainted pixels in ${biome}, season ${season}`);
   }
 }
-console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly counter, pixel art');
+// --- meter warnings and the short goal ---
+{
+  const ok = { hp: 30, maxHp: 30, satiety: 80, energy: 80, safety: 80 };
+  eq(meterAlerts(ok), [], 'full meters need no warning');
+  eq(meterAlerts({ ...ok, satiety: 29 }).map((a) => [a.label, a.level]), [['Hungry', 'warn']], 'hunger warns below 30 satiety');
+  eq(meterAlerts({ ...ok, satiety: 14 }).map((a) => a.level), ['bad'], 'hunger is critical below 15 satiety');
+  eq(meterAlerts({ ...ok, hp: 10 }).map((a) => [a.label, a.level]), [['Hurt', 'warn']], 'a third of Health warns');
+  eq(meterAlerts({ ...ok, hp: 6 }).map((a) => a.level), ['bad'], 'a fifth of Health is critical');
+  eq(meterAlerts({ ...ok, energy: 20, safety: 10 }).map((a) => a.meter), ['safety', 'energy'], 'critical comes before a warning');
+  // the running-low tip and the warning share thresholds; low Safety alone is not a reason to eat or rest
+  const acc = createAccount();
+  const run = startRun(acc, 'mouse', {}, [], rollBirth('mouse', 4), 91).run;
+  const tips = (r: RunState) => triggeredTips({ run: r, view: getView(r), cardUp: false });
+  if (tips({ ...run, satiety: 25 }).indexOf('meter_low') < 0) fail('low Hunger should offer the running-low tip');
+  if (tips({ ...run, safety: 5 }).includes('meter_low')) fail('low Safety alone should not offer the running-low tip');
+  eq(getView({ ...run, litters: 1 }).goalShort, 'Litters 1/2', 'mouse goal counter');
+  const deer = startRun(acc, 'deer', {}, [], rollBirth('deer', 4), 92).run;
+  eq(getView({ ...deer, rank: 3, herd: 7 }).goalShort, 'Rank 3 · Herd 7/8', 'deer goal counter');
+}
+
+console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly counter, pixel art, meter warnings');

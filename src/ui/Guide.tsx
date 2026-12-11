@@ -11,15 +11,20 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   ] },
   { id: 'turn', title: 'A turn', items: [
     ['Turn', 'Pick one action. The world then moves on: time passes, something may happen, and the next turn begins.'],
-    ['Flashcard', 'The card that appears where the buttons are, showing the result of your action. Quiet results fade by themselves. Anything serious waits for a tap or Enter.'],
-    ['Log and Map', 'Two tabs share the middle of the screen. Log is the turn log, newest first: the turn that just began, the result of your last action, then earlier turns. Map is the minimap. A dot on the Map tab means danger next door.'],
-    ['Keys', 'Number keys pick an action. Enter, Space or Esc dismiss a card.'],
+    ['The Play screen', 'Everything you need each turn fits on one screen. The top bar has Menu, where and when you are, your goal counter, the Status button and ?. Then the scene, the event, and the action buttons at the bottom. Details open in sheets when you ask for them.'],
+    ['Goal counter', 'Your progress in the top bar: Litters 1/2 for the mouse, Rank and Herd for the deer, Rank for the wolf. The full goal is in the Status sheet.'],
+    ['Flashcard', 'The short card laid over the scene after you act: what happened in one line, and how Health, Hunger, Energy and your herd changed. Quiet results fade by themselves. A hurt, a threat, a death or a win waits for a tap, Enter or the Continue button. Details opens the Turn log.'],
+    ['Action hints', 'On a calm turn, tap an action\'s ⓘ to read what it does in the line above the buttons. During a threat every button shows its odds or the stat it tests. A greyed-out action always says why.'],
+    ['Sheets', 'Panels that open over the screen. Status opens from the Status button, Map from the small map in the scene, and Turn log from the Log button above the actions. The Turn log is newest first: the turn that just began, the result of your last action, then earlier turns. Esc or ✕ closes a sheet.'],
+    ['Keys', 'Number keys pick an action. Enter, Space or Esc dismiss a card. Esc closes a sheet.'],
   ] },
   { id: 'meters', title: 'Meters', items: [
     ['Health', 'At 0 you die. Resting heals; so does being well fed.'],
     ['Hunger', 'Rises every turn and falls when you eat. A full Hunger bar means you are starving and losing Health.'],
     ['Energy', 'Spent by moving, fleeing, hunting and foraging. Rest to recover. With too little you cannot bolt or travel.'],
     ['Safety', 'How calm this place is. Predators nearby push it down, and low Safety makes threats more likely.'],
+    ['Scene bars', 'Health and Hunger are always on show as thin bars along the ground of the scene. Energy and Safety are in the Status sheet.'],
+    ['Status button', 'Names the meter that most needs you: Hurt (Health at a third or less), Hungry (Hunger above 70), Tired (Energy below 25) or Exposed (Safety below 30). Amber is a warning; red and pulsing means act now. +1 or more means other meters need you too. Tap it for the Status sheet: what to do about each warning, all four meters, your life stage, the six stats and the goal.'],
   ] },
   { id: 'stats', title: 'Stats and Gene Points', items: [
     ['The six stats', 'Mobility (flee, chase), Strength (fight, hunt, challenge), Health (hit points, shaking off sickness), Stamina, Intelligence and Senses (hide, warn, lead).'],
@@ -36,10 +41,10 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   ] },
   { id: 'map', title: 'The map', items: [
     ['Places and paths', 'The world is eight places joined by paths. Travel moves you one path at a time.'],
-    ['Minimap', 'Your place is ringed in yellow. Tap a neighbouring place to travel there. Grey dots marked ? are places you have not visited and cannot see yet.'],
+    ['Minimap', 'A small copy sits in the top-left corner of the scene; tap it for the Map sheet. There your place is ringed in yellow. Tap a neighbouring place to travel there. Grey dots marked ? are places you have not visited and cannot see yet. The sheet also shows food here, your sight tier and your neighbours.'],
     ['Sight tier', 'From 0 to 3. Higher tiers show danger, food and predators further away. It grows with account level, species mastery, high Senses, Keen Nose and a well-filled codex.'],
-    ['Pixel scene', 'The picture at the top of the Play screen: your animal, your herd or pack, and whatever is hunting you, in the place and season you are in. Settings has a Classic view if you prefer the original.'],
-    ['Markers', 'A coloured ring shows danger next door (green calm, amber wary, red dangerous). A snowflake marks ground that is deadly this winter. A star marks where your goal lies.'],
+    ['Pixel scene', 'The picture under the top bar: your animal, your herd or pack, and whatever is hunting you, in the place and season you are in. Name tags mark you and the threat. Settings has a Classic view if you prefer the original.'],
+    ['Markers', 'A coloured ring shows danger next door (green calm, amber wary, red dangerous). A dot on the corner map means a neighbour is wary or dangerous. A snowflake marks ground that is deadly this winter. A star marks where your goal lies.'],
   ] },
   { id: 'meta', title: 'What carries over', items: [
     ['Account level', 'XP from every life. Levels unlock perks: odds on buttons, a birth reroll, a second mutation slot, wider sight.'],

@@ -986,9 +986,19 @@ export function getView(run: RunState): RunView {
     return n;
   });
   let goalLine = '';
-  if (run.species === 'mouse') goalLine = `Litters weaned: ${run.litters}/2`;
-  if (run.species === 'deer') goalLine = `Rank ${run.rank} in the herd (1 = leader). Herd ${run.herd}/8. Lead at least 6 of them to the Glen by winter.`;
-  if (run.species === 'wolf') goalLine = `Pack rank ${run.rank} of 6. Rank progress ${run.standing.toFixed(1)}.`;
+  let goalShort = '';
+  if (run.species === 'mouse') {
+    goalLine = `Litters weaned: ${run.litters}/2`;
+    goalShort = `Litters ${run.litters}/2`;
+  }
+  if (run.species === 'deer') {
+    goalLine = `Rank ${run.rank} in the herd (1 = leader). Herd ${run.herd}/8. Lead at least 6 of them to the Glen by winter.`;
+    goalShort = `Rank ${run.rank} · Herd ${run.herd}/8`;
+  }
+  if (run.species === 'wolf') {
+    goalLine = `Pack rank ${run.rank} of 6. Rank progress ${run.standing.toFixed(1)}.`;
+    goalShort = `Rank ${run.rank}/6`;
+  }
   return {
     locName: loc.name, biome: loc.biome, blurb: loc.blurb,
     seasonName: SEASON_NAMES[seasonOf(run)], turn: run.age + 1, maxTurns: def.maxAge,
@@ -1005,6 +1015,7 @@ export function getView(run: RunState): RunView {
       ? `Deer here: ${preyLabel(run.world.deer[run.loc])}`
       : `Food here: ${foodLabel(run.world.food[run.loc], loc.food * 2)}`,
     goalLine,
+    goalShort,
     map: mapOf(run),
   };
 }

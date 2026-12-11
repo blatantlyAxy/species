@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 (11 Dec 2026)
+
+Everything important each turn fits on one screen. 1.2.0 stopped the page scrolling, but the Play screen still felt busy, so the details now open only when you ask for them. No game rules changed (the sim snapshot is unchanged), and saves are unchanged.
+
+- **A new top bar.** Menu, the place with season and turn under it, a goal counter, a Status button, and ?. The goal counter shows your progress in a few characters: "Litters 1/2" for the mouse, "Rank 3 · Herd 7/8" for the deer, "Rank 4/6" for the wolf.
+- **The Status button warns you.** It names the most urgent meter that needs attention: **Hurt** (Health at a third of its maximum or less), **Hungry** (Hunger above 70), **Tired** (Energy below 25) or **Exposed** (Safety below 30). Amber is a warning. Red and pulsing is critical: Health at a fifth, Hunger above 85, Energy below 10, Safety below 15. "+1" or more means other meters need attention too. Tap it for the Status sheet: what each warning asks of you, the four meter bars, your life stage, the six stats and the goal.
+- **The scene carries the essentials.** Health and Hunger are thin bars on the ground of the scene. A small map sits in its top-left corner, with a dot when a neighbouring place is wary or dangerous. Name tags ("You", and the threat) sit just above the animals.
+- **Results land on the scene.** After an action, a short card appears over the scene: a title, one line on what happened, and chips for how Health, Hunger, Energy and your herd changed. **Details** on the card opens the Turn log. Quiet results fade by themselves. A hurt, a threat, a death or a win waits for a tap, Enter, or the **Continue** button that takes the place of the actions while the card is up. Number keys still skip a calm card.
+- **Big action buttons, fewer words.** The actions stay at the bottom. On a calm turn the hints are hidden: tap an action's ⓘ to read its hint in the line above the buttons. During a threat every button shows its odds, or the stat it tests, as before. A greyed-out action always says why.
+- **Sheets replace the Log and Map tabs.** The Status button, the corner map and the **Log** button above the actions each open a sheet over the screen: **Status**, **Map** (sight tier, food here, the full map and your neighbours; tap a neighbouring place to travel) and **Turn log**. Opening a sheet clears the result card first, so a sheet always shows the newest turn. Esc or ✕ closes a sheet.
+
 ## 1.2.0 (17 Nov 2026)
 
 Far less scrolling. No game rules changed (the sim snapshot is unchanged).

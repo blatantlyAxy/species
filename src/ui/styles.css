@@ -261,10 +261,9 @@ td.num, th.num { text-align: right; }
 .card.coach > b { color: var(--accent); text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em; }
 @media (prefers-reduced-motion: reduce) { .tipstrip { animation: none; } }
 
-/* Flashcard: the result of the action you just took, in the Actions panel */
-.actions.hascard { display: block; position: relative; overflow: visible; }
+/* Flashcard: the result of the action you just took, laid over the scene (placed in the v1.3 block) */
 .flashcard {
-  height: 100%; overflow-y: auto; padding: 10px 12px; border: 3px solid var(--bezel-hi); border-radius: 8px;
+  overflow-y: auto; padding: 10px 12px; border: 3px solid var(--bezel-hi); border-radius: 8px;
   background: var(--panel-2); cursor: pointer; display: grid; gap: 6px; align-content: start; position: relative; z-index: 2;
   transform-origin: 50% 100%; animation: cardin 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
 }
@@ -359,9 +358,6 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .actions.grid2 .btn .hint { margin-left: 0; margin-top: 5px; }
 .playfoot { flex-wrap: nowrap; }
 .playfoot .btn { flex: 1 1 0; }
-/* the flashcard fills the Actions panel's height, and the panel grows when a long card needs more room */
-.actions.hascard { display: flex; flex-direction: column; }
-.actions.hascard .flashcard { flex: 1 0 auto; height: auto; overflow: visible; }
 @media (prefers-reduced-motion: reduce) { .herering, .sprite, .gainadd, .screen.flash { animation: none; } }
 @media (max-width: 380px) { .actions.grid2 .btn { font-size: 12px; padding: 8px; } .actions.grid2 .btn .hint { font-size: 10px; } }
 
@@ -372,7 +368,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .scene.haspixel > .eventbox { margin: 8px 12px 12px; }
 .pixelwrap { position: relative; line-height: 0; border-top: 3px solid #0c0e15; border-bottom: 3px solid #0c0e15; }
 .pixelscene { display: block; width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; }
-.ptag { position: absolute; top: 6px; transform: translateX(-50%); line-height: 1.2; white-space: nowrap;
+.ptag { position: absolute; transform: translateX(-50%); line-height: 1.2; white-space: nowrap;
   font-size: 10px; font-weight: bold; letter-spacing: 0.04em; text-transform: uppercase;
   padding: 2px 6px; border: 2px solid #0c0e15; border-radius: 4px; background: rgba(20, 22, 31, 0.88); color: var(--accent); }
 .ptag.foe { color: #ff9c9c; border-color: var(--bad); }
@@ -382,47 +378,29 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 /* v1.2: the Play screen fits one screen. The page does not scroll; only the Log or Map tab does. */
 .console.playing { height: 100vh; height: 100dvh; min-height: 540px; padding-block: 6px; display: flex; flex-direction: column; gap: 6px; }
 .console.playing > .savewarn { flex: none; }
-.playshell { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
-.playshell > * { flex: none; }
-.playshell > .tabbody { flex: 1 1 0; min-height: 62px; overflow-y: auto; overscroll-behavior: contain; background: #0f111a; }
 .playshell .scene { min-height: 0; padding: 0; background: #0f111a; color: var(--ink); }
-.playbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 4px 6px; }
-.playbar .place { font-size: 15px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
+.playbar { display: grid; grid-template-columns: auto minmax(64px, 1fr) minmax(0, auto) auto auto; align-items: center; gap: 6px; padding: 4px 6px; }
+.playbar .place { font-size: 14px; font-weight: bold; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
 .playbar .when { font-size: 11px; color: var(--dim); white-space: nowrap; }
 .barbtn { width: 34px; height: 30px; border: 2px solid var(--bezel-hi); border-radius: 6px; background: var(--panel-2); color: var(--ink);
   font: inherit; font-size: 15px; font-weight: bold; cursor: pointer; padding: 0; }
 .barbtn:hover, .barbtn:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
-.playshell .pixelwrap { border-width: 2px; }
-.playshell .pixelscene { height: clamp(80px, 17vh, 230px); object-fit: cover; object-position: 50% 100%; }
-.playshell .sprites { height: 62px; margin: 2px 0; }
 .playshell .sprite { font-size: 46px; }
 .playshell .sprite.small { font-size: 30px; }
 .playshell .scene > .eventbox, .playshell .scene.haspixel > .eventbox { margin: 4px 8px; padding: 4px 8px; font-size: 11.5px; line-height: 1.3; }
-.playshell .hud { grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 6px 10px 4px; }
-.playshell .bar { grid-template-columns: 44px minmax(0, 1fr) 40px; gap: 5px; font-size: 11px; }
-.playshell .bar .track { height: 10px; }
-.playshell .stats { grid-template-columns: repeat(7, auto); gap: 0 6px; font-size: 11px; padding: 0 10px 3px; justify-content: space-between; }
-.playshell .goal { padding: 0 10px; margin-bottom: 5px; font-size: 11.5px; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; border-top: 2px solid #0c0e15; border-bottom: 2px solid #0c0e15; background: #0c0e15; gap: 2px; }
 .tab { font: inherit; font-size: 12px; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase; padding: 6px 0; border: none;
   background: var(--panel); color: var(--dim); cursor: pointer; }
 .tab.on { background: #0f111a; color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
 .tabdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; vertical-align: middle; }
 .tabdot.wary { background: var(--warn); } .tabdot.dangerous { background: var(--bad); }
-.playshell .log { min-height: 0; padding: 6px 10px 8px; }
-.playshell .look { border-top: none; padding: 4px 10px 8px; }
-.playshell .tabbody > div:not([hidden]) { height: 100%; }
-.playshell .look { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
-.playshell .look > * { flex: none; }
-.playshell .look > .minimap { flex: 1 1 0; min-height: 104px; max-height: none; margin: 2px 0; border: none; }
-.playshell .look .nb:empty { display: none; }
+.look .nb:empty { display: none; }
 .playshell .blurb { margin-top: 2px; line-height: 1.4; }
 .playshell .tipstrip, .playshell [data-panel="tip"] { margin: 4px 8px; }
 .playshell .actions { padding: 7px 8px 8px; gap: 6px; }
 .playshell .actions.grid2 .btn { padding: 7px 8px; }
 .playshell .actions.grid2 .btn .hint { font-size: 10.5px; line-height: 1.25; margin-top: 3px;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-@media (min-height: 780px) { .playshell .actions.grid2 .btn .hint { -webkit-line-clamp: 3; } }
 
 /* prep screen: shorter, with the way forward always in reach */
 .prep { gap: 8px; }
@@ -440,11 +418,97 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .prep .mutbtn .meter { height: 5px; margin-top: 3px; }
 .stickybar { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: 1fr 2fr; gap: 8px; padding: 8px 0 4px; margin-top: 2px;
   background: linear-gradient(transparent, var(--panel) 10px); }
-.playshell .stats .stage { color: var(--dim); }
-.playbar .place { font-size: 14px; }
 /* a greyed-out action that spans the row needs one line, not three */
-.playshell .actions.grid2 > .btn:disabled:last-child:nth-child(odd) { padding-block: 5px; }
-.playshell .actions.grid2 > .btn:disabled:last-child:nth-child(odd) .hint { -webkit-line-clamp: 1; }
+.playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled { padding-block: 5px; }
+.playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled .hint { -webkit-line-clamp: 1; }
 .preptabs { border: 2px solid #0c0e15; border-radius: 6px; overflow: hidden; }
 .preppane[hidden] { display: none; }
 .srhead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* v1.3: one screen. The scene fills the space, Health and Hunger sit on its ground, the map in its corner,
+   the result of an action is laid over it, and the details open in sheets over the Play screen. */
+.playshell { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+.playshell > * { flex: none; }
+.playmain { flex: 1 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.playmain > * { flex: none; }
+.playmain > .scene { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border-radius: 6px 6px 0 0; container-type: inline-size; }
+.playmain > .scene > * { flex: none; }
+
+.playbar .where { min-width: 0; line-height: 1.2; }
+.playbar .when { overflow: hidden; text-overflow: ellipsis; }
+.goalpill { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: bold; white-space: nowrap;
+  padding: 3px 7px; border: 2px solid var(--bezel-hi); border-radius: 10px; background: #0f111a; color: var(--accent); }
+.statusbtn { height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border: 2px solid var(--bezel-hi);
+  border-radius: 6px; background: var(--panel-2); color: var(--ink); font: inherit; font-size: 12px; font-weight: bold; cursor: pointer; }
+.statusbtn:hover, .statusbtn:focus-visible, .statusbtn[aria-expanded="true"] { border-color: var(--accent); outline: none; }
+.statusdot { width: 14px; height: 14px; border-radius: 50%; background: var(--good); color: #0c0e15; font-size: 10px; line-height: 14px; text-align: center; }
+.statusbtn.warn { border-color: var(--warn); color: var(--warn); }
+.statusbtn.warn .statusdot { background: var(--warn); }
+.statusbtn.bad { border-color: var(--bad); color: #ff9c9c; }
+.statusbtn.bad .statusdot { background: var(--bad); animation: alertpulse 1s steps(2) infinite; }
+.statusmore { color: var(--dim); font-size: 11px; }
+@keyframes alertpulse { 0% { opacity: 1; } 100% { opacity: 0.35; } }
+@media (max-width: 380px) { .statusmore { display: none; } .goalpill { padding-inline: 5px; } }
+
+.scenestage { position: relative; flex: 1 1 auto; min-height: 96px; min-height: calc(100cqw * 60 / 160); display: flex; flex-direction: column; justify-content: flex-end;
+  overflow: hidden; background: #0f111a; }
+.scenestage > .pixelwrap { flex: none; border: none; }
+.scenestage > .sprites { flex: none; height: 84px; margin: 0 0 26px; }
+.scenebars { position: absolute; left: 4px; right: 4px; bottom: 3px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; z-index: 1; }
+.scenebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; padding: 2px 6px;
+  border-radius: 4px; background: rgba(12, 14, 21, 0.78); font-size: 10px; font-weight: bold; letter-spacing: 0.04em; text-transform: uppercase; }
+.scenebar.hp { color: var(--hp); }
+.scenebar.hun { color: var(--hun); }
+.sbtrack { height: 6px; border-radius: 2px; background: #0c0e15; overflow: hidden; }
+.sbfill { display: block; height: 100%; background: currentColor; transition: width 0.25s steps(8); }
+.sbnum { color: var(--ink); min-width: 2ch; text-align: right; }
+.cornermap { position: absolute; top: 6px; left: 6px; z-index: 1; width: 24%; min-width: 84px; max-width: 128px; padding: 2px;
+  border: 2px solid #0c0e15; border-radius: 6px; background: rgba(15, 17, 26, 0.82); cursor: pointer; line-height: 0; }
+.cornermap:hover, .cornermap:focus-visible { border-color: var(--accent); outline: none; }
+.cornermap .minimap { margin: 0; border: none; background: transparent; max-height: none; pointer-events: none; }
+.cornermap .mlabel { display: none; }
+.cornermap > .tabdot { position: absolute; top: 3px; right: 3px; margin: 0; }
+
+.scenestage > .flashcard { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 3; height: auto; max-height: calc(100% - 12px);
+  padding: 8px 10px; gap: 4px; overflow-y: auto; }
+.flashcard .resultline { font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.flashcard .cardfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.flashcard .cardfoot .cardhint { text-align: left; margin: 0; }
+
+.dock { border-top: 3px solid var(--bezel); background: var(--panel); }
+.dockhead { display: flex; align-items: center; gap: 8px; padding: 4px 10px 0; min-height: 22px; font-size: 11.5px; line-height: 1.3; }
+.dockhint { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.dockhint .why { color: #c0707a; }
+.logbtn { flex: none; }
+.playshell .actions { border-top: none; padding: 6px 8px 8px; }
+.playshell .actions .btn { min-height: 48px; }
+.playshell .actions.grid2 .btn { font-size: 14px; }
+.dockcell { position: relative; display: grid; }
+.dockcell > .btn { width: 100%; }
+.actions.grid2 > .dockcell:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.infobtn { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 26px; height: 26px; padding: 0; border: none;
+  border-radius: 50%; background: transparent; color: var(--dim); font: inherit; font-size: 15px; cursor: pointer; }
+.infobtn:hover, .infobtn:focus-visible, .infobtn[aria-pressed="true"] { color: var(--accent); outline: none; }
+.infobtn:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.actions .endline { margin: 0; }
+.playshell .actions.hascard { display: flex; flex-direction: column; justify-content: flex-end; }
+
+.sheet { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--panel);
+  border: 3px solid var(--bezel); border-radius: 8px; box-shadow: 0 8px 0 #0c0e15; animation: sheetin 0.16s ease-out both; }
+@keyframes sheetin { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: none; } }
+.sheethead { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 2px solid #0c0e15; }
+.sheettitle { margin: 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.sheetbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.sheet .hud { grid-template-columns: 1fr; padding: 10px 12px 8px; }
+.sheet .stats .stage { color: var(--dim); grid-column: 1 / -1; text-transform: capitalize; }
+.sheet .goal { padding: 0 12px 12px; }
+.sheet .look { border-top: none; padding: 8px 12px 12px; }
+.sheet .look > .minimap { max-height: none; }
+.sheet .log { padding: 8px 12px 12px; }
+.alertlist { list-style: none; margin: 10px 12px 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
+.alertlist li.warn { color: var(--warn); }
+.alertlist li.bad { color: #ff9c9c; }
+@media (prefers-reduced-motion: reduce) { .sheet, .statusbtn.bad .statusdot { animation: none; } }
+/* after the grid2 rules, at their specificity: room for the ⓘ, and smaller labels on narrow phones */
+.playshell .actions .dockcell.hasinfo > .btn { padding-right: 32px; }
+@media (max-width: 380px) { .playshell .actions.grid2 .btn { font-size: 12.5px; padding: 8px; } .playshell .actions .dockcell.hasinfo > .btn { padding-right: 30px; } }

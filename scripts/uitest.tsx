@@ -52,9 +52,40 @@ const clickLabel = async (l: string) => {
 const has = (t: string) => document.body.textContent!.includes(t);
 const q1 = (sel: string) => document.querySelector(sel) as HTMLElement | null;
 const savedAccount = () => JSON.parse(localStorage.getItem('species_account_v1') ?? '{}');
-const liveActions = () => (Array.from(document.querySelectorAll('[data-panel="actions"] button')) as HTMLButtonElement[])
+// The action buttons (or the places to travel to). The ⓘ buttons beside them are not actions, so only .btn counts.
+const liveActions = () => (Array.from(document.querySelectorAll('[data-panel="actions"] button.btn')) as HTMLButtonElement[])
   .filter((b) => !b.disabled && !b.textContent!.startsWith('Cancel'));
 const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const key = (k: string) => act(async () => { window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: k, cancelable: true })); });
+// A real tap focuses the button before the click, and the sheets hand focus back to whatever had it.
+const press = async (el: HTMLElement) => { el.focus(); await click(el); };
+const turnNo = () => Number(/Turn (\d+)\//.exec(q1('[data-panel="topbar"] .when')!.textContent!)![1]);
+const placeName = () => q1('[data-panel="topbar"] .place')!.textContent;
+const SHEET_TITLE = { status: 'Status', log: 'Turn log', map: 'Map' } as const;
+type SheetId = keyof typeof SHEET_TITLE;
+const sheetOpen = (id?: SheetId) => q1(id ? `[role="dialog"][data-sheet="${id}"]` : '[role="dialog"][data-sheet]');
+const sheetOpener = (id: SheetId) => q1(id === 'status' ? '[data-panel="status"]' : id === 'map' ? '.cornermap' : '.logbtn')!;
+const openSheet = async (id: SheetId) => {
+  await press(sheetOpener(id));
+  if (!sheetOpen(id)) throw new Error(`the ${id} sheet did not open`);
+};
+const closeSheet = async (id: SheetId) => {
+  await clickLabel(`Close ${SHEET_TITLE[id]}`);
+  if (sheetOpen()) throw new Error(`the ${id} sheet did not close`);
+};
+/** True while the result card shows how the life ended: the dock then says Continue, with no turn to go to. */
+const lifeOverCard = () => !!q1('.flashcard') && q1('[data-panel="actions"] button')?.textContent === 'Continue';
+/** Tap cards away and take random actions until the life is over. */
+const playToEnd = async (max = 300) => {
+  let n = 0;
+  while (!has('Your legacy') && n++ < max) {
+    const card = q1('.flashcard');
+    if (card) { await click(card); continue; }
+    const live = liveActions();
+    if (!live.length) throw new Error('no live actions');
+    await click(live[Math.floor(Math.random() * live.length)]);
+  }
+};
 
 // prep stat bars: segments, notch, tap to set, refund and spend colours, locked segments, keys, minus and plus
 const exerciseStatBars = async () => {
@@ -188,16 +219,20 @@ for (const species of ['Field Mouse', 'Deer']) {
     const t = document.body.textContent!;
     if (!t.includes('Hunger')) throw new Error('Hunger bar missing');
     if (/Satiety|Heirloom|standing/i.test(t)) throw new Error('old wording on the play screen');
-    const hun = document.querySelector('.bar.hun .num')?.textContent ?? '';
-    if (!/^\d+\/100$/.test(hun)) throw new Error('bad hunger bar: ' + hun);
+    // Hunger on the scene's ground, and as a full meter in the Status sheet
+    const sceneHun = q1('[data-panel="scene-bars"] .scenebar.hun[role="meter"]');
+    if (!sceneHun || !/^\d+$/.test(sceneHun.getAttribute('aria-valuenow') ?? '')) throw new Error('bad Hunger bar on the scene');
+    await openSheet('status');
+    const hun = document.querySelector('[data-sheet="status"] .bar.hun .num')?.textContent ?? '';
+    if (hun !== `${sceneHun.getAttribute('aria-valuenow')}/100`) throw new Error('bad hunger bar in the Status sheet: ' + hun);
+    await closeSheet('status');
   }
   let steps = 0;
   while (steps++ < 200) {
     const fl = document.querySelector('.flashcard') as HTMLElement | null;
     if (fl) { flashes++; await click(fl); continue; }
     if (document.body.textContent!.includes('Your legacy')) break;
-    const acts = Array.from(document.querySelectorAll('.actions button')) as HTMLButtonElement[];
-    const live = acts.filter((b) => !b.disabled && !b.textContent!.startsWith('Cancel'));
+    const live = liveActions();
     if (!live.length) throw new Error('no live actions');
     await click(live[Math.floor(Math.random() * live.length)]);
   }
@@ -213,54 +248,76 @@ await clickText('Codex'); console.log('codex ok'); await clickText('Back');
 await clickText('Account'); console.log('account ok'); await clickText('Back');
 console.log('flash screens seen:', flashes);
 
-// flashcard: the result of each action sits in the Actions panel, then fades up into the Turn log
+// flashcard: the result of each action is laid over the scene, the dock offers Continue, then it fades up into the Turn log
 {
-  const q = (sel: string) => document.querySelector(sel) as HTMLElement | null;
-  const turnText = () => q('[data-panel="environment"] .when')!.textContent!;
-  const turnNo = () => Number(/Turn (\d+)\//.exec(turnText())![1]);
-  const live = () => (Array.from(document.querySelectorAll('[data-panel="actions"] button')) as HTMLButtonElement[])
-    .filter((b) => !b.disabled && !b.textContent!.startsWith('Cancel'));
-  const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
-  const key = (k: string) => act(async () => { window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: k })); });
+  const live = liveActions;
 
   await clickText('Begin');
   await clickText('Field Mouse');
   await clickText('Be born');
   await clickText('Into the wild');
-  for (const panel of ['environment', 'turn-log', 'meters', 'surroundings', 'actions']) {
-    if (!q(`[data-panel="${panel}"]`)) throw new Error('missing panel: ' + panel);
+  for (const panel of ['topbar', 'status', 'environment', 'scene-bars', 'cornermap', 'actions']) {
+    if (!q1(`[data-panel="${panel}"]`)) throw new Error('missing panel: ' + panel);
+  }
+  // the details wait in sheets, so none of them is on the screen until it is opened
+  for (const panel of ['turn-log', 'meters', 'surroundings', 'minimap']) {
+    if (q1(`[data-panel="${panel}"]`)) throw new Error(`${panel} should live in a sheet, not on the Play screen`);
   }
   if (turnNo() !== 1) throw new Error('should start on turn 1');
   await click(live()[0]);
-  if (!q('.flashcard')) throw new Error('flashcard missing after an action');
-  if (q('[data-panel="actions"] > button')) throw new Error('buttons should be hidden under the card');
-  if (q('[data-panel="actions"]')!.style.minHeight !== '300px') throw new Error('card must keep at least the Actions panel height');
-  if (turnNo() !== 1) throw new Error('Environment panel should hold the old turn while the card is up');
-  await key('Enter');
-  if (q('.flashcard')) throw new Error('Enter should dismiss the card');
-  if (turnNo() !== 2) throw new Error('new turn should show once the card is gone');
+  const card = q1('.flashcard');
+  if (!card || card.getAttribute('data-panel') !== 'result') throw new Error('flashcard missing after an action');
+  if (!card.closest('[data-panel="environment"]') || card.closest('[data-panel="actions"]')) throw new Error('the card belongs over the scene, not in the actions');
+  if (!card.querySelector('.flashtitle')?.textContent || !card.querySelector('.resultline')?.textContent) throw new Error('the card needs a title and a result line');
+  if (!card.querySelector('.chips .chip')) throw new Error('the card needs its stat-change chips');
+  if (!Array.from(card.querySelectorAll('button')).some((b) => b.textContent === 'Details')) throw new Error('the card needs a Details link');
   {
-    const log = q('[data-panel="turn-log"]')!.textContent!;
+    const dock = q1('[data-panel="actions"]')!;
+    const btns = Array.from(dock.querySelectorAll('button'));
+    if (dock.querySelector('.dockcell') || btns.length !== 1 || btns[0].textContent !== 'Continue to turn 2')
+      throw new Error('under the card the dock should offer only "Continue to turn 2": ' + dock.textContent);
+    if (dock.style.minHeight !== '300px') throw new Error('card must keep at least the Actions panel height');
+  }
+  if (turnNo() !== 1) throw new Error('the top bar should hold the old turn while the card is up');
+  await key('Enter');
+  if (q1('.flashcard')) throw new Error('Enter should dismiss the card');
+  if (turnNo() !== 2) throw new Error('new turn should show once the card is gone');
+  if (!q1('[data-panel="actions"] .dockcell') || q1('[data-panel="actions"]')!.style.minHeight) throw new Error('the actions should come back at their own height');
+  {
+    await openSheet('log');
+    const log = q1('[data-sheet="log"] [data-panel="turn-log"]')!.textContent!;
     const now = log.indexOf('Turn 2 begins');
     const prev = log.indexOf('Turn 1:');
     if (now < 0 || prev < 0 || now > prev) throw new Error('Turn log should list the newest turn first: ' + log.slice(0, 200));
+    await closeSheet('log');
+  }
+  // Space and Esc dismiss a card as well, and so does the dock's Continue button
+  for (const how of [' ', 'Escape', 'button']) {
+    if (has('Your legacy')) break;
+    const before = turnNo();
+    await click(live()[0]);
+    if (!q1('.flashcard')) throw new Error('no card');
+    if (lifeOverCard()) { await click(q1('.flashcard')!); break; }
+    if (how === 'button') await clickText(`Continue to turn ${before + 1}`);
+    else await key(how);
+    if (q1('.flashcard') || turnNo() !== before + 1) throw new Error(`"${how === ' ' ? 'Space' : how}" should dismiss the card`);
   }
 
   // a quiet card fades up by itself
   let auto = false;
   for (let i = 0; i < 40 && !auto; i++) {
-    if (document.body.textContent!.includes('Your legacy')) break;
+    if (has('Your legacy')) break;
     await click(live()[0]);
-    const card = q('.flashcard');
+    const card = q1('.flashcard');
     if (!card) throw new Error('no card');
     if (card.classList.contains('plain')) {
       await wait(1400);
-      if (q('.flashcard')) throw new Error('quiet card should fade up by itself');
+      if (q1('.flashcard')) throw new Error('quiet card should fade up by itself');
       auto = true;
     } else {
       if (!card.textContent!.includes('Tap or press Enter')) throw new Error('held card needs a continue hint');
       await wait(1400);
-      if (!q('.flashcard')) throw new Error('a hurt, threat or ending card must wait for you');
+      if (!q1('.flashcard')) throw new Error('a hurt, threat or ending card must wait for you');
       await click(card);
     }
   }
@@ -268,44 +325,41 @@ console.log('flash screens seen:', flashes);
   console.log('auto fade ok');
 
   // a number key skips a card (and, after a calm turn, also picks that action), never more than one extra turn
-  if (!document.body.textContent!.includes('Your legacy')) {
+  if (!has('Your legacy')) {
     let before = -1;
     for (let i = 0; i < 40; i++) {
-      if (document.body.textContent!.includes('Your legacy')) break;
-      if (q('.flashcard')) { await click(q('.flashcard')!); continue; }
+      if (has('Your legacy')) break;
+      if (q1('.flashcard')) { await click(q1('.flashcard')!); continue; }
       before = turnNo();
       await click(live()[0]);
-      if (q('.flashcard')) break;
+      if (q1('.flashcard')) break;
     }
-    if (q('.flashcard')) {
+    if (q1('.flashcard')) {
       await key('1');
       await wait(30);
-      const gained = turnNo() - before;
-      if (q('.flashcard') && !q('.flashcard')!.classList.contains('plain') && gained < 1) throw new Error('number key should skip the card');
+      // the card is gone and at most one more action was taken, whose own card (if any) still shows that turn
+      if (!has('Your legacy') && turnNo() !== before + 1) throw new Error(`number key should skip the card and take at most one more turn: ${before} -> ${turnNo()}`);
       console.log('number key ok');
     }
-    while (q('.flashcard')) await click(q('.flashcard')!);
+    while (q1('.flashcard')) await click(q1('.flashcard')!);
   }
 
   // with motion allowed the card fades up into the log before the buttons come back
   g.__reduceMotion = false;
-  if (!document.body.textContent!.includes('Your legacy')) {
+  if (!has('Your legacy')) {
     await click(live()[0]);
-    const card = q('.flashcard')!;
+    const card = q1('.flashcard')!;
     await click(card);
-    if (!q('.flashcard.leaving')) throw new Error('card should fade up when motion is allowed');
+    if (!q1('.flashcard.leaving')) throw new Error('card should fade up when motion is allowed');
     await wait(500);
-    if (q('.flashcard')) throw new Error('card should be gone after fading up');
+    if (q1('.flashcard')) throw new Error('card should be gone after fading up');
     console.log('fade-up ok');
   }
   g.__reduceMotion = true;
   console.log('flashcard ok');
-  while (!document.body.textContent!.includes('Your legacy')) {
-    if (q('.flashcard')) { await click(q('.flashcard')!); continue; }
-    await click(live()[Math.floor(Math.random() * live().length)]);
-  }
+  await playToEnd();
   await clickText('Your legacy');
-  if (q('.flash') && document.body.textContent!.includes('New species')) await clickText('Continue');
+  if (q1('.flash') && has('New species')) await clickText('Continue');
   await clickText('Main menu');
 }
 
@@ -343,7 +397,7 @@ console.log('flash screens seen:', flashes);
 
   // first turn tip, then Got it
   if (!q1('[data-panel="tip"]') || !has('Hunger, Energy and Safety change as time passes')) throw new Error('first-turn tip missing');
-  if (q1('[data-panel="actions"] .flashcard')) throw new Error('a tip must never cover the buttons');
+  if (q1('[data-panel="actions"] [data-panel="tip"]') || !q1('[data-panel="actions"] .dockcell button.btn')) throw new Error('a tip must never cover the buttons');
   if (!q1('[data-panel="tip"] button[aria-label="How to play"]')) throw new Error('tip needs a ? button that opens How to play');
   await clickText('Got it');
   // another tip may follow at once (a predator or a low meter on the very first turn), so check this one is gone
@@ -431,14 +485,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Begin');
   await clickText('Skip');
   await clickText('Into the wild');
-  let n = 0;
-  while (n++ < 300) {
-    const fl = document.querySelector('.flashcard') as HTMLElement | null;
-    if (fl) { await click(fl); continue; }
-    if (document.body.textContent!.includes('Your legacy')) break;
-    const live = (Array.from(document.querySelectorAll('.actions button')) as HTMLButtonElement[]).filter((b) => !b.disabled && !b.textContent!.startsWith('Cancel'));
-    await click(live[Math.floor(Math.random() * live.length)]);
-  }
+  await playToEnd();
   await clickText('Your legacy');
   const t = document.body.textContent!;
   if (!document.querySelector('.flash') || !t.includes('New species: Wolf') || !t.includes('You won a run as a deer')) throw new Error('unlock flash missing: ' + t.slice(0, 200));
@@ -468,15 +515,24 @@ console.log('flash screens seen:', flashes);
   if (!has('Live one life')) throw new Error('How to play should return to the menu');
   if (buttons().some((b) => b.textContent === 'Erase save')) throw new Error('Erase save belongs in Settings, not the menu');
 
-  // minimap: every place drawn, fog on far places, tap a neighbour to travel
+  // minimap: every place drawn, fog on far places, a small copy in the scene's corner, tap a neighbour in the Map sheet to travel
   await clickText('Begin');
   await clickText('Field Mouse');
   await clickText('Be born');
   await clickText('Into the wild');
-  const nodes = () => Array.from(document.querySelectorAll('[data-panel="minimap"] [data-node]')) as HTMLElement[];
+  {
+    const corner = Array.from(document.querySelectorAll('[data-panel="cornermap"] [data-node]'));
+    if (corner.length !== 8) throw new Error('the corner map should draw all eight places, got ' + corner.length);
+    if (q1('[data-panel="cornermap"] .mnode.go')) throw new Error('the corner map only opens the map; travel happens in the Map sheet');
+    if (!q1('[data-panel="cornermap"]')!.closest('button.cornermap')!.closest('[data-panel="environment"]')) throw new Error('the corner map belongs on the scene');
+  }
+  await openSheet('map');
+  const nodes = () => Array.from(document.querySelectorAll('[data-sheet="map"] [data-panel="minimap"] [data-node]')) as HTMLElement[];
   if (nodes().length !== 8) throw new Error('minimap should draw all eight places, got ' + nodes().length);
   if (!nodes().some((n) => n.getAttribute('data-known') === 'false')) throw new Error('a fresh mouse should see fog on the minimap');
   if (document.querySelectorAll('[data-panel="minimap"] .mnode.here').length !== 1) throw new Error('minimap needs one "you are here" marker');
+  if (!q1('[data-sheet="map"] [data-panel="surroundings"]')!.textContent!.includes('Sight: tier')) throw new Error('the Map sheet should hold the surroundings');
+  await closeSheet('map');
   if (!q1('[data-panel="actions"]')!.classList.contains('grid2')) throw new Error('actions should default to the two-column grid');
   {
     let moved = false;
@@ -484,15 +540,18 @@ console.log('flash screens seen:', flashes);
       const card = q1('.flashcard');
       if (card) { await click(card); continue; }
       if (has('Your legacy')) break;
-      const go = document.querySelector('[data-panel="minimap"] .mnode.go') as HTMLElement | null;
+      await openSheet('map');
+      const go = document.querySelector('[data-sheet="map"] [data-panel="minimap"] .mnode.go') as HTMLElement | null;
       if (go) {
-        const place = () => q1('[data-panel="environment"] .place')!.textContent;
         const dest = go.getAttribute('aria-label')!.replace('Travel to ', '');
         await click(go);
+        if (sheetOpen()) throw new Error('travelling from the Map sheet should close it');
         if (q1('.flashcard')) await click(q1('.flashcard')!);
-        if (place() !== dest) throw new Error(`tapping ${dest} on the minimap should travel there, at ${place()}`);
+        if (placeName() !== dest) throw new Error(`tapping ${dest} on the minimap should travel there, at ${placeName()}`);
         moved = true;
       } else {
+        // no travel this turn (a threat, or too tired): the map still opens, but nothing on it can be tapped
+        await closeSheet('map');
         await click(liveActions()[0]);
       }
     }
@@ -500,14 +559,11 @@ console.log('flash screens seen:', flashes);
   }
   await clickLabel('Guide');
   await clickText('Back to my life');
-  // one screen: the Log and the Map share a tab area, the page footer and the old bottom buttons are gone
+  // one screen: no tabs, no page footer and no old bottom buttons; the details wait in sheets
   if (!q1('.console.playing .playshell')) throw new Error('the Play screen should be the one-screen shell');
   if (has('Send feedback') || q1('.playfoot')) throw new Error('the Play screen should not carry the page footer or bottom buttons');
-  const pane = (panel: string) => q1(`[data-panel="${panel}"]`)!.parentElement as HTMLElement;
-  if (pane('turn-log').hidden || !pane('surroundings').hidden) throw new Error('the Log tab should be showing first');
-  await clickText('Map');
-  if (!pane('turn-log').hidden || pane('surroundings').hidden) throw new Error('the Map tab should swap the Log for the map');
-  await clickText('Log');
+  if (q1('.playshell .tab')) throw new Error('the Log and Map tabs are gone; they open as sheets');
+  if (sheetOpen() || q1('[data-panel="turn-log"]') || q1('[data-panel="surroundings"]')) throw new Error('no sheet should be open on return from How to play');
   if (!q1('[data-panel="actions"]')) throw new Error('How to play should return to the life in progress');
   await clickLabel('Menu');
 
@@ -584,7 +640,10 @@ console.log('flash screens seen:', flashes);
   await clickText('Into the wild');
   if (!q1('[data-scene="pixel"] canvas') || q1('[data-scene="classic"]')) throw new Error('the pixel scene should be the default');
   if (blits < 1) throw new Error('the pixel scene never drew anything');
-  if (!q1('.ptag.you')!.textContent!.includes('Deer')) throw new Error('the player name tag is missing');
+  if (q1('.ptag.you')?.textContent !== 'You') throw new Error('the player name tag is missing');
+  if (!q1('[data-scene="pixel"] canvas')!.getAttribute('aria-label')!.includes('You, a Deer')) throw new Error('the scene should say which animal you are');
+  if (!q1('[data-scene="pixel"]')!.closest('[data-panel="environment"]')!.querySelector('[data-panel="scene-bars"] .scenebar.hp'))
+    throw new Error('the Health bar should sit on the pixel scene too');
   await clickLabel('Menu');
   await clickText('Settings');
   await clickText('Classic view');
@@ -599,6 +658,195 @@ console.log('flash screens seen:', flashes);
   await clickText('Begin'); await clickText('Field Mouse'); await clickText('Be born'); await clickText('Into the wild');
   if (!q1('[data-scene="classic"]')) throw new Error('no canvas should mean the Classic scene');
   console.log('v1.1 pixel scene and credit ok');
+}
+// v1.3: one screen per turn. The Status button, the goal pill, the sheets and their focus, the ⓘ hints, threat hints, Details.
+// These lives are seeded, so their dice are fixed and every check is the same on every run.
+{
+  const { createAccount, getView, meterAlerts, rollBirth, startRun } = await import('../src/engine');
+  type Run = ReturnType<typeof startRun>['run'];
+  const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
+  // a young mouse in a calm turn: Forage, Rest and Travel are open, and the nest is greyed out until it is grown
+  const mouse: Run = { ...startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
+  const resume = async (run: Run) => {
+    await remount({ species_account_v1: JSON.stringify(played), species_run_v1: JSON.stringify(run) });
+    await clickText('Continue your life');
+    if (!q1('.playshell')) throw new Error('the seeded life did not load');
+  };
+  const statusBtn = () => q1('[data-panel="status"]') as HTMLButtonElement;
+  const actionBtn = (label: string) => Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > button.btn'))
+    .find((b) => b.textContent!.includes(label)) as HTMLButtonElement;
+  const dockHint = () => q1('.dockhint')!.textContent!;
+  const info = (label: string) => q1(`button.infobtn[aria-label="About ${label}"]`) as HTMLButtonElement;
+
+  // the Status button names the most urgent meter, as meterAlerts ranks them, and its class carries the level
+  const statusCases: { name: string; run: Run; label: string; level: string; more?: number }[] = [
+    { name: 'full meters', run: { ...mouse, satiety: 80, energy: 80, safety: 80 }, label: 'Status', level: 'ok' },
+    { name: 'a little hungry', run: { ...mouse, satiety: 20 }, label: 'Hungry', level: 'warn' },
+    { name: 'starving', run: { ...mouse, satiety: 10 }, label: 'Hungry', level: 'bad' },
+    { name: 'badly hurt', run: { ...mouse, hp: 1 }, label: 'Hurt', level: 'bad' },
+    { name: 'hungry and exhausted', run: { ...mouse, satiety: 20, energy: 5 }, label: 'Tired', level: 'bad', more: 1 },
+    { name: 'exposed', run: { ...mouse, satiety: 80, energy: 80, safety: 20 }, label: 'Exposed', level: 'warn' },
+  ];
+  for (const c of statusCases) {
+    await resume(c.run);
+    const view = getView(c.run);
+    const alerts = meterAlerts(view);
+    const btn = statusBtn();
+    if ((alerts[0]?.label ?? 'Status') !== c.label) throw new Error(`test case "${c.name}" disagrees with meterAlerts: ${JSON.stringify(alerts)}`);
+    if (btn.querySelector('.statuslabel')!.textContent !== c.label) throw new Error(`${c.name}: Status button should say ${c.label}, says ${btn.textContent}`);
+    if (!btn.classList.contains(c.level)) throw new Error(`${c.name}: Status button should carry the ${c.level} class: ${btn.className}`);
+    if ((btn.querySelector('.statusmore')?.textContent ?? '') !== (c.more ? `+${c.more}` : '')) throw new Error(`${c.name}: wrong count of other warnings`);
+    const spoken = alerts.length ? `Status: ${alerts.map((a) => a.label).join(', ')}` : 'Status: all meters fine';
+    if (btn.getAttribute('aria-label') !== spoken) throw new Error(`${c.name}: Status button should be read as "${spoken}"`);
+    // the scene bars show the same Health and Hunger
+    const hp = q1('[data-panel="scene-bars"] .scenebar.hp')!;
+    const hun = q1('[data-panel="scene-bars"] .scenebar.hun')!;
+    if (hp.getAttribute('aria-valuenow') !== String(view.hp) || hp.getAttribute('aria-valuemax') !== String(view.maxHp)) throw new Error(`${c.name}: Health bar on the scene is off`);
+    if (hun.getAttribute('aria-valuenow') !== String(100 - view.satiety)) throw new Error(`${c.name}: Hunger bar on the scene is off`);
+    // the Status sheet lists the same warnings, each with its advice
+    await openSheet('status');
+    const items = Array.from(document.querySelectorAll('[data-sheet="status"] .alertlist li'));
+    if (items.length !== alerts.length || items.some((li, i) => !li.classList.contains(alerts[i].level) || !li.textContent!.startsWith(alerts[i].label + ':')))
+      throw new Error(`${c.name}: the Status sheet should list the warnings in order`);
+    await closeSheet('status');
+  }
+  console.log('status button ok');
+
+  // the goal pill: the short counter, with the whole goal one hover or screen-reader read away
+  await resume({ ...mouse, litters: 1 });
+  {
+    const pill = q1('[data-panel="topbar"] .goalpill')!;
+    const short = pill.querySelector('[aria-hidden="true"]')?.textContent;
+    if (short !== 'Litters 1/2') throw new Error('mouse goal pill should read "Litters 1/2", got ' + short);
+    const whole = `Goal: ${getView({ ...mouse, litters: 1 }).goalLine}`;
+    if (pill.querySelector('.srhead')?.textContent !== whole) throw new Error('screen readers should hear the whole goal');
+    if (pill.getAttribute('title') !== getView({ ...mouse, litters: 1 }).goalLine) throw new Error('the goal pill should show the whole goal on hover');
+  }
+  {
+    const deer: Run = { ...startRun(createAccount(), 'deer', {}, [], rollBirth('deer', 4), 92).run, rank: 3, herd: 7 };
+    await resume(deer);
+    const short = q1('.goalpill [aria-hidden="true"]')!.textContent;
+    if (short !== 'Rank 3 · Herd 7/8') throw new Error('deer goal pill wrong: ' + short);
+  }
+  console.log('goal pill ok');
+
+  // each sheet opens from its button, takes focus, and closes by its close button or Esc, handing focus back
+  await resume(mouse);
+  for (const id of ['status', 'log', 'map'] as const) {
+    const opener = sheetOpener(id);
+    for (const how of ['close button', 'Escape'] as const) {
+      await openSheet(id);
+      const sheet = sheetOpen(id)!;
+      if (sheet.getAttribute('aria-modal') !== 'true') throw new Error(`the ${id} sheet should be a modal dialog`);
+      const title = document.getElementById(sheet.getAttribute('aria-labelledby')!)?.textContent;
+      if (title !== SHEET_TITLE[id]) throw new Error(`the ${id} sheet should be titled ${SHEET_TITLE[id]}, got ${title}`);
+      if (document.activeElement?.getAttribute('aria-label') !== `Close ${SHEET_TITLE[id]}`) throw new Error(`focus should move into the ${id} sheet`);
+      if (id === 'status' && statusBtn().getAttribute('aria-expanded') !== 'true') throw new Error('the Status button should say its sheet is open');
+      if (how === 'Escape') await key('Escape');
+      else await closeSheet(id);
+      if (sheetOpen()) throw new Error(`${how} should close the ${id} sheet`);
+      if (document.activeElement !== opener) throw new Error(`closing the ${id} sheet by ${how} should hand focus back to its button`);
+    }
+  }
+  if (statusBtn().getAttribute('aria-expanded') !== 'false') throw new Error('the Status button should say its sheet is closed');
+  for (const [id, panel] of [['status', 'meters'], ['log', 'turn-log'], ['map', 'surroundings']] as const) {
+    await openSheet(id);
+    if (!q1(`[data-sheet="${id}"] [data-panel="${panel}"]`)) throw new Error(`the ${id} sheet should hold the ${panel} panel`);
+    // the Status button and the Log button open and close their own sheet
+    if (id !== 'map') await press(sheetOpener(id));
+    else await closeSheet(id);
+    if (sheetOpen()) throw new Error(`a second tap on its button should close the ${id} sheet`);
+  }
+  {
+    await openSheet('status');
+    const meters = q1('[data-sheet="status"] [data-panel="meters"]')!.textContent!;
+    for (const w of ['Health', 'Hunger', 'Energy', 'Safety', 'Goal: Litters weaned: 0/2']) if (!meters.includes(w)) throw new Error('Status sheet missing: ' + w);
+    await closeSheet('status');
+  }
+
+  // while a sheet is open, only Esc reaches the game: number keys, Enter and Space do nothing behind it
+  for (const id of ['status', 'log', 'map'] as const) {
+    await openSheet(id);
+    for (const k of ['1', '2', 'Enter', ' ']) await key(k);
+    if (!sheetOpen(id) || q1('.flashcard') || turnNo() !== 1) throw new Error(`keys must do nothing while the ${id} sheet is open`);
+    await key('Escape');
+  }
+  // sheets always show the newest turn, so opening one takes the result card away first
+  await click(actionBtn('Rest'));
+  if (!q1('.flashcard.plain')) throw new Error('resting on a calm turn should give a quiet card');
+  await openSheet('map');
+  if (q1('.flashcard') || turnNo() !== 2) throw new Error('opening a sheet should dismiss the card and show the new turn');
+  await key('Escape');
+  if (sheetOpen() || document.activeElement !== sheetOpener('map')) throw new Error('Esc should close the sheet and hand focus back to the map');
+  // Details on the card opens the log; the card goes away with it, so focus comes back to the Log button
+  await click(actionBtn('Rest'));
+  await press(Array.from(q1('.flashcard')!.querySelectorAll('button')).find((b) => b.textContent === 'Details')!);
+  if (!sheetOpen('log') || q1('.flashcard')) throw new Error('Details should open the log in place of the card');
+  await key('Escape');
+  if (document.activeElement !== q1('.logbtn')) throw new Error('closing the log opened from Details should hand focus to the Log button');
+  console.log('sheets ok');
+
+  // calm turn: hints sit behind ⓘ buttons and show in the line above the actions; a greyed-out action still says why
+  await resume(mouse);
+  {
+    const view = getView(mouse);
+    const withHint = view.actions.filter((a) => a.hint);
+    if (document.querySelectorAll('[data-panel="actions"] .infobtn').length !== withHint.length) throw new Error('every action with a hint needs an ⓘ button');
+    for (const a of view.actions) {
+      const btn = actionBtn(a.label);
+      const hint = btn.querySelector('.hint')?.textContent ?? '';
+      if (a.disabled ? !hint.includes(a.disabled) : hint) throw new Error(`calm turn: ${a.label} should ${a.disabled ? 'say why it is greyed out' : 'keep its hint behind ⓘ'}`);
+    }
+    if (!dockHint().includes('Tap ⓘ')) throw new Error('the hint line should point at the ⓘ buttons');
+    const rest = view.actions.find((a) => a.id === 'rest')!;
+    const forage = view.actions.find((a) => a.id === 'forage')!;
+    const breed = view.actions.find((a) => a.id === 'breed')!;
+    await click(info(rest.label));
+    if (info(rest.label).getAttribute('aria-pressed') !== 'true' || dockHint() !== `${rest.label}: ${rest.hint}`) throw new Error('ⓘ should show the hint above the actions: ' + dockHint());
+    await click(info(forage.label));
+    if (info(rest.label).getAttribute('aria-pressed') !== 'false' || !dockHint().startsWith(`${forage.label}: ${forage.hint}`)) throw new Error('another ⓘ should swap the hint');
+    await click(info(forage.label));
+    if (info(forage.label).getAttribute('aria-pressed') !== 'false' || !dockHint().includes('Tap ⓘ')) throw new Error('a second tap on ⓘ should hide the hint');
+    await click(info(breed.label));
+    if (!dockHint().includes(breed.hint!) || !dockHint().includes(breed.disabled!)) throw new Error('ⓘ on a greyed-out action should give its hint and why');
+    await key('Escape');
+    if (!dockHint().includes('Tap ⓘ')) throw new Error('Esc should hide the hint');
+    // a new turn starts with no hint showing
+    await click(info(rest.label));
+    await click(actionBtn(rest.label));
+    await key('Enter');
+    if (turnNo() !== 2 || document.querySelector('.infobtn[aria-pressed="true"]') || !dockHint().includes('Tap ⓘ')) throw new Error('a new turn should start with every hint hidden');
+  }
+  // threat: every hint is on its button, because the odds are the choice, and there are no ⓘ buttons
+  {
+    const threatened: Run = { ...mouse, event: { id: 'fox_stalk', name: 'Fox on the Prowl', text: 'A fox.', kind: 'threat', pred: 'fox' } };
+    await resume(threatened);
+    const view = getView(threatened);
+    if (q1('[data-panel="actions"] .infobtn')) throw new Error('no ⓘ buttons during a threat');
+    for (const a of view.actions) {
+      if (!a.hint) continue;
+      if (!actionBtn(a.label).querySelector('.hint')!.textContent!.includes(a.hint)) throw new Error(`during a threat ${a.label} should show "${a.hint}" on its button`);
+    }
+    if (dockHint()) throw new Error('the hint line should be empty during a threat: ' + dockHint());
+  }
+  console.log('action hints ok');
+
+  // Details on the card takes the card away and opens the Log on the turn that just began
+  await resume(mouse);
+  await click(actionBtn('Forage'));
+  {
+    const details = Array.from(q1('.flashcard')!.querySelectorAll('button')).find((b) => b.textContent === 'Details')!;
+    await press(details);
+    if (q1('.flashcard')) throw new Error('Details should dismiss the card');
+    if (!sheetOpen('log')) throw new Error('Details should open the Log');
+    if (document.activeElement?.getAttribute('aria-label') !== 'Close Turn log') throw new Error('focus should move into the Log');
+    const log = q1('[data-sheet="log"] [data-panel="turn-log"]')!.textContent!;
+    const now = log.indexOf('Turn 2 begins');
+    if (now < 0 || now > log.indexOf('Turn 1:')) throw new Error('the Log opened from Details should start with the newest turn: ' + log.slice(0, 200));
+    await key('Escape');
+    if (sheetOpen() || turnNo() !== 2 || !q1('[data-panel="actions"] .dockcell')) throw new Error('closing the Log should leave the new turn ready to play');
+  }
+  console.log('details ok');
 }
 console.log('UI smoke test passed');
 process.exit(0);

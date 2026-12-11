@@ -1,3 +1,4 @@
+import { meterAlerts } from './alerts';
 import { SEASON_LEN } from './data';
 import type { Coaching, RunState, RunView, SpeciesId, TipId } from './types';
 
@@ -23,7 +24,7 @@ export function triggeredTips(c: TipContext): TipId[] {
   const out: TipId[] = [];
   const has = (t: TipId) => out.push(t);
   if (run.turnsTaken === 0 && !run.ended) has('first_turn');
-  if (!run.ended && (view.satiety < 30 || view.energy < 25 || view.hp * 3 <= view.maxHp)) has('meter_low');
+  if (!run.ended && meterAlerts(view).some((a) => a.meter !== 'safety')) has('meter_low');
   if (!run.ended && run.event?.kind === 'threat' && run.event.pred) has('predator');
   if (!run.ended && rep && rep.turn > 0 && /^(Travel|Lead the herd|Follow the herd)/.test(rep.action)) has('travel');
   if (!run.ended && rep && rep.turn > 0 && rep.afterArrival.hp < rep.before.hp) has('hurt');
@@ -41,7 +42,7 @@ export function tipText(id: TipId, c: TipContext): string {
   const { run, view } = c;
   switch (id) {
     case 'first_turn':
-      return 'Hunger, Energy and Safety change as time passes. I need to watch all three.';
+      return 'Hunger, Energy and Safety change as time passes. The Status button at the top warns me when one runs low.';
     case 'meter_low':
       return 'I am running low. Eat or rest before it gets worse.';
     case 'predator':

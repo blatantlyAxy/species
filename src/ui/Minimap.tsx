@@ -7,10 +7,10 @@ const py = (y: number) => 6 + (y / 100) * (H - 18);
 const px = (x: number) => 8 + (x / 100) * 84;
 
 /** The world as dots and paths. Tap a neighbouring place to travel there. Fog hides what you cannot see yet. */
-export function Minimap(p: { map: RunView['map']; emoji: string; canTravel: boolean; onTravel: (id: string) => void }) {
+export function Minimap(p: { map: RunView['map']; emoji: string; canTravel: boolean; onTravel: (id: string) => void; panel?: string }) {
   const byId = Object.fromEntries(p.map.nodes.map((n) => [n.id, n]));
   return (
-    <svg className="minimap" viewBox={`0 0 100 ${H}`} role="group" aria-label="Map of nearby places" data-panel="minimap">
+    <svg className="minimap" viewBox={`0 0 100 ${H}`} role="group" aria-label="Map of nearby places" data-panel={p.panel ?? 'minimap'}>
       {p.map.paths.map(([a, b]) => {
         const A = byId[a]; const B = byId[b];
         const lit = (A.here || B.here);

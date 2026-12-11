@@ -1,6 +1,6 @@
 # Species: glossary
 
-Every in-game term, what it means, and how it works in the current build (v0.7.0).
+Every in-game term, what it means, and how it works in the current build (v1.3.0).
 The engine code is the source of truth. Items marked **Planned** are in the design doc but not built yet.
 
 When you add a feature that introduces a new term, add it here in the same change.
@@ -63,27 +63,40 @@ When you add a feature that introduces a new term, add it here in the same chang
 
 **Maximum age** — The turn at which a run ends in old age: mouse 32, deer 40, wolf 40.
 
-**Turn report** — The summary of one turn: what your action did, what changed when the next turn began, and a **NEW THIS TURN** tag on the new event. It is shown twice: first as the [flashcard](#the-play-screen), then in the Turn log.
+**Turn report** — The summary of one turn: what your action did, what changed when the next turn began, and a **NEW THIS TURN** tag on the new event. The [flashcard](#the-play-screen) shows the short version (one line and the meter chips). The whole report is in the Turn log.
 
 ---
 
 ## The Play screen
 
-One screen, five **panels**. "Screen" is kept for whole screens (menu, prep, birth, play, debrief); the parts of the Play screen are panels.
+One screen that never scrolls, with everything important for the turn on it (since v1.3.0). "Screen" is kept for whole screens (menu, prep, birth, play, debrief); the parts of the Play screen are **panels**. Three panels are always on show; the other three open in [sheets](#the-play-screen) when you ask for them.
 
-| Panel | What it holds |
-|---|---|
-| **Environment panel** | Top. Season, turn and life stage, the place and its blurb, the animal sprites, and the current event (with the **NEW THIS TURN** tag). |
-| **Turn log panel** | Under the Environment panel. Newest first: the turn that just began (upkeep, the new event, what it cost you), then the result of your last action (dimmer), then **Earlier**: the last three turns, each as a whole group. |
-| **Meters panel** | Health, Hunger, Energy and Safety bars, the six stats, and the goal line. |
-| **Surroundings panel** | Food here, your sight tier, and the neighbouring places with their danger and food markers. |
-| **Actions panel** | The action buttons (or the travel picker). After each action it shows the flashcard instead. |
+| Panel | Where | What it holds |
+|---|---|---|
+| **Top bar** | Top | Menu, the place (its blurb is a tooltip) with season and turn under it, the goal counter, the Status button, and ? (How to play). |
+| **Environment panel** | Under the top bar | The pixel scene with the scene bars, the corner map and name tags, then the current event (with the **NEW THIS TURN** tag). The flashcard is laid over the scene. |
+| **Actions panel** | Bottom | The hint line and the **Log** button, then the action buttons (or the travel picker). While a flashcard is up, a **Continue** button takes the place of the actions. |
+| **Meters panel** | Status sheet | What each warning asks of you, the Health, Hunger, Energy and Safety bars, life stage, the six stats, and the goal line (with the nest for a mouse). |
+| **Turn log panel** | Turn log sheet | Newest first: the turn that just began (upkeep, the new event, what it cost you), then the result of your last action (dimmer), then **Earlier**: the last three turns, each as a whole group. |
+| **Surroundings panel** | Map sheet | Food here, your sight tier (tap it for an explanation), the minimap, and the neighbouring places with their danger and food markers. |
 
-**Flashcard** — The result of the action you just took, shown in the Actions panel at the same height as the buttons, then faded up into the Turn log. It carries both halves of the report: the action result with its stat chips, and what the new turn opened with. Its colour follows the outcome: red when you were hurt, green when you came through a threat, gold for a goal moment, amber when the world cost you Health (the heading names the cause and the number, for example "Cold snap: -1 Health"), neutral for a quiet turn. The flashcard replaced the full-screen result flash in v0.5.1.
-- **Quiet cards** (no threat, no Health lost, no ending) fade up by themselves after about a second. A thin bar shows the time left.
-- **Held cards** (a threat, Health lost, death, victory or old age) wait for a tap, Enter, Space or Escape.
+**Goal counter** — Your goal progress in a few characters, in the top bar: "Litters 1/2" for the mouse, "Rank 3 · Herd 7/8" for the deer, "Rank 4/6" for the wolf. Hover over it for the full goal line. The Status sheet always has the whole goal too.
+
+**Status button** — The button in the top bar that tells you when a meter needs attention. It names the most urgent [meter warning](#needs-meters): **Hurt**, **Hungry**, **Tired** or **Exposed**. Amber is a warning; red with a pulsing dot is critical (pulsing stops with reduced motion on). "+N" means N more meters need attention too. With nothing to report it reads **Status** with a green dot. Tapping it opens the Status sheet.
+
+**Scene bars** — Health and Hunger as two thin bars along the ground of the scene, each with its number, so the two meters that kill you are always in view. Energy and Safety are in the Status sheet.
+
+**Corner map** — A small copy of the minimap in the top-left corner of the scene. A dot on it means a neighbouring place is wary (amber) or dangerous (red). Tapping it opens the Map sheet. You cannot travel from the corner map itself.
+
+**Sheet** — A panel that slides over the Play screen below the top bar, with its title and a ✕ to close it. Three exist: **Status** (from the Status button), **Map** (from the corner map) and **Turn log** (from the Log button or **Details** on a flashcard). Esc or ✕ closes a sheet. The Status button stays in view, so it also opens or closes the Status sheet over any other sheet. While a sheet is open, keys do nothing else. Opening any sheet clears the flashcard first, so a sheet always shows the newest turn. In the Map sheet, tap a neighbouring place to travel there. Sheets replaced the Log and Map tabs in v1.3.0.
+
+**Hint line** — The line above the action buttons. On a calm turn each action with a hint has an **ⓘ** button; tapping it shows that action's hint (and why it is greyed out, if it is) in the hint line, and tapping it again hides it. Esc also hides it. During a threat there is no ⓘ: every button shows its own hint, which is its odds or the stat it tests, because the odds are the choice. A greyed-out action always says why on the button. While you pick where to travel, the hint line says "Where to? (Esc to cancel)".
+
+**Flashcard** — The result of the action you just took, as a short card laid over the scene: a title, one line on what happened, and chips for how Health, Hunger, Energy and your herd changed. **Details** on the card opens the Turn log, which has the whole report. The title and colour follow the outcome: red "That hurt" or "Life over", green "Close call, survived" when you came through a threat, gold "Victory", amber when the world cost you Health (the title names the cause and the number, for example "Cold snap: -1 Health"), and the action's name on a quiet turn. The flashcard replaced the full-screen result flash in v0.5.1 and moved onto the scene in v1.3.0.
+- **Quiet cards** (no threat, no Health lost, no ending) fade by themselves after about a second. A thin bar shows the time left.
+- **Held cards** (a threat, Health lost, death, victory or old age) wait for a tap, Enter, Space, Escape, or the **Continue** button in the Actions panel.
 - **Number keys** skip any card. After a quiet card whose next turn is calm, the number key also picks that action. Otherwise it only dismisses the card, so you never choose blind against a threat.
-- **Held panels**: while the card is up, the Environment, Turn log, Meters and Surroundings panels keep showing the turn you just left. They swap to the new turn as the card fades up.
+- **Held panels**: while the card is up, the top bar, the scene and its bars and the event keep showing the turn you just left (the Status button already shows the new turn's warnings). They swap to the new turn as the card fades.
 - With reduced motion on, the card disappears instantly instead of animating.
 
 **New species flash** — The one remaining full-screen flash: gold, shown just before the debrief when a run unlocks a species. See [Unlock flash](#the-loop).
@@ -98,12 +111,12 @@ New players learn in three intro cards, then through one-line tips the first tim
 
 **First life** — On a new account the first life is always the lowest species in the roster (the field mouse for now). The species and prep screens are skipped and the **Balanced** preset is applied (baseline stats, no mutation). The birth screen offers a **Customise your field mouse** link to the prep screen; coming back from it keeps the same birth, so customising is not a free reroll. From the second life on, Begin opens the species screen and prep as usual.
 
-**Tip** — A one-line hint in a dashed strip above the Actions panel, shown the first time its trigger happens. Only one shows at a time, and it never covers the buttons. A tip is marked seen when you act or tap **Got it**. Links on a tip: **?** opens How to play, **Got it**, and **Hide tips**.
+**Tip** — A one-line hint in a dashed strip between the scene and the Actions panel, shown the first time its trigger happens. Only one shows at a time, and it never covers the buttons. A tip is marked seen when you act or tap **Got it**. Links on a tip: **?** opens How to play, **Got it**, and **Hide tips**.
 
 | Tip | Trigger |
 |---|---|
 | First turn | The life has just begun, before your first action |
-| Meter low | Hunger above 70, Energy below 25, or Health at a third of its maximum or less |
+| Meter low | Hunger above 70, Energy below 25, or Health at a third of its maximum or less (the Status button's Hungry, Tired and Hurt warnings) |
 | First predator | A threat is on the screen. The text lists the responses your species really has, and mentions the odds only once Odds Readout is unlocked |
 | First flashcard | Your first flashcard. This card waits for a tap instead of fading by itself |
 | First move to a new place | The turn after you travel, lead or follow. The text mentions the danger and food marks only if your sight tier is 1 or more |
@@ -162,6 +175,15 @@ All run from 0 to 100. Health and Energy are better when high; Hunger is better 
 **Energy** — Effort budget. Falls with actions, rises with rest. Below certain thresholds some actions are disabled ("Too tired"). At 0 you can only rest.
 
 **Safety** — How calm your surroundings are. Starts at 90 (85 for wolves), falls 16 per threatening predator at your location, rises 4 per point of cover (not for wolves). A live threat drops it to at most 35. Low Safety makes threat events more likely.
+
+**Meter warning** — What the [Status button](#the-play-screen) shows when a meter needs attention. Each has a warning level (amber) and a critical level (red). When several apply, critical ones come first, then Health, Hunger, Energy and Safety in that order. The rules live in `alerts.ts` in the engine, and the Meter low tip uses the same numbers.
+
+| Warning | Meter | Warning at | Critical at | What it asks of you |
+|---|---|---|---|---|
+| **Hurt** | Health | a third of its maximum or less | a fifth or less | Rest to recover, and avoid fights |
+| **Hungry** | Hunger | above 70 | above 85 | Eat soon, or move somewhere with more food |
+| **Tired** | Energy | below 25 | below 10 | Rest before you need to run |
+| **Exposed** | Safety | below 30 | below 15 | Find cover, or move somewhere calmer |
 
 **Forage cost** — Energy spent foraging depends on the local food stock: 4 when rich, 5, 7, up to 9 when nearly empty.
 
@@ -287,7 +309,7 @@ A single life can add at most 40 to any one meter, so one lucky run cannot unloc
 
 ## Visibility tiers
 
-**Visibility tier** — How much of the hidden world you can see from where you stand, 0 to 3. Shown as "Sight: tier N of 3" in play.
+**Visibility tier** — How much of the hidden world you can see from where you stand, 0 to 3. Shown as "Sight: tier N of 3" in the Map sheet; tap it for what your tier shows.
 
 | Tier | You can see |
 |---|---|
@@ -347,7 +369,7 @@ Each species has a one-sentence win condition.
 
 **Map graph** — The world as places (nodes) and paths (edges). Paths are listed once in `PATHS` in `data.ts` and every path runs both ways; each place's neighbours are derived from that list. A broken map fails at startup.
 
-**Minimap** — The map drawn in the Surroundings panel. Your place has a yellow ring. Neighbouring places can be tapped to travel. A coloured ring is the danger next door (from sight tier 1), a snowflake marks harsh ground in winter, a star marks the deer's goal (the Sheltered Glen).
+**Minimap** — The map drawn in the Surroundings panel (the Map sheet), with a small copy as the [corner map](#the-play-screen) on the scene. Your place has a yellow ring. Neighbouring places can be tapped to travel. A coloured ring is the danger next door (from sight tier 1), a snowflake marks harsh ground in winter, a star marks the deer's goal (the Sheltered Glen).
 
 **Fog** — A place shown as a grey dot with a question mark. A place is known if you stand in it, it is next door, you have visited it this life, it is your goal, or your sight reaches it (tier 2: two paths away; tier 3: everywhere).
 
@@ -363,15 +385,15 @@ Each species has a one-sentence win condition.
 
 **Action grid** — The action buttons shown two across (the default). Settings has "Actions as a single list" to go back to one column.
 
-**One-screen Play** (added in 1.2.0) — The Play screen fills the phone screen and the page does not scroll. From top to bottom: the header row (Menu, place, season and turn, Guide), the pixel scene, the event, the meters, the Log and Map tabs, and the actions. Only the tab area scrolls.
+**One-screen Play** (added in 1.2.0, redesigned in 1.3.0) — The Play screen fills the phone screen and the page does not scroll. From top to bottom: the top bar (Menu, place, season and turn, goal counter, Status button, ?), the pixel scene with the scene bars and corner map, the event, and the Actions panel. Everything else opens in a [sheet](#the-play-screen), and only a sheet's contents scroll.
 
-**Log tab / Map tab** — The two views that share the space between the meters and the actions. Log is the Turn log panel; Map is the Surroundings panel with the minimap. A dot on the Map tab means a neighbouring place is wary (amber) or dangerous (red).
+**Log tab / Map tab** (1.2.0 only) — Two tabs that shared the space between the meters and the actions. Replaced in 1.3.0 by the Turn log and Map [sheets](#the-play-screen); the danger dot moved to the corner map.
 
 **Stats tab / Mutations tab** — The two halves of the prep screen. Back and Be born stay at the bottom of both.
 
 **Pixel scene** (added in 1.1.0) — The drawn picture in the Environment panel: a 160 by 64 pixel canvas scaled up with hard edges. It shows your animal, up to four of your herd or pack, the mouse's nest, and the current threat, over a backdrop chosen by biome and season. It idles on a slow two-step bob, which stops when the tab is hidden or reduced motion is on.
 
-**Name tag** — The small label over an animal in the pixel scene: "You · Deer" over yours, the threat's name in red over the hunter.
+**Name tag** — The small label just above an animal in the pixel scene: "You" over yours, the threat's name in red over the hunter. A flying hunter's tag hangs just below it, as there is no room above.
 
 **Classic view** — A Settings switch that shows the original emoji scene instead of the pixel scene. Used automatically where the browser cannot draw a canvas.
 
