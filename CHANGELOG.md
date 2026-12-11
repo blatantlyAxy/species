@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.1 (11 Dec 2026)
+
+The map is now a little illustrated map.
+
+- **Each place looks like what it is.** Every place owns the land around it, painted in its own terrain: grass and flowers on the Open Meadow, clover in the Clover Field, pale birches at Birch Edge, dark pines in the Deep Pines, a river running past the Shallow Ford with stepping stones, reeds along the Reed Bank, bare rock and snowy peaks on Windy Ridge, and a green hollow among the hills at the Sheltered Glen.
+- **It follows the seasons.** The land wears the same colours as the scene: gold and orange in autumn, and snow, white treetops and an icy river in winter.
+- **Easier to read.** Trails are drawn as sandy paths, and the ones from where you stand light up in yellow. Names have a dark outline so they stand out on any ground. Where you are is a larger marker with your animal on it and a gently glowing ring. A small compass sits in the corner of the full map.
+- **Clouds for what you have not seen.** Places you have not visited and cannot see yet are under cloud, and clear as you explore.
+
 ## 1.6.0 (11 Dec 2026)
 
 Species has sound.

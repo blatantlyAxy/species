@@ -342,22 +342,26 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .guidelist { margin: 0; display: grid; gap: 8px; padding: 2px 4px 6px; }
 .guidelist dt { color: var(--accent); font-size: 13px; font-weight: bold; }
 .guidelist dd { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink); }
-.minimap { display: block; width: 100%; max-height: 240px; margin: 6px 0 2px; background: #0f111a; border: 2px solid #0c0e15; border-radius: 6px; }
-.mpath { stroke: #3d4260; stroke-width: 0.9; stroke-linecap: round; }
-.mpath.lit { stroke: var(--accent); stroke-opacity: 0.7; }
-.mpath.faint { stroke-dasharray: 1.4 1.6; stroke-opacity: 0.6; }
+.minimap { display: block; width: 100%; max-height: 240px; margin: 6px 0 2px; background: #2b3048; border: 2px solid #0c0e15; border-radius: 6px; }
+.mtrailbed { stroke: rgba(40, 28, 16, 0.55); stroke-width: 1.7; stroke-linecap: round; }
+.mtrail { stroke: #e6cf96; stroke-width: 0.9; stroke-linecap: round; stroke-dasharray: 1.6 1.1; }
+.mpath.lit .mtrail { stroke: var(--accent); stroke-dasharray: none; }
+.mpath.lit .mtrailbed { stroke: rgba(12, 14, 21, 0.75); stroke-width: 2; }
+.mpath.faint { opacity: 0.55; }
+.mpath.faint .mtrail { stroke: #9aa0b8; }
 .mnode text { text-anchor: middle; pointer-events: none; font-family: var(--mono); }
-.mlabel { font-size: 3.1px; fill: #9aa0b8; }
-.mlabel.on { fill: var(--accent); font-weight: bold; }
-.mq { font-size: 4px; fill: #9aa0b8; }
+.mlabel { font-size: 3.3px; font-weight: bold; fill: #fffbea; stroke: #141722; stroke-width: 0.9px; paint-order: stroke; stroke-linejoin: round; letter-spacing: 0.02em; }
+.mlabel.on { fill: var(--accent); font-size: 3.6px; }
+.mq { font-size: 3.6px; font-weight: bold; fill: #c9cee6; }
 .memoji { font-size: 4.6px; }
-.mmark { font-size: 4.2px; }
+.mmark { font-size: 4.2px; stroke: #141722; stroke-width: 0.6px; paint-order: stroke; }
 .mmark.gold { fill: var(--accent); }
 .mmark.cold { fill: #bfe6ff; }
+.mcompassn { font-size: 2.6px; font-weight: bold; fill: #e9ecf5; text-anchor: middle; font-family: var(--mono); stroke: #141722; stroke-width: 0.5px; paint-order: stroke; }
 .mnode.go { cursor: pointer; }
-.mnode.go:hover circle:last-of-type, .mnode.go:focus-visible circle:last-of-type { stroke: var(--accent); stroke-width: 1.1; }
+.mnode.go:hover .mpin, .mnode.go:focus-visible .mpin { stroke: var(--accent); stroke-width: 1.1; }
 .mnode.go:focus-visible { outline: none; }
-.mnode.go .mlabel { fill: var(--ink); text-decoration: underline; }
+.mnode.go .mlabel { text-decoration: underline; }
 .herering { animation: ringpulse 1.6s ease-in-out infinite; }
 @keyframes ringpulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.45; } }
 .maphint { margin: 0 0 4px; }
@@ -486,7 +490,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
   border: 2px solid #0c0e15; border-radius: 6px; background: rgba(15, 17, 26, 0.82); cursor: pointer; line-height: 0; }
 .cornermap:hover, .cornermap:focus-visible { border-color: var(--accent); outline: none; }
 .cornermap .minimap { margin: 0; border: none; background: transparent; max-height: none; pointer-events: none; }
-.cornermap .mlabel { display: none; }
+.cornermap .mlabel, .cornermap .mcompass { display: none; }
 .cornermap > .tabdot { position: absolute; top: 3px; right: 3px; margin: 0; }
 
 /* the card hangs from the top of the stage: on a tall screen it sits in the sky, and the picture and its Health and Hunger bars stay in view */
@@ -602,3 +606,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
   .screen.reveal, .revealeyebrow, .revealrays, .revealsprite, .revealtitle, .revealbadge, .revealhow, .revealmore, .revealgo { animation: none; }
   .reveal .swarm { display: none; }
 }
+/* v1.6.1: the map's "you are here" ring breathes gently */
+.herering { animation: mhere 1.8s ease-in-out infinite; }
+@keyframes mhere { 50% { stroke-opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .herering { animation: none; } }
