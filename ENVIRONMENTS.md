@@ -60,6 +60,8 @@ To build a copy locally: `SPECIES_STAGE=test npm run build` (or `dev`). Unset me
 4. **Optional: read logs on dev and test.** After the first deploy, add a `LOG_ADMIN_KEY` secret to `species-dev`
    and `species-test` the same way the README describes for prod (Workers & Pages, the Worker, Settings, Variables
    and Secrets). Use a different value from prod's.
+   If the dashboard then says to update your Wrangler configuration, ignore it: a secret must never go in
+   `wrangler.jsonc`, which is public. Deploys keep secrets, and `keep_vars` keeps any variable set in the dashboard.
 5. **Optional: stop the failing preview check.** Cloudflare's own preview build for the `species` Worker fails on
    every branch other than `main` (it has since #7). To stop the red cross on pull requests: Workers & Pages,
    species, Settings, Build, Branch control, turn off builds for non-production branches. Production builds from
