@@ -258,6 +258,19 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   return { account: acc, report };
 }
 
+/** For the dev and test copies only (never called on the live game, see TEST_OPEN_ALL in src/ui/stage.ts): opens
+ *  every species, the hidden two as found, each with at least its starting Gene Points. Wins, mastery and the codex
+ *  stay as they were, so the unlock meters and records still show real play. */
+export function openAllSpecies(a: Account): Account {
+  const unlocked = { ...a.unlocked };
+  const gp = { ...a.gp };
+  for (const id of Object.keys(SPECIES) as SpeciesId[]) {
+    unlocked[id] = true;
+    gp[id] = Math.max(gp[id] ?? 0, SPECIES[id].startGp);
+  }
+  return { ...a, unlocked, gp, hiddenFound: { ...a.hiddenFound, mayfly: true, dormouse: true } };
+}
+
 export function speciesUnlockStatus(a: Account, id: SpeciesId): string {
   if (a.unlocked[id]) return 'Unlocked';
   if (id === 'wolf') return `Wolf familiarity ${a.codex.wolf}/100, or win a run as a deer`;

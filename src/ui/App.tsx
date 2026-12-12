@@ -13,12 +13,13 @@ import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from
 import { turnSounds } from './sound/turnSounds';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { PRIVACY_URL } from './native';
+import { TEST_OPEN_ALL } from './stage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  actWhile, exhaustionLoss, foodState, meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  actWhile, exhaustionLoss, foodState, meterAlerts, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, MeterAlert, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -206,7 +207,8 @@ export function App() {
       {screen === 'intro' && (introReplay
         ? <Intro onDone={() => { setIntroReplay(false); setScreen('settings'); }} lastLabel="Done" />
         : <Intro onDone={finishIntro} lastLabel="Begin my first life" />)}
-      {screen === 'select' && <Select account={account} onPick={choose} onBack={() => setScreen('menu')} />}
+      {screen === 'select' && <Select account={account} onPick={choose} onBack={() => setScreen('menu')}
+        onOpenAll={TEST_OPEN_ALL ? () => setAccount((a) => openAllSpecies(a)) : undefined} />}
       {screen === 'prep' && (
         <Prep account={account} species={species} invest={invest} setInvest={setInvest}
           traits={traits} setTraits={setTraits} customising={customising}
@@ -399,7 +401,7 @@ function SettingsScreen(p: {
 
 // ---------------- species select ----------------
 
-function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: () => void }) {
+function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: () => void; onOpenAll?: () => void }) {
   const a = p.account;
   // how far along each lock is, for its meter (0 to 100)
   const lockMeter = (id: SpeciesId): { text: string; pct: number } | null => {
@@ -459,6 +461,9 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
           })}
         </div>
       ))}
+      {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !a.unlocked[id]) && (
+        <button className="btn center testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
+      )}
       <button className="btn center" onClick={p.onBack}>Back</button>
     </div>
   );

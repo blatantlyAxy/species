@@ -23,6 +23,7 @@ for (const s of [undefined, '', 'prod', 'TEST']) {
   m.showStageBadge(doc);
   if (m.STAGE !== '' || m.STAGE_TAG !== '') fail(`stage ${String(s)} should read as prod`);
   if (doc.title !== 'Species' || doc.querySelector('.stagebadge')) fail(`stage ${String(s)} changed the page`);
+  if (m.TEST_OPEN_ALL !== false) fail(`stage ${String(s)} should not offer "open all species"`);
 }
 
 // dev and test: a label, a tab title and a tag for version lines
@@ -35,6 +36,23 @@ for (const s of ['dev', 'test'] as const) {
   if (doc.title !== `[${label}] Species`) fail(`stage ${s} title: ${doc.title}`);
   const b = doc.querySelector('.stagebadge');
   if (!b || b.textContent !== label || !b.classList.contains(`stage-${s}`) || b.getAttribute('aria-hidden') !== 'true') fail(`stage ${s} badge`);
+  if (m.TEST_OPEN_ALL !== true) fail(`stage ${s} should offer "open all species"`);
+}
+
+// "open all species" opens every species, the hidden two as found, and leaves real progress alone
+{
+  const { createAccount, openAllSpecies, SPECIES, SPECIES_ORDER } = await import('../src/engine');
+  const before = createAccount();
+  before.wins.mouse = 2;
+  const after = openAllSpecies(before);
+  for (const id of SPECIES_ORDER) {
+    if (!after.unlocked[id]) fail(`open all: ${id} still locked`);
+    if (after.gp[id] < SPECIES[id].startGp) fail(`open all: ${id} has no starting Gene Points`);
+  }
+  if (!after.hiddenFound.mayfly || !after.hiddenFound.dormouse) fail('open all: hidden species not marked found');
+  if (after.wins.mouse !== 2 || after.mastery.deer !== 0 || after.xp !== before.xp) fail('open all changed wins, mastery or xp');
+  if (before.unlocked.tiger) fail('open all changed the account it was given');
+  if (openAllSpecies(after).gp.mouse !== after.gp.mouse) fail('open all twice should change nothing');
 }
 
 // each copy posts logs to its own Worker, so test logs never reach prod's log store
