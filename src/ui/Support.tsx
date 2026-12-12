@@ -2,6 +2,7 @@ import { PixelHeading } from './pixel/PixelText';
 import { Component, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BUILD_DATE, FEEDBACK_EMAIL, FEEDBACK_SUBJECT, VERSION } from './version';
+import { STAGE_TAG } from './stage';
 import { removeNativeCopy } from './native';
 import { LOG_LIVES, clearLogs, formatLife, lifeTitle, logFileName, loggedLives, markLogSent } from './playLog';
 import { uploadLog } from './logUpload';
@@ -39,7 +40,7 @@ export function buildCrashReport(err: unknown): string {
   const acc = readStored(ACCOUNT_STORAGE_KEY);
   const lines: string[] = [
     `Species crash report`,
-    `Version ${VERSION} (build ${BUILD_DATE})`,
+    `Version ${VERSION} (build ${BUILD_DATE}${STAGE_TAG})`,
     `Time ${new Date().toISOString()}`,
     `Browser ${typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'}`,
     '',
@@ -67,7 +68,7 @@ export function buildCrashReport(err: unknown): string {
 export function VersionFooter(p: { onFeedback: () => void }) {
   return (
     <div className="footer small dim">
-      <span>Species v{VERSION} &middot; build {BUILD_DATE}</span>
+      <span>Species v{VERSION} &middot; build {BUILD_DATE}{STAGE_TAG}</span>
       <button className="linkbtn" onClick={p.onFeedback}>Send feedback</button>
     </div>
   );
@@ -219,8 +220,8 @@ export function Feedback(p: { context: string; onClose: () => void }) {
   const [cat, setCat] = useState<(typeof CATEGORIES)[number]>('Idea');
   const [text, setText] = useState('');
   const [status, setStatus] = useState('');
-  const body = `[${cat}] ${text.trim()}\n\n--\nSpecies v${VERSION} (build ${BUILD_DATE})\n${p.context}`;
-  const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(`${FEEDBACK_SUBJECT} [${cat}]`)}&body=${encodeURIComponent(body)}`;
+  const body = `[${cat}] ${text.trim()}\n\n--\nSpecies v${VERSION} (build ${BUILD_DATE}${STAGE_TAG})\n${p.context}`;
+  const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(`${FEEDBACK_SUBJECT}${STAGE_TAG} [${cat}]`)}&body=${encodeURIComponent(body)}`;
   const empty = text.trim().length === 0;
   return (
     <div className="screen pad stack">
@@ -235,7 +236,7 @@ export function Feedback(p: { context: string; onClose: () => void }) {
         className="fbtext" rows={6} value={text} onChange={(e) => setText(e.target.value)}
         placeholder="What happened? What did you expect? What did you feel?"
       />
-      <div className="small dim">Attached: v{VERSION}, build {BUILD_DATE}. {p.context}</div>
+      <div className="small dim">Attached: v{VERSION}, build {BUILD_DATE}{STAGE_TAG}. {p.context}</div>
       {FEEDBACK_EMAIL && (
         <a className={`btn primary center ${empty ? 'disabledlink' : ''}`} href={empty ? undefined : mailto} aria-disabled={empty}>
           Send by email
@@ -271,7 +272,7 @@ export function CrashScreen(p: { error: unknown; onDiscardRun: () => void }) {
         <button className="btn center" onClick={() => location.reload()}>Reload the game</button>
         <button className="btn center" onClick={p.onDiscardRun}>Abandon this life and reload</button>
       </div>
-      <div className="footer small dim"><span>Species v{VERSION} &middot; build {BUILD_DATE}</span></div>
+      <div className="footer small dim"><span>Species v{VERSION} &middot; build {BUILD_DATE}{STAGE_TAG}</span></div>
     </div>
   );
 }

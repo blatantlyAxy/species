@@ -1,0 +1,46 @@
+name: Deploy dev and test
+# Prod (the live game, from `main`) is deployed by Cloudflare's own Git integration, not by this workflow.
+# This deploys the two other copies of the game, each to its own Worker with its own address and log store:
+#   push to `dev`  -> species-dev  -> https://species-dev.startswithakshay.workers.dev   (Claude's working copy)
+#   push to `test` -> species-test -> https://species-test.startswithakshay.workers.dev  (Akshay's acceptance testing)
+# See ENVIRONMENTS.md for how a build moves from dev to test to prod.
+on:
+  push:
+    branches: [dev, test]
+permissions:
+  contents: read
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.ref_name }}
+      url: https://species-${{ github.ref_name }}.startswithakshay.workers.dev
+    env:
+      # Not a secret: it only names the Cloudflare account. The token below is the secret.
+      CLOUDFLARE_ACCOUNT_ID: c4ec4ff88720275b11386041ea9b9374
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Check the Cloudflare token is set
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: |
+          echo "::error::The repository secret CLOUDFLARE_API_TOKEN is missing. See 'One-time setup' in ENVIRONMENTS.md."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build the ${{ github.ref_name }} copy
+        run: npm run build
+        env:
+          SPECIES_STAGE: ${{ github.ref_name }}
+      # --name deploys the same wrangler.jsonc under another Worker name, so prod's config stays exactly as it is.
+      # A new name is a new Worker: its own workers.dev address, its own Durable Object (so its own player logs)
+      # and its own secrets. The first deploy creates it.
+      - name: Deploy to species-${{ github.ref_name }}
+        run: npx --yes wrangler@4 deploy --name species-${{ github.ref_name }}
