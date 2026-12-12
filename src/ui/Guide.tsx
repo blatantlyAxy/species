@@ -59,9 +59,10 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Birth luck', 'Season, Start and Place are rolled for each life. Luck shifts the odds; it does not decide the life.'],
   ] },
   { id: 'saves', title: 'Saves', items: [
-    ['Where your progress lives', 'On this device, in this browser. Nothing is sent anywhere. Clearing site data erases it.'],
+    ['Where your progress lives', 'On this device, in this browser or app. It is never sent anywhere. Clearing site data, or uninstalling the app, erases it.'],
     ['Play log', 'The game keeps a detailed log of your last 5 lives on this device, to help track down bugs: each turn\'s choice, the actions you could not take and why, the dice rolls and their odds, what happened, your meters before and after, where predators were, and how the life ended, plus the game version, your settings, the name you gave your animal and your browser type. It is never sent on its own. On the Send feedback screen, Send log sends one life\'s log, with your note, to the game\'s server and shows a reference code you can quote. The server deletes it after 90 days and does not store your network address. Share log and Copy log send it your own way instead, and Clear logs deletes the logs on this device. Erase save deletes them too.'],
     ['Sound', 'Actions, results and arrivals each have a sound, the menus have music and every place has its own background. Settings turns sound effects and music off separately; the Sound on / Sound off toggle on the main menu does both. On iPhone the silent switch keeps the game quiet.'],
+    ['Privacy', 'No account, no ads, no analytics, no tracking. The only thing that ever leaves your device is a play log you choose to send with Send log. The full privacy policy is at species.startswithakshay.workers.dev/privacy.'],
     ['Save code', 'Settings can copy your progress as a save code. Paste it on another device, or keep it somewhere safe as a backup.'],
     ['Offline', 'Once loaded, the game works without a connection. Add it to your home screen to play it like an app.'],
   ] },

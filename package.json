@@ -1,7 +1,7 @@
 {
   "name": "species-game",
   "private": true,
-  "version": "1.9.1",
+  "version": "1.9.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,13 +16,21 @@
     "test:ui": "tsx scripts/uitest.tsx",
     "test": "npm run typecheck && npm run test:sim && npm run test:core && npm run test:worker && npm run test:tutorial && npm run test:ui",
     "release-check": "npm test && npm run build",
-    "test:worker": "tsx scripts/worker.ts"
+    "test:worker": "tsx scripts/worker.ts",
+    "app:sync": "npm run build && cap sync",
+    "app:icons": "npx @capacitor/assets@4 generate --iconBackgroundColor \"#14161f\" --iconBackgroundColorDark \"#14161f\" --splashBackgroundColor \"#14161f\" --splashBackgroundColorDark \"#14161f\" --android --ios"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.6.3",
+    "@capacitor/preferences": "^8.0.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.5",
     "@types/react": "^18.3.3",

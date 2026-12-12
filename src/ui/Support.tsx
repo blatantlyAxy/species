@@ -2,6 +2,7 @@ import { PixelHeading } from './pixel/PixelText';
 import { Component, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BUILD_DATE, FEEDBACK_EMAIL, FEEDBACK_SUBJECT, VERSION } from './version';
+import { removeNativeCopy } from './native';
 import { LOG_LIVES, clearLogs, formatLife, lifeTitle, logFileName, loggedLives, markLogSent } from './playLog';
 import { uploadLog } from './logUpload';
 
@@ -288,8 +289,10 @@ export class CrashBoundary extends Component<{ children: ReactNode }, { error: u
   }
   onWin = (e: ErrorEvent) => this.setState({ error: e.error ?? new Error(e.message) });
   onRej = (e: PromiseRejectionEvent) => this.setState({ error: e.reason });
-  discard = () => {
+  discard = async () => {
     try { localStorage.removeItem(RUN_STORAGE_KEY); } catch { /* ignore */ }
+    // in the apps the native copy goes too, or the crashing life would be restored at the next launch
+    await removeNativeCopy(RUN_STORAGE_KEY);
     location.reload();
   };
   render() {

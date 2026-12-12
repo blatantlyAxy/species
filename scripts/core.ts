@@ -539,3 +539,14 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   if ((r2.report?.rolls ?? []).filter((r) => r.what === 'Event').length !== 1) throw new Error('one turn should note exactly one event roll');
 }
 console.log('core checks ok: map graph, minimap view, save codes, account and run normalising, mayfly rule, exhaustion, names, pixel art and its sky, card lines, meter warnings, sound, illustrated map, pixel font, 1.8 food bar, quiet turns, caught resting, shortcut, save move, play log rolls');
+
+// ---- 1.9.2: phone app helpers stay out of the way on the website ----
+{
+  const native = await import('../src/ui/native');
+  if (native.isNativeApp()) throw new Error('outside the phone apps isNativeApp must be false');
+  native.mirrorToNative('species_test_key', 'x'); // must not throw without Capacitor
+  await native.restoreFromNative(['species_test_key']);
+  await native.removeNativeCopy('species_test_key');
+  native.celebrateBuzz(); // no navigator here: must not throw
+  console.log('phone app helpers ok on the web');
+}

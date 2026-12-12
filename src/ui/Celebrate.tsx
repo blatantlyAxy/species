@@ -1,6 +1,7 @@
 import { useEffect, type CSSProperties } from 'react';
 import type { HiddenId } from '../engine';
 import { PixelSprite } from './pixel/PixelSprite';
+import { celebrateBuzz } from './native';
 import { playSfx } from './sound/audio';
 
 // The full-screen moment for finding a hidden species. It plays once, on the life that first finds it,
@@ -27,7 +28,7 @@ export function HiddenFind(p: { id: HiddenId; name?: string; onContinue: () => v
   const info = HIDDEN[p.id];
   useEffect(() => {
     // a short buzz on phones that allow it; nothing happens elsewhere
-    try { navigator.vibrate?.([40, 60, 120]); } catch { /* not allowed here */ }
+    celebrateBuzz();
     playSfx('mayfly', 0.3);
   }, []);
   return (
