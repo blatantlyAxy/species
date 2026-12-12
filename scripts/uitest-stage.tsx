@@ -1,0 +1,60 @@
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true });
+const g = globalThis as any;
+g.window = dom.window; g.document = dom.window.document; g.localStorage = dom.window.localStorage;
+g.HTMLElement = dom.window.HTMLElement; g.KeyboardEvent = dom.window.KeyboardEvent;
+g.IS_REACT_ACT_ENVIRONMENT = true;
+// Reduced motion is on for most of the run so cards dismiss instantly; one block below turns it off.
+g.__reduceMotion = true;
+dom.window.matchMedia = ((q: string) => ({
+  matches: g.__reduceMotion === true && q.includes('reduced-motion'), media: q,
+  addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+})) as any;
+// jsdom has no canvas. Most of the run uses the Classic scene; one block below installs a fake 2d context.
+dom.window.HTMLCanvasElement.prototype.getContext = (() => null) as any;
+g.confirm = () => true; g.alert = (m: string) => { throw new Error('alert: ' + m); };
+// No network in the test: the play log's sealing key comes from a stand-in for the game's server (1.11.0).
+const { newLogKeyPair } = await import('../worker/seal');
+const sealPair = await newLogKeyPair();
+const keyAnswer = () => new Response(JSON.stringify({ kid: sealPair.kid, pub: sealPair.pub }), { status: 200 });
+const isKeyUrl = (url: unknown) => String(url).endsWith('/api/log-key');
+g.fetch = async (url: unknown) => { if (isKeyUrl(url)) return keyAnswer(); throw new TypeError('no network in tests: ' + String(url)); };
+
+// a test copy: the build-time stage the vite config sets (src/ui/stage.ts)
+g.__STAGE__ = 'test';
+
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { act } = await import('react');
+const { App } = await import('../src/ui/App');
+
+
+const root = createRoot(document.getElementById('root')!);
+await act(async () => { root.render(React.createElement(App)); });
+const buttons = () => Array.from(document.querySelectorAll('button, .card.pick')) as HTMLElement[];
+const click = async (el: HTMLElement) => { await act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); }); };
+const find = (t: string) => buttons().find((b) => (b.textContent ?? '').includes(t));
+const fail = (m: string): never => { throw new Error(m + '\n' + document.body.textContent!.slice(0, 400)); };
+
+// a brand-new player on the test copy sees the switch on the main menu, before any life
+const sw = find('open all species') ?? fail('test copy: no "open all species" on the main menu of a fresh save');
+await click(sw);
+if (!document.body.textContent!.includes('Choose a species')) fail('test copy: the switch should go to the species screen');
+const picks = Array.from(document.querySelectorAll('.card.pick'));
+if (picks.length !== 8) fail(`test copy: ${picks.length} species open after the switch, want 8`);
+if (find('open all species')) fail('test copy: the switch should go away once everything is open');
+
+// back on the menu, Begin now goes to the species screen even though no life has been lived
+await click(find('Back') ?? fail('no Back'));
+await click(find('Begin') ?? fail('no Begin'));
+if (!document.body.textContent!.includes('Choose a species')) fail('test copy: Begin should open the species screen once all are open');
+await click(find('Tiger') ?? fail('no Tiger card'));
+if (document.body.textContent!.includes('Choose a species')) fail('test copy: picking the tiger should move on to prep');
+
+// the switch keeps the account's real progress
+const saved = JSON.parse(Object.entries(localStorage).find(([k]) => k.includes('account'))?.[1] ?? 'null');
+if (saved && saved.lives !== 0) fail('test copy: the switch changed lives lived');
+
+console.log('test copy switch ok');
+await act(async () => { root.unmount(); });

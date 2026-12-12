@@ -86,7 +86,9 @@ export function App() {
 
   /** The first life skips the species and prep screens: the lowest species, Balanced, no mutation. */
   const goSelect = () => {
-    if (account.lives === 0) {
+    // on dev and test, once every species is open the first life can be any of them, so go to the species screen
+    const testOpen = TEST_OPEN_ALL && SPECIES_ORDER.every((id) => account.unlocked[id]);
+    if (account.lives === 0 && !testOpen) {
       setSpecies(FIRST_SPECIES);
       setInvest({});
       setTraits([]);
@@ -197,6 +199,7 @@ export function App() {
       {screen === 'menu' && (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
           onContinue={() => { if (run) setSpecies(run.species); setScreen('play'); }} onStart={goSelect}
+          onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onSoundToggle={() => setAccount((a) => {
             const on = !(a.settings.sound || a.settings.music);
@@ -267,6 +270,7 @@ function levelProgress(a: Account): number {
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
+  onOpenAll?: () => void;
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
   return (
@@ -286,6 +290,9 @@ function Menu(p: {
           <button className="btn primary" onClick={p.onContinue}>{p.hasEnded ? 'See how your last life ended' : 'Continue your life'}</button>
         )}
         <button className="btn primary" onClick={p.onStart}>Begin</button>
+        {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !p.account.unlocked[id]) && (
+          <button className="btn testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
+        )}
         <button className="btn" onClick={p.onGuide}>How to play</button>
         <button className="btn" onClick={p.onCodex}>Codex</button>
         <button className="btn" onClick={p.onAccount}>Account and perks</button>
