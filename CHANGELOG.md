@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1 (12 Dec 2026)
+
+- **Test copy only: open all species.** On the dev and test copies, the species screen has a button at the bottom that opens all eight species at once (the hidden two count as found), each with its starting Gene Points, so every species can be tried without earning its unlock. Wins, mastery and the codex stay as they were. The live game and the phone apps never show it: the button is left out of a live build, and `npm run build` fails if it ever gets in (`scripts/prodcheck.mjs`).
+
 ## 1.12.0 (12 Dec 2026)
 
 Eight playable species before the beta: four wild animals, two predators and two hidden species. Mouse and deer stay open from the start; every other species unlocks.

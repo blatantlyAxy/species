@@ -46,6 +46,10 @@ Rules that keep the three in step:
 - **Phone apps.** The App Store and Google Play builds are always built as prod (`npm run app:sync`, no stage) and
   send logs to the live server.
 
+- **Open all species (dev and test only).** The species screen on dev and test has a "Test copy only: open all
+  species" button, so every species can be tried without earning its unlock. It only changes that copy's save. A live
+  build leaves it out, and `npm run build` fails if it ever shows up there (`scripts/prodcheck.mjs`).
+
 To build a copy locally: `SPECIES_STAGE=test npm run build` (or `dev`). Unset means prod. Anything else is refused.
 
 ## One-time setup (Akshay's steps)

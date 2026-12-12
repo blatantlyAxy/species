@@ -727,3 +727,6 @@ h1.pxhead.logo .pixeltext { height: 34px; }
 }
 .stagebadge.stage-test { background: #f2b544; }
 .stagebadge.stage-dev { background: #b99cff; }
+
+/* dev and test copies only: the "open all species" button on the species screen (TEST_OPEN_ALL in stage.ts) */
+.btn.testonly { border-style: dashed; border-color: #f2b544; }
