@@ -40,6 +40,11 @@ const THREAT_OPTIONS: Record<SpeciesId, string> = {
   mouse: 'hide, bolt, or keep eating and gamble',
   deer: 'hide, bolt, stand and fight, or warn the herd',
   wolf: 'stand my ground, back down or slip away',
+  hare: 'lie flat, sprint away, or keep eating and gamble',
+  moose: 'stand still, crash away, kick out, or swim the river where there is one',
+  tiger: 'stand my ground, give way or slip away',
+  mayfly: 'settle on a reed or lift away',
+  dormouse: 'freeze, scurry up a tree, or keep eating and gamble',
 };
 
 export function tipText(id: TipId, c: TipContext): string {

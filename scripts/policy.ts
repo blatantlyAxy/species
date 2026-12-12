@@ -10,6 +10,8 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
   if (ev && ev.kind === 'threat') {
     if (run.species === 'mouse') return has('hide') ? { id: 'hide' } : { id: acts[0].id };
     if (run.species === 'deer') return has('warn') ? { id: 'warn' } : { id: acts[0].id };
+    if (run.species === 'hare' || run.species === 'dormouse' || run.species === 'mayfly') return has('hide') ? { id: 'hide' } : { id: acts[0].id };
+    if (run.species === 'moose') return has('swim') ? { id: 'swim' } : has('fight') ? { id: 'fight' } : { id: acts[0].id };
     return has('fight') && run.hp > 6 ? { id: 'fight' } : { id: 'submit' };
   }
   if (view.energy < 25 && has('rest')) return { id: 'rest' };
@@ -37,6 +39,58 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
     if (run.age >= 5 && has('follow')) return { id: 'follow' };
     if (has('settle')) return { id: 'settle' };
     if (has('forage')) return { id: 'forage' };
+    return { id: 'rest' };
+  }
+  const travelTo = (want: (id: string) => boolean) => {
+    const t = getActions(run).find((a) => a.id === 'travel');
+    const dest = t?.targets?.find((x) => want(x.id));
+    return dest && has('travel') ? { id: 'travel', target: dest.id } : null;
+  };
+  if (run.species === 'hare') {
+    if (view.satiety < 40 && has('forage')) return { id: 'forage' };
+    if (has('nurse')) return { id: 'nurse' };
+    if (run.nest && run.nest.loc !== run.loc) return travelTo((id) => id === run.nest!.loc) ?? { id: 'rest' };
+    if (has('breed')) return { id: 'breed' };
+    if (has('forage')) return { id: 'forage' };
+    return { id: 'rest' };
+  }
+  if (run.species === 'moose') {
+    if (has('rut') && view.hp > 5) return { id: 'rut' };
+    if (view.satiety < 70 && has('forage')) return { id: 'forage' };
+    return { id: 'rest' };
+  }
+  if (run.species === 'mayfly') {
+    if (has('lay')) return { id: 'lay' };
+    if (has('swarm')) return { id: 'swarm' };
+    if (view.biome !== 'river') return travelTo((id) => id === 'shallow_ford' || id === 'reed_bank') ?? { id: 'rest' };
+    return { id: 'rest' };
+  }
+  if (run.species === 'dormouse') {
+    if (has('hibernate') && (run.fat ?? 0) >= 75) return { id: 'hibernate' };
+    if (has('hibernate') && view.seasonName === 'Winter') return { id: 'hibernate' };
+    if (has('forage')) return { id: 'forage' };
+    return { id: 'rest' };
+  }
+  if (run.species === 'tiger') {
+    const terr = run.territory ?? [];
+    if (view.satiety < 55) {
+      if (has('scavenge')) return { id: 'scavenge' };
+      if (has('stalk')) return { id: 'stalk' };
+      if (has('hunt_small')) return { id: 'hunt_small' };
+    }
+    if (has('nurse')) return { id: 'nurse' };
+    if (run.nest && run.nest.loc !== run.loc) return travelTo((id) => id === run.nest!.loc) ?? { id: 'rest' };
+    if (has('den')) return { id: 'den' };
+    if (has('mark') && terr.length < 3) return { id: 'mark' };
+    if (terr.length < 3) {
+      const go = travelTo((id) => !terr.includes(id));
+      if (go && view.energy > 30) return go;
+    } else if (!terr.includes(run.loc)) {
+      const go = travelTo((id) => terr.includes(id));
+      if (go) return go;
+    }
+    if (has('stalk') && view.satiety < 85) return { id: 'stalk' };
+    if (has('hunt_small') && view.satiety < 85) return { id: 'hunt_small' };
     return { id: 'rest' };
   }
   // wolf

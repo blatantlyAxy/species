@@ -25,7 +25,8 @@ export const PAL: Record<string, string> = {
   r: '#d9534f', // red
 };
 
-export type SpriteId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox' | 'nest' | 'mayfly' | 'dormouse';
+export type SpriteId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox' | 'nest' | 'mayfly' | 'dormouse'
+  | 'hare' | 'moose' | 'tiger' | 'swallow' | 'trout';
 
 /** All sprites face right. Foes are mirrored when drawn. */
 export const SPRITES: Record<SpriteId, string[]> = {
@@ -156,6 +157,97 @@ export const SPRITES: Record<SpriteId, string[]> = {
     '.......k..k.k...',
     '......k..k.k....',
   ],
+  // 1.12: the new species, and the mayfly's hunters
+  hare: [
+    '..........kk.kk.',
+    '.........ktkktk.',
+    '.........ktkktk.',
+    '.........ktkktk.',
+    '..........kbbk..',
+    '.........kbbbbk.',
+    '.........kbkbbbp',
+    '.........kbbbbk.',
+    '.....kkkkbbbbk..',
+    '...kkbbbbbbbbk..',
+    '.wkbbbbbbbbbbk..',
+    'wwkbbbbbbbbbbk..',
+    '.kbbtttttbbbk...',
+    '.kbbkkkkkkbbk...',
+    'kbbk......kbk...',
+    'kkkk.....kkk....',
+  ],
+  moose: [
+    '.....tt.t..t.tt.',
+    '.....tttt..tttt.',
+    '......ttkkkktt..',
+    '.........kBBk...',
+    '..kkkkk.kBBBBk..',
+    '.kBBBBBkBBBkBBk.',
+    'kBBBBBBBBBBBBBBk',
+    'kBBBBBBBBBBkBBBk',
+    'kBBBBBBBBBk.kBk.',
+    'kBBBBBBBBBk..k..',
+    '.kBBBBBBBBk.....',
+    '.kBkkkkkkBk.....',
+    '.kBk....kBk.....',
+    '.kBk....kBk.....',
+    '.kgk....kgk.....',
+    '.kkk....kkk.....',
+  ],
+  tiger: [
+    '................',
+    '................',
+    '................',
+    '..........k..k..',
+    '.........kokkok.',
+    '.........kooooo.',
+    '.........kokooow',
+    '.k.......koooowk',
+    'kok.kkkkkoowwk..',
+    '.kokokokoooook..',
+    '..kokokokokook..',
+    '..koowwwwwwook..',
+    '..kokkkkkkkook..',
+    '..kOk.....kOk...',
+    '..kOk.....kOk...',
+    '..kkk.....kkk...',
+  ],
+  swallow: [
+    '................',
+    '................',
+    'k.............k.',
+    'Dk...........kD.',
+    '.Dk.........kD..',
+    '..DDk.....kDD...',
+    '...DDDkkkDDDkk..',
+    '....kDDDDDkrwkk.',
+    '...kDwwwwDkkk...',
+    '..kD.kwwk.......',
+    '.kD...kk........',
+    'kD..............',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  trout: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '.k....kkkkkk....',
+    '.kk.kkGGGGGGkk..',
+    '.kGkGGkGGkGGGwk.',
+    '.kGGppppppppGGk.',
+    '.kGkGgggggggGk..',
+    '.kk.kkggggggk...',
+    '.k....kkkkkk....',
+    '................',
+    '................',
+  ],
   nest: [
     '................',
     '................',
@@ -252,7 +344,7 @@ const LOOKS: Record<Biome, Look[]> = {
 };
 
 /** A flying foe is drawn high in the sky instead of standing on the ground. */
-export const isFlying = (foe: SpriteId): boolean => foe === 'hawk';
+export const isFlying = (foe: SpriteId): boolean => foe === 'hawk' || foe === 'swallow';
 /** Top edge of the foe sprite, before the idle bob. Sprites are 32 px tall at scale 2. */
 export const foeTop = (foe: SpriteId): number => (isFlying(foe) ? GROUND_Y - 50 : GROUND_Y - SPRITE_PX);
 

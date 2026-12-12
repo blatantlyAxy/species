@@ -21,3 +21,8 @@ export function showStageBadge(doc: Document = document): void {
   el.textContent = STAGE.toUpperCase();
   doc.body.appendChild(el);
 }
+
+/** The "Open all species" button on the species screen, so every species can be tried on test without earning its
+ *  unlock first. Read straight from the build-time value, so a live (prod) build folds it to false and the minifier
+ *  drops the button entirely; scripts/stage.ts and the prod build check make sure it stays that way. */
+export const TEST_OPEN_ALL: boolean = typeof __STAGE__ === 'string' && (__STAGE__ === 'dev' || __STAGE__ === 'test');

@@ -13,12 +13,13 @@ import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from
 import { turnSounds } from './sound/turnSounds';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { PRIVACY_URL } from './native';
+import { TEST_OPEN_ALL } from './stage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
+  CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  actWhile, exhaustionLoss, foodState, meterAlerts, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  actWhile, exhaustionLoss, foodState, meterAlerts, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, MeterAlert, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -85,7 +86,9 @@ export function App() {
 
   /** The first life skips the species and prep screens: the lowest species, Balanced, no mutation. */
   const goSelect = () => {
-    if (account.lives === 0) {
+    // on dev and test, once every species is open the first life can be any of them, so go to the species screen
+    const testOpen = TEST_OPEN_ALL && SPECIES_ORDER.every((id) => account.unlocked[id]);
+    if (account.lives === 0 && !testOpen) {
       setSpecies(FIRST_SPECIES);
       setInvest({});
       setTraits([]);
@@ -196,6 +199,7 @@ export function App() {
       {screen === 'menu' && (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
           onContinue={() => { if (run) setSpecies(run.species); setScreen('play'); }} onStart={goSelect}
+          onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onSoundToggle={() => setAccount((a) => {
             const on = !(a.settings.sound || a.settings.music);
@@ -206,7 +210,8 @@ export function App() {
       {screen === 'intro' && (introReplay
         ? <Intro onDone={() => { setIntroReplay(false); setScreen('settings'); }} lastLabel="Done" />
         : <Intro onDone={finishIntro} lastLabel="Begin my first life" />)}
-      {screen === 'select' && <Select account={account} onPick={choose} onBack={() => setScreen('menu')} />}
+      {screen === 'select' && <Select account={account} onPick={choose} onBack={() => setScreen('menu')}
+        onOpenAll={TEST_OPEN_ALL ? () => setAccount((a) => openAllSpecies(a)) : undefined} />}
       {screen === 'prep' && (
         <Prep account={account} species={species} invest={invest} setInvest={setInvest}
           traits={traits} setTraits={setTraits} customising={customising}
@@ -265,6 +270,7 @@ function levelProgress(a: Account): number {
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
+  onOpenAll?: () => void;
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
   return (
@@ -284,6 +290,9 @@ function Menu(p: {
           <button className="btn primary" onClick={p.onContinue}>{p.hasEnded ? 'See how your last life ended' : 'Continue your life'}</button>
         )}
         <button className="btn primary" onClick={p.onStart}>Begin</button>
+        {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !p.account.unlocked[id]) && (
+          <button className="btn testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
+        )}
         <button className="btn" onClick={p.onGuide}>How to play</button>
         <button className="btn" onClick={p.onCodex}>Codex</button>
         <button className="btn" onClick={p.onAccount}>Account and perks</button>
@@ -399,45 +408,68 @@ function SettingsScreen(p: {
 
 // ---------------- species select ----------------
 
-function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: () => void }) {
-  const ids: SpeciesId[] = ['mouse', 'deer', 'wolf'];
+function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: () => void; onOpenAll?: () => void }) {
+  const a = p.account;
+  // how far along each lock is, for its meter (0 to 100)
+  const lockMeter = (id: SpeciesId): { text: string; pct: number } | null => {
+    switch (id) {
+      case 'wolf': return { text: `Wolf familiarity ${a.codex.wolf}/100, or win a run as a deer`, pct: a.codex.wolf };
+      case 'hare': return { text: `Mouse wins ${a.wins.mouse}/1`, pct: Math.min(1, a.wins.mouse) * 100 };
+      case 'moose': {
+        const need = MASTERY_STEPS[2];
+        return { text: `Deer mastery ${Math.min(a.mastery.deer, need)}/${need}`, pct: Math.min(100, (a.mastery.deer / need) * 100) };
+      }
+      case 'tiger': return { text: `Wolf wins ${a.wins.wolf}/1`, pct: Math.min(1, a.wins.wolf) * 100 };
+      default: return null;
+    }
+  };
+  const groups: { title: string; ids: SpeciesId[] }[] = [
+    { title: 'Wild animals', ids: SPECIES_ORDER.filter((id) => SPECIES[id].group === 'regular') },
+    { title: 'Predators', ids: SPECIES_ORDER.filter((id) => SPECIES[id].group === 'predator') },
+    { title: 'Hidden species', ids: SPECIES_ORDER.filter((id) => SPECIES[id].group === 'hidden') },
+  ];
+  const HOW_FOUND: Partial<Record<SpeciesId, string>> = {
+    mayfly: 'You found it by living a whole life without resting once.',
+    dormouse: 'You found it by eating long past full, again and again, in one life.',
+  };
   return (
     <div className="screen pad stack">
       <PixelHeading text="Choose a species" />
-      {ids.map((id) => {
-        const d = SPECIES[id];
-        const open = p.account.unlocked[id];
-        return (
-          <div key={id} className={`card ${open ? 'pick' : 'locked'}`} onClick={() => open && p.onPick(id)}>
-            <div className="row spread">
-              <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
-              <span className="badge">{open ? `${p.account.gp[id]} Gene Points` : 'Locked'}</span>
-            </div>
-            {open ? (
-              <>
-                <div className="small dim">{d.role}. Goal: {d.goal}</div>
-                <div className="small dim">Mastery {masteryLevel(p.account.mastery[id])} &middot; {p.account.wins[id]} wins</div>
-              </>
-            ) : (
-              <div className="small dim">
-                {d.unlockText} (Wolf familiarity {p.account.codex.wolf}/100)
-                <div className="meter"><div style={{ width: `${p.account.codex.wolf}%` }} /></div>
+      {groups.map((g) => (
+        <div key={g.title} className="stack">
+          <div className="small dim"><b>{g.title}</b></div>
+          {g.ids.map((id) => {
+            const d = SPECIES[id];
+            const open = a.unlocked[id];
+            const hidden = d.group === 'hidden' && !open;
+            const lock = lockMeter(id);
+            return (
+              <div key={id} className={`card ${open ? 'pick' : 'locked'}`} onClick={() => open && p.onPick(id)}>
+                <div className="row spread">
+                  <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
+                  <span className="badge">{open ? `${a.gp[id]} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
+                </div>
+                {open ? (
+                  <>
+                    <div className="small dim">{d.role}. Goal: {d.goal}</div>
+                    {HOW_FOUND[id] && a.wins[id] === 0 && a.mastery[id] === 0 && <div className="small dim">{HOW_FOUND[id]}</div>}
+                    <div className="small dim">Mastery {masteryLevel(a.mastery[id])} &middot; {a.wins[id]} wins</div>
+                  </>
+                ) : hidden ? (
+                  <div className="small dim">A hidden species. Live a life in an unusual way to find it.</div>
+                ) : (
+                  <div className="small dim">
+                    {d.unlockText}{lock ? ` (${lock.text})` : ''}
+                    {lock && <div className="meter"><div style={{ width: `${lock.pct}%` }} /></div>}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        );
-      })}
-      {p.account.hiddenFound.mayfly && (
-        <div className="card locked">
-          <b className="pickname"><SpeciesSprite id="mayfly" px={3} /> Mayfly</b> <span className="badge">Hidden species found</span>
-          <div className="small dim">You found it by living a whole life without resting once. Its one-day life arrives in a later update.</div>
+            );
+          })}
         </div>
-      )}
-      {p.account.hiddenFound.dormouse && (
-        <div className="card locked">
-          <b className="pickname"><SpeciesSprite id="dormouse" px={3} /> Dormouse</b> <span className="badge">Hidden species found</span>
-          <div className="small dim">You found it by eating long past full, again and again, in one life. Its sleepy life arrives in a later update.</div>
-        </div>
+      ))}
+      {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !a.unlocked[id]) && (
+        <button className="btn center testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
       )}
       <button className="btn center" onClick={p.onBack}>Back</button>
     </div>
@@ -858,8 +890,14 @@ function earlierTurns(history: string[], max = 3): { label: string; lines: strin
 }
 
 const SEASON_INDEX: Record<string, number> = { Spring: 0, Summer: 1, Autumn: 2, Winter: 3 };
-const FOE_SPRITE: Record<string, SpriteId> = { hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf' };
-const FOE_TAG: Record<string, string> = { hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival' };
+const NEST_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'Nest', hare: 'Leverets', tiger: 'Den' };
+const YOUNG_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'pups', hare: 'leverets', tiger: 'cubs' };
+const FOE_SPRITE: Record<string, SpriteId> = {
+  hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf', rival_tiger: 'tiger', swallow: 'swallow', trout: 'trout',
+};
+const FOE_TAG: Record<string, string> = {
+  hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival', rival_tiger: 'Rival tiger', swallow: 'Swallow', trout: 'Trout',
+};
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
 function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean }) {
@@ -901,7 +939,7 @@ function EnvironmentPanel(p: {
   const def = SPECIES[run.species];
   const ev = view.event;
   const rep = run.report;
-  const season = SEASON_INDEX[view.seasonName] ?? 0;
+  const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
@@ -911,7 +949,7 @@ function EnvironmentPanel(p: {
               biome: view.biome, season, place: run.loc, player: run.species,
               foe: foe ? FOE_SPRITE[foe] : undefined,
               companions: run.species === 'deer' ? view.herd! - 1 : run.species === 'wolf' ? 3 : 0,
-              nest: run.species === 'mouse' && !!view.nest,
+              nest: !!view.nest && run.nest?.loc === run.loc,
             }}
             playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill />
         ) : (
@@ -919,7 +957,7 @@ function EnvironmentPanel(p: {
             <span className="sprite">{def.emoji}</span>
             {ev?.kind === 'threat' && ev.pred && <span className="sprite foe">{PRED_EMOJI[ev.pred]}</span>}
             {run.species === 'deer' && <span className="sprite small">{'🦌'.repeat(Math.min(3, Math.max(0, view.herd! - 1)))}</span>}
-            {run.species === 'mouse' && view.nest && <span className="sprite small">🪺</span>}
+            {view.nest && run.nest?.loc === run.loc && <span className="sprite small">{run.species === 'tiger' ? '🐾' : '🪺'}</span>}
           </div>
         )}
         {p.ff && <FastForwardSky turn={p.ff.turn} biome={view.biome} season={view.seasonName} />}
@@ -967,7 +1005,8 @@ function TurnLogPanel(p: { run: RunState }) {
 }
 
 /** Everything about your animal right now: the four meters, life stage, the six stats and the goal. Lives in the Status sheet. */
-function MetersPanel(p: { view: RunView }) {
+function MetersPanel(p: { view: RunView; species: SpeciesId }) {
+  const run = { species: p.species };
   const { view } = p;
   const alerts = meterAlerts(view);
   return (
@@ -987,7 +1026,7 @@ function MetersPanel(p: { view: RunView }) {
         <span className="stage">{view.name ? `${view.name}, ${view.stage}` : view.stage}</span>
         {STATS.map((s) => <span key={s}>{STAT_LABEL[s]} <b>{view.stats[s]}</b></span>)}
       </div>
-      <div className="goal">Goal: {view.goalLine}{view.nest ? ` Nest: ${view.nest.pups} pups, ${view.nest.turnsLeft} turns to wean.` : ''}</div>
+      <div className="goal">Goal: {view.goalLine}{view.nest ? ` ${NEST_WORD[run.species] ?? 'Nest'}: ${view.nest.pups} ${YOUNG_WORD[run.species] ?? 'pups'}, ${view.nest.turnsLeft} turn${view.nest.turnsLeft === 1 ? '' : 's'} to wean.` : ''}</div>
     </div>
   );
 }
@@ -1491,7 +1530,7 @@ function Play(p: {
         </Dock>
         {sheet && (
           <Sheet key={sheet} title={SHEET_TITLE[sheet]} panel={sheet} opener={openerRef.current} onClose={() => setSheet(null)}>
-            {sheet === 'status' && <MetersPanel view={shownView} />}
+            {sheet === 'status' && <MetersPanel view={shownView} species={run.species} />}
             {sheet === 'log' && <TurnLogPanel run={shown} />}
             {sheet === 'map' && (
               <SurroundingsPanel view={shownView} emoji={SPECIES[run.species].emoji} canTravel={canTravel}

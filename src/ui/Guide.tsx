@@ -5,15 +5,15 @@ import { useState } from 'react';
 
 const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'loop', title: 'The loop', items: [
-    ['One life at a time', 'You live as one animal from birth until it wins, dies, or grows old. A life is 20 to 30 turns.'],
+    ['One life at a time', 'You live as one animal from birth until it wins, dies, or grows old. Most lives are 24 to 36 turns. A mayfly lives 10.'],
     ['Dying is progress', 'Every life pays out: account XP, Gene Points for that species, mastery, and codex knowledge. The next life starts with more options.'],
-    ['Goals', 'Each species wins differently. Field Mouse: wean two litters, and mice nest only under cover. Deer: rise to lead the herd, then bring at least 6 of them to the Sheltered Glen in winter. Wolf: become pack alpha.'],
+    ['Goals', 'Each species wins differently. Field Mouse: wean two litters, and mice nest only under cover. Deer: rise to lead the herd, then bring at least 6 of them to the Sheltered Glen in winter. Wolf: become pack alpha. The other five are under Species.'],
     ['Your legacy', 'The screen after a life ends. It shows what you earned and what changed.'],
   ] },
   { id: 'turn', title: 'A turn', items: [
     ['Turn', 'Pick one action. The world then moves on: time passes, something may happen, and the next turn begins.'],
     ['The Play screen', 'Everything you need each turn fits on one screen. The top bar has Menu, where and when you are, your goal counter, the Status button and ?. Then the scene, the event, and the action buttons at the bottom. Details open in sheets when you ask for them.'],
-    ['Goal counter', 'Your progress in the top bar: Litters 1/2 for the mouse, Rank and Herd for the deer, Rank for the wolf. The full goal is in the Status sheet.'],
+    ['Goal counter', 'Your progress in the top bar: Litters 1/2 for the mouse, Rank and Herd for the deer, Rank for the wolf, and each new species its own count. The full goal is in the Status sheet.'],
     ['Flashcard', 'The short card laid over the scene after you act: what happened in one line, and how Health, Food, Energy and your herd changed. Quiet results fade by themselves. A hurt, a threat, a death or a win waits for a tap, Enter or the Continue button. Details opens the Turn log.'],
     ['Action hints', 'On a calm turn, tap an action\'s ⓘ to read what it does in the line above the buttons. During a threat every button shows its odds or the stat it tests. A greyed-out action always says why.'],
     ['Sheets', 'Panels that open over the screen. Status opens from the Status button, Map from the small map in the scene, and Turn log from the Log button above the actions. The Turn log is newest first: the turn that just began, the result of your last action, then earlier turns. Esc or ✕ closes a sheet.'],
@@ -37,6 +37,13 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Life stages', 'Juvenile, adult, elder. Juveniles are weaker and cannot breed or challenge. Elders slow down.'],
     ['Nesting (mouse)', 'Once grown, a mouse wins by raising two litters. Mice nest only where there is cover to hide the pups: Clover Field, Birch Edge, Deep Pines, Reed Bank, Windy Ridge and the Sheltered Glen. Open Meadow and Shallow Ford are too open. Go to a place with cover, then press Find a mate and nest. You need Food 35 and Energy 15. You do not have to wait for a mate to call; one that does only adds a pup. Then nurse the litter for 3 turns without leaving.'],
   ] },
+  { id: 'species', title: 'Species', items: [
+    ['Hare', 'A fast grazer of the open meadow. Win by raising one litter of leverets and living a full year (24 turns). Hares have their young anywhere, even in the open, and the leverets lie hidden while you travel: come back to the place they were born to feed them 3 times. Lying flat in your form works best in winter, when your coat matches the snow, and worst in spring.'],
+    ['Moose', 'The biggest browser in the forest, and slow: each move costs 2 more Energy, and it eats a lot. Win the autumn rut by beating two rival bulls (Strength 8, then 10) in one autumn; the count starts again each year. A moose can kick a lone wolf away, but every extra wolf makes that harder. At the river it can swim to escape (Stamina against the wolves\' speed).'],
+    ['Tiger', 'A lone hunter of the forest. Win by marking three places as your territory, then raising a litter of cubs in a den in one of them. Mark this place costs 6 Energy. Stalk deer uses Senses and Strength, and cover helps. Feeding the cubs costs 8 Food and 3 Energy each time. Rival tigers come to test a tiger with territory: give way and you lose a marked place.'],
+    ['Mayfly (hidden)', 'One day of life, never eating. Morning, afternoon, dusk, then night. From dusk (turn 6) the swarm rises over the river: Dance in the swarm to find a mate (Mobility against 6), then lay your eggs on the water. Swallows and trout hunt the swarm. Resting gives back only half as much Energy.'],
+    ['Dormouse (hidden)', 'A round, sleepy forager. Eat past full to store Fat. In autumn or winter, under thick cover, Curl up and hibernate: the sleep to spring burns 5 Fat a turn, and if your Fat runs out first you never wake. In thinner cover a fox may dig you out. Wake in spring to win.'],
+  ] },
   { id: 'threats', title: 'Threats and odds', items: [
     ['Contested roll', 'When you hide, bolt, fight or hunt, your number is compared with the other animal\'s. Even is 50%. Each point of difference moves it 8 points, never below 5% or above 95%.'],
     ['Who attacks', 'Only a hunter at your place can attack you, and the more hunters there are, the likelier a threat is. Any of them may come for you: a mouse can meet a hawk, a fox or a wolf pack passing through.'],
@@ -57,7 +64,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Mutations', 'Small passive abilities with a price: Zigzag, Keen Nose, Thick Coat. Pick one before a life (two from level 4). After 10 uses a mutation reaches Tier II.'],
     ['Codex', 'What you know about each animal, 0 to 100. Spotting, escaping, watching and beating a species all add to it. Dying to it adds least.'],
     ['Mastery', 'Grows with time lived as a species. It widens your sight when you play that species.'],
-    ['Unlocking species', 'Wolf: fill the Wolf codex entry, or win a life as a deer. There are also hidden species to find. Species you have not unlocked show in the picker as a dark shape.'],
+    ['Unlocking species', 'Mouse and deer are open from the start. Hare: win a life as a mouse. Moose: reach Deer mastery level 2. Wolf: fill the Wolf codex entry, or win a life as a deer. Tiger: win a life as a wolf. The mayfly and the dormouse are hidden: live a life in an unusual way to find each, and from then on you can play it. Species you have not unlocked show in the picker as a dark shape.'],
     ['Birth luck', 'Season, Start and Place are rolled for each life. Luck shifts the odds; it does not decide the life.'],
   ] },
   { id: 'saves', title: 'Saves', items: [
