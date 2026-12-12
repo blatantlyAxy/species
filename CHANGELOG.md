@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.11.0 (12 Dec 2026)
+
+Fixes from a 1.10.0 playthrough log, and logs that keep the game's workings private.
+
+- **Unexplained healing, explained.** An animal that is well fed (Food 60 or more) heals 1 Health every few turns. This always happened, but silently, so a turn could show Health +1 with no cause. The turn now says "Well fed, you heal a little. Health +1." Resting now reports the Energy and Health it actually gave.
+- **Any hunter nearby can attack.** A threat can only come from a hunter at your place, and the more of them there are, the likelier it is. Wolf packs now hunt mice too ("Wolves Passing Through"), so a mouse sharing a place with wolves is no longer safe from them. Foxes always could attack; a fox present for a few turns without striking was chance. Mice win a little less often (sim snapshot updated: mouse 26% to 23%, deer 22% to 25%).
+- **Nesting energy is explained.** Building a nest costs 10 Energy and each turn of nursing costs 3. The nest button's hint, the result and each nursing turn now say so.
+- **Food sums are true.** Eating when nearly full says what you really gained, with "(full)" when you hit the top.
+- **A glutton finds something.** Eat far past full three times in one life and a second hidden species turns up in your Codex.
+- **Log wording.** "1 turn to wean", "1 turn on empty" and "1 pup scatters". A ⏩ shortcut logs "Rest a while, turn 2" and ends with "1 turn played. Stopped early: ..." instead of "turn 1 of 1".
+- **Private logs.** Each life's log now has two parts. The story is plain: where you were, your meters, what you faced, chose and got. The detail (dice rolls and odds, event ids, actions on offer, where every hunter was) and the buttons you tapped are sealed on the device with the game server's public key, so only the developer's `/logs` page can read them. Logs from older versions are sealed whole. Send log, Share log and Copy log carry both parts; `/logs` opens the sealed part, and can open a log pasted from an email.
+- Tests: two screen tests now start from a mouse with no hunters about, and the map travel test no longer trips on places named with "(cover, a mouse can nest)".
+
 ## 1.10.0 (12 Dec 2026)
 
 The mouse's nesting rule is taught up front. A playtester lived a whole mouse life without ever nesting: nothing said that mice nest only under cover, and about 4 in 10 mice are born on open ground (Open Meadow or Shallow Ford), where the nest button just said "Too open". The rules are unchanged (the sim snapshot is unchanged).

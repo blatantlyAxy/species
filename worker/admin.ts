@@ -1,5 +1,6 @@
 // The private page for reading players' logs, served at /logs. It holds no data itself: it asks for the key, keeps it
-// in this browser tab only (sessionStorage), and fetches the list and each log with it.
+// in this browser tab only (sessionStorage), and fetches the list and each log with it. The server opens each log's
+// sealed detail before sending it here (1.11.0); a log a player emailed or pasted can be opened with "Open a pasted log".
 
 export const ADMIN_PAGE = `<!DOCTYPE html>
 <html lang="en">
@@ -17,6 +18,9 @@ h1 { font-size: 28px; line-height: 1.1; margin: 0 0 4px; }
 p { margin: 0 0 12px; }
 .dim { color: var(--dim); font-size: 14px; }
 form, .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
+textarea { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; width: 100%; min-height: 120px; padding: 10px 12px; border-radius: 8px; border: 2px solid var(--line); background: #0f111a; color: var(--ink); }
+details { margin: 0 0 16px; }
+summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 input { font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 2px solid var(--line); background: #0f111a; color: var(--ink); flex: 1 1 220px; }
 input:focus, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 button { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 2px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
@@ -47,6 +51,12 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.45 
     <button id="reload" type="button">Refresh</button>
     <button id="lock" type="button">Lock</button>
   </div>
+  <details id="pastebox" hidden>
+    <summary>Open a pasted log</summary>
+    <p class="dim">Paste a log a player emailed or copied. Its sealed lines are opened here; nothing is stored.</p>
+    <textarea id="paste" aria-label="Pasted log"></textarea>
+    <div class="bar"><button id="openpaste" type="button" class="primary">Open it</button></div>
+  </details>
   <div class="msg" id="msg" role="status"></div>
   <div class="grid" id="grid" hidden>
     <ul id="list" aria-label="Logs"></ul>
@@ -104,7 +114,7 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.45 
     say('Loading...');
     try {
       logs = (await (await call('/api/logs')).json()).logs || [];
-      $('login').hidden = true; $('tools').hidden = false; $('grid').hidden = false;
+      $('login').hidden = true; $('tools').hidden = false; $('grid').hidden = false; $('pastebox').hidden = false;
       say(logs.length + ' log' + (logs.length === 1 ? '' : 's') + '.', 'good');
       render();
     } catch (e) { say(e.message, 'bad'); }
@@ -115,13 +125,14 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.45 
     try {
       openText = await (await call('/api/logs/' + code)).text();
       $('view').textContent = openText;
-      $('cur').textContent = code; $('acts').hidden = false;
+      $('cur').textContent = code; $('acts').hidden = false; $('del').hidden = false;
     } catch (e) { $('view').textContent = e.message; }
   };
   const lock = () => {
     key = ''; try { sessionStorage.removeItem('species-log-key'); } catch (e) {}
     logs = []; open = ''; openText = '';
-    $('login').hidden = false; $('tools').hidden = true; $('grid').hidden = true; $('acts').hidden = true;
+    $('login').hidden = false; $('tools').hidden = true; $('grid').hidden = true; $('acts').hidden = true; $('pastebox').hidden = true;
+    $('paste').value = '';
     $('view').textContent = 'Pick a log on the left.';
   };
   $('login').addEventListener('submit', (e) => {
@@ -130,6 +141,17 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.45 
     $('key').value = '';
     try { sessionStorage.setItem('species-log-key', key); } catch (err) {}
     load();
+  });
+  $('openpaste').addEventListener('click', async () => {
+    const text = $('paste').value;
+    if (!text.trim()) { say('Paste a log first.', 'bad'); return; }
+    try {
+      openText = await (await call('/api/logs/open', { method: 'POST', body: text })).text();
+      open = 'pasted'; render();
+      $('view').textContent = openText;
+      $('cur').textContent = 'Pasted log'; $('acts').hidden = false; $('del').hidden = true;
+      say('Opened the pasted log.', 'good');
+    } catch (e) { say(e.message, 'bad'); }
   });
   $('find').addEventListener('input', render);
   $('reload').addEventListener('click', load);

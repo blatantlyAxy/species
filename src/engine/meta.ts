@@ -1,5 +1,5 @@
 import { LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SPECIES, TIER2_USES, TRAITS, levelForXp } from './data';
-import { progressOf, stageOf } from './run';
+import { GORGES_FOR_DORMOUSE, progressOf, stageOf } from './run';
 import { coachingFor } from './tutorial';
 import type {
   Account, CodexId, DebriefReport, HiddenId, PayoutBreakdown, RunState, SpeciesId, TipId, TraitId, TutorialState,
@@ -20,7 +20,7 @@ export function createAccount(): Account {
   return {
     version: SAVE_VERSION, xp: 0, level: 1, lives: 0,
     unlocked: { mouse: true, deer: true, wolf: false },
-    hiddenFound: { mayfly: false },
+    hiddenFound: { mayfly: false, dormouse: false },
     youthDeaths: 0,
     settings: { actionList: false, classicScene: false, sound: true, music: true },
     codex: { mouse: 0, deer: 0, wolf: 0, hawk: 0, fox: 0 },
@@ -202,6 +202,12 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
     acc.hiddenFound.mayfly = true;
     hiddenSpecies.push('mayfly');
     unlocks.push('Something stirred in the margins of your codex. A life lived without a single rest has shown you a hidden species: the mayfly.');
+  }
+  // the dormouse: a glutton's reward, for eating well past full again and again in one life (see eat() in run.ts)
+  if (!acc.hiddenFound.dormouse && (run.gorges ?? 0) >= GORGES_FOR_DORMOUSE) {
+    acc.hiddenFound.dormouse = true;
+    hiddenSpecies.push('dormouse');
+    unlocks.push('Something round stirred in the margins of your codex. A life of eating past full has shown you a hidden species: the dormouse.');
   }
 
   // the first death gets one coaching card, once

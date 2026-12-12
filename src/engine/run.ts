@@ -17,6 +17,9 @@ import { meterAlerts } from './alerts';
 const GLEN = 'sheltered_glen';
 /** Turns of nursing before a litter is weaned. 4 up to 1.7; 3 from 1.8, when lives got a quarter shorter. */
 const NEST_TURNS = 3;
+/** Energy it costs a mouse to find a mate and build a nest, and to nurse the litter for a turn. */
+export const NEST_ENERGY = 10;
+export const NURSE_ENERGY = 3;
 /** The cover a mouse needs to nest. */
 const NEST_COVER = 2;
 const NPC_STR: Record<number, number> = { 1: 10, 2: 9, 3: 9, 4: 8 };
@@ -161,6 +164,38 @@ function gainSatiety(run: RunState, n: number) {
   run.satiety = clamp(run.satiety + n, 0, 100);
 }
 
+/** Food eaten past full that counts as gorging, and how many gorges in one life reveal the dormouse. */
+export const GORGE_OVER = 10;
+export const GORGES_FOR_DORMOUSE = 3;
+const GORGE_LINES = [
+  'You are already full, but it is too good to stop.',
+  'Your belly is round and tight. You keep eating anyway.',
+  'You eat like a dormouse. Something round stirs in the margins of your codex.',
+];
+
+/**
+ * Eat a meal the player chose. Food stops at 100, and the sum it reports is what was really gained, so a meal eaten
+ * when nearly full never claims more than it gave. Eating well past full is never punished: it counts as a gorge,
+ * and enough gorges in one life reveal a hidden species (see GORGES_FOR_DORMOUSE). Returns the "Food +N" text.
+ */
+function eat(run: RunState, n: number): { sum: string; gorge?: string } {
+  const before = run.satiety;
+  gainSatiety(run, n);
+  const got = Math.round(run.satiety - before);
+  let gorge: string | undefined;
+  if (before + n - 100 >= GORGE_OVER) {
+    run.gorges = (run.gorges ?? 0) + 1;
+    if (run.gorges <= GORGE_LINES.length) gorge = GORGE_LINES[run.gorges - 1];
+  }
+  return { sum: got < n ? `Food +${got} (full)` : `Food +${got}`, gorge };
+}
+
+/** Say a meal's line, then the gorging line if it was one. */
+function sayMeal(run: RunState, line: string, meal: { gorge?: string }) {
+  say(run, line);
+  if (meal.gorge) say(run, meal.gorge);
+}
+
 /** Record Health lost to the world, so the turn report can name the cause. */
 /** Health lost on a turn begun with no Energy, given how many such turns came just before it: 1, then 2, then 3, and so on. */
 export function exhaustionLoss(before: number | undefined): number {
@@ -171,8 +206,18 @@ function envHit(run: RunState, cause: string, chip: string, hp: number) {
   (run.envHits ??= []).push({ cause, chip, hp });
 }
 
-function heal(run: RunState, n: number) {
+/** Heal up to the maximum; returns the Health actually gained. */
+function heal(run: RunState, n: number): number {
+  const was = run.hp;
   run.hp = Math.min(maxHpOf(run), run.hp + n);
+  return Math.max(0, run.hp - was);
+}
+
+/** Food at or above this heals a little every few turns. */
+export const WELL_FED = 60;
+/** How often (in turns) a well-fed animal heals 1 Health: every 2nd turn with Health 5 or more, else every 3rd. */
+export function wellFedEvery(run: RunState): number {
+  return run.stats.health >= 5 ? 2 : 3;
 }
 
 // ---------- birth and start ----------
@@ -420,8 +465,12 @@ function beginTurn(run: RunState, first = false, rested = false) {
       say(run, 'A pup weakens from hunger.');
       if (run.nest.pups <= 0) { run.nest = null; say(run, 'The nest is empty.'); }
     }
-    // passive regeneration
-    if (run.satiety >= 60 && run.age % (run.stats.health >= 5 ? 2 : 3) === 0) heal(run, 1);
+    // passive regeneration: a well-fed animal heals a little every few turns. Said out loud since 1.11, so a Health
+    // gain never comes from nowhere.
+    if (run.satiety >= WELL_FED && run.age % wellFedEvery(run) === 0 && run.hp < maxHpOf(run)) {
+      heal(run, 1);
+      say(run, 'Well fed, you heal a little. Health +1.');
+    }
   }
 
   // safety meter
@@ -461,7 +510,9 @@ function eligibleEvents(run: RunState): { w: number; v: EventDef }[] {
     if (e.effect === 'mate' && (stageOf(run) === 'juvenile' || run.nest || run.mateCall)) continue;
     let w = e.weight;
     if (e.kind === 'threat' && e.pred && e.pred !== 'rival') {
-      w *= (0.15 + countPred(run.world, run.loc, e.pred) * 0.5) * (run.species === 'deer' ? 2.6 : 1);
+      // the hunters that are here are the ones that attack: each one present adds to its kind's chance, and a kind
+      // with none here only rarely shows up (one passing through). Which hunter comes is a weighted draw among them.
+      w *= presence(countPred(run.world, run.loc, e.pred)) * (run.species === 'deer' ? 3.4 : 1);
       w *= clamp(1 + (60 - run.safety) / 100, 0.6, 1.6);
     }
     if (e.kind === 'windfall' && e.id !== 'carcass' && e.effect !== 'snack' && run.world.food[run.loc] < 2) w *= 0.3;
@@ -471,6 +522,11 @@ function eligibleEvents(run: RunState): { w: number; v: EventDef }[] {
     out.push({ w, v: e });
   }
   return out;
+}
+
+/** How much a hunter's attack weighs with this many of its kind at your place (1.11; was 0.15 + 0.5 each). */
+export function presence(n: number): number {
+  return n <= 0 ? 0 : 0.25 + 0.5 * n;
 }
 
 /** How much a quiet event weighs after 0, 1, 2 or more quiet turns in a row. */
@@ -586,8 +642,7 @@ function drawEvent(run: RunState, rested = false) {
       break;
     }
     case 'snack':
-      gainSatiety(run, 8);
-      say(run, 'A small find. Food +8.');
+      { const b = run.satiety; gainSatiety(run, 8); say(run, `A small find. Food +${Math.round(run.satiety - b)}.`); }
       break;
     case 'mist':
       run.safety = clamp(run.safety + 15, 0, 100);
@@ -719,11 +774,11 @@ export function getActions(run: RunState): Action[] {
 
   if (run.species === 'mouse') {
     if (run.nest) {
-      acts.push({ id: 'nurse', label: `Nurse the litter (${run.nest.turnsLeft} turn${run.nest.turnsLeft === 1 ? '' : 's'} to wean)`, hint: `${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'}`, disabled: run.nest.loc !== run.loc ? 'Not at the nest' : undefined });
+      acts.push({ id: 'nurse', label: `Nurse the litter (${run.nest.turnsLeft} turn${run.nest.turnsLeft === 1 ? '' : 's'} to wean)`, hint: `${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'}. Costs ${NURSE_ENERGY} Energy.`, disabled: run.nest.loc !== run.loc ? 'Not at the nest' : undefined });
     } else {
       // each reason says what to do about it, so a greyed-out nest is never a puzzle
       let why: string | undefined;
-      let hint = 'Goal: two litters weaned. Mice nest only under cover, and need Food 35 and Energy 15. A litter takes ' + NEST_TURNS + ' turns of nursing.';
+      let hint = 'Goal: two litters weaned. Mice nest only under cover, and need Food 35 and Energy 15. Building the nest costs ' + NEST_ENERGY + ' Energy, and a litter takes ' + NEST_TURNS + ' turns of nursing at ' + NURSE_ENERGY + ' Energy each.';
       if (stage === 'juvenile') {
         why = 'Not grown yet';
         hint = `A mouse can nest once it is grown, from turn ${SPECIES.mouse.adultAt + upkeepOf(run.species, run.stats).growUp + 1}.`;
@@ -738,7 +793,7 @@ export function getActions(run: RunState): Action[] {
         hint = 'A mouse needs Food at 35 or more to raise a litter. Eat first.';
       } else if (run.energy < 15) {
         why = 'Too tired to nest';
-        hint = 'A mouse needs Energy at 15 or more to build a nest. Rest first.';
+        hint = `A mouse needs Energy at 15 or more to build a nest, which costs ${NEST_ENERGY} Energy. Rest first.`;
       }
       acts.push({ id: 'breed', label: run.mateCall ? 'Join the calling mate and nest' : 'Find a mate and nest', hint, disabled: why });
     }
@@ -1066,14 +1121,14 @@ function forage(run: RunState, mult = 1) {
   const boosted = ev && ev.kind === 'windfall' && ev.id !== 'carcass' && !ev.id.startsWith('find_');
   if (boosted) gain *= 1.8;
   gain = Math.round(gain * mult);
-  gainSatiety(run, gain);
+  const ate = eat(run, gain);
   run.world.food[run.loc] = Math.max(0, stock - (isMouse ? 1 : 1.5));
   const cost = foragingCost(stock);
   energyCost(run, cost);
   // the numbers come last, as their own sentence, so the turn's card can show the words and leave the sums to its chips
   const tail = boosted ? ' (a windfall!)' : '';
-  if (stock < 1) say(run, `Slim pickings. You search a long while${tail}. Food +${gain}, Energy -${cost}.`);
-  else say(run, `You eat well${tail}. Food +${gain}, Energy -${cost}.`);
+  if (stock < 1) sayMeal(run, `Slim pickings. You search a long while${tail}. ${ate.sum}, Energy -${cost}.`, ate);
+  else sayMeal(run, `You eat well${tail}. ${ate.sum}, Energy -${cost}.`, ate);
 }
 
 export function foragingCost(stock: number): number {
@@ -1091,10 +1146,10 @@ function huntDeer(run: RunState) {
   energyCost(run, 12 + moveExtra(run));
   run.trackBonus = false;
   if (c.ok) {
-    gainSatiety(run, 45);
+    const ate = eat(run, 45);
     run.standing += 1.3;
     run.world.deer[run.loc] = Math.max(0, run.world.deer[run.loc] - 1);
-    say(run, 'You bring down a deer. Food +45. The pack respects the catch.');
+    sayMeal(run, `You bring down a deer. The pack respects the catch. ${ate.sum}.`, ate);
     addFam(run, 'deer', 20, 'ate it');
   } else {
     say(run, 'The deer bolts. The hunt fails.');
@@ -1119,25 +1174,28 @@ function perform(run: RunState, id: string, target?: string) {
       const c = clash(run, a, 3, 'Hunt');
       energyCost(run, 8);
       if (c.ok) {
-        gainSatiety(run, 18);
+        const ate = eat(run, 18);
         run.world.mouse[run.loc] = Math.max(0.3, run.world.mouse[run.loc] - 0.5);
-        say(run, 'A quick snack. Food +18.');
+        sayMeal(run, `A quick snack. ${ate.sum}.`, ate);
         addFam(run, 'mouse', 20, 'ate it');
       } else say(run, 'It squirms out of reach.');
       break;
     }
-    case 'scavenge':
-      gainSatiety(run, 40);
+    case 'scavenge': {
+      const ate = eat(run, 40);
       run.standing += 0.7;
       energyCost(run, 3);
-      say(run, 'You gorge on the carcass. Food +40.');
+      sayMeal(run, `You gorge on the carcass. ${ate.sum}, Energy -3.`, ate);
       break;
+    }
     case 'rest': {
       run.rests = (run.rests ?? 0) + 1;
       run.exhaustion = 0;
+      const e0 = run.energy;
       energyCost(run, -30);
-      heal(run, 1 + (loc.cover >= 3 && run.satiety >= 30 ? 1 : 0));
-      say(run, 'You rest and recover.');
+      const healed = heal(run, 1 + (loc.cover >= 3 && run.satiety >= 30 ? 1 : 0));
+      const sums = [run.energy > e0 ? `Energy +${Math.round(run.energy - e0)}` : '', healed ? `Health +${healed}` : ''].filter(Boolean);
+      say(run, `You rest and recover.${sums.length ? ` ${sums.join(', ')}.` : ''}`);
       break;
     }
     case 'vie': {
@@ -1183,19 +1241,19 @@ function perform(run: RunState, id: string, target?: string) {
       const pups = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0) - (seasonOf(run) === 3 ? 1 : 0), 1, 5);
       run.nest = { pups, turnsLeft: NEST_TURNS, loc: run.loc };
       run.mateCall = false;
-      energyCost(run, 10);
-      say(run, `You find a mate and build a nest. ${pups} pups are born.`);
+      energyCost(run, NEST_ENERGY);
+      say(run, `You find a mate and build a nest. ${pups} pups are born. Building the nest tires you out. Energy -${NEST_ENERGY}.`);
       break;
     }
     case 'nurse': {
       if (!run.nest) break;
       run.nest.turnsLeft--;
-      energyCost(run, 3);
+      energyCost(run, NURSE_ENERGY);
       if (run.nest.turnsLeft <= 0) {
         run.litters++;
-        say(run, `The litter is weaned. ${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'} scatter into the grass.`);
+        say(run, `The litter is weaned. ${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'} scatter${run.nest.pups === 1 ? 's' : ''} into the grass. Energy -${NURSE_ENERGY}.`);
         run.nest = null;
-      } else say(run, 'You keep the pups warm and fed.');
+      } else say(run, `You keep the pups warm and fed. Energy -${NURSE_ENERGY}.`);
       break;
     }
     case 'challenge': {
@@ -1427,6 +1485,7 @@ export function normalizeRun(raw: any): RunState | null {
   if (typeof run.rests !== 'number' || !Number.isInteger(run.rests) || run.rests < 0) delete run.rests;
   if (typeof run.exhaustion !== 'number' || !Number.isInteger(run.exhaustion) || run.exhaustion < 0) delete run.exhaustion;
   if (typeof run.quietStreak !== 'number' || !Number.isInteger(run.quietStreak) || run.quietStreak < 0) run.quietStreak = 0;
+  if (typeof run.gorges !== 'number' || !Number.isInteger(run.gorges) || run.gorges < 0) delete run.gorges;
   if (run.rules !== RULES_VERSION) migrateRules(run);
   return run;
 }

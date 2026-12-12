@@ -2,6 +2,8 @@
 // tried end to end with `wrangler dev` (see README); these run with the rest of `npm test`.
 import { CODE_RE, KEEP_DAYS, MAX_LOG_BYTES, PER_DAY, PER_HOUR, allowUpload, buckets, isCode, makeCode, readUpload, sameSecret } from '../worker/logic';
 import { LOG_SERVER, uploadUrl } from '../src/ui/logUpload';
+import { keyUrl } from '../src/ui/logKey';
+import { SEAL_PREFIX, b64u, isPublicLogKey, newLogKeyPair, openLog, openSealed, sealText, unb64u } from '../worker/seal';
 
 const fail = (m: string): never => { throw new Error(m); };
 
@@ -42,5 +44,32 @@ if (KEEP_DAYS !== 90) fail('logs are promised to be deleted after 90 days');
 if (uploadUrl({ protocol: 'https:', hostname: 'species.startswithakshay.workers.dev' }) !== '/api/log') fail('same-site upload');
 if (uploadUrl({ protocol: 'https:', hostname: 'localhost' }) !== `${LOG_SERVER}/api/log`) fail('app upload');
 if (uploadUrl({ protocol: 'capacitor:', hostname: 'localhost' }) !== `${LOG_SERVER}/api/log`) fail('ios app upload');
+
+// the key is fetched from beside the upload address
+if (keyUrl({ protocol: 'https:', hostname: 'species.startswithakshay.workers.dev' }) !== '/api/log-key') fail('same-site key');
+if (keyUrl({ protocol: 'capacitor:', hostname: 'localhost' }) !== `${LOG_SERVER}/api/log-key`) fail('app key');
+
+// 1.11.0 sealing: a sealed line opens with the right key only, and only if untouched
+for (const n of [0, 1, 2, 3, 200]) {
+  const bytes = crypto.getRandomValues(new Uint8Array(n));
+  if (b64u(unb64u(b64u(bytes))) !== b64u(bytes) || unb64u(b64u(bytes)).length !== n) fail('base64url round trip ' + n);
+}
+const pair = await newLogKeyPair();
+const other = await newLogKeyPair();
+const pub = { kid: pair.kid, pub: pair.pub };
+if (!isPublicLogKey(pub)) fail('a fresh public key should be usable');
+if (isPublicLogKey({ kid: pair.kid, pub: pair.priv })) fail('a key with its private part must never be taken as a public key');
+for (const bad of [null, {}, { kid: 'x', pub: pair.pub }, { kid: pair.kid, pub: { ...pair.pub, crv: 'P-384' } }]) if (isPublicLogKey(bad)) fail('bad key accepted');
+const secret = '-- Turn 4 --\nRolls: Event 12% rolled 7 yes\nPredators: here (Clover Field): Fox';
+const line = await sealText(pub, secret);
+if (!line.startsWith(SEAL_PREFIX + pair.kid + '.') || line.includes('\n') || /Fox|Rolls|Turn/.test(line)) fail('a sealed line should be one opaque line');
+if (await openSealed(pair, line) !== secret) fail('the right key should open a sealed line');
+if ((await sealText(pub, secret)) === line) fail('sealing the same text twice should differ');
+if (await openSealed(other, line) !== null) fail('another key must not open it');
+const parts = line.split('.');
+const flipped = [...parts.slice(0, 4), parts[4].slice(0, -2) + (parts[4].endsWith('AA') ? 'BB' : 'AA')].join('.');
+if (await openSealed(pair, flipped) !== null) fail('an altered line must not open');
+const whole = await openLog(pair, ['Species play log', '== Detail ==', line, flipped, 'end'].join('\n'));
+if (whole.opened !== 1 || whole.failed !== 1 || !whole.text.includes('Predators: here') || !whole.text.startsWith('Species play log')) fail('openLog: ' + JSON.stringify(whole));
 
 console.log('worker checks ok');

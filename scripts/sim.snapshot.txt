@@ -1,15 +1,15 @@
 
 MOUSE  (300 lives)
-  win 26%  death 1%  old age 73%
-  first-life win rate (fresh account): 29%
-  avg turns 22.7  avg xp 150
-  killers: {"hawk":2,"You froze.":1,"fox":1}
+  win 23%  death 2%  old age 75%
+  first-life win rate (fresh account): 20%
+  avg turns 22.7  avg xp 143
+  killers: {"You succumbed to sickness.":2,"You froze on the ridge.":1,"hawk":3,"wolf":1}
 
 DEER  (300 lives)
-  win 22%  death 8%  old age 70%
-  first-life win rate (fresh account): 21%
-  avg turns 26.6  avg xp 110
-  killers: {"wolf":11,"You collapsed from exhaustion.":10,"You froze.":1,"You starved.":1}
+  win 25%  death 9%  old age 66%
+  first-life win rate (fresh account): 26%
+  avg turns 25.9  avg xp 112
+  killers: {"You collapsed from exhaustion.":14,"wolf":11,"You starved.":1}
 
 WOLF  (300 lives)
   win 34%  death 2%  old age 64%

@@ -1,5 +1,5 @@
 import { Feedback, VersionFooter } from './Support';
-import { clearLogs, logLifeDone, logLifeStart, logShortcut, logTurn } from './playLog';
+import { clearLogs, flushDetails, logLifeDone, logLifeStart, logShortcut, logTurn, noteTap } from './playLog';
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
 import { ActionButtons, CornerMap, Dock, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
@@ -170,8 +170,18 @@ export function App() {
     }
   };
 
+  // the play log's sealed detail needs the server's public key; fetch it once, quietly, and seal anything waiting
+  useEffect(() => { void flushDetails(); }, []);
+
+  // buttons tapped go into the sealed detail of the next turn's log entry, by their words only
+  const tapped = (e: React.MouseEvent) => {
+    const el = (e.target as Element | null)?.closest?.('button, a, [role="button"], [role="tab"], [role="radio"], [role="switch"]');
+    if (!el) return;
+    noteTap(el.getAttribute('aria-label') || el.textContent || '');
+  };
+
   return (
-    <div className={`console ${screen === 'play' && run ? 'playing' : ''}`}>
+    <div className={`console ${screen === 'play' && run ? 'playing' : ''}`} onClickCapture={tapped}>
       {(!accSaved || !runSaved) && (
         <div className="savewarn" role="alert">
           Your progress is not being saved on this device (storage is full or blocked). Copy a save code from Settings to keep it.
@@ -421,6 +431,12 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
         <div className="card locked">
           <b className="pickname"><SpeciesSprite id="mayfly" px={3} /> Mayfly</b> <span className="badge">Hidden species found</span>
           <div className="small dim">You found it by living a whole life without resting once. Its one-day life arrives in a later update.</div>
+        </div>
+      )}
+      {p.account.hiddenFound.dormouse && (
+        <div className="card locked">
+          <b className="pickname"><SpeciesSprite id="dormouse" px={3} /> Dormouse</b> <span className="badge">Hidden species found</span>
+          <div className="small dim">You found it by eating long past full, again and again, in one life. Its sleepy life arrives in a later update.</div>
         </div>
       )}
       <button className="btn center" onClick={p.onBack}>Back</button>

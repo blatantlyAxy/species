@@ -3,9 +3,12 @@
 //
 //   POST /api/log          a player's log; answers { code } (a reference like "K7Q-4MX"). Open to any origin, so the
 //                          store apps can send too. Size-capped and rate-limited.
+//   GET  /api/log-key      the public key the game seals each log's detail with (1.11.0). The same for everyone;
+//                          the private half never leaves the Durable Object, so only /api/logs below can open it.
 //   GET  /logs             the private reading page (it asks for the key; nothing is shown without it)
 //   GET  /api/logs         list, newest first          } need  Authorization: Bearer <LOG_ADMIN_KEY>
-//   GET  /api/logs/:code   one log as text             } LOG_ADMIN_KEY is a Worker secret set in the
+//   GET  /api/logs/:code   one log as text, opened     } LOG_ADMIN_KEY is a Worker secret set in the
+//   POST /api/logs/open    open a pasted log           }
 //   DELETE /api/logs/:code delete one                  } Cloudflare dashboard; without it these answer 503.
 //
 // Logs live in one SQLite-backed Durable Object, so no database, namespace or bucket has to be created by hand.
@@ -16,6 +19,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { KEEP_DAYS, allowUpload, buckets, isCode, makeCode, readUpload, sameSecret } from './logic';
 import type { UploadMeta } from './logic';
 import { ADMIN_PAGE } from './admin';
+import { newLogKeyPair, openLog } from './seal';
+import type { LogKeyPair, PublicLogKey } from './seal';
 
 export interface Env {
   ASSETS: { fetch(req: Request): Promise<Response> };
@@ -25,7 +30,7 @@ export interface Env {
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Max-Age': '86400',
 };
@@ -90,6 +95,28 @@ export class LogBox extends DurableObject<Env> {
     return { ok: true, code };
   }
 
+  /** The sealing key pair, made the first time it is needed and kept here for good. */
+  private async keyPair(): Promise<LogKeyPair> {
+    const row = this.sql.exec('SELECT v FROM meta WHERE k = ?', 'sealkey').toArray()[0];
+    if (row) return JSON.parse(String(row.v)) as LogKeyPair;
+    const kp = await newLogKeyPair();
+    this.sql.exec('INSERT OR IGNORE INTO meta (k, v) VALUES (?, ?)', 'sealkey', JSON.stringify(kp));
+    const kept = this.sql.exec('SELECT v FROM meta WHERE k = ?', 'sealkey').toArray()[0];
+    return JSON.parse(String(kept.v)) as LogKeyPair;
+  }
+
+  /** The public half only. */
+  async publicKey(): Promise<PublicLogKey> {
+    const kp = await this.keyPair();
+    return { kid: kp.kid, pub: kp.pub };
+  }
+
+  /** A log's text with its sealed lines opened. */
+  async open(text: string): Promise<string> {
+    const res = await openLog(await this.keyPair(), text);
+    return res.failed ? `${res.text}\n\n(${res.failed} sealed ${res.failed === 1 ? 'entry' : 'entries'} could not be opened)` : res.text;
+  }
+
   list(): Record<string, unknown>[] {
     return this.sql.exec('SELECT code, created, version, species, turns, ended, note, size FROM logs ORDER BY created DESC LIMIT 500').toArray();
   }
@@ -147,12 +174,19 @@ async function admin(req: Request, env: Env, url: URL): Promise<Response> {
     return json({ error: 'wrong key' }, 401, NO_INDEX);
   }
   const code = url.pathname.slice('/api/logs/'.length);
+  if (url.pathname === '/api/logs/open') {
+    if (req.method !== 'POST') return json({ error: 'not allowed' }, 405, NO_INDEX);
+    const text = await req.text();
+    if (text.length > 600 * 1024) return json({ error: 'too large' }, 413, NO_INDEX);
+    return new Response(await box(env).open(text), { headers: { 'Content-Type': 'text/plain; charset=utf-8', ...NO_INDEX } });
+  }
   if (url.pathname === '/api/logs' && req.method === 'GET') return json({ logs: await box(env).list() }, 200, NO_INDEX);
   if (!isCode(code)) return json({ error: 'not found' }, 404, NO_INDEX);
   if (req.method === 'GET') {
-    const body = await box(env).get(code);
+    const stub = box(env);
+    const body = await stub.get(code);
     return body === null ? json({ error: 'not found' }, 404, NO_INDEX)
-      : new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', ...NO_INDEX } });
+      : new Response(await stub.open(body), { headers: { 'Content-Type': 'text/plain; charset=utf-8', ...NO_INDEX } });
   }
   if (req.method === 'DELETE') return json({ deleted: await box(env).remove(code) }, 200, NO_INDEX);
   return json({ error: 'not allowed' }, 405, NO_INDEX);
@@ -165,6 +199,11 @@ export default {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
       if (req.method === 'POST') return upload(req, env);
       return json({ error: 'not allowed' }, 405, CORS);
+    }
+    if (url.pathname === '/api/log-key') {
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+      if (req.method !== 'GET') return json({ error: 'not allowed' }, 405, CORS);
+      return json(await box(env).publicKey(), 200, { ...CORS, 'Cache-Control': 'public, max-age=3600' });
     }
     if (url.pathname === '/api/logs' || url.pathname.startsWith('/api/logs/')) return admin(req, env, url);
     if (url.pathname === '/logs' || url.pathname === '/logs/') {

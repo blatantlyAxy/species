@@ -51,7 +51,7 @@ When you add a feature that introduces a new term, add it here in the same chang
 
 **Turn** — One outing. A mouse turn is half a day, a deer or wolf turn is a full day. Each turn the game does upkeep, draws an event, lets you choose one action, resolves it, moves the world, then checks for death, victory and stage change.
 
-**Event** — The one thing that happens at the start of a turn, drawn from a weighted table by species, biome, season, cover and age. Kinds: threat, windfall, weather, hazard, social, sight and quiet. Only threats force a response; the rest are spent when the turn ends.
+**Event** — The one thing that happens at the start of a turn, drawn from a weighted table by species, biome, season, cover and age. A threat can only come from a hunter at your place (1.11.0), and more of them make one likelier. Kinds: threat, windfall, weather, hazard, social, sight and quiet. Only threats force a response; the rest are spent when the turn ends.
 
 **Threat** — A predator event (hawk, fox, wolf pack, or a pack-mate rival). It replaces your normal action list with response options. See [Threat responses](#rolls-and-threats).
 
@@ -303,7 +303,7 @@ A single life can add at most 40 to any one meter, so one lucky run cannot unloc
 
 **Unlock** — Opening a new species. Wolf unlocks when its familiarity reaches 100, or when you win a run as a deer.
 
-**Hidden species** — A species with no menu entry that simply appears when earned. Currently only the **mayfly**, found by dying before adulthood in three separate lives, as any species. Revealed and announced, but not playable yet.
+**Hidden species** — A species with no menu entry that simply appears when earned. Two so far: the **mayfly**, found by dying before adulthood in three separate lives, as any species, and the **dormouse** (1.11.0), found by eating far past full (10 or more Food over 100) at three meals in one life. Revealed and announced, but not playable yet.
 
 ---
 
@@ -381,7 +381,7 @@ Each species has a one-sentence win condition.
 
 **Save code** — Your account as one line of text starting with `SPECIES1.`, copied from Settings. Loading one replaces the progress on that device. It does not include a life in progress.
 
-**Play log** — A detailed turn-by-turn record of each of the last 5 lives (choices, greyed-out actions and why, dice rolls and odds, meters, events, predators, the ending), kept on the device. Sent only when the player presses Send log on the feedback screen (added in 1.9.0). From 1.9.1 Send log uploads it to the game's server, which answers with a reference code (like K7Q-4MX) and deletes the log after 90 days; Share log and Copy log are the other ways.
+**Play log** — A detailed turn-by-turn record of each of the last 5 lives (choices, greyed-out actions and why, dice rolls and odds, meters, events, predators, the ending), kept on the device. Sent only when the player presses Send log on the feedback screen (added in 1.9.0). From 1.9.1 Send log uploads it to the game's server, which answers with a reference code (like K7Q-4MX) and deletes the log after 90 days; Share log and Copy log are the other ways. From 1.11.0 the log has a plain **story** (what the player saw) and a **sealed detail** (rolls, odds, event ids, actions on offer, hunter positions, buttons tapped), encrypted on the device with the server's public key so only the `/logs` reader can open it.
 
 **Youth deaths** — A count on the account of lives that ended in death before adulthood, as any species. Three reveal the mayfly.
 
@@ -411,7 +411,7 @@ None of these are in the engine yet.
 
 **Keystone species** — Rare late additions such as owls, elephants and dolphins, each unlocking a biome of its own. Not in the current build or the codex.
 
-**Listed / Clued / Hidden unlocks** — Three styles of unlock. Listed shows the requirement, clued gives a riddle, hidden has no menu entry. Only listed (wolf) and hidden (mayfly) exist.
+**Listed / Clued / Hidden unlocks** — Three styles of unlock. Listed shows the requirement, clued gives a riddle, hidden has no menu entry. Only listed (wolf) and hidden (mayfly, dormouse) exist.
 
 **Tier III (Mastered)** — A trait upgrade after a special feat, turning it into a named variant, for example Zigzag into Phantom Weave.
 

@@ -14,6 +14,12 @@ dom.window.matchMedia = ((q: string) => ({
 // jsdom has no canvas. Most of the run uses the Classic scene; one block below installs a fake 2d context.
 dom.window.HTMLCanvasElement.prototype.getContext = (() => null) as any;
 g.confirm = () => true; g.alert = (m: string) => { throw new Error('alert: ' + m); };
+// No network in the test: the play log's sealing key comes from a stand-in for the game's server (1.11.0).
+const { newLogKeyPair } = await import('../worker/seal');
+const sealPair = await newLogKeyPair();
+const keyAnswer = () => new Response(JSON.stringify({ kid: sealPair.kid, pub: sealPair.pub }), { status: 200 });
+const isKeyUrl = (url: unknown) => String(url).endsWith('/api/log-key');
+g.fetch = async (url: unknown) => { if (isKeyUrl(url)) return keyAnswer(); throw new TypeError('no network in tests: ' + String(url)); };
 
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
@@ -622,7 +628,7 @@ console.log('flash screens seen:', flashes);
       await openSheet('map');
       const go = document.querySelector('[data-sheet="map"] [data-panel="minimap"] .mnode.go') as HTMLElement | null;
       if (go) {
-        const dest = go.getAttribute('aria-label')!.replace('Travel to ', '');
+        const dest = go.getAttribute('aria-label')!.replace('Travel to ', '').replace(/ \(.*\)$/, '');
         await click(go);
         if (sheetOpen()) throw new Error('travelling from the Map sheet should close it');
         if (q1('.flashcard')) await click(q1('.flashcard')!);
@@ -789,6 +795,8 @@ console.log('flash screens seen:', flashes);
   const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
   // a young mouse in a calm turn: Forage, Rest and Travel are open, and the nest is greyed out until it is grown
   const mouse: Run = { ...startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
+  // the same mouse with no hunters about, so its next turns stay calm (from 1.11.0 only a hunter at your place attacks)
+  const calmMouse: Run = { ...mouse, world: { ...mouse.world, preds: [] } };
   const resume = async (run: Run) => {
     await remount({ species_account_v1: JSON.stringify(played), species_run_v1: JSON.stringify(run) });
     await clickText('Continue your life');
@@ -904,6 +912,7 @@ console.log('flash screens seen:', flashes);
     await key('Escape');
   }
   // sheets always show the newest turn, so opening one takes the result card away first
+  await resume(calmMouse);
   await click(actionBtn('Rest'));
   if (!q1('.flashcard.plain')) throw new Error('resting on a calm turn should give a quiet card');
   await openSheet('map');
@@ -919,7 +928,7 @@ console.log('flash screens seen:', flashes);
   console.log('sheets ok');
 
   // calm turn: hints sit behind ⓘ buttons and show in the line above the actions; a greyed-out action still says why
-  await resume(mouse);
+  await resume(calmMouse);
   {
     const view = getView(mouse);
     const withHint = view.actions.filter((a) => a.hint);
@@ -1085,7 +1094,9 @@ console.log('flash screens seen:', flashes);
   initSound();
   type Run = ReturnType<typeof startRun>['run'];
   const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
-  const mouse: Run = { ...startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
+  const born = startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run;
+  // no hunters about, so the second Rest is a calm turn too
+  const mouse: Run = { ...born, event: null, world: { ...born.world, preds: [] } };
   const resume = async (acc: object, run: Run) => {
     await remount({ species_account_v1: JSON.stringify(acc), species_run_v1: JSON.stringify(run) });
     await clickText('Continue your life');
@@ -1135,30 +1146,46 @@ console.log('flash screens seen:', flashes);
   const lives = loggedLives();
   if (lives.length !== 1) throw new Error('a life begun before logging should start a log on its next turn');
   const entry = lives[0].turns.join('\n');
-  for (const w of ['Logging began at turn 1', '-- Turn 1 --', 'Chose: Rest', 'Rolls: Event', 'Before: Health', 'After: Health', 'Predators:']) {
-    if (!entry.includes(w) && !lives[0].head.join('\n').includes(w)) throw new Error('log entry missing: ' + w + '\n' + entry);
+  // the story is plain and holds nothing of the game's workings
+  for (const w of ['Logging began at turn 1', '-- Turn 1 ·', 'Chose: Rest', 'Before: Health', 'After: Health']) {
+    if (!entry.includes(w) && !lives[0].head.join('\n').includes(w)) throw new Error('log story missing: ' + w + '\n' + entry);
+  }
+  for (const w of ['Rolls:', 'rolled', 'Predators:', 'Offered:', 'luck', 'sight tier', 'seed']) {
+    if (entry.includes(w) || lives[0].head.join('\n').includes(w)) throw new Error('the plain log should not show ' + w + '\n' + entry);
   }
   if (!lives[0].head.some((l) => l.includes('Settings: sound'))) throw new Error('log header should carry the settings');
+  // the detail is sealed on the device, and only the server's key opens it
+  const { sealingDone } = await import('../src/ui/playLog');
+  const { openLog } = await import('../worker/seal');
+  await act(async () => { await sealingDone(); });
+  const sealed = loggedLives()[0].sealed ?? [];
+  if (sealed.length < 2 || !sealed.every((l) => l.startsWith('#S1.' + sealPair.kid + '.'))) throw new Error('the detail should be sealed lines: ' + sealed.length);
+  if (localStorage.getItem(LOG_KEY)!.includes('Rolls:')) throw new Error('no plain detail may be stored on the device');
+  const opened = (await openLog(sealPair, sealed.join('\n'))).text;
+  for (const w of ['== Opening ==', 'luck', '-- Turn 1 --', 'Rolls: Event', 'Offered:', 'Predators:', 'Taps: ', 'Continue your life']) {
+    if (!opened.includes(w)) throw new Error('the sealed detail should hold ' + w + '\n' + opened.slice(0, 600));
+  }
 
   // the feedback screen offers it; Send log uploads it to the game's server and shows a reference code
   await clickLabel('Menu');
   await clickText('Send feedback');
-  if (!has("Send a life's log") || !has('Pip') || !has('in progress')) throw new Error('feedback screen should list the logged life');
+  if (!has("Send a life's log") || !has('Pip') || !has('in progress')) throw new Error('feedback screen should list the logged life: ' + document.querySelector('[data-part="log"]')?.textContent);
   if (!has('deleted after 90 days')) throw new Error('the log box should say how long a sent log is kept');
   await typeIntoArea(document.querySelector('textarea.fbtext') as HTMLTextAreaElement, 'never found a mate');
   const g = globalThis as any;
   const realFetch = g.fetch;
   const posts: { url: string; body: any }[] = [];
   let answer: () => Response = () => new Response(JSON.stringify({ code: 'K7Q-4MX' }), { status: 201 });
-  g.fetch = async (url: string, init: any) => { posts.push({ url: String(url), body: JSON.parse(init.body) }); return answer(); };
+  g.fetch = async (url: string, init: any) => { if (isKeyUrl(url)) return keyAnswer(); posts.push({ url: String(url), body: JSON.parse(init.body) }); return answer(); };
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
   await clickText('Send log');
   await settle();
   if (posts.length !== 1 || !posts[0].url.endsWith('/api/log')) throw new Error('Send log should post the log once: ' + JSON.stringify(posts.map((p) => p.url)));
   const up = posts[0].body;
-  if (!up.log.includes('-- Turn 1 --') || !up.log.includes("Player's note: [Idea] never found a mate") || !up.log.startsWith('Species play log')) {
+  if (!up.log.includes('-- Turn 1 ·') || !up.log.includes("Player's note: [Idea] never found a mate") || !up.log.startsWith('Species play log')) {
     throw new Error('the uploaded log should hold the turns and the note');
   }
+  if (!up.log.includes('== Detail (sealed') || !up.log.includes(sealed[0]) || up.log.includes('Rolls:')) throw new Error('the uploaded log should carry the sealed detail, not the plain one');
   if (up.species !== 'mouse' || up.turns !== 1 || up.note !== '[Idea] never found a mate' || typeof up.version !== 'string') throw new Error('upload details wrong: ' + JSON.stringify({ ...up, log: undefined }));
   if (!has('Your reference code is K7Q-4MX') || !has('Copy code')) throw new Error('Send log should show the reference code');
   if (!has('sent K7Q-4MX') || loggedLives()[0].sent?.[0] !== 'K7Q-4MX') throw new Error('the life should remember it was sent');
@@ -1180,7 +1207,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Share log');
   if (shared.length !== 1 || !shared[0].files?.[0]?.name.startsWith('species-log-mouse')) throw new Error('Share log should share a log file');
   const sent = await shared[0].files[0].text();
-  if (!sent.includes('-- Turn 1 --') || !sent.includes("Player's note: [Idea] never found a mate")) throw new Error('the shared log should hold the turns and the note');
+  if (!sent.includes('-- Turn 1 ·') || sent.includes('Rolls:') || !sent.includes("Player's note: [Idea] never found a mate")) throw new Error('the shared log should hold the turns and the note');
   if (!has('Sent to the app you picked')) throw new Error('Share log should confirm');
   nav.share = async () => { const e = new Error('cancel'); e.name = 'AbortError'; throw e; };
   await clickText('Share log');

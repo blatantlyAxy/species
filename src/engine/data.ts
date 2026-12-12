@@ -205,6 +205,9 @@ export const EVENTS: EventDef[] = [
   { id: 'fox_stalk', name: 'Fox on the Prowl', kind: 'threat', pred: 'fox', weight: 5, species: ['mouse'],
     biomes: ['meadow', 'forest', 'river'],
     text: 'Something low and russet is slinking through the cover at {loc}. A fox.' },
+  // 1.11: a wolf pack is a danger to a mouse too, rarer than the hunters that live on mice
+  { id: 'wolf_mouse', name: 'Wolves Passing Through', kind: 'threat', pred: 'wolf', weight: 1, species: ['mouse'],
+    text: 'A wolf pack trots through {loc}, noses low. They would snap up a mouse without breaking stride.' },
   { id: 'wolf_pack_deer', name: 'Wolves Near the Herd', kind: 'threat', pred: 'wolf', weight: 10, species: ['deer'],
     biomes: ['meadow', 'forest', 'highlands'],
     text: 'The herd goes still. A wolf pack has your scent at {loc}.' },

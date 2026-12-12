@@ -35,6 +35,8 @@ Send log on the feedback screen posts a life's log to `POST /api/log`, which sto
 
 Read them at `/logs` (for example https://species.startswithakshay.workers.dev/logs). The page asks for a key, which is the Worker secret `LOG_ADMIN_KEY`. Set it once in the Cloudflare dashboard: Workers & Pages, species, Settings, Variables and Secrets, Add, type Secret, name `LOG_ADMIN_KEY`, value a long random string. Without it the page answers that the reader is not set up. Secrets stay across deploys.
 
+From 1.11.0 each log has a plain story and a sealed detail. The game fetches a public key from `GET /api/log-key` and seals each turn's detail on the device (`worker/seal.ts`: ECDH P-256, HKDF-SHA-256, AES-256-GCM). The private key is made by the `LogBox` Durable Object the first time it is asked and never leaves it, so there is nothing to set up. `/logs` shows every log with its detail opened, and "Open a pasted log" opens one a player emailed or copied. If the Durable Object's storage were ever wiped, older sealed lines could no longer be opened.
+
 To try the Worker locally: `npm run build`, put `LOG_ADMIN_KEY=anything` in `.dev.vars` (ignored by git), then `npx wrangler dev`.
 
 ## Phone apps
@@ -59,7 +61,7 @@ The App Store and Google Play builds wrap the same game with [Capacitor 8](https
   - `save.ts` save codes; `tutorial.ts` tips and first-death coaching; `alerts.ts` meter warnings (for the Status button and the Meter low tip)
 - `src/ui/` React UI. `App.tsx` screens, `PlayParts.tsx` (the Play screen's Status button, scene bars, corner map, sheets and action dock), `pixel/art.ts` (sprites, palette and scene drawing as pure functions) and `pixel/PixelScene.tsx` (the canvas), `Minimap.tsx`, `Guide.tsx` (How to play), `storage.ts` (local saves and backup), `Support.tsx` (feedback, crash screen)
 - `public/` manifest, icons and `sw.js` (network first, cache as the offline fallback)
-- `worker/` the Cloudflare Worker: `index.ts` (serves the game, the log upload and the private `/logs` page), `logic.ts` (limits and checks, tested by `scripts/worker.ts`), `admin.ts` (the reader page)
+- `worker/` the Cloudflare Worker: `index.ts` (serves the game, the log upload and the private `/logs` page), `logic.ts` (limits and checks, tested by `scripts/worker.ts`), `admin.ts` (the reader page), `seal.ts` (sealing and opening the log's detail, shared with the game)
 - `scripts/` `sim.ts` balance bot and `sim.snapshot.txt` (its expected output), `core.ts` engine checks, `tutorial.ts`, `uitest.tsx`, `trace.ts` (prints one life)
 - `epics/` planned work (the pixel scene layer; see its status section for what is built)
 

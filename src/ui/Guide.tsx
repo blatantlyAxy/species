@@ -22,7 +22,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Quiet turns', 'A turn where nothing happens makes the next one livelier: after a quiet turn or two, a scent on the wind, a small find of food or a change in the weather becomes much more likely.'],
   ] },
   { id: 'meters', title: 'Meters', items: [
-    ['Health', 'At 0 you die. Resting heals; so does being well fed.'],
+    ['Health', 'At 0 you die. Resting heals. So does being well fed: with Food at 60 or more you heal 1 Health every few turns, and the card says so.'],
     ['Food', 'How well fed you are. Full when you have eaten well; it drains a little every turn and fills when you eat. Green is fed, amber is hungry (below 30), and red and blinking is starving (below 15). At 0 you lose Health every turn. The acorn beside it empties as you get hungrier.'],
     ['Energy', 'Spent by moving, fleeing, hunting and foraging. Rest to recover. With too little you cannot bolt or travel. At 0 you can still eat, but every turn you begin with no Energy costs Health: 1 the first turn, 2 the next, then 3, until you rest.'],
     ['Safety', 'How calm this place is. Predators nearby push it down, and low Safety makes threats more likely.'],
@@ -39,6 +39,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   ] },
   { id: 'threats', title: 'Threats and odds', items: [
     ['Contested roll', 'When you hide, bolt, fight or hunt, your number is compared with the other animal\'s. Even is 50%. Each point of difference moves it 8 points, never below 5% or above 95%.'],
+    ['Who attacks', 'Only a hunter at your place can attack you, and the more hunters there are, the likelier a threat is. Any of them may come for you: a mouse can meet a hawk, a fox or a wolf pack passing through.'],
     ['Cover', 'Thick cover helps you hide and bolt. Open ground helps hawks. A mouse can only nest where there is cover.'],
     ['Odds on buttons', 'From account level 2 the chance is shown on each risky action. Before that the button names the stat it tests.'],
     ['Caught resting', 'A threat that arrives while you rest may catch you asleep. Your Senses and the cover around you, against the hunter\'s senses, decide whether you wake in time. If you do, you have every choice as usual. If not, you cannot bolt, and hiding or fighting is harder. Keen Nose always wakes you.'],
@@ -56,12 +57,12 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Mutations', 'Small passive abilities with a price: Zigzag, Keen Nose, Thick Coat. Pick one before a life (two from level 4). After 10 uses a mutation reaches Tier II.'],
     ['Codex', 'What you know about each animal, 0 to 100. Spotting, escaping, watching and beating a species all add to it. Dying to it adds least.'],
     ['Mastery', 'Grows with time lived as a species. It widens your sight when you play that species.'],
-    ['Unlocking species', 'Wolf: fill the Wolf codex entry, or win a life as a deer. There is also a hidden species to find. Species you have not unlocked show in the picker as a dark shape.'],
+    ['Unlocking species', 'Wolf: fill the Wolf codex entry, or win a life as a deer. There are also hidden species to find. Species you have not unlocked show in the picker as a dark shape.'],
     ['Birth luck', 'Season, Start and Place are rolled for each life. Luck shifts the odds; it does not decide the life.'],
   ] },
   { id: 'saves', title: 'Saves', items: [
     ['Where your progress lives', 'On this device, in this browser or app. It is never sent anywhere. Clearing site data, or uninstalling the app, erases it.'],
-    ['Play log', 'The game keeps a detailed log of your last 5 lives on this device, to help track down bugs: each turn\'s choice, the actions you could not take and why, the dice rolls and their odds, what happened, your meters before and after, where predators were, and how the life ended, plus the game version, your settings, the name you gave your animal and your browser type. It is never sent on its own. On the Send feedback screen, Send log sends one life\'s log, with your note, to the game\'s server and shows a reference code you can quote. The server deletes it after 90 days and does not store your network address. Share log and Copy log send it your own way instead, and Clear logs deletes the logs on this device. Erase save deletes them too.'],
+    ['Play log', 'The game keeps a log of your last 5 lives on this device, to help track down bugs. Each turn\'s story is in plain words: where you were, your meters, what you faced, what you chose and what happened. The game\'s own workings (dice rolls and odds, where every hunter was) and the buttons you tapped are sealed, so only the developer can read them. It is never sent on its own. On the Send feedback screen, Send log sends one life\'s log, with your note, to the game\'s server and shows a reference code you can quote. The server deletes it after 90 days and does not store your network address. Share log and Copy log send it your own way instead, and Clear logs deletes the logs on this device. Erase save deletes them too.'],
     ['Sound', 'Actions, results and arrivals each have a sound, the menus have music and every place has its own background. Settings turns sound effects and music off separately; the Sound on / Sound off toggle on the main menu does both. On iPhone the silent switch keeps the game quiet.'],
     ['Privacy', 'No account, no ads, no analytics, no tracking. The only thing that ever leaves your device is a play log you choose to send with Send log. The full privacy policy is at species.startswithakshay.workers.dev/privacy.'],
     ['Save code', 'Settings can copy your progress as a save code. Paste it on another device, or keep it somewhere safe as a backup.'],

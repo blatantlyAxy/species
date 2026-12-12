@@ -13,6 +13,11 @@ const HIDDEN: Record<HiddenId, { title: string; how: (name: string) => string; m
     how: (name) => `${name} lived a whole life without resting once. Something with no time to rest has noticed.`,
     more: 'A mayfly lives a single day. Its life arrives in a later update, and until then it waits in your Codex.',
   },
+  dormouse: {
+    title: 'The Dormouse',
+    how: (name) => `${name} kept eating long after it was full. Something round and sleepy has noticed.`,
+    more: 'A dormouse eats until it is plump, then sleeps the winter away. Its life arrives in a later update, and until then it waits in your Codex.',
+  },
 };
 
 /** A small swarm drifting up the screen. Fixed positions so every viewing looks the same and tests stay steady. */
@@ -47,7 +52,7 @@ export function HiddenFind(p: { id: HiddenId; name?: string; onContinue: () => v
         <PixelSprite id={p.id} px={9} className="revealsprite" label={info.title} />
       </div>
       <h2 id="reveal-title" className="revealtitle">{info.title}</h2>
-      <div className="revealbadge">Your first hidden species</div>
+      <div className="revealbadge">Now waiting in your Codex</div>
       <p className="revealhow">{info.how(p.name ?? 'You')}</p>
       <p className="revealmore small dim">{info.more}</p>
       <button type="button" className="btn primary center revealgo" autoFocus onClick={p.onContinue}>See how the life went</button>
