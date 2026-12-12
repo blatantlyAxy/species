@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.3 (12 Dec 2026)
+
+- **Fixed a crash with sound on** when a swallow or trout came for a mayfly, or a rival tiger came for a tiger. These three hunters, new in 1.12.0, had no arrival sound, and asking for a missing sound broke the game. Each now has its own sound: a swallow's quick chirps, a trout's splash, a tiger's low growl.
+- A missing sound can no longer break play: it stays silent. Each hunter's sound is now listed in one table that the typecheck holds to every predator, and a new test plays every species and checks each sound a turn asks for exists. Jsdom tests have no audio, which is why the earlier tests missed it.
+
 ## 1.12.2 (12 Dec 2026)
 
 - **The test copy's "open all species" switch is on the main menu**, under Begin. In 1.12.1 it was only on the species screen, which a fresh save never reaches, because the first life always starts as a mouse. Tapping it opens all eight and goes to the species screen. Once all eight are open, Begin goes to the species screen even before your first life. Still dev and test only.
