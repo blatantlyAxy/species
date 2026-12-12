@@ -233,6 +233,18 @@ function fogPuffs(a: Area): ReactElement[] {
   ));
 }
 
+/** A tiny twig nest with two eggs: a place with cover where a mouse can nest. Drawn, not an emoji, so every phone shows it. */
+function NestMark(p: { x: number; y: number }) {
+  return (
+    <g className="mnest" transform={`translate(${f1(p.x)} ${f1(p.y)})`} aria-hidden="true">
+      <ellipse cx={0} cy={0.2} rx={2.2} ry={1.5} fill="rgba(12,14,21,0.55)" />
+      <ellipse cx={-0.55} cy={-0.35} rx={0.6} ry={0.75} fill="#f4efe2" />
+      <ellipse cx={0.55} cy={-0.3} rx={0.6} ry={0.75} fill="#e9e2cf" />
+      <path d="M-1.9 -0.1 Q0 1.9 1.9 -0.1 Q0 1.1 -1.9 -0.1Z" fill="#a5743f" stroke="#5b3b1c" strokeWidth={0.3} />
+    </g>
+  );
+}
+
 /** The world as a little illustrated map. Tap a neighbouring place to travel there. Cloud hides what you cannot see yet. */
 export function Minimap(p: { map: RunView['map']; emoji: string; canTravel: boolean; onTravel: (id: string) => void; panel?: string }) {
   const { nodes, paths } = p.map;
@@ -298,7 +310,8 @@ export function Minimap(p: { map: RunView['map']; emoji: string; canTravel: bool
       {nodes.map((n) => {
         const x = px(n.x); const y = py(n.y);
         const go = n.adjacent && p.canTravel;
-        const label = !n.known ? 'Unknown place' : n.here ? `${n.name}, you are here` : go ? `Travel to ${n.name}` : n.name;
+        const name = n.nest ? `${n.name} (cover, a mouse can nest)` : n.name;
+        const label = !n.known ? 'Unknown place' : n.here ? `${name}, you are here` : go ? `Travel to ${name}` : name;
         return (
           <g key={n.id} data-node={n.id} data-known={n.known} className={`mnode${go ? ' go' : ''}${n.here ? ' here' : ''}`}
             role={go ? 'button' : 'img'} tabIndex={go ? 0 : undefined} aria-label={label}
@@ -317,6 +330,7 @@ export function Minimap(p: { map: RunView['map']; emoji: string; canTravel: bool
             {n.here && <text x={x} y={y + 1.7} className="memoji">{p.emoji}</text>}
             {n.goal && !n.here && <text x={x + 4.4} y={y - 2.4} className="mmark gold">★</text>}
             {n.exposed && <text x={x - 4.4} y={y - 2.4} className="mmark cold">❄</text>}
+            {n.nest && <NestMark x={x + (n.here ? 5.6 : 4.2)} y={y - (n.here ? 3.6 : 2.6)} />}
             {n.known && <text x={x} y={y + (n.here ? 9.2 : 6.6)} className={`mlabel${n.here ? ' on' : ''}`}>{n.name}</text>}
           </g>
         );

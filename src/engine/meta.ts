@@ -32,7 +32,7 @@ export function createAccount(): Account {
   };
 }
 
-export const TIP_IDS: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season', 'shortcut'];
+export const TIP_IDS: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season', 'shortcut', 'nest'];
 
 export function createTutorial(): TutorialState {
   return {

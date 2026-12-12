@@ -622,7 +622,8 @@ console.log('flash screens seen:', flashes);
       await openSheet('map');
       const go = document.querySelector('[data-sheet="map"] [data-panel="minimap"] .mnode.go') as HTMLElement | null;
       if (go) {
-        const dest = go.getAttribute('aria-label')!.replace('Travel to ', '');
+        // 1.10: a place with cover says so in its label for a mouse, after the name
+        const dest = go.getAttribute('aria-label')!.replace('Travel to ', '').replace(/ \(cover, a mouse can nest\)$/, '');
         await click(go);
         if (sheetOpen()) throw new Error('travelling from the Map sheet should close it');
         if (q1('.flashcard')) await click(q1('.flashcard')!);

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.10.0 (12 Dec 2026)
+
+The mouse's nesting rule is taught up front. A playtester lived a whole mouse life without ever nesting: nothing said that mice nest only under cover, and about 4 in 10 mice are born on open ground (Open Meadow or Shallow Ford), where the nest button just said "Too open". The rules are unchanged (the sim snapshot is unchanged).
+
+- **The goal says it.** The mouse's goal now reads "Raise two litters to weaning. Mice nest only under cover." on the species card, the prep screen and in the Status sheet.
+- **Growing up says it.** When a mouse grows up, a tip explains that it can nest, but only where there is cover to hide the pups, and names the place next door with cover. The turn's result says the same every life.
+- **The ⏩ shortcut stops when a mouse grows up,** with that line on its card, so the moment is never skipped.
+- **The nest button says what is missing.** On open ground it reads "Needs cover · Clover Field is next door" (or wherever is closest) instead of "Too open to nest here".
+- **The travel list shows where you can nest.** For a mouse, each place says "Cover: can nest" or "Open: no nest".
+- **Nest marks on the map.** For a mouse, every known place with cover carries a small nest with two eggs, on the corner map and in the Map sheet.
+- **How to play** has a new "Nesting (mouse)" entry, and the Cover and Markers entries mention nesting.
+
 ## 1.9.2 (12 Dec 2026)
 
 Groundwork for the App Store and Google Play betas. Nothing changes in play (the sim snapshot is unchanged).

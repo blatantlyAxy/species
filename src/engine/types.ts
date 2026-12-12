@@ -218,7 +218,7 @@ export interface Perk {
   text: string;
 }
 
-export type TipId = 'first_turn' | 'meter_low' | 'predator' | 'flashcard' | 'travel' | 'hurt' | 'season' | 'shortcut';
+export type TipId = 'first_turn' | 'meter_low' | 'predator' | 'flashcard' | 'travel' | 'hurt' | 'season' | 'shortcut' | 'nest';
 
 /** Everything the tutorial remembers. Lives on the account, so it carries across lives and species. */
 export interface TutorialState {
@@ -263,7 +263,8 @@ export interface Action {
   label: string;
   hint?: string;
   disabled?: string;
-  targets?: { id: string; label: string }[];
+  /** Places this action can go to. note is a short word on the place, such as whether a mouse can nest there (since 1.10). */
+  targets?: { id: string; label: string; note?: string }[];
   /** The "a while" shortcut for this action, when it has one now (Rest, Forage, Graze or Hunt small prey). Since 1.8. */
   repeat?: { label: string; hint: string };
 }
@@ -293,6 +294,8 @@ export interface MapNode {
   danger?: 'calm' | 'wary' | 'dangerous';
   /** Deadly to stand in this season (winter on harsh ground). */
   exposed: boolean;
+  /** A mouse can nest here: the place has cover (since 1.10). */
+  nest?: boolean;
 }
 
 export interface RunView {

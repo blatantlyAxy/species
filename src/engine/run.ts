@@ -17,6 +17,8 @@ import { meterAlerts } from './alerts';
 const GLEN = 'sheltered_glen';
 /** Turns of nursing before a litter is weaned. 4 up to 1.7; 3 from 1.8, when lives got a quarter shorter. */
 const NEST_TURNS = 3;
+/** The cover a mouse needs to nest. */
+const NEST_COVER = 2;
 const NPC_STR: Record<number, number> = { 1: 10, 2: 9, 3: 9, 4: 8 };
 
 // ---------- helpers ----------
@@ -434,12 +436,12 @@ function beginTurn(run: RunState, first = false, rested = false) {
 
 /** Neighbouring places with enough cover for a mouse to nest. */
 function coverNear(run: RunState): string[] {
-  return LOCATIONS[run.loc].adj.filter((id) => LOCATIONS[id].cover >= 2).map((id) => LOCATIONS[id].name);
+  return LOCATIONS[run.loc].adj.filter((id) => LOCATIONS[id].cover >= NEST_COVER).map((id) => LOCATIONS[id].name);
 }
 
 /** One line on where a grown mouse can nest from here. */
-function nestAdvice(run: RunState): string {
-  if (LOCATIONS[run.loc].cover >= 2) return `There is cover here at ${LOCATIONS[run.loc].name} for a nest.`;
+export function nestAdvice(run: RunState): string {
+  if (LOCATIONS[run.loc].cover >= NEST_COVER) return `There is cover here at ${LOCATIONS[run.loc].name}, so you can nest now.`;
   const near = coverNear(run);
   return near.length
     ? `${LOCATIONS[run.loc].name} is too open for a nest, but ${near.join(' and ')} next door ${near.length === 1 ? 'has' : 'have'} cover.`
@@ -692,7 +694,10 @@ export function getActions(run: RunState): Action[] {
   acts.push({ id: 'rest', label: 'Rest', hint: exhausted ? 'Recover Energy and stop losing Health' : 'Recover Energy and a little Health' });
 
   const tooTiredToMove = run.energy < 8;
-  const moves = loc.adj.map((id) => ({ id, label: LOCATIONS[id].name }));
+  // a mouse sees which places have cover for a nest, so where to raise a litter is never a guess
+  const nestNote = (id: string) => (run.species === 'mouse' && run.litters < 2
+    ? (LOCATIONS[id].cover >= NEST_COVER ? 'Cover: can nest' : 'Open: no nest') : undefined);
+  const moves = loc.adj.map((id) => ({ id, label: LOCATIONS[id].name, note: nestNote(id) }));
   if (run.species === 'deer') {
     const step = pathStep(run.loc, GLEN);
     const leads = run.rank <= 3;
@@ -718,14 +723,15 @@ export function getActions(run: RunState): Action[] {
     } else {
       // each reason says what to do about it, so a greyed-out nest is never a puzzle
       let why: string | undefined;
-      let hint = 'Goal: two litters weaned. A nest needs cover, a fed mouse with some energy, and takes ' + NEST_TURNS + ' turns of nursing.';
+      let hint = 'Goal: two litters weaned. Mice nest only under cover, and need Food 35 and Energy 15. A litter takes ' + NEST_TURNS + ' turns of nursing.';
       if (stage === 'juvenile') {
         why = 'Not grown yet';
         hint = `A mouse can nest once it is grown, from turn ${SPECIES.mouse.adultAt + upkeepOf(run.species, run.stats).growUp + 1}.`;
-      } else if (loc.cover < 2) {
-        why = 'Too open to nest here';
-        const near = loc.adj.filter((id) => LOCATIONS[id].cover >= 2).map((id) => LOCATIONS[id].name);
-        hint = `Mates nest only where there is cover to hide the pups, and ${loc.name} is open ground. ` +
+      } else if (loc.cover < NEST_COVER) {
+        const near = coverNear(run);
+        // the button itself says what is missing and where to find it, not only that this place is wrong
+        why = near.length ? `Needs cover · ${near[0]} is next door` : 'Needs cover · travel to find some';
+        hint = `Mice nest only where there is cover to hide the pups, and ${loc.name} is open ground. ` +
           (near.length ? `Next door, ${near.join(' and ')} ${near.length === 1 ? 'has' : 'have'} cover.` : 'Travel somewhere with cover, like Clover Field or Birch Edge.');
       } else if (run.satiety < 35) {
         why = 'Too hungry to nest';
@@ -832,7 +838,7 @@ function repeatOf(run: RunState, a: Action): Action['repeat'] | undefined {
   };
 }
 
-export type WhileStop = 'reached' | 'threat' | 'event' | 'hurt' | 'warning' | 'loss' | 'stalled' | 'ended' | 'limit' | 'unavailable';
+export type WhileStop = 'reached' | 'threat' | 'event' | 'hurt' | 'warning' | 'loss' | 'stalled' | 'ended' | 'limit' | 'unavailable' | 'grown';
 
 export interface WhileResult {
   /** The run after the last turn. */
@@ -878,6 +884,10 @@ export function actWhile(run0: RunState, actionId: string): WhileResult {
     if (run.ended) return done('ended', run.ended.cause);
     const ev = run.event;
     if (ev?.kind === 'threat') return done('threat', `Stopped early: ${ev.name}.`);
+    // growing up is when a mouse can first nest, so the shortcut never plays past it
+    if (run.species === 'mouse' && stageOf(prev) === 'juvenile' && stageOf(run) !== 'juvenile' && !run.nest) {
+      return done('grown', `Stopped early: you are grown. Mice nest only under cover. ${nestAdvice(run)}`);
+    }
     if (ev && ev.kind !== 'quiet') return done('event', `Stopped early: ${ev.name}.`);
     if (run.hp < prev.hp) {
       const cause = (run.report?.envHits ?? []).map((h) => h.chip).join(', ');
@@ -1288,7 +1298,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     } else {
       beginTurn(run, false, actionId === 'rest');
       if (!run.ended && run.species === 'mouse' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
-        say(run, `You are grown. Now you can find a mate and nest. ${nestAdvice(run)}`);
+        say(run, `You are grown, so you can find a mate and nest. Mice nest only where there is cover to hide the pups. ${nestAdvice(run)}`);
       }
     }
   }
@@ -1336,7 +1346,7 @@ export function getView(run: RunState): RunView {
   let goalLine = '';
   let goalShort = '';
   if (run.species === 'mouse') {
-    goalLine = `Litters weaned: ${run.litters}/2`;
+    goalLine = `Litters weaned: ${run.litters}/2. Mice nest only under cover.`;
     goalShort = `Litters ${run.litters}/2`;
   }
   if (run.species === 'deer') {
@@ -1384,6 +1394,7 @@ function mapOf(run: RunState): RunView['map'] {
       id: l.id, name: l.name, biome: l.biome, x: l.x, y: l.y, here: isHere, adjacent, known, goal,
       exposed: known && winter && !!l.harsh,
     };
+    if (run.species === 'mouse' && run.litters < 2 && known && l.cover >= NEST_COVER) n.nest = true;
     if (adjacent && tier >= 1) {
       const t = threatsAt(run.world, l.id, run.species).length;
       n.danger = t === 0 ? 'calm' : t === 1 ? 'wary' : 'dangerous';

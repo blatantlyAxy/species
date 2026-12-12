@@ -1436,7 +1436,13 @@ function Play(p: {
           return (
             <button key={t.id} className="btn" onClick={() => doAct(picking.id, t.id)}>
               <span className="key">{i + 1}</span>{t.label}
-              {n?.danger ? <span className="hint">Danger: <span className={n.danger}>{n.danger}</span></span> : null}
+              {n?.danger || t.note ? (
+                <span className="hint">
+                  {n?.danger ? <>Danger: <span className={n.danger}>{n.danger}</span></> : null}
+                  {n?.danger && t.note ? ' · ' : null}
+                  {t.note ? <span className={t.note.startsWith('Cover') ? 'calm' : 'dim'}>{t.note}</span> : null}
+                </span>
+              ) : null}
             </button>
           );
         })}

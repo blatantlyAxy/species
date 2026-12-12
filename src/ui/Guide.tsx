@@ -7,7 +7,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'loop', title: 'The loop', items: [
     ['One life at a time', 'You live as one animal from birth until it wins, dies, or grows old. A life is 20 to 30 turns.'],
     ['Dying is progress', 'Every life pays out: account XP, Gene Points for that species, mastery, and codex knowledge. The next life starts with more options.'],
-    ['Goals', 'Each species wins differently. Field Mouse: wean two litters. Deer: rise to lead the herd, then bring at least 6 of them to the Sheltered Glen in winter. Wolf: become pack alpha.'],
+    ['Goals', 'Each species wins differently. Field Mouse: wean two litters, and mice nest only under cover. Deer: rise to lead the herd, then bring at least 6 of them to the Sheltered Glen in winter. Wolf: become pack alpha.'],
     ['Your legacy', 'The screen after a life ends. It shows what you earned and what changed.'],
   ] },
   { id: 'turn', title: 'A turn', items: [
@@ -35,10 +35,11 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Upkeep', 'Every point above the starting value has a price: Food used faster, more Energy use, or a longer childhood. The prep screen shows the exact cost.'],
     ['Refunds', 'Lowering a stat below its starting value gives a Gene Point back, so lopsided builds are possible.'],
     ['Life stages', 'Juvenile, adult, elder. Juveniles are weaker and cannot breed or challenge. Elders slow down.'],
+    ['Nesting (mouse)', 'Once grown, a mouse wins by raising two litters. Mice nest only where there is cover to hide the pups: Clover Field, Birch Edge, Deep Pines, Reed Bank, Windy Ridge and the Sheltered Glen. Open Meadow and Shallow Ford are too open. Go to a place with cover, then press Find a mate and nest. You need Food 35 and Energy 15. You do not have to wait for a mate to call; one that does only adds a pup. Then nurse the litter for 3 turns without leaving.'],
   ] },
   { id: 'threats', title: 'Threats and odds', items: [
     ['Contested roll', 'When you hide, bolt, fight or hunt, your number is compared with the other animal\'s. Even is 50%. Each point of difference moves it 8 points, never below 5% or above 95%.'],
-    ['Cover', 'Thick cover helps you hide and bolt. Open ground helps hawks.'],
+    ['Cover', 'Thick cover helps you hide and bolt. Open ground helps hawks. A mouse can only nest where there is cover.'],
     ['Odds on buttons', 'From account level 2 the chance is shown on each risky action. Before that the button names the stat it tests.'],
     ['Caught resting', 'A threat that arrives while you rest may catch you asleep. Your Senses and the cover around you, against the hunter\'s senses, decide whether you wake in time. If you do, you have every choice as usual. If not, you cannot bolt, and hiding or fighting is harder. Keen Nose always wakes you.'],
     ['Seasons', 'Six turns each. Winter cuts food, drains more, and harsh ground (Windy Ridge) costs Health every turn. The Sheltered Glen is safe from cold.'],
@@ -48,7 +49,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Minimap', 'A small copy sits in the top-left corner of the scene; tap it for the Map sheet. There your place is ringed in yellow. Tap a neighbouring place to travel there. Each place is painted in its own terrain, and trails join the places you can walk between. Places under cloud, marked ?, are ones you have not visited and cannot see yet. The sheet also shows food here, your sight tier and your neighbours.'],
     ['Sight tier', 'From 0 to 3. Higher tiers show danger, food and predators further away. It grows with account level, species mastery, high Senses, Keen Nose and a well-filled codex.'],
     ['Pixel scene', 'The picture under the top bar: your animal, your herd or pack, and whatever is hunting you, in the place and season you are in. Name tags mark you and the threat. Settings has a Classic view if you prefer the original.'],
-    ['Markers', 'A coloured ring shows danger next door (green calm, amber wary, red dangerous). A dot on the corner map means a neighbour is wary or dangerous. A snowflake marks ground that is deadly this winter. A star marks where your goal lies.'],
+    ['Markers', 'A coloured ring shows danger next door (green calm, amber wary, red dangerous). A dot on the corner map means a neighbour is wary or dangerous. A snowflake marks ground that is deadly this winter. A star marks where your goal lies. For a mouse, a little nest marks a place with cover, where it can nest. When you travel, each place also says whether a mouse can nest there.'],
   ] },
   { id: 'meta', title: 'What carries over', items: [
     ['Account level', 'XP from every life. Levels unlock perks: odds on buttons, a birth reroll, a second mutation slot, wider sight.'],
