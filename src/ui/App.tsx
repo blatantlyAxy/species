@@ -1699,9 +1699,14 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
       ))}
       <h3>Species</h3>
       {(Object.keys(SPECIES) as SpeciesId[]).map((id) => (
-        <div key={id} className="small">
-          {SPECIES[id].emoji} {SPECIES[id].name}: mastery {masteryLevel(a.mastery[id])} ({a.mastery[id]}/{MASTERY_STEPS[Math.min(MASTERY_STEPS.length - 1, masteryLevel(a.mastery[id]) + 1)]}), {a.wins[id]} wins, {a.gp[id]} Gene Points
-        </div>
+        // 1.12.5: a hidden species stays a secret here until it is found, as on the species screen
+        SPECIES[id].group === 'hidden' && !a.unlocked[id] ? (
+          <div key={id} className="small" data-secret="true">❔ ???: a hidden species, found by how you play</div>
+        ) : (
+          <div key={id} className="small">
+            {SPECIES[id].emoji} {SPECIES[id].name}: mastery {masteryLevel(a.mastery[id])} ({a.mastery[id]}/{MASTERY_STEPS[Math.min(MASTERY_STEPS.length - 1, masteryLevel(a.mastery[id]) + 1)]}), {a.wins[id]} wins, {a.gp[id]} Gene Points
+          </div>
+        )
       ))}
       <button className="btn center" onClick={p.onBack}>Back</button>
     </div>

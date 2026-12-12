@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.5 (12 Dec 2026)
+
+- **The hidden species stay hidden on the Account screen.** Account and perks listed the mayfly and the dormouse by name to a brand-new player. Until you find one, it now shows as "???: a hidden species, found by how you play", the same as on the species screen.
+- **Credits and the privacy page name Mayfly** as the maker, in How to play's Credits and at the top of the privacy page.
+
 ## 1.12.4 (12 Dec 2026)
 
 - **Feedback and the privacy page now go to mayflyspecies@gmail.com**, the game's own address, in place of a personal one. The Send feedback email, the log hand-off lines and the privacy page's Contact all use it.
