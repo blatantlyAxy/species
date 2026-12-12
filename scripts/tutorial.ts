@@ -79,3 +79,22 @@ for (const id of TIP_IDS) if (id !== 'flashcard' && !seen.has(id)) fail('tip nev
   eq(finishRun(acc, win).account.tutorial.coached, false, 'a win does not use up the coaching');
 }
 console.log('tutorial rules ok;', deathsCoached, 'first-death coachings checked; tips seen:', [...seen].join(', '));
+
+// --- 1.10: a grown mouse is told that nests need cover, and where cover is ---
+{
+  const acc = createAccount();
+  const base: RunState = { ...startRun(acc, 'mouse', {}, [], rollBirth('mouse', 3), 7).run, event: null };
+  const young = { ...base, age: 0, loc: 'open_meadow' as const };
+  if (triggeredTips({ run: young, view: getView(young), cardUp: false }).includes('nest')) fail('a young mouse gets no nest tip');
+  const open = { ...base, age: 12, loc: 'open_meadow' as const };
+  if (!triggeredTips({ run: open, view: getView(open), cardUp: false }).includes('nest')) fail('a grown mouse gets the nest tip');
+  const t = tipText('nest', { run: open, view: getView(open), cardUp: false });
+  if (!/only where there is cover/.test(t) || !/Open Meadow is too open/.test(t) || !/(Clover Field|Birch Edge) next door has cover/.test(t)) fail('nest tip on open ground: ' + t);
+  const covered = { ...base, age: 12, loc: 'birch_edge' as const };
+  if (!/Birch Edge has cover/.test(tipText('nest', { run: covered, view: getView(covered), cardUp: false }))) fail('nest tip in cover');
+  const nesting = { ...open, nest: { pups: 2, turnsLeft: 2, loc: 'open_meadow' as const } };
+  if (triggeredTips({ run: nesting, view: getView(nesting), cardUp: false }).includes('nest')) fail('no nest tip while nursing');
+  const deer = { ...startRun(acc, 'deer', {}, [], rollBirth('deer', 3), 7).run, age: 12, event: null };
+  if (triggeredTips({ run: deer, view: getView(deer), cardUp: false }).includes('nest')) fail('no nest tip for a deer');
+  console.log('nest tip ok');
+}

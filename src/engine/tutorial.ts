@@ -1,12 +1,13 @@
 import { meterAlerts } from './alerts';
-import { SEASON_LEN } from './data';
+import { LOCATIONS, SEASON_LEN } from './data';
+import { stageOf } from './run';
 import type { Coaching, RunState, RunView, SpeciesId, TipId } from './types';
 
 // First-time tips and first-death coaching. Pure rules, no UI. Wording is a draft in the narrator-as-the-animal
 // voice (first person, short sentences); the language pass will finalise it.
 
 /** Tips in the order they are offered when more than one is eligible at once. */
-const ORDER: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season', 'shortcut'];
+const ORDER: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'nest', 'travel', 'hurt', 'season', 'shortcut'];
 
 export interface TipContext {
   /** The run as the panels show it (the previous turn while a flashcard is up). */
@@ -30,6 +31,8 @@ export function triggeredTips(c: TipContext): TipId[] {
   if (!run.ended && rep && rep.turn > 0 && rep.afterArrival.hp < rep.before.hp) has('hurt');
   if (!run.ended && run.age > 0 && (run.age + run.startOffset) % SEASON_LEN === 0) has('season');
   if (!run.ended && run.turnsTaken > 0 && view.actions.some((a) => a.repeat)) has('shortcut');
+  // the mouse's one rule that is easy to miss: a grown mouse with no litter yet learns that nests need cover
+  if (!run.ended && run.species === 'mouse' && stageOf(run) !== 'juvenile' && !run.nest && run.litters < 2 && run.event?.kind !== 'threat') has('nest');
   return ORDER.filter((t) => out.includes(t));
 }
 
@@ -58,6 +61,13 @@ export function tipText(id: TipId, c: TipContext): string {
       return 'That cost me Health. Resting helps me recover.';
     case 'season':
       return 'The season changed. Food and cold change with it.';
+    case 'nest': {
+      const here = LOCATIONS[run.loc];
+      if (here.cover >= 2) return `I am grown. I can nest, but only where there is cover to hide the pups. ${here.name} has cover, so I can find a mate here.`;
+      const near = here.adj.filter((id) => LOCATIONS[id].cover >= 2).map((id) => LOCATIONS[id].name);
+      return `I am grown. I can nest, but only where there is cover to hide the pups. ${here.name} is too open` +
+        (near.length ? `; ${near[0]} next door has cover.` : '. The nest marks on the map show where to go.');
+    }
     case 'shortcut':
       return 'The ⏩ button repeats a rest or a meal until I am back to about 60. It stops the moment anything happens.';
   }

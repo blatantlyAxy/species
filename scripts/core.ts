@@ -485,7 +485,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   {
     const m = { ...life('mouse', 5), age: 10, satiety: 80, energy: 80, loc: 'open_meadow' as const };
     const breed = getActions(m).find((a) => a.id === 'breed')!;
-    if (breed.disabled !== 'Too open to nest here' || !/cover/.test(breed.hint!) || !/Clover Field|Birch Edge/.test(breed.hint!)) fail('an open place should say it needs cover and name a place nearby: ' + breed.hint);
+    if (!/^Needs cover · (Clover Field|Birch Edge) is next door$/.test(breed.disabled ?? '') || !/cover/.test(breed.hint!) || !/Clover Field|Birch Edge/.test(breed.hint!)) fail('an open place should say it needs cover and name a place nearby: ' + breed.hint);
     const young = getActions({ ...m, age: 0, loc: 'birch_edge' as const }).find((a) => a.id === 'breed')!;
     if (young.disabled !== 'Not grown yet' || !/from turn \d+/.test(young.hint!)) fail('a young mouse should say when it can nest: ' + young.hint);
     // the turn a mouse grows up it is told it can nest now, and where
@@ -499,6 +499,33 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     // arriving somewhere with cover says so
     const moved = act({ ...m, event: null }, 'travel', 'birch_edge');
     if (!(moved.report?.resolve ?? []).some((l) => /cover here for a nest/.test(l))) fail('arriving at cover should say a nest is possible');
+  }
+
+  // 1.10: the cover rule is taught where a player looks, not only behind the info button
+  {
+    if (!/only under cover/.test(SPECIES.mouse.goal)) fail('the mouse goal should name the cover rule');
+    const m = { ...life('mouse', 5), age: 10, satiety: 80, energy: 80, loc: 'open_meadow' as const, event: null };
+    if (!/only under cover/.test(getView(m).goalLine)) fail('the Status goal line should name the cover rule');
+    // the travel list says which places a mouse can nest in
+    const travel = getActions(m).find((a) => a.id === 'travel')!;
+    for (const t of travel.targets!) {
+      const want = LOCATIONS[t.id].cover >= 2 ? 'Cover: can nest' : 'Open: no nest';
+      if (t.note !== want) fail(`travel note for ${t.id}: ${t.note}`);
+    }
+    if (getActions({ ...life('deer', 5), event: null }).find((a) => a.id === 'travel')!.targets!.some((t) => t.note)) fail('only a mouse gets nest notes');
+    // the map marks known places with cover, for a mouse only
+    const nodes = getView(m).map.nodes;
+    for (const n of nodes) if (!!n.nest !== (n.known && LOCATIONS[n.id].cover >= 2)) fail(`nest mark on ${n.id}`);
+    if (getView({ ...life('deer', 5), event: null }).map.nodes.some((n) => n.nest)) fail('a deer map has no nest marks');
+    if (getView({ ...m, litters: 2 }).map.nodes.some((n) => n.nest)) fail('no nest marks once the goal is met');
+    // the shortcut stops the turn a mouse grows up, and says where to nest
+    let young: RunState = { ...life('mouse', 5), age: 0, loc: 'open_meadow' as const, hp: 99, satiety: 90, energy: 10, event: null };
+    let res = actWhile(young, 'rest');
+    for (let i = 0; i < 6 && res.stop !== 'grown' && !res.run.ended; i++) {
+      young = { ...res.run, loc: 'open_meadow' as const, hp: 99, satiety: 90, energy: 10, event: null };
+      res = actWhile(young, 'rest');
+    }
+    if (res.stop !== 'grown' || !/only under cover/.test(res.why) || !/Clover Field|Birch Edge/.test(res.why)) fail('the shortcut should stop when a mouse grows up: ' + res.stop + ' ' + res.why);
   }
 
   // older saves: a life saved under the 8-turn seasons is moved onto the 6-turn calendar once, with its age scaled

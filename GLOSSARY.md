@@ -327,7 +327,7 @@ A single life can add at most 40 to any one meter, so one lucky run cannot unloc
 Each species has a one-sentence win condition.
 
 **Field Mouse** — Raise two litters to weaning. Small prey, 32 turns, two turns a day.
-- **Litter / nest**: Breeding needs an adult, cover 2 or more, not too hungry, and enough Energy. A nest holds 1 to 5 **pups** and takes 4 turns of nursing to wean. Leaving abandons the nest; predator hits and hunger kill pups.
+- **Litter / nest**: Breeding needs an adult, cover 2 or more, Food 35 or more and Energy 15 or more. No mate has to be found first: the action works in any place with cover, and a calling mate only adds a pup. A nest holds 1 to 5 **pups** and takes 3 turns of nursing to wean. Since 1.10 the game teaches the cover rule in the goal, in a tip and on the button when the mouse grows up, in the travel list and with nest marks on the map. Leaving abandons the nest; predator hits and hunger kill pups.
 - **Mate call**: An event that makes breeding easier and adds a pup.
 
 **Deer** — Rise from herd-mate to leader, then lead the herd to the winter range intact. Herd prey, 40 turns.
