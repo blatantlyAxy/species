@@ -1,11 +1,19 @@
-import { LOCATIONS, PREDATORS, SPECIES, getView } from '../engine';
+import { LOCATIONS, PREDATORS, SPECIES, TRAITS, getView } from '../engine';
 import type { Account, RollNote, RunState, WhileResult } from '../engine';
 import { BUILD_DATE, VERSION } from './version';
+import { sealText } from '../../worker/seal';
+import { ensureLogKey, logKey } from './logKey';
 import { STAGE_TAG } from './stage';
 
-// The player's log: a detailed, turn-by-turn record of each life, kept on this device only. It exists so a player
-// can send it along with feedback when something seems wrong. Nothing here is ever sent by the game itself: the
-// feedback screen hands the text to the player's own share sheet, email or clipboard, and only when they ask.
+// The player's log: a turn-by-turn record of each life, kept on this device only. It exists so a player can send it
+// along with feedback when something seems wrong. Nothing here is ever sent by the game itself: the feedback screen
+// sends it, shares it or copies it only when the player asks.
+//
+// From 1.11.0 each life's log has two parts. The story is plain: where you were, your meters, what you faced, what
+// you chose and what happened, as the game showed it. The detail (dice rolls and odds, event ids, the actions on
+// offer, where every hunter was, the buttons tapped) is sealed line by line with the game server's public key
+// (worker/seal.ts), so only the developer's private log page can open it. Detail waiting for a key is held in
+// memory only, never written to the device in plain text.
 
 export const LOG_KEY = 'species_log_v1';
 /** How many lives are kept. The oldest goes when a new one starts. */
@@ -23,10 +31,14 @@ export interface LifeLog {
   build: string;
   species: string;
   name?: string;
-  /** The opening block: who, where, stats, traits, settings. */
+  /** The opening block: who, stats, traits, settings, as the player saw them. */
   head: string[];
-  /** One entry per turn (or per shortcut summary), each a few lines of text. */
+  /** The story: one plain entry per turn (or per shortcut summary), each a few lines of text. */
   turns: string[];
+  /** The sealed detail, one line per entry (1.11.0). */
+  sealed?: string[];
+  /** 2 for a log kept the 1.11.0 way; a log without it came from an older version and is sealed whole. */
+  fmt?: 2;
   /** The last turn number logged. */
   lastTurn: number;
   /** How the life ended, once it has. */
@@ -77,7 +89,85 @@ export function markLogSent(id: string, code: string): void {
 }
 
 export function clearLogs(): void {
+  pending.length = 0;
   try { localStorage.removeItem(LOG_KEY); } catch { /* ignore */ }
+}
+
+// ---------- the sealed detail ----------
+
+/** Detail waiting for the server's key, in memory only. */
+const pending: { id: string; text: string }[] = [];
+const PENDING_MAX = 300;
+let chain: Promise<void> = Promise.resolve();
+
+function queueDetail(id: string, text: string): void {
+  pending.push({ id, text: cap(text) });
+  if (pending.length > PENDING_MAX) pending.splice(0, pending.length - PENDING_MAX);
+  flushDetails();
+}
+
+/** Seal what is waiting (and any log kept by an older version) once a key is on hand. Runs one at a time, in order. */
+export function flushDetails(): Promise<void> {
+  chain = chain.then(async () => {
+    const key = logKey() ?? (await ensureLogKey());
+    if (!key) return;
+    // seal first, then read the store fresh and apply, with no waiting in between, so nothing written meanwhile is lost
+    const legacy = new Map<string, string>();
+    for (const l of readStore().lives) {
+      if (l.fmt === 2) continue;
+      const whole = [...l.head, `Ended: ${l.end ?? 'still in progress'}`, '', l.turns.join('\n\n')].join('\n');
+      legacy.set(l.id, await sealText(key, `== Logged by v${l.version} before logs were private ==\n${whole}`));
+    }
+    const take = pending.splice(0, pending.length);
+    const done: { id: string; line: string }[] = [];
+    for (const d of take) done.push({ id: d.id, line: await sealText(key, d.text) });
+    const s = readStore();
+    let changed = false;
+    for (const l of s.lives) {
+      const blob = legacy.get(l.id);
+      if (l.fmt === 2 || !blob) continue;
+      l.sealed = [blob];
+      l.head = [...l.head.slice(0, 2), `Logged by v${l.version}, before logs were private: the whole record is sealed.`];
+      l.turns = [];
+      l.fmt = 2;
+      changed = true;
+    }
+    for (const d of done) {
+      const life = s.lives.find((l) => l.id === d.id);
+      if (!life) continue;
+      const sealed = (life.sealed ??= []);
+      sealed.push(d.line);
+      if (sealed.length > LOG_TURNS + 4) sealed.splice(2, 1); // keep the opening and the birth, drop the oldest turn
+      changed = true;
+    }
+    if (changed) writeStore(s);
+  }).catch(() => { /* sealing must never break the game */ });
+  return chain;
+}
+
+/** For tests: wait until everything queued so far has been sealed (or found no key). */
+export function sealingDone(): Promise<void> {
+  return chain;
+}
+
+// ---------- buttons tapped ----------
+
+const taps: string[] = [];
+const TAPS_MAX = 60;
+
+/** Note a button the player tapped, by its words. Kept only in the sealed detail of the next turn. */
+export function noteTap(label: string): void {
+  const t = label.replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!t) return;
+  taps.push(t);
+  if (taps.length > TAPS_MAX) taps.splice(0, taps.length - TAPS_MAX);
+}
+
+function takeTaps(): string | null {
+  if (!taps.length) return null;
+  const line = `Taps: ${taps.join(' > ')}`;
+  taps.length = 0;
+  return line;
 }
 
 // ---------- describing a moment ----------
@@ -88,7 +178,7 @@ const place = (id: string) => LOCATIONS[id]?.name ?? id;
 function meters(run: RunState): string {
   const v = getView(run);
   const parts = [`Health ${Math.max(0, run.hp)}/${v.maxHp}`, `Food ${r0(run.satiety)}`, `Energy ${r0(run.energy)}`, `Safety ${r0(run.safety)}`];
-  if (run.exhaustion) parts.push(`${run.exhaustion} turns on empty`);
+  if (run.exhaustion) parts.push(`${run.exhaustion} ${run.exhaustion === 1 ? 'turn' : 'turns'} on empty`);
   return parts.join(', ');
 }
 
@@ -96,7 +186,7 @@ function goalState(run: RunState): string {
   const parts: string[] = [];
   if (run.species === 'mouse') {
     parts.push(`litters ${run.litters}/2`);
-    if (run.nest) parts.push(`nest at ${place(run.nest.loc)}: ${run.nest.pups} pups, ${run.nest.turnsLeft} turns to wean`);
+    if (run.nest) parts.push(`nest at ${place(run.nest.loc)}: ${run.nest.pups} ${run.nest.pups === 1 ? 'pup' : 'pups'}, ${run.nest.turnsLeft} ${run.nest.turnsLeft === 1 ? 'turn' : 'turns'} to wean`);
     if (run.mateCall) parts.push('a mate is calling');
   } else {
     parts.push(`rank ${run.rank}`, `rank progress ${run.standing.toFixed(1)}`);
@@ -159,13 +249,33 @@ function changes(before: RunState, after: RunState): string {
   return list.length ? list.join(', ') : 'no change';
 }
 
-function settingsLine(account: Account, run: RunState): string {
+function settingsLine(account: Account, run: RunState, detail = true): string {
   const s = account.settings;
-  return [
+  const all = [
     `sound ${s.sound ? 'on' : 'off'}`, `music ${s.music ? 'on' : 'off'}`, `actions ${s.actionList ? 'as a list' : 'as a grid'}`,
     `${s.classicScene ? 'classic' : 'pixel'} scene`, `tips ${account.tutorial.tipsOff ? 'off' : 'on'}`,
-    `odds on buttons ${run.showOdds ? 'shown' : 'hidden'}`, `sight tier ${run.visibilityTier}`,
-  ].join(', ');
+    `odds on buttons ${run.showOdds ? 'shown' : 'hidden'}`,
+  ];
+  if (detail) all.push(`sight tier ${run.visibilityTier}`);
+  return all.join(', ');
+}
+
+/** The opening block as the player saw it: no luck numbers, seed or hidden settings. */
+function plainHead(account: Account, run: RunState, note?: string): string[] {
+  const stats = Object.entries(run.stats).map(([k, v]) => `${k} ${v}`).join(', ');
+  const lines = [
+    `Species ${SPECIES[run.species]?.name ?? run.species}${run.name ? ` named ${run.name}` : ''}`,
+    `Game ${VERSION} (build ${BUILD_DATE}${STAGE_TAG})`,
+    `Account level ${account.level}, ${account.lives} lives before this one`,
+    `Settings: ${settingsLine(account, run, false)}`,
+    `Stats: ${stats}`,
+    `Mutations: ${run.traits.length ? run.traits.map((t) => TRAITS[t]?.name ?? t).join(', ') : 'none'}`,
+    ...(run.mutation ? [run.mutation] : []),
+    `Birth: ${run.birth.lines.join(' ')}`,
+    `Device: ${typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'}`,
+  ];
+  if (note) lines.push(note);
+  return lines;
 }
 
 function headOf(account: Account, run: RunState, note?: string): string[] {
@@ -185,7 +295,7 @@ function headOf(account: Account, run: RunState, note?: string): string[] {
   return lines;
 }
 
-/** The arrival of a newborn: where it starts and the first turn's event, with its roll. */
+/** The arrival of a newborn, in detail: where it starts and the first turn's event, with its roll. */
 function birthEntry(run: RunState): string {
   const rep = run.report;
   const lines = [
@@ -199,53 +309,72 @@ function birthEntry(run: RunState): string {
   return lines.join('\n');
 }
 
+/** The arrival of a newborn, as the player saw it. */
+function birthStory(run: RunState): string {
+  return [
+    `-- Born · ${getView(run).seasonName}, ${place(run.loc)} --`,
+    meters(run),
+    ...(run.event && run.event.kind !== 'quiet' ? [`Facing: ${run.event.name}`] : []),
+  ].join('\n');
+}
+
 function cap(text: string): string {
   return text.length > ENTRY_MAX ? `${text.slice(0, ENTRY_MAX)}\n(entry cut short)` : text;
 }
 
 // ---------- writing ----------
 
+function newLife(account: Account, run: RunState, note?: string): LifeLog {
+  return {
+    id: `${Date.now().toString(36)}-${run.birth.seed}`, started: new Date().toISOString(), version: VERSION, build: BUILD_DATE,
+    species: run.species, name: run.name, head: plainHead(account, run, note), turns: [], sealed: [], lastTurn: run.age, fmt: 2,
+  };
+}
+
 /** A new life has begun. */
 export function logLifeStart(account: Account, run: RunState): void {
-  const s = readStore();
-  const id = `${Date.now().toString(36)}-${run.birth.seed}`;
-  const life: LifeLog = {
-    id, started: new Date().toISOString(), version: VERSION, build: BUILD_DATE, species: run.species, name: run.name,
-    head: headOf(account, run), turns: [cap(birthEntry(run))], lastTurn: 0,
-  };
-  s.lives.push(life);
-  s.current = id;
-  writeStore(s);
+  try {
+    const s = readStore();
+    const life = newLife(account, run);
+    life.turns.push(cap(birthStory(run)));
+    s.lives.push(life);
+    s.current = life.id;
+    writeStore(s);
+    const tapped = takeTaps();
+    queueDetail(life.id, ['== Opening ==', ...headOf(account, run)].join('\n'));
+    queueDetail(life.id, [birthEntry(run), ...(tapped ? [tapped] : [])].join('\n'));
+  } catch { /* the log must not break the game */ }
 }
 
 /** The life in progress, or a new entry for one begun before logging existed (or whose log was cleared). */
 function currentLife(s: LogStore, account: Account, run: RunState): LifeLog {
   const cur = s.lives.find((l) => l.id === s.current);
-  if (cur && !cur.end && cur.species === run.species && cur.name === run.name && cur.lastTurn <= run.age) return cur;
-  const life: LifeLog = {
-    id: `${Date.now().toString(36)}-${run.birth.seed}`, started: new Date().toISOString(), version: VERSION, build: BUILD_DATE,
-    species: run.species, name: run.name,
-    head: headOf(account, run, `Logging began at turn ${run.age + 1}; earlier turns are summarised from the story log only.`),
-    turns: run.history.length ? [cap(['-- Earlier (story only) --', ...run.history.slice(-40)].join('\n'))] : [],
-    lastTurn: run.age,
-  };
+  if (cur && cur.fmt === 2 && !cur.end && cur.species === run.species && cur.name === run.name && cur.lastTurn <= run.age) return cur;
+  const life = newLife(account, run, `Logging began at turn ${run.age + 1}; earlier turns are summarised from the story log only.`);
+  if (run.history.length) life.turns.push(cap(['-- Earlier (story only) --', ...run.history.slice(-40)].join('\n')));
   s.lives.push(life);
   s.current = life.id;
+  queueDetail(life.id, ['== Opening ==', ...headOf(account, run)].join('\n'));
   return life;
 }
 
 interface TurnHow {
   /** The shortcut this turn was played by, and which of its turns it was. */
-  shortcut?: { label: string; step: number; of: number };
+  shortcut?: { label: string; step: number };
   /** The target picked, for Travel. */
   target?: string;
 }
 
-function turnEntry(before: RunState, after: RunState, actionId: string, how: TurnHow): string {
-  const rep = after.report;
+function chosenLabel(before: RunState, actionId: string, how: TurnHow) {
   const offered = getView(before).actions;
   const chosen = offered.find((a) => a.id === actionId);
-  const tried = chosen ? `${chosen.label}${how.target ? `: ${place(how.target)}` : ''}` : actionId;
+  return { offered, chosen, tried: chosen ? `${chosen.label}${how.target ? `: ${place(how.target)}` : ''}` : actionId };
+}
+
+/** One turn in detail, for the sealed part. */
+function turnEntry(before: RunState, after: RunState, actionId: string, how: TurnHow): string {
+  const rep = after.report;
+  const { offered, chosen, tried } = chosenLabel(before, actionId, how);
   const blocked = offered.filter((a) => a.disabled).map((a) => `${a.label} (${a.disabled})`);
   const lines: string[] = [];
   if (after.turnsTaken === before.turnsTaken) {
@@ -257,7 +386,7 @@ function turnEntry(before: RunState, after: RunState, actionId: string, how: Tur
   if (ev) lines.push(`Facing: ${ev}`);
   lines.push(`Offered: ${offered.map((a) => a.id + (a.disabled ? '(x)' : '')).join(', ')}`);
   if (blocked.length) lines.push(`Not available: ${blocked.join('; ')}`);
-  lines.push(`Chose: ${tried}${how.shortcut ? ` [${how.shortcut.label}, turn ${how.shortcut.step} of ${how.shortcut.of}]` : ''}`);
+  lines.push(`Chose: ${tried}${how.shortcut ? ` [${how.shortcut.label}, turn ${how.shortcut.step}]` : ''}`);
   if (rep?.rolls?.length) lines.push(`Rolls: ${rep.rolls.map(rollLine).join('; ')}`);
   if (rep?.resolve.length) lines.push(`Result: ${rep.resolve.join(' ')}`);
   if (rep?.arrival.length) lines.push(`Next turn: ${rep.arrival.join(' ')}`);
@@ -274,6 +403,28 @@ function turnEntry(before: RunState, after: RunState, actionId: string, how: Tur
   return lines.join('\n');
 }
 
+/** One turn as the player saw it: no rolls, odds, ids or hidden hunters. */
+function turnStory(before: RunState, after: RunState, actionId: string, how: TurnHow): string {
+  const rep = after.report;
+  const { chosen, tried } = chosenLabel(before, actionId, how);
+  if (after.turnsTaken === before.turnsTaken) {
+    return [`-- Turn ${before.age + 1}: not played --`, `Tried: ${tried}, which could not be done${chosen?.disabled ? ` (${chosen.disabled})` : ''}.`].join('\n');
+  }
+  const goal = goalState(before);
+  const lines = [
+    `-- Turn ${rep?.turn ?? before.age + 1} · ${getView(before).seasonName}, ${place(before.loc)} --`,
+    `Before: ${meters(before)}${goal ? `; ${goal}` : ''}`,
+  ];
+  if (before.event && before.event.kind !== 'quiet') lines.push(`Facing: ${before.event.name}`);
+  lines.push(`Chose: ${tried}${how.shortcut ? ` [${how.shortcut.label}, turn ${how.shortcut.step}]` : ''}`);
+  if (rep?.resolve.length) lines.push(rep.resolve.join(' '));
+  if (rep?.arrival.length) lines.push(rep.arrival.join(' '));
+  const goalAfter = goalState(after);
+  lines.push(`After: ${meters(after)}${goalAfter ? `; ${goalAfter}` : ''}`);
+  if (after.ended) lines.push(`The life ended: ${after.ended.cause}`);
+  return lines.join('\n');
+}
+
 function push(life: LifeLog, entry: string, after: RunState) {
   if (life.turns.length >= LOG_TURNS) life.turns.splice(1, 1); // keep the birth entry, drop the oldest turn
   life.turns.push(cap(entry));
@@ -286,8 +437,10 @@ export function logTurn(account: Account, before: RunState, after: RunState, act
   try {
     const s = readStore();
     const life = currentLife(s, account, before);
-    push(life, turnEntry(before, after, actionId, { target }), after);
+    push(life, turnStory(before, after, actionId, { target }), after);
     writeStore(s);
+    const tapped = takeTaps();
+    queueDetail(life.id, [turnEntry(before, after, actionId, { target }), ...(tapped ? [tapped] : [])].join('\n'));
   } catch { /* ignore */ }
 }
 
@@ -296,13 +449,21 @@ export function logShortcut(account: Account, before: RunState, actionId: string
   try {
     const s = readStore();
     const life = currentLife(s, account, before);
+    const tapped = takeTaps();
+    const details: string[] = [];
     let prev = before;
     res.steps.forEach((step, i) => {
-      push(life, turnEntry(prev, step, actionId, { shortcut: { label, step: i + 1, of: res.steps.length } }), step);
+      const how = { shortcut: { label, step: i + 1 } };
+      push(life, turnStory(prev, step, actionId, how), step);
+      details.push([turnEntry(prev, step, actionId, how), ...(i === 0 && tapped ? [tapped] : [])].join('\n'));
       prev = step;
     });
-    push(life, `-- ${label}: ${res.steps.length} turn${res.steps.length === 1 ? '' : 's'}, stopped (${res.stop}) --\n${res.why}`, res.run);
+    const n = res.steps.length;
+    const played = `${n} ${n === 1 ? 'turn' : 'turns'} played`;
+    push(life, `-- ${label}: ${played}. ${res.why} --`, res.run);
     writeStore(s);
+    for (const d of details) queueDetail(life.id, d);
+    queueDetail(life.id, `-- ${label}: ${played}, stopped (${res.stop}) --\n${res.why}`);
   } catch { /* ignore */ }
 }
 
@@ -327,15 +488,22 @@ export function lifeTitle(l: LifeLog): string {
 
 /** The whole log of one life as text, with the player's note on top if they wrote one. */
 export function formatLife(l: LifeLog, note?: string): string {
+  const waiting = pending.filter((d) => d.id === l.id).length;
+  const old = l.fmt !== 2;
+  const sealed = l.sealed ?? [];
   return [
     `Species play log`,
     `Life started ${l.started}, logged by v${l.version} (build ${l.build}); sent from v${VERSION}`,
     ...(note && note.trim() ? ['', `Player's note: ${note.trim()}`] : []),
     '',
-    ...l.head,
+    ...(old ? [...l.head.slice(0, 2), `Logged by v${l.version}, before logs were private. Its record is left out until it can be sealed.`] : l.head),
     `Ended: ${l.end ?? 'still in progress'}`,
     '',
-    l.turns.join('\n\n'),
+    ...(old ? [] : ['== Story ==', '', l.turns.join('\n\n'), '']),
+    '== Detail (sealed: only the game\'s developer can open it) ==',
+    ...sealed,
+    ...(waiting ? [`(${waiting} ${waiting === 1 ? 'entry is' : 'entries are'} still waiting to be sealed and ${waiting === 1 ? 'is' : 'are'} not included)`] : []),
+    ...(!sealed.length && !waiting ? ['(none yet)'] : []),
     '',
   ].join('\n');
 }

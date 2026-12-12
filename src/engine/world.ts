@@ -49,7 +49,7 @@ export function predsAt(world: World, loc: string): { id: PredatorId; loc: strin
 /** Predators that threaten this species at a location. */
 export function threatsAt(world: World, loc: string, species: SpeciesId): PredatorId[] {
   const ids = predsAt(world, loc).map((p) => p.id);
-  if (species === 'mouse') return ids.filter((i) => i === 'hawk' || i === 'fox');
+  if (species === 'mouse') return ids.filter((i) => i === 'hawk' || i === 'fox' || i === 'wolf');
   if (species === 'deer') return ids.filter((i) => i === 'wolf');
   return [];
 }

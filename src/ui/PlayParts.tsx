@@ -14,7 +14,7 @@ import { MeterIcon } from './pixel/Art';
  * and after meters stop at their limits, so the action's own sums there would disagree with them. The Log keeps them.
  */
 export function cardLine(text: string): string {
-  const words = text.replace(/\s*(?:(?:Health|Food|Hunger|Energy|Safety) [+-]\d+(?:, |\.$))+$/, '').trim();
+  const words = text.replace(/\s*(?:(?:Health|Food|Hunger|Energy|Safety) [+-]\d+(?: \(full\))?(?:, |\.$))+$/, '').trim();
   return words || text;
 }
 

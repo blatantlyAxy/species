@@ -25,7 +25,7 @@ export const PAL: Record<string, string> = {
   r: '#d9534f', // red
 };
 
-export type SpriteId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox' | 'nest' | 'mayfly';
+export type SpriteId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox' | 'nest' | 'mayfly' | 'dormouse';
 
 /** All sprites face right. Foes are mirrored when drawn. */
 export const SPRITES: Record<SpriteId, string[]> = {
@@ -118,6 +118,25 @@ export const SPRITES: Record<SpriteId, string[]> = {
     '..kOk.....kOk...',
     '..kOk.....kOk...',
     '..kkk.....kkk...',
+  ],
+  // the glutton's hidden species (1.11): round, sleepy, with a bushy tail curled behind
+  dormouse: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '.........kk.kk..',
+    '........ktbkktk.',
+    '.....kkkkbbbbbk.',
+    '...kkbbbbbbbbkbk',
+    '..kbbbbbbbbbbbbp',
+    '.kBkbbbbbbbbbbk.',
+    'kBBkbbbttttbbbk.',
+    'kBBBkbttttttbbk.',
+    'kBBBkbtttttttk..',
+    '.kBBkktttttttk..',
+    '..kk..kkkkkkk...',
+    '......pk...pk...',
   ],
   mayfly: [
     '................',

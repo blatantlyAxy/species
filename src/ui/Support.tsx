@@ -175,9 +175,10 @@ function LogSender(p: { note: string; category: string }) {
     <div className="stack logsend" data-part="log">
       <div className="fbsub">Send a life's log</div>
       <p className="small dim">
-        The game keeps a detailed log of your last {LOG_LIVES} lives on this device: every turn's choice, the dice rolls and odds,
-        what happened and why, your meters, the game version, your settings and your browser type. Nothing leaves this device
-        unless you press a button below. Send log sends the life you pick, with your note above, to the game's server so the
+        The game keeps a log of your last {LOG_LIVES} lives on this device: each turn's story (where you were, your meters,
+        what you faced and chose, what happened), the game version, your settings and your browser type, plus a sealed
+        record of the game's own workings and the buttons you tapped that only the developer can open. Nothing leaves this
+        device unless you press a button below. Send log sends the life you pick, with your note above, to the game's server so the
         developer can read it. It is deleted after 90 days, and your network address is not stored with it.
       </p>
       {lives.length === 0 ? (
