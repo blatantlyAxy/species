@@ -4,7 +4,8 @@ A turn-based evolution game. Live one animal's life at a time, die often, come b
 
 **Play it:** https://species.startswithakshay.workers.dev (works offline once loaded; add it to your home screen to install it)
 
-Three species in 1.0: Field Mouse, Deer and Wolf (the wolf is unlocked through the codex or a deer win). Eight places,
+Eight species since 1.12: Field Mouse and Deer from the start; Hare, Moose, Wolf and Tiger to unlock; and two hidden
+species to find, the Mayfly and the Dormouse. Eight places,
 about twenty events, six stats, four meters, birth luck, Gene Points, three mutations, a codex, account levels and perks,
 sight tiers, a minimap, a tutorial and an in-game guide. Progress is saved on the device, with save codes to move it.
 

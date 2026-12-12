@@ -1,7 +1,7 @@
 import { cleanName } from './names';
 import {
   CODEX_NOTES, EVENTS, LOCATIONS, PATHS, PREDATORS, RULES_VERSION, SEASON_NAMES, SPECIES, START_OFFSETS, TIER2_USES,
-  TRAITS, MASTERY_STEPS,
+  TRAITS, MASTERY_STEPS, YEAR_LEN,
 } from './data';
 import { clamp, nextRand, seededRand, weightedPick } from './rng';
 import {
@@ -22,7 +22,41 @@ export const NEST_ENERGY = 10;
 export const NURSE_ENERGY = 3;
 /** The cover a mouse needs to nest. */
 const NEST_COVER = 2;
+/** Food a tiger gives up each time it feeds its cubs. */
+export const TIGER_NURSE_FOOD = 8;
 const NPC_STR: Record<number, number> = { 1: 10, 2: 9, 3: 9, 4: 8 };
+
+// ---- 1.12: the five new species ----
+/** Hare: a litter weaned and this many turns lived (a full year) wins. */
+export const HARE_YEAR = YEAR_LEN;
+/** Hare: feeds it takes to wean the leverets, who lie out in the open all that time. */
+export const HARE_NURSE_TURNS = 4;
+/** Moose: rut fights to win in one autumn, and each rival bull's Strength in turn. */
+export const RUT_NEED = 2;
+const RUT_STR = [9, 11];
+/** Tiger: places to mark before it can raise cubs. */
+export const TERRITORY_NEED = 3;
+/** Mayfly: the turn (completed turns) from which the swarm rises at dusk. */
+export const DUSK = 5;
+/** Dormouse: fat used per turn of the winter sleep, the least fat to lie down with, and the cover it sleeps in. */
+export const FAT_PER_SLEEP = 5;
+export const FAT_TO_SLEEP = 20;
+const SLEEP_COVER = 3;
+/** Hunters and rivals that are not on the map: their events are not weighted by how many are present. */
+const AMBIENT = new Set(['rival', 'rival_tiger', 'swallow', 'trout']);
+/** Species that raise young in a nest or den, and how many litters the goal needs. */
+const LITTER_GOAL: Partial<Record<SpeciesId, number>> = { mouse: 2, hare: 1, tiger: 1 };
+/** Is this a hunter (no grazing, threats answered by standing ground)? */
+const isHunter = (sp: SpeciesId) => sp === 'wolf' || sp === 'tiger';
+/** Turns until the next spring begins. */
+export function turnsToSpring(run: RunState): number {
+  const pos = (run.startOffset + run.age) % YEAR_LEN;
+  return YEAR_LEN - pos;
+}
+/** The time of day in a mayfly's one-day life. */
+export function mayflyTime(age: number): string {
+  return age < 3 ? 'Morning' : age < DUSK ? 'Afternoon' : age < 8 ? 'Dusk' : 'Nightfall';
+}
 
 // ---------- helpers ----------
 
@@ -182,12 +216,19 @@ function eat(run: RunState, n: number): { sum: string; gorge?: string } {
   const before = run.satiety;
   gainSatiety(run, n);
   const got = Math.round(run.satiety - before);
+  // a dormouse stores what it eats past full as fat for the winter sleep (1.12)
+  let fatSum = '';
+  if (run.species === 'dormouse' && before + n > 100) {
+    const f0 = run.fat ?? 0;
+    run.fat = Math.min(100, Math.round(f0 + (before + n - 100)));
+    if (run.fat > f0) fatSum = `, Fat +${run.fat - f0}`;
+  }
   let gorge: string | undefined;
   if (before + n - 100 >= GORGE_OVER) {
     run.gorges = (run.gorges ?? 0) + 1;
     if (run.gorges <= GORGE_LINES.length) gorge = GORGE_LINES[run.gorges - 1];
   }
-  return { sum: got < n ? `Food +${got} (full)` : `Food +${got}`, gorge };
+  return { sum: (got < n ? `Food +${got} (full)` : `Food +${got}`) + fatSum, gorge };
 }
 
 /** Say a meal's line, then the gorging line if it was one. */
@@ -273,7 +314,10 @@ export function rollBirth(species: SpeciesId, seed: number): BirthRoll {
   const def = SPECIES[species];
   const loc = weightedPick(Object.entries(def.spawn).map(([k, w]) => ({ w, v: k })), r())!;
   const sr = r();
-  const startOffset = START_OFFSETS[sr < 0.5 ? 0 : sr < 0.75 ? 1 : sr < 0.92 ? 2 : 3];
+  let si0 = sr < 0.5 ? 0 : sr < 0.75 ? 1 : sr < 0.92 ? 2 : 3;
+  // some species are only born in certain seasons (1.12); the same draw picks among them
+  if (def.starts && !def.starts.includes(si0)) si0 = def.starts[si0 % def.starts.length];
+  const startOffset = START_OFFSETS[si0];
   const lr = r();
   const litter = lr < 0.22 ? 'strong' : lr < 0.8 ? 'ordinary' : 'weak';
   const nr = r();
@@ -351,6 +395,9 @@ export function startRun(
     famGain: {}, famNotes: [], last: [], history: [], ended: null, visited: [birth.loc], visibilityTier: 0,
     showOdds: acc.level >= 2, report: null, rests: 0, exhaustion: 0, quietStreak: 0, rules: RULES_VERSION,
   };
+  if (species === 'mayfly') { run.satiety = 100; run.mated = false; }
+  if (species === 'tiger') run.territory = [];
+  if (species === 'dormouse') run.fat = birth.litter === 'strong' ? 10 : 0;
   const given = cleanName(name);
   if (given) run.name = given;
   for (const t of run.traits) run.traitTiers[t] = (acc.traitUses[t] ?? 0) >= TIER2_USES ? 2 : 1;
@@ -393,6 +440,8 @@ function drainsOf(run: RunState): { food: number; energy: number } {
   let energy = def.drain.energy + upkeep.energy;
   if (hasTrait(run, 'keen_nose')) energy += 1;
   if (season === 3 && !LOCATIONS[run.loc].sheltered) energy += 1;
+  // a mayfly never eats: it lives its one day on what it stored as a nymph
+  if (run.species === 'mayfly') food = 0;
   return { food, energy };
 }
 
@@ -462,10 +511,24 @@ function beginTurn(run: RunState, first = false, rested = false) {
       run.herd--;
       say(run, 'A hungry herd-mate drops behind.');
     }
+    // leverets lie out in the open: a hawk or fox at their place may find one (1.12)
+    if (run.species === 'hare' && run.nest) {
+      const hunters = countPred(run.world, run.nest.loc, 'hawk') + countPred(run.world, run.nest.loc, 'fox');
+      if (hunters > 0 && chanceRoll(run, Math.min(0.7, 0.45 * hunters), 'A hunter finds a leveret')) {
+        run.nest.pups--;
+        say(run, run.nest.loc === run.loc ? 'A hunter finds one of the leverets.' : `Back at ${LOCATIONS[run.nest.loc].name}, a hunter finds one of the leverets.`);
+        if (run.nest.pups <= 0) { run.nest = null; say(run, 'No leverets are left.'); }
+      }
+    }
     if (run.nest && run.satiety < 15) {
       run.nest.pups--;
       say(run, 'A pup weakens from hunger.');
       if (run.nest.pups <= 0) { run.nest = null; say(run, 'The nest is empty.'); }
+    }
+    // the rut is one autumn's contest: outside autumn a moose's rut wins count for nothing (1.12)
+    if (run.species === 'moose' && season !== 2 && run.standing > 0) {
+      run.standing = 0;
+      say(run, 'The rut is over for this year. Next autumn starts from nothing.');
     }
     // passive regeneration: a well-fed animal heals a little every few turns. Said out loud since 1.11, so a Health
     // gain never comes from nowhere.
@@ -478,7 +541,7 @@ function beginTurn(run: RunState, first = false, rested = false) {
   // safety meter
   const threatCount = threatsAt(run.world, run.loc, run.species).length;
   run.safety = clamp(
-    (run.species === 'wolf' ? 85 : 90) - 16 * threatCount + 4 * (run.species === 'wolf' ? 0 : loc.cover),
+    (isHunter(run.species) ? 85 : 90) - 16 * threatCount + 4 * (isHunter(run.species) ? 0 : loc.cover),
     0, 100,
   );
 
@@ -510,11 +573,12 @@ function eligibleEvents(run: RunState): { w: number; v: EventDef }[] {
     if (e.maxCover !== undefined && loc.cover > e.maxCover) continue;
     if (e.minAge !== undefined && run.age < e.minAge) continue;
     if (e.effect === 'mate' && (stageOf(run) === 'juvenile' || run.nest || run.mateCall)) continue;
+    if (e.pred === 'rival_tiger' && !(run.territory ?? []).length) continue;
     let w = e.weight;
-    if (e.kind === 'threat' && e.pred && e.pred !== 'rival') {
+    if (e.kind === 'threat' && e.pred && !AMBIENT.has(e.pred)) {
       // the hunters that are here are the ones that attack: each one present adds to its kind's chance, and a kind
       // with none here only rarely shows up (one passing through). Which hunter comes is a weighted draw among them.
-      w *= presence(countPred(run.world, run.loc, e.pred)) * (run.species === 'deer' ? 3.4 : 1);
+      w *= presence(countPred(run.world, run.loc, e.pred)) * (run.species === 'deer' ? 3.4 : run.species === 'moose' ? 2.5 : 1);
       w *= clamp(1 + (60 - run.safety) / 100, 0.6, 1.6);
     }
     if (e.kind === 'windfall' && e.id !== 'carcass' && e.effect !== 'snack' && run.world.food[run.loc] < 2) w *= 0.3;
@@ -537,7 +601,7 @@ export const QUIET_AFTER = [1, 0.4, 0.1];
 /** Something this animal could smell from a neighbouring place: a predator for prey, deer for a wolf. */
 function scentFrom(run: RunState): { place: string; what: string } | null {
   for (const id of LOCATIONS[run.loc].adj) {
-    if (run.species === 'wolf') {
+    if (isHunter(run.species)) {
       if (run.world.deer[id] >= 2) return { place: LOCATIONS[id].name, what: 'deer' };
       continue;
     }
@@ -570,7 +634,9 @@ function drawEvent(run: RunState, rested = false) {
     id: def.id, name: def.name, kind: def.kind, pred: def.pred,
     text: def.text.replace('{loc}', loc.name),
   };
-  if (def.effect === 'mate' && loc.cover < 2) {
+  if (def.effect === 'mate' && run.species !== 'mouse') {
+    // hares have their young in the open, so any place will do
+  } else if (def.effect === 'mate' && loc.cover < 2) {
     const near = coverNear(run);
     if (near.length) ev.text = `A mate is squeaking from ${near[0]}, next door. There is cover there for a nest: travel there and nest together.`;
   } else if (def.effect === 'mate') ev.text += ' There is cover here for a nest.';
@@ -629,7 +695,7 @@ function drawEvent(run: RunState, rested = false) {
     }
     case 'mate': run.mateCall = true; break;
     case 'witness': {
-      const id: CodexId = run.species === 'mouse' ? 'hawk' : 'wolf';
+      const id: CodexId = run.species === 'mouse' || run.species === 'hare' ? 'hawk' : 'wolf';
       addFam(run, id, 8, 'watched it hunt');
       break;
     }
@@ -638,7 +704,7 @@ function drawEvent(run: RunState, rested = false) {
     case 'sun': energyCost(run, -4); break;
     case 'scent': {
       const s = scentFrom(run);
-      if (s) ev.text += run.species === 'wolf'
+      if (s) ev.text += isHunter(run.species)
         ? ` It carries the scent of deer from ${s.place}.`
         : ` It carries the scent of a ${s.what} from ${s.place}.`;
       break;
@@ -676,8 +742,16 @@ function threatParamsBase(run: RunState, resp: string, pred: PredatorDef, warned
   const cover = LOCATIONS[run.loc].cover;
   const nose = warned ? (tierOf(run, 'keen_nose') >= 2 ? 2 : 1) : 0;
   const zig = hasTrait(run, 'zigzag') ? (tierOf(run, 'zigzag') >= 2 ? 2 : 1) : 0;
+  // a hare's coat suits the snow but not the green of spring (1.12)
+  const coat = run.species === 'hare' ? (seasonOf(run) === 3 ? 2 : seasonOf(run) === 0 ? -1 : 0) : 0;
+  // a moose kicks a lone wolf away; a pack wears it down
+  if (resp === 'fight' && run.species === 'moose' && pred.id === 'wolf') {
+    const wolves = countPred(run.world, run.loc, 'wolf');
+    return { a: effStat(run, 'strength'), d: pred.strength - 2 + wolves, label: 'Strength' };
+  }
   switch (resp) {
-    case 'hide': return { a: effStat(run, 'senses') + Math.floor(cover / 2) + nose, d: pred.senses, label: 'Senses' };
+    case 'hide': return { a: effStat(run, 'senses') + Math.floor(cover / 2) + nose + coat, d: pred.senses, label: 'Senses' };
+    case 'swim': return { a: effStat(run, 'stamina') + 2, d: pred.mobility, label: 'Stamina' };
     case 'bolt': return { a: effStat(run, 'mobility') + Math.floor(cover / 2) + zig, d: pred.mobility, label: 'Mobility' };
     case 'fight': return { a: effStat(run, 'strength') + Math.floor(run.standing / 3), d: pred.strength, label: 'Strength' };
     case 'warn': return { a: effStat(run, 'senses') + nose, d: pred.senses, label: 'Senses' };
@@ -705,18 +779,25 @@ export function getActions(run: RunState): Action[] {
     const tired = run.energy < 10;
     // caught resting: there is no time to run
     const canRun = !ev.caught;
-    if (run.species === 'wolf') {
+    if (isHunter(run.species)) {
+      const tiger = run.species === 'tiger';
+      const submitHint = !tiger ? 'Costs a little rank.'
+        : pred.id === 'rival_tiger' ? 'Give up this place as your territory.' : 'Leave your kill to them. Food -15.';
       acts.push({ id: 'fight', label: 'Stand your ground', hint: odds('fight', pred) });
-      acts.push({ id: 'submit', label: 'Back down', hint: 'Costs a little rank.' });
+      acts.push({ id: 'submit', label: tiger ? 'Give way' : 'Back down', hint: submitHint });
       if (canRun) acts.push({ id: 'bolt', label: 'Slip away', hint: odds('bolt', pred), disabled: tired ? 'Too tired' : undefined });
       return acts;
     }
-    acts.push({
-      id: 'hide', label: run.species === 'mouse' ? 'Freeze and hide' : 'Stand still in cover', hint: odds('hide', pred),
-    });
+    const HIDE: Partial<Record<SpeciesId, string>> = {
+      mouse: 'Freeze and hide', hare: 'Lie flat in your form', dormouse: 'Freeze in the branches', mayfly: 'Settle on a reed',
+    };
+    const BOLT: Partial<Record<SpeciesId, string>> = {
+      mouse: 'Bolt for cover', hare: 'Sprint away', dormouse: 'Scurry up a tree', mayfly: 'Lift away', moose: 'Crash away through the trees',
+    };
+    acts.push({ id: 'hide', label: HIDE[run.species] ?? 'Stand still in cover', hint: odds('hide', pred) });
     if (canRun) {
       acts.push({
-        id: 'bolt', label: run.species === 'mouse' ? 'Bolt for cover' : 'Bolt with the herd',
+        id: 'bolt', label: BOLT[run.species] ?? 'Bolt with the herd',
         hint: odds('bolt', pred), disabled: tired ? 'Too tired' : undefined,
       });
     }
@@ -724,7 +805,13 @@ export function getActions(run: RunState): Action[] {
       acts.push({ id: 'fight', label: 'Stand and fight', hint: odds('fight', pred), disabled: tired ? 'Too tired' : undefined });
       acts.push({ id: 'warn', label: 'Call a warning to the herd', hint: odds('warn', pred) });
     }
-    acts.push({ id: 'risky', label: 'Keep eating (risky)', hint: odds('risky', pred) });
+    if (run.species === 'moose') {
+      acts.push({ id: 'fight', label: 'Stand and kick', hint: odds('fight', pred), disabled: tired ? 'Too tired' : undefined });
+      if (canRun && loc.biome === 'river') {
+        acts.push({ id: 'swim', label: 'Swim the river', hint: odds('swim', pred), disabled: tired ? 'Too tired' : undefined });
+      }
+    }
+    if (run.species !== 'mayfly') acts.push({ id: 'risky', label: 'Keep eating (risky)', hint: odds('risky', pred) });
     return acts;
   }
 
@@ -732,19 +819,23 @@ export function getActions(run: RunState): Action[] {
   const exhausted = run.energy <= 0;
   const onEmpty = exhausted ? ` Out of Energy: -${exhaustionLoss(run.exhaustion)} Health next turn unless you rest.` : '';
 
-  if (run.species === 'wolf') {
+  if (isHunter(run.species)) {
     const deerHere = run.world.deer[run.loc];
     const mouseHere = run.world.mouse[run.loc];
+    const tiger = run.species === 'tiger';
     if (ev?.id === 'carcass') acts.push({ id: 'scavenge', label: 'Feast on the carcass', hint: 'Safe. Big meal.' });
     acts.push({
-      id: 'hunt_deer', label: 'Hunt deer',
-      hint: 'Your Mobility + Strength vs the deer\'s.',
+      id: tiger ? 'stalk' : 'hunt_deer', label: tiger ? 'Stalk deer' : 'Hunt deer',
+      hint: tiger ? 'Your Senses + Strength, and the cover here, vs the deer\'s.' : 'Your Mobility + Strength vs the deer\'s.',
       disabled: exhausted || run.energy < 15 ? 'Too tired' : deerHere < 1 ? 'No deer here' : undefined,
     });
     acts.push({ id: 'hunt_small', label: 'Hunt small prey', hint: `Easy, small meal.${onEmpty}`, disabled: mouseHere < 0.8 ? 'Nothing here' : undefined });
-  } else {
+  } else if (run.species !== 'mayfly') {
+    const FORAGE: Partial<Record<SpeciesId, string>> = {
+      mouse: 'Forage for seeds', dormouse: 'Forage for nuts and berries', moose: 'Browse', hare: 'Graze',
+    };
     acts.push({
-      id: 'forage', label: run.species === 'mouse' ? 'Forage for seeds' : 'Graze',
+      id: 'forage', label: FORAGE[run.species] ?? 'Graze',
       hint: `Food here: ${foodLabel(run.world.food[run.loc], loc.food * 2)}, about ${foragingCost(run.world.food[run.loc])} Energy.${onEmpty}`,
     });
   }
@@ -753,7 +844,9 @@ export function getActions(run: RunState): Action[] {
   const tooTiredToMove = run.energy < 8;
   // a mouse sees which places have cover for a nest, so where to raise a litter is never a guess
   const nestNote = (id: string) => (run.species === 'mouse' && run.litters < 2
-    ? (LOCATIONS[id].cover >= NEST_COVER ? 'Cover: can nest' : 'Open: no nest') : undefined);
+    ? (LOCATIONS[id].cover >= NEST_COVER ? 'Cover: can nest' : 'Open: no nest')
+    : run.species === 'tiger' && (run.territory ?? []).includes(id) ? 'Your territory'
+    : run.species === 'mayfly' && LOCATIONS[id].biome === 'river' ? 'River: the swarm' : undefined);
   const moves = loc.adj.map((id) => ({ id, label: LOCATIONS[id].name, note: nestNote(id) }));
   if (run.species === 'deer') {
     const step = pathStep(run.loc, GLEN);
@@ -770,7 +863,9 @@ export function getActions(run: RunState): Action[] {
     }
   }
   acts.push({
-    id: 'travel', label: 'Travel', hint: run.nest ? 'Leaving abandons the nest' : 'Move to a neighbouring place',
+    id: 'travel', label: 'Travel',
+    hint: run.nest ? (run.species === 'mouse' ? 'Leaving abandons the nest' : 'Your young stay hidden here. Come back to feed them.')
+      : run.species === 'moose' ? 'Move to a neighbouring place. Your size costs 2 more Energy.' : 'Move to a neighbouring place',
     targets: moves, disabled: tooTiredToMove ? 'Too tired' : undefined,
   });
 
@@ -799,6 +894,100 @@ export function getActions(run: RunState): Action[] {
       }
       acts.push({ id: 'breed', label: run.mateCall ? 'Join the calling mate and nest' : 'Find a mate and nest', hint, disabled: why });
     }
+  }
+  // ---- the five 1.12 species ----
+  const nurseBtn = (young: string) => {
+    const n = run.nest!;
+    acts.push({
+      id: 'nurse', label: `Feed the ${young} (${n.turnsLeft} turn${n.turnsLeft === 1 ? '' : 's'} to go)`,
+      hint: `${n.pups} ${young}. Costs ${run.species === 'tiger' ? `${TIGER_NURSE_FOOD} Food and ` : ''}${NURSE_ENERGY} Energy.`,
+      disabled: n.loc !== run.loc ? `Not with the ${young} · they are at ${LOCATIONS[n.loc].name}` : undefined,
+    });
+  };
+  if (run.species === 'hare' && run.litters < 1) {
+    if (run.nest) nurseBtn('leverets');
+    else {
+      let why: string | undefined;
+      if (stage === 'juvenile') why = 'Not grown yet';
+      else if (run.satiety < 50) why = 'Too hungry';
+      else if (run.energy < 15) why = 'Too tired';
+      acts.push({
+        id: 'breed', label: run.mateCall ? 'Join the boxing jack and mate' : 'Find a mate',
+        hint: `Hares have their young in the open, anywhere. The leverets hide while you are away, but a hawk or fox nearby may find one. Feed them ${HARE_NURSE_TURNS} times to wean them. Needs Food 50 and Energy 15.`,
+        disabled: why,
+      });
+    }
+  }
+  if (run.species === 'tiger') {
+    const terr = run.territory ?? [];
+    if (terr.length < TERRITORY_NEED || !terr.includes(run.loc)) {
+      let why: string | undefined;
+      if (terr.includes(run.loc)) why = 'Already yours';
+      else if (terr.length >= TERRITORY_NEED) why = `You hold ${TERRITORY_NEED} places`;
+      else if (stage === 'juvenile') why = 'Not grown yet';
+      else if (run.energy < 10) why = 'Too tired';
+      acts.push({
+        id: 'mark', label: `Mark this place as yours (${terr.length}/${TERRITORY_NEED})`,
+        hint: 'Scent and claw marks on the trees. Costs 6 Energy. Rival tigers may come to test you.', disabled: why,
+      });
+    }
+    if (run.nest) nurseBtn('cubs');
+    else if (run.litters < 1) {
+      let why: string | undefined;
+      if (stage === 'juvenile') why = 'Not grown yet';
+      else if (terr.length < TERRITORY_NEED) why = `Mark ${TERRITORY_NEED - terr.length} more place${TERRITORY_NEED - terr.length === 1 ? '' : 's'} first`;
+      else if (!terr.includes(run.loc)) why = 'Go to your territory';
+      else if (run.satiety < 50) why = 'Too hungry';
+      else if (run.energy < 20) why = 'Too tired';
+      acts.push({
+        id: 'den', label: 'Find a mate and make a den',
+        hint: `Needs ${TERRITORY_NEED} marked places, and you in one of them, with Food 50 and Energy 20. Cubs need feeding ${NEST_TURNS} times.`,
+        disabled: why,
+      });
+    }
+  }
+  if (run.species === 'moose') {
+    let why: string | undefined;
+    if (season !== 2) why = 'Only in autumn';
+    else if (stage === 'juvenile') why = 'Not grown yet';
+    else if (run.cooldown > 0) why = `Recovering (${run.cooldown})`;
+    else if (run.energy < 20) why = 'Too tired';
+    else if (run.satiety < 40) why = 'Too hungry';
+    const rival = RUT_STR[Math.min(run.standing, RUT_STR.length - 1)];
+    acts.push({
+      id: 'rut', label: `Clash antlers with a rival bull (Strength ${rival})`,
+      hint: `Goal: win ${RUT_NEED} fights in one autumn. Wins so far: ${run.standing}/${RUT_NEED}. A loss costs 3 Health.`,
+      disabled: why,
+    });
+  }
+  if (run.species === 'mayfly') {
+    const river = loc.biome === 'river';
+    if (!run.mated) {
+      let why: string | undefined;
+      if (stage === 'juvenile') why = 'Wings not ready';
+      else if (run.age < DUSK) why = 'The swarm rises at dusk';
+      else if (!river) why = 'The swarm is over the river';
+      else if (run.energy < 8) why = 'Too tired';
+      acts.push({
+        id: 'swarm', label: 'Dance in the swarm', hint: 'Find a mate in the dusk swarm over the river. Mobility vs the swarm. Costs 8 Energy.', disabled: why,
+      });
+    } else {
+      acts.push({ id: 'lay', label: 'Lay your eggs on the water', hint: 'Goal: the next generation.', disabled: river ? undefined : 'Fly back to the river' });
+    }
+  }
+  if (run.species === 'dormouse') {
+    const fat = run.fat ?? 0;
+    const sleep = turnsToSpring(run);
+    let why: string | undefined;
+    if (season < 2) why = 'Only in autumn or winter';
+    else if (stage === 'juvenile') why = 'Not grown yet';
+    else if (loc.cover < SLEEP_COVER) why = 'Needs thick cover';
+    else if (fat < FAT_TO_SLEEP) why = `Too thin (Fat ${fat}/${FAT_TO_SLEEP})`;
+    acts.push({
+      id: 'hibernate', label: 'Curl up and hibernate',
+      hint: `Sleep until spring, ${sleep} turns from now, burning ${FAT_PER_SLEEP} Fat a turn (${sleep * FAT_PER_SLEEP} in all). You have ${fat}. Eat past full to store more.`,
+      disabled: why,
+    });
   }
   if (run.species === 'deer') {
     const target = run.rank - 1;
@@ -975,24 +1164,31 @@ export function vieNeed(target: number): number {
   return Math.max(0, (5 - target) * 0.5);
 }
 
+const CODEX_PREDS = new Set(['hawk', 'fox', 'wolf']);
+function codexOf(pred: PredatorDef): CodexId | null {
+  return CODEX_PREDS.has(pred.id) ? (pred.id as CodexId) : null;
+}
+
 function takeHit(run: RunState, pred: PredatorDef) {
   run.hp -= pred.damage;
   say(run, `The ${pred.name.toLowerCase()} strikes. -${pred.damage} Health.`);
-  if (run.nest) {
+  // young hidden elsewhere are safe; only a nest you are standing at is caught up in the attack
+  if (run.nest && run.nest.loc === run.loc) {
     run.nest.pups--;
     say(run, 'A pup is lost in the chaos.');
     if (run.nest.pups <= 0) { run.nest = null; say(run, 'The nest is empty.'); }
   }
   if (run.hp <= 0) {
     if (pred.id === 'rival') die(run, 'A pack-mate killed you in a challenge.');
-    else die(run, `A ${pred.name.toLowerCase()} killed you.`, pred.id as CodexId);
+    else if (pred.id === 'rival_tiger') die(run, 'A rival tiger killed you.');
+    else die(run, `A ${pred.name.toLowerCase()} killed you.`, codexOf(pred) ?? undefined);
   }
 }
 
 function resolveThreat(run: RunState, resp: string) {
   const ev = run.event!;
   const pred = PREDATORS[ev.pred!];
-  const codex: CodexId | null = pred.id === 'rival' ? null : (pred.id as CodexId);
+  const codex = codexOf(pred);
   const warned = !!ev.warned;
   const caught = !!ev.caught;
   const zig = hasTrait(run, 'zigzag');
@@ -1056,6 +1252,7 @@ function resolveThreat(run: RunState, resp: string) {
           run.standing += 1;
           say(run, 'Your rank progress grows.');
         }
+        if (pred.id === 'rival_tiger') say(run, 'Your territory holds.');
       } else {
         hit = true;
         herdP = 1;
@@ -1095,7 +1292,32 @@ function resolveThreat(run: RunState, resp: string) {
       }
       break;
     }
+    case 'swim': {
+      const p = threatParams(run, 'swim', pred, warned);
+      const c = clash(run, p.a, p.d, 'Swim');
+      energyCost(run, 10);
+      if (c.ok) {
+        say(run, `You wade out and swim the river. The ${pred.name.toLowerCase()} will not follow.`);
+        if (codex) addFam(run, codex, 15, 'escaped it');
+      } else {
+        say(run, 'The current slows you, and they catch you in the shallows.');
+        hit = true;
+      }
+      break;
+    }
     case 'submit': {
+      if (run.species === 'tiger') {
+        if (pred.id === 'rival_tiger') {
+          const terr = run.territory ?? [];
+          const lost = terr.includes(run.loc) ? run.loc : terr[terr.length - 1];
+          run.territory = terr.filter((id) => id !== lost);
+          say(run, lost ? `You give way. ${LOCATIONS[lost].name} is no longer your territory.` : 'You give way.');
+        } else {
+          gainSatiety(run, -15);
+          say(run, 'You leave your kill to them and slip off hungry. Food -15.');
+        }
+        break;
+      }
       run.standing = Math.max(0, run.standing - 0.5);
       say(run, 'You lower your head and step aside.');
       break;
@@ -1116,7 +1338,8 @@ function resolveThreat(run: RunState, resp: string) {
 function forage(run: RunState, mult = 1) {
   const stock = run.world.food[run.loc];
   const isMouse = run.species === 'mouse';
-  let gain = (isMouse ? 8 : 11) + 3 * Math.min(stock, 5);
+  const base = FORAGE_BASE[run.species] ?? 11;
+  let gain = base + 3 * Math.min(stock, 5);
   gain *= 0.8 + 0.4 * spreadRoll(run, 'Forage yield');
   if (stock < 0.5) gain = 4 + spreadRoll(run, 'Scraps found') * 3;
   const ev = run.event;
@@ -1125,20 +1348,24 @@ function forage(run: RunState, mult = 1) {
   if (boosted) gain *= 1.8;
   gain = Math.round(gain * mult);
   const ate = eat(run, gain);
-  run.world.food[run.loc] = Math.max(0, stock - (isMouse ? 1 : 1.5));
+  run.world.food[run.loc] = Math.max(0, stock - (FORAGE_TAKE[run.species] ?? 1.5));
   const cost = foragingCost(stock);
   energyCost(run, cost);
   // the numbers come last, as their own sentence, so the turn's card can show the words and leave the sums to its chips
   // the words follow what was found (1.11.0): before, they followed only how much food the place had left
   const tail = boosted ? ' (a windfall!)' : '';
   const search = stock < 1 ? ' You search a long while.' : '';
-  sayMeal(run, `${forageWords(found, isMouse, stock)}${tail}.${search} ${ate.sum}, Energy -${cost}.`, ate);
+  sayMeal(run, `${forageWords(found, isMouse, stock, base)}${tail}.${search} ${ate.sum}, Energy -${cost}.`, ate);
 }
 
+/** What a forage finds before the place's stock is added, and how much of the stock it uses up (1.12). */
+const FORAGE_BASE: Partial<Record<SpeciesId, number>> = { mouse: 8, dormouse: 8, hare: 10, deer: 11, moose: 13 };
+const FORAGE_TAKE: Partial<Record<SpeciesId, number>> = { mouse: 1, dormouse: 1, hare: 1.2, deer: 1.5, moose: 2 };
+
 /** How a forage reads, from how much was found against what a rich place gives. */
-export function forageWords(found: number, isMouse: boolean, stock: number): string {
+export function forageWords(found: number, isMouse: boolean, stock: number, base?: number): string {
   if (stock < 0.5) return 'Only scraps are left';
-  const share = found / ((isMouse ? 8 : 11) + 15);
+  const share = found / ((base ?? (isMouse ? 8 : 11)) + 15);
   return share >= 0.7 ? 'You eat well' : share >= 0.45 ? 'A fair meal' : 'Slim pickings';
 }
 
@@ -1172,14 +1399,99 @@ function huntDeer(run: RunState) {
   }
 }
 
+/** A tiger's hunt: a silent approach from cover, so cover and Senses count where a wolf counts speed. */
+function stalkDeer(run: RunState) {
+  const cover = LOCATIONS[run.loc].cover;
+  const a = Math.floor((effStat(run, 'senses') + effStat(run, 'strength')) / 2) + Math.floor(cover / 2) + (run.trackBonus ? 1 : 0);
+  const c = clash(run, a, 7, 'Stalk');
+  energyCost(run, 12);
+  run.trackBonus = false;
+  if (c.ok) {
+    const ate = eat(run, 50);
+    run.world.deer[run.loc] = Math.max(0, run.world.deer[run.loc] - 1);
+    sayMeal(run, `You creep close and spring. The deer is yours. ${ate.sum}.`, ate);
+    addFam(run, 'deer', 20, 'ate it');
+  } else {
+    say(run, 'A twig snaps. The deer is gone before you spring.');
+  }
+}
+
+/** A dormouse sleeps from now to spring on its fat. A shallow sleeping place may be dug out by a fox. */
+function hibernate(run: RunState) {
+  const turns = turnsToSpring(run);
+  const loc = LOCATIONS[run.loc];
+  const need = turns * FAT_PER_SLEEP;
+  say(run, `You curl into a tight ball at ${loc.name} and your heart slows. ${turns} turns of sleep lie ahead.`);
+  if (loc.cover < 4 && chanceRoll(run, 0.12, 'A fox digs out the sleeper')) {
+    run.hp = 0;
+    die(run, 'A fox dug you out of your winter nest.', 'fox');
+    return;
+  }
+  run.fat = (run.fat ?? 0) - need;
+  if (run.fat < 0) {
+    run.hp = 0;
+    die(run, 'Your fat ran out before spring. You never woke.');
+    return;
+  }
+  run.age = Math.min(run.age + turns - 1, SPECIES.dormouse.maxAge - 1);
+  run.ended = { type: 'win', cause: 'You wake in spring.' };
+  say(run, `Spring. You wake thin but alive, with ${run.fat} Fat to spare.`);
+}
+
 function perform(run: RunState, id: string, target?: string) {
   const loc = LOCATIONS[run.loc];
   switch (id) {
-    case 'hide': case 'bolt': case 'fight': case 'warn': case 'risky': case 'submit':
+    case 'hide': case 'bolt': case 'fight': case 'warn': case 'risky': case 'submit': case 'swim':
       resolveThreat(run, id);
       return;
     case 'forage': forage(run); break;
     case 'hunt_deer': huntDeer(run); break;
+    case 'stalk': stalkDeer(run); break;
+    case 'mark': {
+      energyCost(run, 6);
+      (run.territory ??= []).push(run.loc);
+      const n = run.territory.length;
+      say(run, n >= TERRITORY_NEED
+        ? `You mark ${loc.name}. ${n} places are yours now: a territory. Energy -6.`
+        : `You mark ${loc.name} as yours (${n}/${TERRITORY_NEED}). Energy -6.`);
+      break;
+    }
+    case 'den': {
+      const cubs = clamp(2 + (run.satiety >= 75 ? 1 : 0) - (seasonOf(run) === 3 ? 1 : 0), 1, 4);
+      run.nest = { pups: cubs, turnsLeft: NEST_TURNS, loc: run.loc };
+      energyCost(run, NEST_ENERGY);
+      say(run, `A tigress answers your call. In a den at ${loc.name}, ${cubs} cubs are born. Energy -${NEST_ENERGY}.`);
+      break;
+    }
+    case 'rut': {
+      const d = RUT_STR[Math.min(run.standing, RUT_STR.length - 1)];
+      const c = clash(run, effStat(run, 'strength'), d, 'Rut');
+      energyCost(run, 15);
+      if (c.ok) {
+        run.standing++;
+        say(run, run.standing >= RUT_NEED ? 'The last rival turns away. The autumn is yours.' : `Antlers crash. The rival bull gives way (${run.standing}/${RUT_NEED}).`);
+      } else {
+        run.hp -= 3;
+        run.cooldown = 2;
+        say(run, 'The rival drives you back. -3 Health.');
+        if (run.hp <= 0) die(run, 'A rival bull killed you in the rut.');
+      }
+      break;
+    }
+    case 'swarm': {
+      const c = clash(run, effStat(run, 'mobility'), 6, 'Swarm');
+      energyCost(run, 8);
+      if (c.ok) {
+        run.mated = true;
+        say(run, 'In the dancing cloud over the water, you find a mate.');
+      } else say(run, 'You rise and fall with the swarm, but find no mate yet. Energy -8.');
+      break;
+    }
+    case 'lay':
+      say(run, 'You dip to the water and lay your eggs. Next year they will rise from the river.');
+      run.ended = { type: 'win', cause: 'Your eggs are on the river.' };
+      break;
+    case 'hibernate': hibernate(run); break;
     case 'hunt_small': {
       const a = effStat(run, 'mobility') + 1;
       const c = clash(run, a, 3, 'Hunt');
@@ -1203,7 +1515,7 @@ function perform(run: RunState, id: string, target?: string) {
       run.rests = (run.rests ?? 0) + 1;
       run.exhaustion = 0;
       const e0 = run.energy;
-      energyCost(run, -30);
+      energyCost(run, run.species === 'mayfly' ? -15 : -30);
       const healed = heal(run, 1 + (loc.cover >= 3 && run.satiety >= 30 ? 1 : 0));
       const sums = [run.energy > e0 ? `Energy +${Math.round(run.energy - e0)}` : '', healed ? `Health +${healed}` : ''].filter(Boolean);
       say(run, `You rest and recover.${sums.length ? ` ${sums.join(', ')}.` : ''}`);
@@ -1232,14 +1544,17 @@ function perform(run: RunState, id: string, target?: string) {
         if (id === 'lead') { run.cohesion = true; run.standing += 0.5; }
       }
       if (!dest || !loc.adj.includes(dest)) { say(run, 'There is no path that way.'); break; }
-      if (run.nest) {
+      if (run.nest && run.species === 'mouse') {
         say(run, 'You leave the nest behind. The pups are lost.');
         run.nest = null;
+      } else if (run.nest && run.nest.loc === run.loc) {
+        say(run, run.species === 'tiger' ? 'You leave the cubs hidden in the den.' : 'You leave the leverets lying still in the grass.');
       }
-      energyCost(run, 6 + moveExtra(run));
+      energyCost(run, 6 + moveExtra(run) + (run.species === 'moose' ? 2 : 0));
       run.loc = dest;
       if (!(run.visited ??= []).includes(dest)) run.visited.push(dest);
       say(run, `You move on to ${LOCATIONS[dest].name}.`);
+      if (run.species === 'mayfly' && LOCATIONS[dest].biome === 'river') say(run, 'The river is where the swarm gathers.');
       if (run.species === 'mouse' && stageOf(run) !== 'juvenile' && LOCATIONS[dest].cover >= 2) {
         say(run, run.mateCall ? 'There is cover here, and your mate is close. You can nest.' : 'There is cover here for a nest.');
       }
@@ -1249,6 +1564,14 @@ function perform(run: RunState, id: string, target?: string) {
       say(run, 'The herd settles in the glen.');
       break;
     case 'breed': {
+      if (run.species === 'hare') {
+        const lev = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0), 1, 5);
+        run.nest = { pups: lev, turnsLeft: HARE_NURSE_TURNS, loc: run.loc };
+        run.mateCall = false;
+        energyCost(run, NEST_ENERGY);
+        say(run, `You find a mate. ${lev} leverets are born, already furred and wide-eyed, in a dip in the grass at ${loc.name}. Energy -${NEST_ENERGY}.`);
+        break;
+      }
       const pups = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0) - (seasonOf(run) === 3 ? 1 : 0), 1, 5);
       run.nest = { pups, turnsLeft: NEST_TURNS, loc: run.loc };
       run.mateCall = false;
@@ -1260,7 +1583,16 @@ function perform(run: RunState, id: string, target?: string) {
       if (!run.nest) break;
       run.nest.turnsLeft--;
       energyCost(run, NURSE_ENERGY);
-      if (run.nest.turnsLeft <= 0) {
+      if (run.species === 'tiger') gainSatiety(run, -TIGER_NURSE_FOOD);
+      if (run.nest.turnsLeft <= 0 && run.species !== 'mouse') {
+        run.litters++;
+        say(run, run.species === 'tiger'
+          ? `The cubs are big enough to follow you. ${run.nest.pups} cub${run.nest.pups === 1 ? '' : 's'} will grow up in your territory.`
+          : `The leverets are weaned. ${run.nest.pups} young hare${run.nest.pups === 1 ? '' : 's'} lope off into the meadow.`);
+        run.nest = null;
+      } else if (run.species !== 'mouse') {
+        say(run, run.species === 'tiger' ? `You bring meat to the den. Food -${TIGER_NURSE_FOOD}, Energy -${NURSE_ENERGY}.` : `You slip back and feed the leverets. Energy -${NURSE_ENERGY}.`);
+      } else if (run.nest.turnsLeft <= 0) {
         run.litters++;
         say(run, `The litter is weaned. ${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'} scatter${run.nest.pups === 1 ? 's' : ''} into the grass. Energy -${NURSE_ENERGY}.`);
         run.nest = null;
@@ -1304,6 +1636,12 @@ function checkWin(run: RunState) {
     run.ended = { type: 'win', cause: 'You lead the herd to the winter range.' };
   } else if (run.species === 'wolf' && run.rank <= 1) {
     run.ended = { type: 'win', cause: 'You are the pack alpha.' };
+  } else if (run.species === 'hare' && run.litters >= 1 && run.age + 1 >= HARE_YEAR) {
+    run.ended = { type: 'win', cause: 'A litter raised, and a full year lived.' };
+  } else if (run.species === 'tiger' && run.litters >= 1) {
+    run.ended = { type: 'win', cause: 'Your cubs grow up in your own territory.' };
+  } else if (run.species === 'moose' && run.standing >= RUT_NEED) {
+    run.ended = { type: 'win', cause: 'You won the autumn rut.' };
   }
   if (run.ended) say(run, `Victory! ${run.ended.cause}`);
 }
@@ -1318,6 +1656,20 @@ export function progressOf(run: RunState): number {
     const dist = Math.min(3, pathStep(run.loc, GLEN).dist);
     return clamp(0.35 * (1 - dist / 3) + 0.2 * Math.min(1, run.herd / 8) + 0.4 * ((5 - run.rank) / 4), 0, 0.95);
   }
+  if (run.species === 'hare') {
+    const nestPart = run.nest ? 0.3 * (1 - run.nest.turnsLeft / HARE_NURSE_TURNS) : 0;
+    return clamp(0.5 * Math.min(1, run.litters + nestPart) + 0.5 * Math.min(1, (run.age + 1) / HARE_YEAR) - 0.05, 0, 0.95);
+  }
+  if (run.species === 'tiger') {
+    const nestPart = run.nest ? 0.4 * (1 - run.nest.turnsLeft / NEST_TURNS) : 0;
+    return clamp(0.5 * Math.min(1, (run.territory ?? []).length / TERRITORY_NEED) + nestPart, 0, 0.95);
+  }
+  if (run.species === 'moose') return clamp(run.standing / RUT_NEED, 0, 0.95);
+  if (run.species === 'mayfly') {
+    const river = LOCATIONS[run.loc].biome === 'river' ? 0.1 : 0;
+    return clamp(run.mated ? 0.75 : 0.5 * Math.min(1, run.age / DUSK) + river, 0, 0.95);
+  }
+  if (run.species === 'dormouse') return clamp(0.8 * Math.min(1, (run.fat ?? 0) / 60), 0, 0.95);
   return clamp(((5 - run.rank) / 4) * 0.9 + (Math.min(run.standing, 6) / 6) * 0.1, 0, 0.95);
 }
 
@@ -1362,8 +1714,13 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     run.age++;
     if (run.species === 'deer' && stageOf(run) === 'adult' && run.herd >= 4) run.standing += 0.5;
     if (run.age >= SPECIES[run.species].maxAge) {
-      run.ended = { type: 'old_age', cause: 'You lived a full life.' };
-      say(run, 'You have grown old. Your time is done.');
+      if (run.species === 'mayfly') {
+        run.ended = { type: 'old_age', cause: 'Night falls. Your one day is over.' };
+        say(run, 'Night falls. Your one day is over.');
+      } else {
+        run.ended = { type: 'old_age', cause: 'You lived a full life.' };
+        say(run, 'You have grown old. Your time is done.');
+      }
     } else {
       beginTurn(run, false, actionId === 'rest');
       // a nudge before Energy runs out (1.11.0), once as it drops to LOW_ENERGY and again as it nears empty
@@ -1374,6 +1731,13 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
         } else if (run.energy <= LOW_ENERGY && before.energy > LOW_ENERGY) {
           say(run, `Energy is getting low (${e}). Rest soon: once it runs out, every turn costs Health.`);
         }
+      }
+      if (!run.ended && run.species === 'mayfly') {
+        if (wasYoung && stageOf(run) !== 'juvenile') say(run, 'You shed your last skin. Your wings are ready.');
+        if (run.age === DUSK) say(run, 'Dusk. Over the river, the swarm begins to rise.');
+      }
+      if (!run.ended && run.species === 'dormouse' && seasonOf(run) === 2 && (run.age === 0 || seasonOf({ ...run, age: run.age - 1 }) !== 2)) {
+        say(run, `Autumn. Eat past full to store Fat, then hibernate somewhere with thick cover. You need ${turnsToSpring(run) * FAT_PER_SLEEP} Fat to sleep through to spring from now.`);
       }
       if (!run.ended && run.species === 'mouse' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
         say(run, `You are grown, so you can find a mate and nest. Mice nest only where there is cover to hide the pups. ${nestAdvice(run)}`);
@@ -1414,7 +1778,7 @@ export function getView(run: RunState): RunView {
     }
     if (tier >= 2) {
       n.food = foodLabel(run.world.food[id], l.food * 2);
-      if (run.species === 'wolf') n.prey = preyLabel(run.world.deer[id]);
+      if (isHunter(run.species)) n.prey = preyLabel(run.world.deer[id]);
     }
     if (tier >= 3) {
       n.predators = [...new Set(run.world.preds.filter((p) => p.loc === id).map((p) => PREDATORS[p.id].name))];
@@ -1435,9 +1799,30 @@ export function getView(run: RunState): RunView {
     goalLine = `Pack rank ${run.rank} of 6. Rank progress ${run.standing.toFixed(1)}.`;
     goalShort = `Rank ${run.rank}/6`;
   }
+  if (run.species === 'hare') {
+    goalLine = `Litter raised: ${Math.min(1, run.litters)}/1. Turns lived: ${run.age + 1}/${HARE_YEAR}.`;
+    goalShort = `Litter ${Math.min(1, run.litters)}/1 · Year ${Math.min(run.age + 1, HARE_YEAR)}/${HARE_YEAR}`;
+  }
+  if (run.species === 'tiger') {
+    const t = (run.territory ?? []).length;
+    goalLine = `Territory ${t}/${TERRITORY_NEED} places marked. Cubs raised: ${run.litters}/1.`;
+    goalShort = `Territory ${t}/${TERRITORY_NEED} · Cubs ${run.litters}/1`;
+  }
+  if (run.species === 'moose') {
+    goalLine = `Rut wins this autumn: ${run.standing}/${RUT_NEED}. The rut is only in autumn.`;
+    goalShort = `Rut ${run.standing}/${RUT_NEED}`;
+  }
+  if (run.species === 'mayfly') {
+    goalLine = run.mated ? 'You have a mate. Lay your eggs on the river.' : `The swarm rises over the river at dusk, from turn ${DUSK + 1}.`;
+    goalShort = run.mated ? 'Mated · lay eggs' : 'Find the swarm';
+  }
+  if (run.species === 'dormouse') {
+    goalLine = `Fat stored: ${run.fat ?? 0}. Hibernate in autumn or winter under thick cover.`;
+    goalShort = `Fat ${run.fat ?? 0}`;
+  }
   return {
     locName: loc.name, biome: loc.biome, blurb: loc.blurb,
-    seasonName: SEASON_NAMES[seasonOf(run)], turn: run.age + 1, maxTurns: def.maxAge,
+    seasonName: run.species === 'mayfly' ? mayflyTime(run.age) : SEASON_NAMES[seasonOf(run)], turn: run.age + 1, maxTurns: def.maxAge,
     stage: stageOf(run), name: run.name, hp: Math.max(0, run.hp), maxHp: maxHpOf(run), exhaustion: run.exhaustion ?? 0,
     satiety: Math.round(run.satiety), energy: Math.round(run.energy), safety: Math.round(run.safety),
     stats: Object.fromEntries(STATS.map((s) => [s, effStat(run, s)])) as Record<Stat, number>,
@@ -1445,11 +1830,14 @@ export function getView(run: RunState): RunView {
     herd: run.species === 'deer' ? run.herd : undefined,
     rank: run.species === 'wolf' ? run.rank : undefined,
     standing: run.species === 'wolf' ? run.standing : undefined,
-    nest: run.species === 'mouse' ? (run.nest ? { pups: run.nest.pups, turnsLeft: run.nest.turnsLeft } : null) : undefined,
-    litters: run.species === 'mouse' ? run.litters : undefined,
-    foodHere: run.species === 'wolf'
+    nest: LITTER_GOAL[run.species] ? (run.nest ? { pups: run.nest.pups, turnsLeft: run.nest.turnsLeft } : null) : undefined,
+    litters: LITTER_GOAL[run.species] ? run.litters : undefined,
+    foodHere: isHunter(run.species)
       ? `Deer here: ${preyLabel(run.world.deer[run.loc])}`
+      : run.species === 'mayfly' ? 'Mayflies do not eat.'
       : `Food here: ${foodLabel(run.world.food[run.loc], loc.food * 2)}`,
+    fat: run.species === 'dormouse' ? run.fat ?? 0 : undefined,
+    territory: run.species === 'tiger' ? (run.territory ?? []).length : undefined,
     goalLine,
     goalShort,
     map: mapOf(run),
@@ -1465,7 +1853,9 @@ function mapOf(run: RunState): RunView['map'] {
   const nodes: MapNode[] = Object.values(LOCATIONS).map((l) => {
     const isHere = l.id === run.loc;
     const adjacent = here.adj.includes(l.id);
-    const goal = run.species === 'deer' && l.id === GLEN;
+    const goal = (run.species === 'deer' && l.id === GLEN)
+      || (run.species === 'tiger' && (run.territory ?? []).includes(l.id))
+      || (run.species === 'mayfly' && l.biome === 'river');
     const inSight = tier >= 3 || (tier >= 2 && pathStep(run.loc, l.id).dist <= 2);
     const known = isHere || adjacent || goal || visited.has(l.id) || inSight;
     const n: MapNode = {
@@ -1506,6 +1896,13 @@ export function normalizeRun(raw: any): RunState | null {
   if (typeof run.exhaustion !== 'number' || !Number.isInteger(run.exhaustion) || run.exhaustion < 0) delete run.exhaustion;
   if (typeof run.quietStreak !== 'number' || !Number.isInteger(run.quietStreak) || run.quietStreak < 0) run.quietStreak = 0;
   if (typeof run.gorges !== 'number' || !Number.isInteger(run.gorges) || run.gorges < 0) delete run.gorges;
+  if (run.species === 'tiger') {
+    run.territory = Array.isArray(run.territory) ? [...new Set(run.territory.filter((id) => !!LOCATIONS[id]))].slice(0, TERRITORY_NEED) : [];
+  } else delete run.territory;
+  if (run.species === 'dormouse') run.fat = typeof run.fat === 'number' && run.fat >= 0 ? Math.min(100, Math.round(run.fat)) : 0;
+  else delete run.fat;
+  if (run.species === 'mayfly') run.mated = run.mated === true;
+  else delete run.mated;
   if (run.rules !== RULES_VERSION) migrateRules(run);
   return run;
 }

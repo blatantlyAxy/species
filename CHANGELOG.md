@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.12.0 (12 Dec 2026)
+
+Eight playable species before the beta: four wild animals, two predators and two hidden species. Mouse and deer stay open from the start; every other species unlocks.
+
+- **Hare** (wild animal). Unlocks with a win as a mouse. Fast and fragile. Win by raising one litter of leverets and living a full year (24 turns). Hares have their young anywhere, even in the open, and the leverets lie hidden while you travel, but a hawk or fox at their place may find one. Come back to feed them 4 times. Lying flat in your form is best in winter (+2) and worst in spring (-1).
+- **Moose** (wild animal). Unlocks at Deer mastery level 2. Huge, strong and slow: each move costs 2 more Energy, and it eats a lot. Win the autumn rut by beating two rival bulls (Strength 9, then 11) in one autumn; the count starts again each year. Stand and kick sends a lone wolf away, and each extra wolf makes it harder. At the river it can swim to escape (Stamina against the wolves' speed).
+- **Tiger** (predator). Unlocks with a win as a wolf. Win by marking three places as your territory, then raising cubs in a den in one of them. Stalk deer uses Senses, Strength and cover. Feeding cubs costs Food as well as Energy. Rival tigers come to test a tiger with territory; giving way loses a marked place.
+- **Mayfly** (hidden, now playable). One day of life: Morning, Afternoon, Dusk, Nightfall, shown where the season usually is. It never eats. From dusk the swarm rises over the river: Dance in the swarm to find a mate, then lay your eggs on the water to win. Swallows and trout hunt the swarm.
+- **Dormouse** (hidden, now playable). Eat past full to store Fat. In autumn or winter, under thick cover, hibernate: the sleep to spring burns 5 Fat a turn, so too little Fat means it never wakes, and in thinner cover a fox may dig it out. Wake in spring to win.
+- **Finding a hidden species makes it playable** at once, with its own Gene Points. Saves that already found one can play it now.
+- **The species screen** is grouped into Wild animals, Predators and Hidden species. Each locked species shows what opens it and how close you are. Unfound hidden species show as a dark card.
+- **Old saves** that already met an unlock (a mouse win, Deer mastery 2, a wolf win) get that species straight away. Save version 5.
+- **Home areas stay per species** (each species is born in its own places), ready for the planned species ranges.
+- Pixel art for the hare, moose, tiger, swallow and trout. Name ideas for each new species. How to play has a new Species section.
+- Tests: the sim snapshot adds the five new species (bot win rates: hare 56%, moose 44%, tiger 35%, mayfly 65%, dormouse 53%). The mouse, deer and wolf lines are unchanged. New core checks for each species' rules, the unlocks and old saves.
+
 ## 1.11.0 (12 Dec 2026)
 
 Fixes from a 1.10.0 playthrough log, and logs that keep the game's workings private.

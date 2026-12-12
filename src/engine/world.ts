@@ -7,6 +7,8 @@ export function seasonAt(startOffset: number, age: number): number {
 }
 
 export function seasonOf(run: RunState): number {
+  // a mayfly's whole life is one day, so its season never turns (1.12)
+  if (run.species === 'mayfly') return seasonAt(run.startOffset, 0);
   return seasonAt(run.startOffset, run.age);
 }
 
@@ -36,8 +38,9 @@ export function initWorld(rand: () => number, birth: BirthRoll, species: Species
   if (birth.neighbours === 'quiet') {
     for (let i = preds.length - 1; i >= 0; i--) if (preds[i].loc === here) preds.splice(i, 1);
   } else if (birth.neighbours === 'predator') {
-    if (species === 'mouse') preds.push({ id: rand() < 0.5 ? 'hawk' : 'fox', loc: here });
-    else if (species === 'deer') preds.push({ id: 'wolf', loc: here });
+    if (species === 'mouse' || species === 'hare') preds.push({ id: rand() < 0.5 ? 'hawk' : 'fox', loc: here });
+    else if (species === 'deer' || species === 'moose' || species === 'tiger') preds.push({ id: 'wolf', loc: here });
+    else if (species === 'dormouse') preds.push({ id: 'fox', loc: here });
   }
   return { food, mouse, deer, preds };
 }
@@ -49,8 +52,9 @@ export function predsAt(world: World, loc: string): { id: PredatorId; loc: strin
 /** Predators that threaten this species at a location. */
 export function threatsAt(world: World, loc: string, species: SpeciesId): PredatorId[] {
   const ids = predsAt(world, loc).map((p) => p.id);
-  if (species === 'mouse') return ids.filter((i) => i === 'hawk' || i === 'fox' || i === 'wolf');
-  if (species === 'deer') return ids.filter((i) => i === 'wolf');
+  if (species === 'mouse' || species === 'hare') return ids.filter((i) => i === 'hawk' || i === 'fox' || i === 'wolf');
+  if (species === 'dormouse') return ids.filter((i) => i === 'hawk' || i === 'fox');
+  if (species === 'deer' || species === 'moose' || species === 'tiger') return ids.filter((i) => i === 'wolf');
   return [];
 }
 

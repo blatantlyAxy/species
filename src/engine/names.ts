@@ -19,6 +19,11 @@ export const NAME_IDEAS: Record<SpeciesId, string[]> = {
   mouse: ['Pip', 'Bramble', 'Nib', 'Clover', 'Pepper', 'Thistle', 'Moss', 'Hazel', 'Acorn', 'Tansy', 'Wren', 'Button'],
   deer: ['Fern', 'Willow', 'Briar', 'Rowan', 'Sorrel', 'Aspen', 'Hollis', 'Juniper', 'Linden', 'Dapple', 'Sage', 'Ember'],
   wolf: ['Storm', 'Sable', 'Cinder', 'Frost', 'Quill', 'Ash', 'Kestrel', 'Slate', 'Tamsin', 'Rook', 'Vesper', 'Flint'],
+  hare: ['Dash', 'Barley', 'Skip', 'Meadow', 'Juno', 'Sedge', 'Lark', 'Pippin', 'Tawny', 'March', 'Haze', 'Nettle'],
+  moose: ['Bramblehorn', 'Boulder', 'Otto', 'Marsh', 'Tundra', 'Bjorn', 'Reed', 'Grizzle', 'Alder', 'Mossback', 'Tor', 'Gale'],
+  tiger: ['Amur', 'Saffron', 'Kesari', 'Shere', 'Tamas', 'Ivo', 'Rajah', 'Sasha', 'Nara', 'Blaze', 'Ussuri', 'Zarya'],
+  mayfly: ['Flicker', 'Dawn', 'Glint', 'Dusk', 'Shimmer', 'Wisp', 'Eve', 'Brief', 'Spark', 'Lumen', 'Gossamer', 'Iris'],
+  dormouse: ['Snooze', 'Nutmeg', 'Hazel', 'Pudding', 'Drowsy', 'Truffle', 'Bun', 'Plum', 'Dozy', 'Chestnut', 'Biscuit', 'Moppet'],
 };
 
 /** A suggested name for this animal, never the same as `current`. `roll` is a number in [0, 1). */

@@ -230,6 +230,9 @@ for (const species of ['Field Mouse', 'Deer']) {
     await exerciseMutations();
     await clickText('Done');
   } else {
+    // 1.12: the species screen is grouped, and every locked species says what opens it
+    for (const w of ['Wild animals', 'Predators', 'Hidden species', 'Win a life as a mouse.', 'Reach Deer mastery level 2.', 'Win a life as a wolf.', 'Live a life in an unusual way'])
+      if (!has(w)) throw new Error('species screen missing: ' + w);
     await clickText(species);
     await exerciseMutations();
     await clickText('Be born');
@@ -696,8 +699,10 @@ console.log('flash screens seen:', flashes);
     gp: { mouse: 6, deer: 5, wolf: 3 }, wins: { mouse: 1, deer: 1, wolf: 0 }, traitUses: { zigzag: 11, keen_nose: 2, thick_coat: 0 },
     tutorial: { introSeen: true, tipsOff: false, coached: true, tipsSeen: { first_turn: true } } }) });
   const up = savedAccount();
-  if (up.version !== 4 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
+  if (up.version !== 5 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
     || !up.unlocked.wolf || up.traitUses.zigzag !== 11 || up.tutorial.tipsSeen.first_turn !== true) throw new Error('v0.7.0 save did not migrate cleanly: ' + JSON.stringify(up));
+  // 1.12: a mouse win already on the save opens the hare at once, with its Gene Points; Deer mastery 40 is short of the moose
+  if (!up.unlocked.hare || up.gp.hare !== 3 || up.unlocked.moose || up.unlocked.tiger || up.unlocked.mayfly) throw new Error('old save should open only the species it already earned: ' + JSON.stringify(up));
   console.log('v1.0 screens and saves ok');
 }
 // v1.1: pixel scene, Classic view switch, TierZoo credit

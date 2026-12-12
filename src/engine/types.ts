@@ -9,9 +9,17 @@ export const STAT_LABEL: Record<Stat, string> = {
   senses: 'Senses',
 };
 
-export type SpeciesId = 'mouse' | 'deer' | 'wolf';
+/**
+ * Playable species. Regular: mouse, deer, hare and moose. Predators: wolf and tiger. Hidden: mayfly and dormouse,
+ * playable once found. Mouse and deer are open from the start; the rest unlock (see finishRun). Since 1.12.
+ */
+export type SpeciesId = 'mouse' | 'deer' | 'wolf' | 'hare' | 'moose' | 'tiger' | 'mayfly' | 'dormouse';
 export type CodexId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox';
-export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'rival';
+/**
+ * Hunters and rivals. hawk, fox and wolf roam the world. rival (a pack-mate), rival_tiger, swallow and trout don't:
+ * they come only with their own events (see AMBIENT in run.ts). Since 1.12 for the last three.
+ */
+export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'rival' | 'rival_tiger' | 'swallow' | 'trout';
 export type Biome = 'meadow' | 'forest' | 'river' | 'highlands';
 export type TraitId = 'zigzag' | 'keen_nose' | 'thick_coat';
 export type Stage = 'juvenile' | 'adult' | 'elder';
@@ -48,6 +56,10 @@ export interface SpeciesDef {
   spawn: Record<string, number>;
   startGp: number;
   unlockText: string;
+  /** Which of the four birth times (START_OFFSETS indexes) this species can be born in. All four when missing. Since 1.12. */
+  starts?: number[];
+  /** Which group it is listed in on the species screen. Since 1.12. */
+  group: 'regular' | 'predator' | 'hidden';
 }
 
 export interface PredatorDef {
@@ -212,6 +224,12 @@ export interface RunState {
   rules?: number;
   /** Meals eaten well past full this life (see GORGE_OVER). Enough of them reveal the dormouse. Since 1.11. */
   gorges?: number;
+  /** Tiger: the places marked as its territory, in the order marked. Since 1.12. */
+  territory?: string[];
+  /** Mayfly: has caught a mate in the swarm. Since 1.12. */
+  mated?: boolean;
+  /** Dormouse: fat stored for the winter sleep, 0 to 100. Food eaten past full goes here. Since 1.12. */
+  fat?: number;
 }
 
 export interface Perk {
@@ -327,6 +345,10 @@ export interface RunView {
   standing?: number;
   nest?: { pups: number; turnsLeft: number } | null;
   litters?: number;
+  /** Dormouse: fat stored for the winter sleep (since 1.12). */
+  fat?: number;
+  /** Tiger: places marked as territory (since 1.12). */
+  territory?: number;
   foodHere: string;
   goalLine: string;
   /** The goal as a short counter for the top bar, such as "Litters 1/2". */
