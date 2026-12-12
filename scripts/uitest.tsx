@@ -298,7 +298,17 @@ for (const species of ['Field Mouse', 'Deer']) {
   await clickText('Main menu');
 }
 await clickText('Codex'); console.log('codex ok'); await clickText('Back');
-await clickText('Account'); console.log('account ok'); await clickText('Back');
+await clickText('Account');
+{
+  // 1.12.5: a hidden species is only named on the Account screen once it has been found
+  const unlocked = savedAccount().unlocked ?? {};
+  for (const [id, name] of [['mayfly', 'Mayfly'], ['dormouse', 'Dormouse']] as const) {
+    const named = has(`${name}: mastery`);
+    if (named !== !!unlocked[id]) throw new Error(`the Account screen should name the ${id} only once it is found (found: ${!!unlocked[id]}, named: ${named})`);
+  }
+  if (document.querySelectorAll('[data-secret="true"]').length !== (['mayfly', 'dormouse'] as const).filter((id) => !unlocked[id]).length) throw new Error('each unfound hidden species should show as a secret row');
+}
+console.log('account ok'); await clickText('Back');
 console.log('flash screens seen:', flashes);
 
 // flashcard: the result of each action is laid over the scene, the dock offers Continue, then it fades up into the Turn log
