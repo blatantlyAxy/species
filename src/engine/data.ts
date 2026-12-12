@@ -69,7 +69,7 @@ export const LOC_IDS = Object.keys(LOCATIONS);
 export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   mouse: {
     id: 'mouse', name: 'Field Mouse', emoji: '🐭', role: 'Small prey',
-    goal: 'Raise two litters to weaning.',
+    goal: 'Raise two litters to weaning. Mice nest only under cover.',
     difficulty: 1.5,
     baseStats: { mobility: 6, strength: 2, health: 3, stamina: 4, intelligence: 4, senses: 6 },
     caps: { mobility: 8, strength: 3, health: 5, stamina: 6, intelligence: 6, senses: 8 },
