@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.4 (12 Dec 2026)
+
+- **Feedback and the privacy page now go to mayflyspecies@gmail.com**, the game's own address, in place of a personal one. The Send feedback email, the log hand-off lines and the privacy page's Contact all use it.
+
 ## 1.12.3 (12 Dec 2026)
 
 - **Fixed a crash with sound on** when a swallow or trout came for a mayfly, or a rival tiger came for a tiger. These three hunters, new in 1.12.0, had no arrival sound, and asking for a missing sound broke the game. Each now has its own sound: a swallow's quick chirps, a trout's splash, a tiger's low growl.
