@@ -215,6 +215,8 @@ function heal(run: RunState, n: number): number {
 
 /** Food at or above this heals a little every few turns. */
 export const WELL_FED = 60;
+/** Energy at or below which the turn warns you to rest. */
+export const LOW_ENERGY = 20;
 /** How often (in turns) a well-fed animal heals 1 Health: every 2nd turn with Health 5 or more, else every 3rd. */
 export function wellFedEvery(run: RunState): number {
   return run.stats.health >= 5 ? 2 : 3;
@@ -1119,6 +1121,7 @@ function forage(run: RunState, mult = 1) {
   if (stock < 0.5) gain = 4 + spreadRoll(run, 'Scraps found') * 3;
   const ev = run.event;
   const boosted = ev && ev.kind === 'windfall' && ev.id !== 'carcass' && !ev.id.startsWith('find_');
+  const found = gain;
   if (boosted) gain *= 1.8;
   gain = Math.round(gain * mult);
   const ate = eat(run, gain);
@@ -1126,9 +1129,17 @@ function forage(run: RunState, mult = 1) {
   const cost = foragingCost(stock);
   energyCost(run, cost);
   // the numbers come last, as their own sentence, so the turn's card can show the words and leave the sums to its chips
+  // the words follow what was found (1.11.0): before, they followed only how much food the place had left
   const tail = boosted ? ' (a windfall!)' : '';
-  if (stock < 1) sayMeal(run, `Slim pickings. You search a long while${tail}. ${ate.sum}, Energy -${cost}.`, ate);
-  else sayMeal(run, `You eat well${tail}. ${ate.sum}, Energy -${cost}.`, ate);
+  const search = stock < 1 ? ' You search a long while.' : '';
+  sayMeal(run, `${forageWords(found, isMouse, stock)}${tail}.${search} ${ate.sum}, Energy -${cost}.`, ate);
+}
+
+/** How a forage reads, from how much was found against what a rich place gives. */
+export function forageWords(found: number, isMouse: boolean, stock: number): string {
+  if (stock < 0.5) return 'Only scraps are left';
+  const share = found / ((isMouse ? 8 : 11) + 15);
+  return share >= 0.7 ? 'You eat well' : share >= 0.45 ? 'A fair meal' : 'Slim pickings';
 }
 
 export function foragingCost(stock: number): number {
@@ -1355,6 +1366,15 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
       say(run, 'You have grown old. Your time is done.');
     } else {
       beginTurn(run, false, actionId === 'rest');
+      // a nudge before Energy runs out (1.11.0), once as it drops to LOW_ENERGY and again as it nears empty
+      if (!run.ended && run.energy > 0) {
+        const e = Math.round(run.energy);
+        if (run.energy <= LOW_ENERGY / 2 && before.energy > LOW_ENERGY / 2) {
+          say(run, `Energy is nearly gone (${e}). Rest now: once it runs out, every turn costs Health.`);
+        } else if (run.energy <= LOW_ENERGY && before.energy > LOW_ENERGY) {
+          say(run, `Energy is getting low (${e}). Rest soon: once it runs out, every turn costs Health.`);
+        }
+      }
       if (!run.ended && run.species === 'mouse' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
         say(run, `You are grown, so you can find a mate and nest. Mice nest only where there is cover to hide the pups. ${nestAdvice(run)}`);
       }

@@ -607,7 +607,25 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (!out.account.hiddenFound.dormouse) fail('three gorges in one life should find the dormouse');
     if (finishRun(createAccount(), { ...glutton, gorges: GORGES_FOR_DORMOUSE - 1 }).account.hiddenFound.dormouse) fail('two gorges are not enough');
   }
-  console.log('1.11.0 checks ok: hunters present, wolves on mice, healing said, nest energy said, (full), dormouse');
+  // forage words follow what was found, not only what the place has left
+  {
+    const { forageWords, LOW_ENERGY } = await import('../src/engine/run');
+    if (forageWords(20, true, 5) !== 'You eat well' || forageWords(11, true, 2) !== 'A fair meal' || forageWords(8, true, 1.5) !== 'Slim pickings') fail('forage words by amount found');
+    if (forageWords(6, true, 0.2) !== 'Only scraps are left') fail('forage words on a stripped place');
+    // a low roll at a rich place still reads as a good meal, a high roll at a poor one as slim
+    if (forageWords(19, true, 5) !== 'You eat well' || forageWords(9, true, 0.8) !== 'Slim pickings') fail('forage words should match the food, not the roll alone');
+    // Energy: a nudge as it drops to LOW_ENERGY, another near empty, and none while it stays high
+    let run = { ...startRun(acc, 'mouse', {}, [], rollBirth('mouse', 61), 62).run, event: null, energy: LOW_ENERGY + 6 } as RunState;
+    run = { ...run, world: { ...run.world, preds: [] } };
+    const said = (r: RunState) => [...(r.report?.resolve ?? []), ...(r.report?.arrival ?? [])].join(' ');
+    const r1 = act(run, 'forage');
+    if (r1.energy > LOW_ENERGY || !said(r1).includes('Energy is getting low')) fail('dropping to low Energy should say so: ' + said(r1));
+    const r2 = act({ ...r1, event: null }, 'forage');
+    if (r2.energy > LOW_ENERGY / 2 || !said(r2).includes('Energy is nearly gone')) fail('nearing empty should say so: ' + Math.round(r2.energy) + ' ' + said(r2));
+    const high = act({ ...run, energy: 80 }, 'forage');
+    if (said(high).includes('Energy is')) fail('no Energy nudge while it is high');
+  }
+  console.log('1.11.0 checks ok: hunters present, wolves on mice, healing said, nest energy said, (full), dormouse, forage words, Energy nudges');
 }
 
 // ---- 1.9.2: phone app helpers stay out of the way on the website ----
