@@ -1,6 +1,7 @@
 import { LOCATIONS, PREDATORS, SPECIES, getView } from '../engine';
 import type { Account, RollNote, RunState, WhileResult } from '../engine';
 import { BUILD_DATE, VERSION } from './version';
+import { STAGE_TAG } from './stage';
 
 // The player's log: a detailed, turn-by-turn record of each life, kept on this device only. It exists so a player
 // can send it along with feedback when something seems wrong. Nothing here is ever sent by the game itself: the
@@ -171,7 +172,7 @@ function headOf(account: Account, run: RunState, note?: string): string[] {
   const stats = Object.entries(run.stats).map(([k, v]) => `${k} ${v}`).join(', ');
   const lines = [
     `Species ${SPECIES[run.species]?.name ?? run.species}${run.name ? ` named ${run.name}` : ''}`,
-    `Game ${VERSION} (build ${BUILD_DATE}), rules ${run.rules ?? '?'}`,
+    `Game ${VERSION} (build ${BUILD_DATE}${STAGE_TAG}), rules ${run.rules ?? '?'}`,
     `Account level ${account.level}, ${account.lives} lives before this one`,
     `Settings: ${settingsLine(account, run)}`,
     `Stats: ${stats}`,
