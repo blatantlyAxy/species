@@ -13,7 +13,12 @@ function playLife(acc: Account, species: SpeciesId, seed: number, policy: Policy
   // spend GP on the species' signature stats
   const invest: Partial<Record<Stat, number>> = {};
   const gp = acc.gp[species];
-  const prefs: Stat[] = species === 'mouse' ? ['senses', 'health', 'mobility'] : species === 'deer' ? ['senses', 'health', 'stamina'] : ['strength', 'health', 'stamina'];
+  const PREFS: Record<SpeciesId, Stat[]> = {
+    mouse: ['senses', 'health', 'mobility'], deer: ['senses', 'health', 'stamina'], wolf: ['strength', 'health', 'stamina'],
+    hare: ['mobility', 'senses', 'health'], moose: ['strength', 'stamina', 'health'], tiger: ['strength', 'senses', 'health'],
+    mayfly: ['mobility', 'stamina', 'senses'], dormouse: ['senses', 'health', 'stamina'],
+  };
+  const prefs = PREFS[species];
   for (let i = 0; i < gp; i++) invest[prefs[i % prefs.length]] = (invest[prefs[i % prefs.length]] ?? 0) + 1;
   const started = startRun(acc, species, invest, traits, birth, seed * 7 + 1);
   let run = started.run;
@@ -28,11 +33,13 @@ function playLife(acc: Account, species: SpeciesId, seed: number, policy: Policy
 }
 
 const N = Number(process.argv[2] ?? 300);
-const species: SpeciesId[] = ['mouse', 'deer', 'wolf'];
+// the 1.12 species come after the first three, so the first three's lines (and the RNG they use) stay as they were
+const species: SpeciesId[] = ['mouse', 'deer', 'wolf', 'hare', 'moose', 'tiger', 'mayfly', 'dormouse'];
 for (const sp of species) {
   let acc = createAccount();
   acc.unlocked.wolf = true;
   acc.gp.wolf = 3;
+  acc.unlocked[sp] = true;
   const traits: TraitId[] = process.env.NOTRAIT ? [] : sp === 'wolf' ? ['thick_coat'] : sp === 'mouse' ? ['keen_nose'] : ['zigzag'];
   const tally = { win: 0, death: 0, old_age: 0 } as Record<string, number>;
   const killers: Record<string, number> = {};
@@ -41,7 +48,7 @@ for (const sp of species) {
   const firstLifeTally = { win: 0, n: 0 };
   for (let i = 0; i < N; i++) {
     // fresh account for the first 100 lives to measure first-life odds, then keep the account
-    const a = i < 100 ? (() => { const f = createAccount(); f.unlocked.wolf = true; f.gp.wolf = 3; return f; })() : acc;
+    const a = i < 100 ? (() => { const f = createAccount(); f.unlocked.wolf = true; f.gp.wolf = 3; f.unlocked[sp] = true; return f; })() : acc;
     const res = playLife(a, sp, i + 11, pick, traits);
     if (i >= 100) acc = res.account;
     tally[res.report.end.type]++;

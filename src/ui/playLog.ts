@@ -188,6 +188,17 @@ function goalState(run: RunState): string {
     parts.push(`litters ${run.litters}/2`);
     if (run.nest) parts.push(`nest at ${place(run.nest.loc)}: ${run.nest.pups} ${run.nest.pups === 1 ? 'pup' : 'pups'}, ${run.nest.turnsLeft} ${run.nest.turnsLeft === 1 ? 'turn' : 'turns'} to wean`);
     if (run.mateCall) parts.push('a mate is calling');
+  } else if (run.species === 'hare' || run.species === 'tiger') {
+    parts.push(`litters ${run.litters}/1`);
+    if (run.species === 'tiger') parts.push(`territory ${(run.territory ?? []).map(place).join(', ') || 'none'}`);
+    if (run.nest) parts.push(`young at ${place(run.nest.loc)}: ${run.nest.pups}, ${run.nest.turnsLeft} ${run.nest.turnsLeft === 1 ? 'turn' : 'turns'} to wean`);
+  } else if (run.species === 'moose') {
+    parts.push(`rut wins ${run.standing}`);
+    if (run.cooldown) parts.push(`recovering ${run.cooldown}`);
+  } else if (run.species === 'mayfly') {
+    parts.push(run.mated ? 'mated' : 'not mated yet');
+  } else if (run.species === 'dormouse') {
+    parts.push(`fat ${run.fat ?? 0}`);
   } else {
     parts.push(`rank ${run.rank}`, `rank progress ${run.standing.toFixed(1)}`);
     if (run.species === 'deer') parts.push(`herd ${run.herd}`);

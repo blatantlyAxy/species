@@ -638,3 +638,135 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   native.celebrateBuzz(); // no navigator here: must not throw
   console.log('phone app helpers ok on the web');
 }
+
+// ---- 1.12.0: eight species. Each new species' own rules, its goal, its unlock, and old saves ----
+{
+  const E = await import('../src/engine/run');
+  const { SPECIES_ORDER } = await import('../src/engine/data');
+  const M = await import('../src/engine/meta');
+  eq(SPECIES_ORDER.length, 8, 'eight species');
+  for (const sp of SPECIES_ORDER) {
+    const d = SPECIES[sp];
+    if (!(d.adultAt < d.elderAt && d.elderAt < d.maxAge)) fail(`${sp}: life stages out of order`);
+    if (!d.group) fail(`${sp}: no group`);
+  }
+  eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'regular').length, 4, 'four wild animals');
+  eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'predator').length, 2, 'two predators');
+  eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'hidden').length, 2, 'two hidden species');
+  const fresh = createAccount();
+  eq(SPECIES_ORDER.filter((s) => fresh.unlocked[s]), ['mouse', 'deer'], 'only mouse and deer open at the start');
+  const life = (sp: (typeof SPECIES_ORDER)[number], seed: number): RunState => {
+    const a = createAccount(); a.unlocked[sp] = true;
+    const r = startRun(a, sp, {}, [], rollBirth(sp, seed), seed).run;
+    return { ...r, event: null, world: { ...r.world, preds: [] } };
+  };
+  const ids = (r: RunState) => getActions(r).map((a) => a.id);
+  const ok = (r: RunState, id: string) => !!getActions(r).find((a) => a.id === id && !a.disabled);
+  const grown = (r: RunState): RunState => ({ ...r, age: SPECIES[r.species].adultAt + 2 });
+
+  // every new species plays a whole life without throwing, and its view has a goal line
+  for (const sp of SPECIES_ORDER) {
+    for (let seed = 1; seed <= 40; seed++) {
+      let r = life(sp, seed);
+      for (let t = 0; t < 60 && !r.ended; t++) {
+        const acts = getActions(r).filter((a) => !a.disabled);
+        const a = acts[(seed + t) % acts.length];
+        r = act(r, a.id, a.targets?.[0]?.id);
+      }
+      if (!getView(r).goalLine) fail(`${sp}: no goal line`);
+    }
+  }
+  // the mayfly is born in spring or summer, eats nothing and tells the time of day
+  for (let seed = 1; seed <= 60; seed++) {
+    if (rollBirth('mayfly', seed).startOffset > 6 || rollBirth('dormouse', seed).startOffset > 6) fail('mayfly and dormouse are born in spring or summer');
+  }
+  {
+    let r = life('mayfly', 5);
+    if (ids(r).includes('forage')) fail('a mayfly has no forage');
+    if (getView(r).seasonName !== 'Morning') fail('a mayfly starts in the morning');
+    r = { ...r, age: E.DUSK, loc: 'shallow_ford' };
+    if (!ok(r, 'swarm')) fail('the swarm rises at dusk over the river: ' + JSON.stringify(getActions(r).find((a) => a.id === 'swarm')));
+    if (ok({ ...r, loc: 'birch_edge' }, 'swarm')) fail('no swarm away from the river');
+    if (ok({ ...r, age: E.DUSK - 1 }, 'swarm')) fail('no swarm before dusk');
+    const laid = act({ ...r, mated: true }, 'lay');
+    if (laid.ended?.type !== 'win') fail('laying eggs wins');
+    const night = act({ ...r, age: SPECIES.mayfly.maxAge - 1 }, 'rest');
+    if (night.ended?.type !== 'old_age' || !night.ended.cause.includes('one day')) fail('night ends a mayfly\'s day');
+  }
+  // the dormouse stores fat past full and sleeps through to spring on it
+  {
+    let r = life('dormouse', 7);
+    r = { ...r, satiety: 95, fat: 0 };
+    const fed = act({ ...r, world: { ...r.world, food: { ...r.world.food, [r.loc]: 6 } } }, 'forage');
+    if (!((fed.fat ?? 0) > 0)) fail('eating past full stores fat');
+    const autumn = { ...grown(r), startOffset: 12, age: 7, loc: 'deep_pines', fat: 100 } as RunState;
+    if (!ok(autumn, 'hibernate')) fail('a fat dormouse can hibernate in autumn under cover');
+    if (ok({ ...autumn, fat: 10 }, 'hibernate')) fail('too thin to hibernate');
+    if (ok({ ...autumn, loc: 'open_meadow' }, 'hibernate')) fail('no hibernating in the open');
+    if (ok({ ...autumn, startOffset: 0, age: 7 }, 'hibernate')) fail('no hibernating in summer');
+    const slept = act(autumn, 'hibernate');
+    if (slept.ended?.type !== 'win') fail('a well-fed sleeper in deep cover wakes in spring');
+    const thin = act({ ...autumn, fat: E.FAT_TO_SLEEP }, 'hibernate');
+    if (thin.ended?.type !== 'death') fail('a sleeper whose fat runs out never wakes');
+  }
+  // the tiger marks three places, then raises cubs in a den in one of them
+  {
+    let r = grown(life('tiger', 9));
+    r = { ...r, loc: 'deep_pines', satiety: 90, energy: 90 };
+    if (ok(r, 'den')) fail('no den before a territory');
+    r = act(r, 'mark');
+    if ((r.territory ?? []).length !== 1) fail('marking adds a place');
+    r = { ...r, event: null, territory: ['deep_pines', 'birch_edge', 'sheltered_glen'], satiety: 90, energy: 90 };
+    if (!ok(r, 'den')) fail('a tiger with three places can den in one');
+    if (ok({ ...r, loc: 'open_meadow' }, 'den')) fail('the den must be in the territory');
+    r = act(r, 'den');
+    for (let i = 0; i < 3 && !r.ended; i++) r = act({ ...r, event: null, satiety: 90, energy: 90 }, 'nurse');
+    if (r.ended?.type !== 'win') fail('weaned cubs win for a tiger: ' + JSON.stringify(r.ended) + ' ' + r.litters);
+  }
+  // the moose: the rut only in autumn, two wins in one autumn; it swims to escape wolves at the river
+  {
+    const r = { ...grown(life('moose', 4)), startOffset: 6, age: 8, satiety: 90, energy: 90 } as RunState;
+    if (!ok(r, 'rut')) fail('a grown moose can rut in autumn');
+    if (ok({ ...r, startOffset: 0 }, 'rut')) fail('no rut in summer');
+    if (E.progressOf({ ...r, standing: 1 }) !== 0.5) fail('one rut win is half way');
+    const threat = { ...r, loc: 'shallow_ford', event: { id: 'wolf_moose', name: 'Wolves', kind: 'threat', pred: 'wolf', text: '' } } as RunState;
+    if (!ids(threat).includes('swim')) fail('a moose at the river can swim from wolves');
+    if (ids({ ...threat, loc: 'birch_edge' }).includes('swim')) fail('no swimming away from the river');
+  }
+  // the hare: young anywhere, leverets left behind are not abandoned
+  {
+    let r = { ...grown(life('hare', 3)), loc: 'open_meadow', satiety: 90, energy: 90 } as RunState;
+    if (!ok(r, 'breed')) fail('a hare can have young in the open');
+    r = act(r, 'breed');
+    if (!r.nest) fail('leverets are born');
+    const moved = act({ ...r, event: null, energy: 90 }, 'travel', 'clover_field');
+    if (!moved.nest) fail('a hare that travels does not abandon its leverets');
+    if (ok({ ...moved, event: null }, 'nurse')) fail('a hare feeds its leverets only where they lie');
+  }
+  // unlocks: hare from a mouse win, moose from Deer mastery 2, tiger from a wolf win; found hidden species are playable
+  {
+    const base = createAccount();
+    const won = (sp: 'mouse' | 'wolf'): RunState => ({ ...life(sp, 2), ended: { type: 'win', cause: 'test' } });
+    const a1 = M.finishRun(base, won('mouse')).account;
+    if (!a1.unlocked.hare || a1.gp.hare !== SPECIES.hare.startGp) fail('a mouse win opens the hare');
+    const nearly = { ...base, mastery: { ...base.mastery, deer: 79 } };
+    const a2 = M.finishRun(nearly, { ...life('deer', 2), age: 1, ended: { type: 'death', cause: 'test' } }).account;
+    if (!a2.unlocked.moose) fail('Deer mastery level 2 opens the moose');
+    const a3 = M.finishRun({ ...base, unlocked: { ...base.unlocked, wolf: true } }, won('wolf')).account;
+    if (!a3.unlocked.tiger) fail('a wolf win opens the tiger');
+    const a4 = M.finishRun(base, { ...life('mouse', 2), rests: 0, ended: { type: 'death', cause: 'test' } }).account;
+    if (!a4.unlocked.mayfly || !a4.hiddenFound.mayfly) fail('finding the mayfly makes it playable');
+    const old = M.normalizeAccount({ version: 4, unlocked: { mouse: true, deer: true, wolf: false }, hiddenFound: { mayfly: false, dormouse: true } });
+    if (!old.unlocked.dormouse || old.gp.dormouse !== SPECIES.dormouse.startGp) fail('an old save with the dormouse found can play it');
+    if (old.unlocked.hare || old.unlocked.tiger) fail('an old save opens only what it earned');
+  }
+  // old mouse, deer and wolf lives load as before; a new species' extra fields are checked on load
+  {
+    const t = life('tiger', 5);
+    const back = E.normalizeRun(JSON.parse(JSON.stringify({ ...t, territory: ['deep_pines', 'nowhere', 'deep_pines'] })));
+    eq(back?.territory, ['deep_pines'], 'territory cleaned on load');
+    const m = E.normalizeRun(JSON.parse(JSON.stringify({ ...life('mouse', 5), fat: 9 })));
+    if (m && 'fat' in m) fail('a mouse carries no fat');
+  }
+  console.log('1.12.0 checks ok: 8 species in 3 groups, mayfly day, dormouse sleep, tiger territory, moose rut, hare leverets, unlocks, saves');
+}

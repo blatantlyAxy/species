@@ -301,9 +301,11 @@ A single life can add at most 40 to any one meter, so one lucky run cannot unloc
 
 **Codex entry** — A codex animal's first appearance in your codex. A new entry earns a 10-point discovery bonus.
 
-**Unlock** — Opening a new species. Wolf unlocks when its familiarity reaches 100, or when you win a run as a deer.
+**Unlock** — Opening a new species. Mouse and deer are open from the start. Hare: win a run as a mouse. Moose: reach Deer mastery level 2 (80 mastery). Wolf: its familiarity reaches 100, or win a run as a deer. Tiger: win a run as a wolf (1.12.0). Saves from before 1.12 that already met an unlock get the species on load.
 
-**Hidden species** — A species with no menu entry that simply appears when earned. Two so far: the **mayfly**, found by dying before adulthood in three separate lives, as any species, and the **dormouse** (1.11.0), found by eating far past full (10 or more Food over 100) at three meals in one life. Revealed and announced, but not playable yet.
+**Species groups** (1.12.0) — The species screen groups species as **wild animals** (mouse, deer, hare, moose), **predators** (wolf, tiger) and **hidden species** (mayfly, dormouse). Stored as `group` on each species.
+
+**Hidden species** — A species with no menu entry that simply appears when earned. Two so far: the **mayfly**, found by dying before adulthood in three separate lives, as any species, and the **dormouse** (1.11.0), found by eating far past full (10 or more Food over 100) at three meals in one life. Revealed and announced, and since 1.12.0 playable from then on, with their own Gene Points.
 
 ---
 
@@ -344,6 +346,31 @@ Each species has a one-sentence win condition.
 - **Pack-mate (rival)**: A threat event where a pack-mate tests you. Beating it raises your rank progress.
 - **Howl**: A bonding action, small chance of a rank progress gain.
 - **Hunt**: Deer are a big meal (Hunger −45) and raise rank progress. Small prey is a snack. **Fresh tracks** give a one-time hunt bonus.
+
+**Hare** (1.12.0) — Raise one litter of leverets and live a full year (24 turns). Fast prey, 32 turns.
+- **Leverets**: Hares have their young anywhere, open ground included (Food 50, Energy 15). 2 to 5 leverets, weaned by feeding them 4 times at the place they were born. Travelling does not abandon them, but a hawk or fox at their place may find one each turn.
+- **Form**: Lying flat in your form is the hare's hide: +2 in winter (white coat on snow), -1 in spring.
+
+**Moose** (1.12.0) — Win the autumn rut. Big browser, 34 turns.
+- **Rut**: Only in autumn, as an adult. Strength against a rival bull: 9 for the first, 11 for the second. Two wins in one autumn win the life. A loss costs 3 Health and a two-turn cooldown. The count (stored in `standing`) resets when autumn ends.
+- **Stand and kick**: Strength against a wolf pack's Strength − 2, plus 1 for every wolf at the place.
+- **Swim the river**: At a river place, during a threat: Stamina + 2 against the hunter's Mobility.
+- **Bulk**: Each move costs 2 more Energy. Forage finds more (13 base) and strips a place faster.
+
+**Tiger** (1.12.0) — Mark a territory, then raise cubs in it. Lone predator, 34 turns.
+- **Mark this place**: Adds the place to your **territory** (up to 3), for 6 Energy.
+- **Den**: Needs 3 marked places and you in one of them, Food 50 and Energy 20. 1 to 4 cubs, fed 3 times at the den; each feed costs 8 Food and 3 Energy.
+- **Stalk deer**: (Senses + Strength) / 2, plus half the cover, plus fresh tracks, against 7. A catch is Food +50.
+- **Rival tiger**: A threat that comes only once you hold territory. Give way and you lose a marked place.
+
+**Mayfly** (1.12.0, hidden) — Join the dusk swarm, find a mate and lay your eggs on the river. One day: 10 turns, born in spring or summer.
+- **Time of day**: Morning, Afternoon, Dusk, Nightfall, shown in place of the season. A mayfly never eats (no Food drain, no forage). Rest gives 15 Energy, not 30.
+- **Swarm**: From turn 6, at a river place: Mobility against 6. Success means a mate; then **Lay your eggs** at the river wins.
+- **Swallow, Trout**: The mayfly's hunters, in the air and from the water.
+
+**Dormouse** (1.12.0, hidden) — Fatten up, then hibernate under cover and wake in spring. 36 turns, born in spring or summer.
+- **Fat**: Food eaten past 100 is stored as Fat, up to 100.
+- **Hibernate**: Autumn or winter, as an adult, cover 3 or more, Fat 20 or more. Sleeps to the next spring at 5 Fat a turn. Fat runs out: death. Cover below 4: a 12% chance a fox digs you out.
 
 ---
 

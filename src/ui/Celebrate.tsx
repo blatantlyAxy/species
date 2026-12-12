@@ -11,12 +11,12 @@ const HIDDEN: Record<HiddenId, { title: string; how: (name: string) => string; m
   mayfly: {
     title: 'The Mayfly',
     how: (name) => `${name} lived a whole life without resting once. Something with no time to rest has noticed.`,
-    more: 'A mayfly lives a single day. Its life arrives in a later update, and until then it waits in your Codex.',
+    more: 'A mayfly lives a single day. You can play one now: it is waiting on the species screen.',
   },
   dormouse: {
     title: 'The Dormouse',
     how: (name) => `${name} kept eating long after it was full. Something round and sleepy has noticed.`,
-    more: 'A dormouse eats until it is plump, then sleeps the winter away. Its life arrives in a later update, and until then it waits in your Codex.',
+    more: 'A dormouse eats until it is plump, then sleeps the winter away. You can play one now: it is waiting on the species screen.',
   },
 };
 
