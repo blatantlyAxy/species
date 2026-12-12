@@ -9,5 +9,9 @@
   // The reader page also needs the LOG_ADMIN_KEY secret, set in the dashboard (see README).
   "durable_objects": { "bindings": [{ "name": "LOGBOX", "class_name": "LogBox" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LogBox"] }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Keep variables set in the Cloudflare dashboard when deploying. Secrets such as LOG_ADMIN_KEY are always kept;
+  // this also keeps a plain-text variable, so a deploy never wipes a key that was added as text by mistake.
+  // Never put LOG_ADMIN_KEY itself in this file: it is public on GitHub.
+  "keep_vars": true
 }

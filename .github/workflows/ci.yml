@@ -17,6 +17,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # The dev and test copies build with a label and a renamed app (see ENVIRONMENTS.md); check that build too.
+      - run: npm run build
+        env:
+          SPECIES_STAGE: test
   android:
     # Builds the Google Play app (debug) from the same web build, so a change that breaks the Android
     # project shows up here. The iPhone app needs macOS and Xcode, so it is built separately.

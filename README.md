@@ -27,7 +27,7 @@ npm run preview        # serve dist/ locally, with the service worker
 npm run sim            # headless balance simulation (a bot plays hundreds of lives)
 ```
 
-Pushing to `main` deploys to Cloudflare Workers. `wrangler.jsonc` serves `dist/` and runs `worker/index.ts` for the log service. GitHub Actions runs `npm test` and the build on every push.
+Pushing to `main` deploys the live game to Cloudflare Workers. Changes reach it through a dev copy and a test copy first; [ENVIRONMENTS.md](ENVIRONMENTS.md) has the addresses and how a build is promoted. `wrangler.jsonc` serves `dist/` and runs `worker/index.ts` for the log service. GitHub Actions runs `npm test` and the build on every push.
 
 ### Player logs (1.9.1)
 

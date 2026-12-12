@@ -719,3 +719,11 @@ h1.pxhead.logo .pixeltext { height: 34px; }
 .sblabel { display: inline-flex; align-items: center; }
 .barlabel { display: inline-flex; align-items: center; }
 @media (prefers-reduced-motion: reduce) { .tbob, .unlocksprite .speciessprite { animation: none; } }
+/* Dev and test builds only (see stage.ts): a small label at the top so nobody mistakes them for the live game. */
+.stagebadge {
+  position: fixed; top: calc(env(safe-area-inset-top, 0px) + 2px); left: 50%; transform: translateX(-50%); z-index: 9999;
+  pointer-events: none; padding: 1px 8px; border-radius: 0 0 6px 6px; font: 700 10px/14px system-ui, sans-serif;
+  letter-spacing: 0.12em; color: #14161f; opacity: 0.85;
+}
+.stagebadge.stage-test { background: #f2b544; }
+.stagebadge.stage-dev { background: #b99cff; }
