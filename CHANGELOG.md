@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.2 (12 Dec 2026)
+
+- **The test copy's "open all species" switch is on the main menu**, under Begin. In 1.12.1 it was only on the species screen, which a fresh save never reaches, because the first life always starts as a mouse. Tapping it opens all eight and goes to the species screen. Once all eight are open, Begin goes to the species screen even before your first life. Still dev and test only.
+- Tests: a new UI test plays the test copy as a fresh player (switch, species screen, pick a tiger), and the main UI test checks the live game never shows the switch.
+
 ## 1.12.1 (12 Dec 2026)
 
 - **Test copy only: open all species.** On the dev and test copies, the species screen has a button at the bottom that opens all eight species at once (the hidden two count as found), each with its starting Gene Points, so every species can be tried without earning its unlock. Wins, mastery and the codex stay as they were. The live game and the phone apps never show it: the button is left out of a live build, and `npm run build` fails if it ever gets in (`scripts/prodcheck.mjs`).

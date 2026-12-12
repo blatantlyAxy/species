@@ -28,6 +28,8 @@ const { App } = await import('../src/ui/App');
 
 const root = createRoot(document.getElementById('root')!);
 await act(async () => { root.render(React.createElement(App)); });
+// the live game (no stage) never shows the test copy's "open all species" switch (1.12.2)
+if (document.body.textContent!.toLowerCase().includes('open all species')) throw new Error('live build shows the test-only switch');
 
 const buttons = () => Array.from(document.querySelectorAll('button, .card.pick')) as HTMLElement[];
 const click = async (el: HTMLElement) => { await act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); }); };
