@@ -23,7 +23,7 @@ export type SfxId =
   | 'tap' | 'born'
   | 'eat' | 'hunt' | 'rest' | 'step' | 'nurse' | 'nest' | 'howl' | 'clash' | 'hide' | 'dash' | 'call' | 'yield'
   | 'escape' | 'hurt' | 'weaned' | 'rankup' | 'season' | 'grow' | 'warning'
-  | 'threat_hawk' | 'threat_fox' | 'threat_wolf' | 'threat_rival'
+  | 'threat_hawk' | 'threat_fox' | 'threat_wolf' | 'threat_rival' | 'threat_rival_tiger' | 'threat_swallow' | 'threat_trout'
   | 'windfall' | 'rain' | 'wind' | 'sick' | 'matecall' | 'distanthowl'
   | 'death' | 'victory' | 'oldage' | 'levelup' | 'unlock' | 'mayfly'
   | 'whoosh' | 'interrupt' | 'notice';
@@ -119,6 +119,20 @@ export const SFX: Record<SfxId, Voice[]> = {
   threat_rival: [
     { wave: 'sawtooth', f: [75, 62], dur: 0.55, vol: 0.1, attack: 0.05, filter: { type: 'lowpass', f: [400] } },
     { wave: 'noise', dur: 0.5, vol: 0.08, filter: { type: 'lowpass', f: [300] } },
+  ],
+  // 1.12.3: the 1.12 hunters (they had no sound, and a missing sound broke the game with sound on)
+  threat_rival_tiger: [
+    { wave: 'sawtooth', f: [110, 140, 90], dur: 0.9, vol: 0.1, attack: 0.08, filter: { type: 'lowpass', f: [600, 900, 400] } },
+    { wave: 'noise', dur: 0.7, vol: 0.06, attack: 0.1, filter: { type: 'lowpass', f: [350] } },
+  ],
+  threat_swallow: [
+    { wave: 'sine', f: [3200, 4200], dur: 0.06, vol: 0.05 },
+    { wave: 'sine', at: 0.09, f: [3400, 4400], dur: 0.06, vol: 0.05 },
+    { wave: 'sine', at: 0.18, f: [3600, 4600], dur: 0.07, vol: 0.05 },
+  ],
+  threat_trout: [
+    { wave: 'noise', dur: 0.35, vol: 0.14, attack: 0.01, filter: { type: 'bandpass', f: [900, 400], q: 1.2 } },
+    { wave: 'sine', at: 0.05, f: [320, 140], dur: 0.25, vol: 0.08 },
   ],
   windfall: tune('triangle', [E6, G6, B6], 0.06, 0.08, { hold: 0.2 }),
   rain: [{ wave: 'noise', dur: 1.0, vol: 0.12, attack: 0.25, filter: { type: 'highpass', f: [2500] } }],

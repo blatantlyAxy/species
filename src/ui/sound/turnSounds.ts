@@ -1,5 +1,5 @@
 import { EVENTS, getView, meterAlerts, stageOf } from '../../engine';
-import type { RunState } from '../../engine';
+import type { PredatorId, RunState } from '../../engine';
 import type { SfxId } from './recipes';
 
 // Which sounds a turn makes. Pure: it compares the run before and after the action and reads the turn report.
@@ -12,6 +12,12 @@ const ACTION_SFX: Record<string, SfxId> = {
   rest: 'rest', travel: 'step', nurse: 'nurse', breed: 'nest', howl: 'howl', settle: 'nest',
   challenge: 'clash', vie: 'clash', fight: 'clash',
   hide: 'hide', bolt: 'dash', warn: 'call', submit: 'yield',
+};
+
+/** Each hunter's arrival sound. A Record, so a new predator without a sound fails the typecheck (1.12.3). */
+export const THREAT_SFX: Record<PredatorId, SfxId> = {
+  hawk: 'threat_hawk', fox: 'threat_fox', wolf: 'threat_wolf', rival: 'threat_rival',
+  rival_tiger: 'threat_rival_tiger', swallow: 'threat_swallow', trout: 'threat_trout',
 };
 
 export interface TurnSounds { now: SfxId[]; next: SfxId[] }
@@ -51,7 +57,7 @@ export function turnSounds(before: RunState, after: RunState): TurnSounds {
   const ev = after.event;
   const effect = ev ? EVENTS.find((e) => e.id === ev.id)?.effect : undefined;
   if (ev && ev.name === rep.newEvent) {
-    if (ev.kind === 'threat' && ev.pred) next.push(`threat_${ev.pred}` as SfxId);
+    if (ev.kind === 'threat' && ev.pred) next.push(THREAT_SFX[ev.pred]);
     else if (ev.kind === 'windfall') next.push('windfall');
     else if (effect === 'rain') next.push('rain');
     else if (effect === 'cold') next.push('wind');

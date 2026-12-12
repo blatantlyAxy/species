@@ -2,7 +2,7 @@
 import {
   LOCATIONS, LOC_IDS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
   NAME_IDEAS, NAME_MAX, cleanName, exhaustionLoss, finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun,
-  suggestName, triggeredTips,
+  suggestName, triggeredTips, openAllSpecies, SPECIES_ORDER,
   CAUGHT_PENALTY, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
@@ -325,6 +325,26 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     r = n;
   }
   if (!found) fail('no predator arrived in 60 turns of the seeded mouse');
+  // 1.12.3: every hunter has an arrival sound with a recipe. A missing one (swallow, trout, rival tiger in 1.12.0)
+  // broke the game the moment it arrived with sound on.
+  const { THREAT_SFX } = await import('../src/ui/sound/turnSounds');
+  for (const id of Object.keys(PREDATORS) as (keyof typeof PREDATORS)[]) {
+    if (!THREAT_SFX[id] || !SFX[THREAT_SFX[id]]?.length) fail(`predator ${id} has no arrival sound`);
+  }
+  // and every sound a turn asks for exists, for every species, over many lives
+  for (const sp of SPECIES_ORDER) {
+    for (let seed = 1; seed <= 40; seed++) {
+      let run = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed * 7919, 'T').run;
+      for (let i = 0; i < 80 && !run.ended; i++) {
+        const acts = getActions(run).filter((a) => !a.disabled);
+        const next = act(run, acts[(seed + i) % acts.length].id);
+        const s = turnSounds(run, next);
+        for (const id of [...s.now, ...s.next]) if (!SFX[id]?.length) fail(`${sp}: turn asked for sound ${id}, which has no recipe`);
+        run = next;
+      }
+    }
+  }
+  console.log('1.12.3 sounds ok: every hunter and every turn sound has a recipe');
 }
 
 // --- v1.6.1: the illustrated map ---

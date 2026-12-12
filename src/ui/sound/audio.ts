@@ -129,7 +129,10 @@ export function playSfx(id: SfxId, delay = 0) {
   if (sfxLog.length > 40) sfxLog.shift();
   if (!running() || !ctx) return;
   const t0 = ctx.currentTime + 0.01 + delay;
-  for (const v of SFX[id]) voice(v, t0, sfxBus);
+  // a sound with no recipe stays silent rather than breaking the game (1.12.3)
+  const voices = SFX[id];
+  if (!voices) return;
+  try { for (const v of voices) voice(v, t0, sfxBus); } catch { /* a sound must never stop play */ }
 }
 
 /** Play a few sounds one after another, each starting a little after the last. */
