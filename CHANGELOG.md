@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.0 (13 Dec 2026)
+
+- **The game is now called Mayfly.** The title screen, the page and tab title, the installed app's name, the version line, feedback and crash report emails, How to play and the privacy page all say Mayfly. The species inside the game, including the hidden mayfly, are unchanged, and play logs keep their old first line so the log server still reads them.
+
 ## 1.12.5 (12 Dec 2026)
 
 - **The hidden species stay hidden on the Account screen.** Account and perks listed the mayfly and the dormouse by name to a brand-new player. Until you find one, it now shows as "???: a hidden species, found by how you play", the same as on the species screen.

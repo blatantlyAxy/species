@@ -39,7 +39,7 @@ export function buildCrashReport(err: unknown): string {
   const run = readStored(RUN_STORAGE_KEY);
   const acc = readStored(ACCOUNT_STORAGE_KEY);
   const lines: string[] = [
-    `Species crash report`,
+    `Mayfly crash report`,
     `Version ${VERSION} (build ${BUILD_DATE}${STAGE_TAG})`,
     `Time ${new Date().toISOString()}`,
     `Browser ${typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'}`,
@@ -68,7 +68,7 @@ export function buildCrashReport(err: unknown): string {
 export function VersionFooter(p: { onFeedback: () => void }) {
   return (
     <div className="footer small dim">
-      <span>Species v{VERSION} &middot; build {BUILD_DATE}{STAGE_TAG}</span>
+      <span>Mayfly v{VERSION} &middot; build {BUILD_DATE}{STAGE_TAG}</span>
       <button className="linkbtn" onClick={p.onFeedback}>Send feedback</button>
     </div>
   );
@@ -164,7 +164,7 @@ function LogSender(p: { note: string; category: string }) {
             : 'Could not share or copy the log on this device.',
       saved || copied ? 'good' : 'warn',
     );
-    if (FEEDBACK_EMAIL) setMailHref(`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent('My Species log is attached (or pasted below).\n\n')}`);
+    if (FEEDBACK_EMAIL) setMailHref(`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent('My Mayfly log is attached (or pasted below).\n\n')}`);
   };
 
   const statusLine = status && (
@@ -221,7 +221,7 @@ export function Feedback(p: { context: string; onClose: () => void }) {
   const [cat, setCat] = useState<(typeof CATEGORIES)[number]>('Idea');
   const [text, setText] = useState('');
   const [status, setStatus] = useState('');
-  const body = `[${cat}] ${text.trim()}\n\n--\nSpecies v${VERSION} (build ${BUILD_DATE}${STAGE_TAG})\n${p.context}`;
+  const body = `[${cat}] ${text.trim()}\n\n--\nMayfly v${VERSION} (build ${BUILD_DATE}${STAGE_TAG})\n${p.context}`;
   const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(`${FEEDBACK_SUBJECT}${STAGE_TAG} [${cat}]`)}&body=${encodeURIComponent(body)}`;
   const empty = text.trim().length === 0;
   return (
@@ -273,7 +273,7 @@ export function CrashScreen(p: { error: unknown; onDiscardRun: () => void }) {
         <button className="btn center" onClick={() => location.reload()}>Reload the game</button>
         <button className="btn center" onClick={p.onDiscardRun}>Abandon this life and reload</button>
       </div>
-      <div className="footer small dim"><span>Species v{VERSION} &middot; build {BUILD_DATE}{STAGE_TAG}</span></div>
+      <div className="footer small dim"><span>Mayfly v{VERSION} &middot; build {BUILD_DATE}{STAGE_TAG}</span></div>
     </div>
   );
 }
