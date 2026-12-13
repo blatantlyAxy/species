@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.3 (13 Dec 2026)
+
+- **Swipes that start on a button scroll the game too.** In Reddit's browser on iPhone a swipe only scrolled when it began on the scene; one that began on a button or the event card did nothing. In the itch.io page the play screen now scrolls as one piece, so a swipe from anywhere moves it.
+- **Nothing hides under an app's own browser bars.** Apps such as Reddit lay the page under their floating top bar and put a sheet over the bottom, which hid the Menu button, the top of the event card and the bottom of long screens. Inside such an app the game now starts below the top bar and stops short of the bottom edge. Safari, Chrome and the game's own site are unchanged.
+
 ## 1.14.2 (13 Dec 2026)
 
 - **Done and Back stay in reach on a phone.** On the Gene Points screen the Back and Done (or Be born) buttons now stay pinned to the bottom of the screen while the stats and mutations scroll under them. Before this, on a phone the buttons sat below the bottom edge, and inside the itch.io page, which does not let a game scroll, they could not be reached at all.

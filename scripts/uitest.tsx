@@ -1184,7 +1184,34 @@ console.log('flash screens seen:', flashes);
       document.documentElement.classList.add('framed');
       if (cascaded(root, 'overflow-y') !== 'auto') throw new Error('in a frame #root should scroll, got overflow-y ' + cascaded(root, 'overflow-y'));
       if (cascaded(document.body, 'overflow') !== 'hidden') throw new Error('in a frame the page itself should not scroll');
-      document.documentElement.classList.remove('framed');
+      // 1.14.3: no second scrolling box inside #root on the play screen, so a swipe that starts on a button scrolls
+      const shell = document.createElement('div');
+      shell.className = 'screen playshell';
+      document.body.appendChild(shell);
+      if (cascaded(shell, 'overflow') !== 'visible') throw new Error('in a frame the play screen should not scroll inside itself, got overflow ' + cascaded(shell, 'overflow'));
+      shell.remove();
+      if (cascaded(root, 'top')) throw new Error('outside an app browser #root should reach the top of the frame');
+      document.documentElement.classList.add('inapp');
+      if (!cascaded(root, 'top') || cascaded(root, 'top') === '0' || cascaded(root, 'top') === '0px')
+        throw new Error('in an app browser #root should start below its top bar, got top ' + cascaded(root, 'top'));
+      document.documentElement.classList.remove('framed', 'inapp');
+    }
+    // 1.14.3: which browsers count as an app's own browser
+    {
+      const { isInAppBrowser } = await import('../src/ui/frame');
+      const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+      const cases: [string, boolean][] = [
+        [`${ios} Version/18.5 Mobile/15E148 Safari/604.1`, false],
+        [`${ios} CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1`, false],
+        [`${ios} FxiOS/133.0 Mobile/15E148 Safari/605.1.15`, false],
+        [`${ios} Mobile/15E148`, true],
+        [`${ios} Mobile/15E148 Instagram 360.0.0.0`, true],
+        [`${ios} Mobile/15E148 Safari/604.1 Reddit/Version 2026.49.0`, true],
+        ['Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', false],
+        ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', false],
+      ];
+      for (const [ua, want] of cases)
+        if (isInAppBrowser(ua, 5) !== want) throw new Error(`isInAppBrowser should be ${want} for ${ua}`);
     }
     css.remove();
   }
