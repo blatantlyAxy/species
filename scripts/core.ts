@@ -729,17 +729,16 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const thin = act({ ...autumn, fat: E.FAT_TO_SLEEP }, 'hibernate');
     if (thin.ended?.type !== 'death') fail('a sleeper whose fat runs out never wakes');
   }
-  // the tiger (1.13.3): born in its first place, marks one more, then mates three times in its territory
+  // the tiger (1.13.4): marks one place as its territory, then mates three times there
   {
     let r = grown(life('tiger', 9));
-    if ((r.territory ?? []).length !== 1) fail('a tiger is born holding its birth place');
-    const other = LOCATIONS[r.loc].adj[0];
-    r = { ...r, loc: other, satiety: 90, energy: 90, event: null };
+    if ((r.territory ?? []).length !== 0) fail('a tiger is born with no territory');
+    r = { ...r, satiety: 90, energy: 90, event: null };
     if (ok(r, 'mate')) fail('no mating before a territory');
     r = act(r, 'mark');
-    if ((r.territory ?? []).length !== 2) fail('marking adds a place');
+    if ((r.territory ?? []).length !== 1) fail('marking makes a territory');
     r = { ...r, event: null, satiety: 90, energy: 90, cooldown: 0 };
-    if (!ok(r, 'mate')) fail('a tiger with two places can mate in one');
+    if (!ok(r, 'mate')) fail('a tiger in its territory can mate');
     const away = LOC_IDS.find((id) => !(r.territory ?? []).includes(id))!;
     if (ok({ ...r, loc: away }, 'mate')) fail('mating must be in the territory');
     let calls = 0;

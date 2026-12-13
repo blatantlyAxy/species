@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.4 (13 Dec 2026)
+
+- **The Tiger marks one place as its territory, then mates three times there.** A tiger no longer starts with its birth place as territory; once grown, it marks any one place, and that is its territory. Finding a mate works as in 1.13.3: a tigress answers a little under half the time. The goal line, the first card and How to play say so. In 300 test lives the Tiger wins about 55% of the time, next to the Hare's 56%.
+
 ## 1.13.3 (13 Dec 2026)
 
 - **The Tiger has a new goal: hold a territory, then mate three times in it.** Its birth place is still its own, and it now marks just one more place to hold a territory, in place of two. Then it calls for a mate there three times. A tigress answers a little under half the time: a mating costs 10 Energy and two turns pass before another comes by, and an unanswered call costs 6 Energy. Dens and cubs are gone; a den in a saved tiger life counts as one mating. The goal line, the first card and How to play say so. In 300 test lives the Tiger wins about 55% of the time (53% in 1.13.2), next to the Hare's 56%.
