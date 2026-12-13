@@ -2,7 +2,8 @@ import { Feedback, VersionFooter } from './Support';
 import { clearLogs, flushDetails, logLifeDone, logLifeStart, logShortcut, logTurn, noteTap } from './playLog';
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
-import { ActionButtons, CornerMap, Dock, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
+import { ActionButtons, CornerMap, Dock, GoalPanel, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
+import { YoungFamily, YoungMoment } from './Young';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
 import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
@@ -793,7 +794,8 @@ function reportTone(r: TurnReport, ended: RunState['ended']): 'bad' | 'good' | '
 }
 
 function isNotable(r: TurnReport, ended: RunState['ended']): boolean {
-  return !!r.threat || !!ended || r.afterArrival.hp < r.before.hp;
+  // young born or weaned (1.14) hold the card too: a moment worth a look
+  return !!r.threat || !!ended || r.afterArrival.hp < r.before.hp || !!r.young;
 }
 
 /** Result of the action you took: heading, verdict, what happened, and the stat changes. */
@@ -911,8 +913,8 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
           {view.seasonName} &middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : undefined}>{view.turn}</span>/{view.maxTurns}
         </div>
       </div>
-      {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Status sheet, which has the whole goal */}
-      <button type="button" className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''}`} title={view.goalLine} onClick={p.onGoal}>
+      {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
+      <button type="button" className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
         <span aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
         <span className="srhead">Goal: {view.goalLine}</span>
       </button>
@@ -1005,7 +1007,7 @@ function TurnLogPanel(p: { run: RunState }) {
 }
 
 /** Everything about your animal right now: the four meters, life stage, the six stats and the goal. Lives in the Status sheet. */
-function MetersPanel(p: { view: RunView; species: SpeciesId }) {
+function MetersPanel(p: { view: RunView; species: SpeciesId; onGoal?: () => void }) {
   const run = { species: p.species };
   const { view } = p;
   const alerts = meterAlerts(view);
@@ -1026,7 +1028,9 @@ function MetersPanel(p: { view: RunView; species: SpeciesId }) {
         <span className="stage">{view.name ? `${view.name}, ${view.stage}` : view.stage}</span>
         {STATS.map((s) => <span key={s}>{STAT_LABEL[s]} <b>{view.stats[s]}</b></span>)}
       </div>
-      <div className="goal">Goal: {view.goalLine}{view.nest ? ` ${NEST_WORD[run.species] ?? 'Nest'}: ${view.nest.pups} ${YOUNG_WORD[run.species] ?? 'pups'}, ${view.nest.turnsLeft} turn${view.nest.turnsLeft === 1 ? '' : 's'} to wean.` : ''}</div>
+      <div className="goal">Goal: {view.goalLine}{view.nest ? ` ${NEST_WORD[run.species] ?? 'Nest'}: ${view.nest.pups} ${YOUNG_WORD[run.species] ?? 'pups'}, ${view.nest.turnsLeft} turn${view.nest.turnsLeft === 1 ? '' : 's'} to wean.` : ''}
+        {p.onGoal && <> <button type="button" className="linkbtn goallink" onClick={p.onGoal}>Goal details</button></>}
+      </div>
     </div>
   );
 }
@@ -1113,6 +1117,7 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
     <div className={`flashcard ${tone} ${p.leaving ? 'leaving' : ''}`} role="status" aria-live="polite" onClick={p.onDismiss} data-panel="result">
       <div className="flashtitle">{title}</div>
       <div className="resultline">{resultLine(rep, p.run.ended, tone)}</div>
+      {rep.young && <YoungMoment young={rep.young} />}
       <Chips a={rep.before} b={rep.afterArrival} hpCause={hpCause} />
       <div className="cardfoot">
         <span className="cardhint small dim">
@@ -1238,8 +1243,8 @@ function TipStrip(p: { text: string; onGotIt: () => void; onHide: () => void; on
   );
 }
 
-type SheetId = 'status' | 'log' | 'map';
-const SHEET_TITLE: Record<SheetId, string> = { status: 'Status', log: 'Turn log', map: 'Map' };
+type SheetId = 'status' | 'log' | 'map' | 'goal';
+const SHEET_TITLE: Record<SheetId, string> = { status: 'Status', log: 'Turn log', map: 'Map', goal: 'Goal' };
 
 function Play(p: {
   account: Account; run: RunState; onRun: (r: RunState) => void; onFinish: () => void; onMenu: () => void;
@@ -1512,7 +1517,7 @@ function Play(p: {
 
   return (
     <div className="screen playshell">
-      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('status')} rolling={!!ff && !ff.done}
+      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} rolling={!!ff && !ff.done}
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
@@ -1530,8 +1535,9 @@ function Play(p: {
         </Dock>
         {sheet && (
           <Sheet key={sheet} title={SHEET_TITLE[sheet]} panel={sheet} opener={openerRef.current} onClose={() => setSheet(null)}>
-            {sheet === 'status' && <MetersPanel view={shownView} species={run.species} />}
+            {sheet === 'status' && <MetersPanel view={shownView} species={run.species} onGoal={() => toggleSheet('goal')} />}
             {sheet === 'log' && <TurnLogPanel run={shown} />}
+            {sheet === 'goal' && <GoalPanel run={shown} />}
             {sheet === 'map' && (
               <SurroundingsPanel view={shownView} emoji={SPECIES[run.species].emoji} canTravel={canTravel}
                 onTravel={(id) => doAct('travel', id)} />
@@ -1556,7 +1562,7 @@ function Delta(p: { from: number; to: number; unit?: string }) {
   );
 }
 
-function GainBar(p: { label: ReactNode; before: number; after: number; lo?: number; hi: number; right?: ReactNode; emoji?: string }) {
+function GainBar(p: { label: ReactNode; before: number; after: number; lo?: number; hi: number; right?: ReactNode; emoji?: string; note?: ReactNode }) {
   const lo = p.lo ?? 0;
   const span = Math.max(1, p.hi - lo);
   const b = Math.max(0, Math.min(1, (Math.max(p.before, lo) - lo) / span));
@@ -1571,8 +1577,13 @@ function GainBar(p: { label: ReactNode; before: number; after: number; lo?: numb
         <div className="gainbase" style={{ width: `${b * 100}%` }} />
         <div className="gainadd" style={{ left: `${b * 100}%`, width: `${Math.max(0, a - b) * 100}%` }} />
       </div>
+      {p.note && <div className="small gainnote">{p.note}</div>}
     </div>
   );
+}
+
+function levelNote(level: number, into: number, span: number, unit: string): ReactNode {
+  return <><span className="arrow up">Level {level} reached.</span> {into} of {span}{unit} toward level {level + 1}.</>;
 }
 
 function Debrief(p: {
@@ -1587,6 +1598,7 @@ function Debrief(p: {
       <EndingArt kind={r.end.type === 'win' ? 'win' : r.end.type === 'old_age' ? 'old_age' : 'death'} species={p.species} />
       <PixelHeading text={title} />
       <p>{r.end.cause} {r.name ?? 'You'} lived {r.turns} turn{r.turns === 1 ? '' : 's'}.</p>
+      {r.young && r.young.length > 0 && <YoungFamily species={p.species} young={r.young} />}
       {r.coaching && (
         <div className="card coach" data-panel="coaching">
           <b>What I take with me</b>
@@ -1598,7 +1610,7 @@ function Debrief(p: {
       <h3>Experience</h3>
       <table>
         <tbody>
-          <tr><td>Time survived</td><td className="num">{pay.survival}</td></tr>
+          <tr><td>Time survived ({r.turns} turn{r.turns === 1 ? '' : 's'})</td><td className="num">{pay.survival}</td></tr>
           <tr><td>Goal progress</td><td className="num">{pay.goal}</td></tr>
           <tr><td>Goal bonus</td><td className="num">{pay.feats}</td></tr>
           <tr><td>New discoveries</td><td className="num">{pay.discoveries}</td></tr>
@@ -1617,8 +1629,12 @@ function Debrief(p: {
           <>
             <GainBar
               label={<b>Account level {up ? <span className="arrow up">{r.levelBefore} ▲ {r.levelAfter}</span> : r.levelAfter}</b>}
-              before={up ? xpForLevel(lvl) : xpBefore} after={xpAfter} lo={xpForLevel(lvl)} hi={xpForLevel(lvl + 1)}
+              before={xpBefore}
+              after={up ? xpForLevel(lvl) : xpAfter}
+              lo={up ? xpForLevel(r.levelBefore) : xpForLevel(lvl)}
+              hi={up ? xpForLevel(lvl) : xpForLevel(lvl + 1)}
               right={<span className="arrow up">▲ (+{pay.xp} XP)</span>}
+              note={up ? levelNote(lvl, xpAfter - xpForLevel(lvl), xpForLevel(lvl + 1) - xpForLevel(lvl), ' XP') : undefined}
             />
             {up && r.newPerks.map((perk) => (
               <div key={perk.name} className="card"><b>New perk: {perk.name}</b><div className="small">{perk.text}</div></div>
@@ -1629,14 +1645,22 @@ function Debrief(p: {
       {r.masteryAfter > r.masteryBefore && (() => {
         const lvA = masteryLevel(r.masteryAfter);
         const lvB = masteryLevel(r.masteryBefore);
-        const lo = MASTERY_STEPS[Math.min(lvA, MASTERY_STEPS.length - 1)];
-        const hi = MASTERY_STEPS[Math.min(MASTERY_STEPS.length - 1, lvA + 1)];
+        const top = MASTERY_STEPS.length - 1;
+        const lo = MASTERY_STEPS[Math.min(lvA, top)];
+        const hi = MASTERY_STEPS[Math.min(top, lvA + 1)];
+        const up = lvA > lvB;
+        // On a level-up the bar shows the level just finished, full, and a line says where the new level starts.
+        // (1.14.1: before this, 30 mastery landing exactly on level 1 drew an empty bar.)
         return (
           <GainBar
             emoji={SPECIES[p.species].emoji}
-            label={<>{SPECIES[p.species].name} mastery, level {lvA >= lvB && lvA > lvB ? <span className="arrow up">{lvB} ▲ {lvA}</span> : lvA}</>}
-            before={lvA > lvB ? lo : r.masteryBefore} after={r.masteryAfter} lo={lo} hi={Math.max(hi, lo + 1)}
+            label={<>{SPECIES[p.species].name} mastery, level {up ? <span className="arrow up">{lvB} ▲ {lvA}</span> : lvA}</>}
+            before={r.masteryBefore}
+            after={up ? lo : r.masteryAfter}
+            lo={up ? MASTERY_STEPS[lvB] : lo}
+            hi={up ? lo : Math.max(hi, lo + 1)}
             right={<Delta from={r.masteryBefore} to={r.masteryAfter} />}
+            note={up ? (lvA >= top ? `Level ${lvA} reached, the highest.` : levelNote(lvA, r.masteryAfter - lo, hi - lo, '')) : undefined}
           />
         );
       })()}

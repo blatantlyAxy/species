@@ -8,21 +8,21 @@ import {
   countPred, initWorld, pathStep, seasonOf, threatsAt, worldStep,
 } from './world';
 import type {
-  Account, Action, ActiveEvent, BirthRoll, CodexId, EventDef, MapNode, Neighbour, PredatorDef, RunState,
+  YoungKind, Account, Action, ActiveEvent, BirthRoll, CodexId, EventDef, MapNode, Neighbour, PredatorDef, RunState,
   RollNote, RunView, SpeciesId, Snap, Stage, Stat, TraitId, TurnReport,
 } from './types';
 import { STATS, STAT_LABEL } from './types';
 import { meterAlerts } from './alerts';
 
-const GLEN = 'sheltered_glen';
+export const GLEN = 'sheltered_glen';
 /** Turns of nursing before a litter is weaned. 4 up to 1.7; 3 from 1.8, when lives got a quarter shorter. */
-const NEST_TURNS = 3;
+export const NEST_TURNS = 3;
 /** Energy it costs a mouse to find a mate and build a nest, and to nurse the litter for a turn. */
 export const NEST_ENERGY = 10;
 export const NURSE_ENERGY = 3;
 /** The cover a mouse needs to nest. */
-const NEST_COVER = 2;
-const NPC_STR: Record<number, number> = { 1: 10, 2: 9, 3: 9, 4: 8 };
+export const NEST_COVER = 2;
+export const NPC_STR: Record<number, number> = { 1: 10, 2: 9, 3: 9, 4: 8 };
 
 // ---- 1.12: the five new species ----
 /** Hare: a litter weaned and this many turns lived (a full year) wins. */
@@ -31,7 +31,7 @@ export const HARE_YEAR = YEAR_LEN;
 export const HARE_NURSE_TURNS = 4;
 /** Moose: rut fights to win in one autumn, and each rival bull's Strength in turn. */
 export const RUT_NEED = 2;
-const RUT_STR = [9, 11];
+export const RUT_STR = [9, 11];
 /** Tiger: places it must mark as its territory before it can mate. 3 up to 1.13.2, 2 in 1.13.3 (birth place included). */
 export const TERRITORY_NEED = 1;
 /** Tiger: matings in its territory that win (1.13.3), and the turns before another tigress comes by. */
@@ -44,7 +44,7 @@ export const DUSK = 5;
 /** Dormouse: fat used per turn of the winter sleep, the least fat to lie down with, and the cover it sleeps in. */
 export const FAT_PER_SLEEP = 5;
 export const FAT_TO_SLEEP = 20;
-const SLEEP_COVER = 3;
+export const SLEEP_COVER = 3;
 /** Hunters and rivals that are not on the map: their events are not weighted by how many are present. */
 const AMBIENT = new Set(['rival', 'rival_tiger', 'swallow', 'trout']);
 /** Species that raise young in a nest or den, and how many litters the goal needs. */
@@ -106,6 +106,32 @@ function keep(run: RunState): number {
 
 function say(run: RunState, s: string) {
   run.last.push(s);
+}
+
+// ---------- the young (1.14) ----------
+// A record of each litter, and a note on the turn's report so the card can show them. None of it draws a random
+// number or changes play: the cosmetic counts (cubs, eggs, calves) come from a fixed mix of the life's own numbers.
+
+/** A fixed number from lo to hi for this life and this moment: varies between lives, never touches the dice. */
+function quietCount(run: RunState, salt: number, lo: number, hi: number): number {
+  let h = (run.startOffset * 73856093) ^ (run.age * 19349663) ^ (salt * 83492791) ^ (run.loc.length * 2654435761) ^ ((run.stats.health ?? 0) * 40503);
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  h ^= h >>> 13;
+  return lo + (Math.abs(h) % (hi - lo + 1));
+}
+
+function youngBorn(run: RunState, kind: YoungKind, count: number) {
+  const place = LOCATIONS[run.loc].name;
+  // pups and leverets count as raised once weaned; cubs (their mother raises them), eggs and calves once born
+  const nursed = kind === 'pups' || kind === 'leverets';
+  (run.young ??= []).push({ kind, born: count, ...(nursed ? {} : { raised: count }), place, turn: run.age + 1 });
+  run.youngNote = { kind, count, place, moment: kind === 'eggs' ? 'laid' : 'born' };
+}
+
+function youngWeaned(run: RunState, count: number) {
+  const rec = run.young?.[run.young.length - 1];
+  if (rec && rec.raised === undefined) rec.raised = count;
+  run.youngNote = { kind: rec?.kind ?? (run.species === 'hare' ? 'leverets' : 'pups'), count, place: LOCATIONS[run.loc].name, moment: 'weaned' };
 }
 
 export function stageOf(run: RunState): Stage {
@@ -553,7 +579,7 @@ function beginTurn(run: RunState, first = false, rested = false) {
 }
 
 /** Neighbouring places with enough cover for a mouse to nest. */
-function coverNear(run: RunState): string[] {
+export function coverNear(run: RunState): string[] {
   return LOCATIONS[run.loc].adj.filter((id) => LOCATIONS[id].cover >= NEST_COVER).map((id) => LOCATIONS[id].name);
 }
 
@@ -1163,7 +1189,7 @@ export function actWhile(run0: RunState, actionId: string): WhileResult {
   return done('limit', `${name} is at ${Math.round(run[meter])} after ${WHILE_MAX} turns.`);
 }
 
-const NPC_WIT: Record<number, number> = { 4: 3, 3: 4, 2: 5, 1: 7 };
+export const NPC_WIT: Record<number, number> = { 4: 3, 3: 4, 2: 5, 1: 7 };
 export function vieNeed(target: number): number {
   return Math.max(0, (5 - target) * 0.5);
 }
@@ -1470,6 +1496,7 @@ function perform(run: RunState, id: string, target?: string) {
       run.litters++;
       run.cooldown = MATE_REST;
       energyCost(run, NEST_ENERGY);
+      youngBorn(run, 'cubs', quietCount(run, run.litters, 2, 4));
       say(run, run.litters >= MATE_NEED
         ? `A tigress answers your call at ${loc.name}. That is ${MATE_NEED} matings: your line will carry on here. Energy -${NEST_ENERGY}.`
         : `A tigress answers your call at ${loc.name}, and you mate (${run.litters}/${MATE_NEED}). She moves on. Energy -${NEST_ENERGY}.`);
@@ -1500,6 +1527,7 @@ function perform(run: RunState, id: string, target?: string) {
       break;
     }
     case 'lay':
+      youngBorn(run, 'eggs', quietCount(run, 9, 30, 60) * 50);
       say(run, 'You dip to the water and lay your eggs. Next year they will rise from the river.');
       run.ended = { type: 'win', cause: 'Your eggs are on the river.' };
       break;
@@ -1580,6 +1608,7 @@ function perform(run: RunState, id: string, target?: string) {
         const lev = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0), 1, 5);
         run.nest = { pups: lev, turnsLeft: HARE_NURSE_TURNS, loc: run.loc };
         run.mateCall = false;
+        youngBorn(run, 'leverets', lev);
         energyCost(run, NEST_ENERGY);
         say(run, `You find a mate. ${lev} leverets are born, already furred and wide-eyed, in a dip in the grass at ${loc.name}. Energy -${NEST_ENERGY}.`);
         break;
@@ -1587,6 +1616,7 @@ function perform(run: RunState, id: string, target?: string) {
       const pups = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0) - (seasonOf(run) === 3 ? 1 : 0), 1, 5);
       run.nest = { pups, turnsLeft: NEST_TURNS, loc: run.loc };
       run.mateCall = false;
+      youngBorn(run, 'pups', pups);
       energyCost(run, NEST_ENERGY);
       say(run, `You find a mate and build a nest. ${pups} pups are born. Building the nest tires you out. Energy -${NEST_ENERGY}.`);
       break;
@@ -1597,12 +1627,14 @@ function perform(run: RunState, id: string, target?: string) {
       energyCost(run, NURSE_ENERGY);
       if (run.nest.turnsLeft <= 0 && run.species !== 'mouse') {
         run.litters++;
+        youngWeaned(run, run.nest.pups);
         say(run, `The leverets are weaned. ${run.nest.pups} young hare${run.nest.pups === 1 ? '' : 's'} lope off into the meadow.`);
         run.nest = null;
       } else if (run.species !== 'mouse') {
         say(run, `You slip back and feed the leverets. Energy -${NURSE_ENERGY}.`);
       } else if (run.nest.turnsLeft <= 0) {
         run.litters++;
+        youngWeaned(run, run.nest.pups);
         say(run, `The litter is weaned. ${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'} scatter${run.nest.pups === 1 ? 's' : ''} into the grass. Energy -${NURSE_ENERGY}.`);
         run.nest = null;
       } else say(run, `You keep the pups warm and fed. Energy -${NURSE_ENERGY}.`);
@@ -1651,6 +1683,7 @@ function checkWin(run: RunState) {
     run.ended = { type: 'win', cause: `You held a territory and mated ${MATE_NEED} times in it.` };
   } else if (run.species === 'moose' && run.standing >= RUT_NEED) {
     run.ended = { type: 'win', cause: 'You won the autumn rut.' };
+    youngBorn(run, 'calves', quietCount(run, 5, 1, 2));
   }
   if (run.ended) say(run, `Victory! ${run.ended.cause}`);
 }
@@ -1699,6 +1732,7 @@ export function act(run0: RunState, actionId: string, target?: string): RunState
 }
 
 function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
+  delete run.youngNote;
   run.turnsTaken++;
   const turnNo = run.age + 1;
   const ev0 = run.event;
@@ -1757,7 +1791,9 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     turn: turnNo, action: label, actionId, resolve, arrival, before, afterAction, afterArrival: snapOf(run),
     newEvent: run.ended ? undefined : run.event?.name,
     envHits: run.envHits && run.envHits.length ? run.envHits : undefined,
+    young: run.youngNote,
   };
+  delete run.youngNote;
   if (wasThreat && ev0?.pred) {
     const killed = run.ended?.type === 'death' && afterAction.hp <= 0;
     report.threat = {
@@ -1911,6 +1947,13 @@ export function normalizeRun(raw: any): RunState | null {
   } else delete run.territory;
   if (run.species === 'dormouse') run.fat = typeof run.fat === 'number' && run.fat >= 0 ? Math.min(100, Math.round(run.fat)) : 0;
   else delete run.fat;
+  // 1.14: the record of the life's young, kept only when it is well formed
+  if (Array.isArray(run.young)) {
+    run.young = run.young.filter((y: any) => y && typeof y === 'object' && typeof y.kind === 'string' && typeof y.born === 'number' && y.born >= 0
+      && typeof y.place === 'string' && typeof y.turn === 'number').slice(-20);
+    if (!run.young.length) delete run.young;
+  } else delete run.young;
+  delete run.youngNote;
   if (run.species === 'mayfly') run.mated = run.mated === true;
   else delete run.mated;
   if (run.rules !== RULES_VERSION) migrateRules(run);

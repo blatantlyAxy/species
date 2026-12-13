@@ -335,6 +335,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .arrow.down { color: var(--bad); font-weight: bold; }
 .arrow.same { color: var(--dim); }
 .gainrow { display: grid; gap: 4px; }
+.gainnote { color: var(--ink); opacity: 0.85; }
 .gaintrack { position: relative; height: 14px; background: #0c0e15; border: 2px solid #0c0e15; border-radius: 3px; overflow: hidden;
   background-image: repeating-linear-gradient(90deg, transparent 0 7px, #0c0e15 7px 8px); }
 .gainbase { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: 0.55; }
@@ -545,6 +546,29 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .sheet .look { border-top: none; padding: 8px 12px 12px; }
 .sheet .look > .minimap { max-height: none; }
 .sheet .log { padding: 8px 12px 12px; }
+/* the Goal sheet (1.14): the whole goal, its stages, and what is in the way right now */
+.goalpanel { padding: 10px 12px 14px; display: grid; gap: 10px; font-size: 12.5px; }
+.goalpanel h3 { margin: 0 0 4px; font-size: 11px; letter-spacing: 0.06em; }
+.goalpanel p, .goalpanel ul, .goalpanel ol { margin: 0; }
+.goalwhole { color: var(--accent); font-weight: bold; }
+.goalsteps { list-style: none; padding: 0; display: grid; gap: 3px; }
+.goalsteps li { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: baseline; padding: 4px 6px; border-radius: 6px; }
+.goalsteps li.done { color: var(--good); }
+.goalsteps li.done .glabel { text-decoration: line-through; text-decoration-color: rgba(111,220,122,0.45); }
+.goalsteps li.now { background: #0c0e15; border: 2px solid var(--accent); font-weight: bold; }
+.goalsteps li.later { color: var(--dim); }
+.goalsteps .gmark { text-align: center; }
+.goalsteps li.now .gmark { color: var(--accent); }
+.goalsteps .gnote { font-size: 11px; font-weight: normal; color: var(--dim); text-align: right; }
+.goalblock { border-left: 3px solid var(--warn); padding: 2px 0 2px 8px; }
+.goalblock h3 { color: var(--warn); }
+.goalblock.lost { border-left-color: var(--bad); }
+.goalblock.lost h3 { color: #ff9c9c; }
+.goalblock ul { padding-left: 16px; display: grid; gap: 4px; }
+.goalnext { border-left: 3px solid var(--good); padding: 2px 0 2px 8px; }
+.goalnext h3 { color: var(--good); }
+.goalnotes { list-style: none; padding: 0; display: grid; gap: 3px; color: var(--dim); font-size: 11.5px; }
+.goallink { font-size: 12px; }
 .alertlist { list-style: none; margin: 10px 12px 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
 .alertlist li.warn { color: var(--warn); }
 .alertlist li.bad { color: #ff9c9c; }
@@ -730,3 +754,20 @@ h1.pxhead.logo .pixeltext { height: 34px; }
 
 /* dev and test copies only: the "open all species" button on the species screen (TEST_OPEN_ALL in stage.ts) */
 .btn.testonly { border-style: dashed; border-color: #f2b544; }
+
+/* ---- the young (1.14): a small moment on the card when they are born or weaned, and the family on the end screen ---- */
+.youngmoment { display: grid; gap: 4px; justify-items: center; margin: 6px 0 2px; padding: 6px 8px; border-radius: 6px;
+  background: rgba(111,220,122,0.08); border: 2px dashed rgba(111,220,122,0.45); text-align: center; }
+.youngmoment .youngline { font-size: 12px; color: var(--ink); }
+.youngpics { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 2px; }
+.youngpics .speciessprite.young { animation: younghop 1.6s ease-in-out infinite; }
+.youngpics .speciessprite.young:nth-child(2n) { animation-delay: -0.4s; }
+.youngpics .speciessprite.young:nth-child(3n) { animation-delay: -0.9s; }
+@keyframes younghop { 0%, 70%, 100% { transform: none; } 80% { transform: translateY(-3px); } }
+.youngmore { font-size: 11px; color: var(--dim); margin-left: 4px; align-self: center; }
+.youngeggs { display: inline-flex; flex-wrap: wrap; gap: 3px; width: 64px; justify-content: center; padding: 4px 0; }
+.youngeggs .egg { width: 6px; height: 6px; border-radius: 50%; background: #f3ecd2; box-shadow: 0 0 0 1px #8fa9c9; }
+.youngfamily { display: grid; gap: 6px; justify-items: start; border-color: var(--good); }
+.youngfamily > b { color: var(--good); }
+.younglist { margin: 0; padding-left: 16px; font-size: 12px; color: var(--dim); display: grid; gap: 2px; }
+@media (prefers-reduced-motion: reduce) { .youngpics .speciessprite.young { animation: none; } }

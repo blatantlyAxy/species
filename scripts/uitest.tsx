@@ -220,6 +220,7 @@ console.log('feedback ok');
   console.log('crash screen ok');
 }
 let flashes = 0;
+let levelUpBars = 0;
 for (const species of ['Field Mouse', 'Deer']) {
   await clickText('Begin');
   if (species === 'Field Mouse') {
@@ -294,9 +295,25 @@ for (const species of ['Field Mouse', 'Deer']) {
     if (!document.body.textContent!.includes(w)) throw new Error('debrief missing: ' + w);
   }
   if (!/Sir Squeak lived \d+ turn/.test(document.body.textContent!)) throw new Error('the debrief should say how long the named animal lived');
+  {
+    // 1.14.1: Time survived names the same turns as the lived line, and a level-up bar is drawn full with a note
+    const lived = /Sir Squeak lived (\d+) turn/.exec(document.body.textContent!)![1];
+    if (!new RegExp(`Time survived \\(${lived} turns?\\)`).test(document.body.textContent!)) throw new Error('Time survived should name the turns lived');
+    for (const row of Array.from(document.querySelectorAll('.gainrow'))) {
+      const note = row.querySelector('.gainnote');
+      const up = /▲ \d/.test(row.querySelector('.row')!.textContent!.replace(/\(\+.*$/, ''));
+      if (up !== !!note) throw new Error('a level-up bar needs its note, and only a level-up: ' + row.textContent);
+      if (!note) continue;
+      levelUpBars++;
+      const w = (sel: string) => parseFloat((row.querySelector(sel) as HTMLElement).style.width);
+      if (Math.abs(w('.gainbase') + w('.gainadd') - 100) > 0.5) throw new Error('a level-up bar should be full: ' + row.textContent);
+      if (!/Level \d+ reached\./.test(note.textContent!)) throw new Error('the level-up note should say the level reached');
+    }
+  }
   console.log(species, 'finished after', steps, 'clicks;', document.querySelector('h2')?.textContent);
   await clickText('Main menu');
 }
+console.log('level-up bars checked:', levelUpBars);
 await clickText('Codex'); console.log('codex ok'); await clickText('Back');
 await clickText('Account');
 {
@@ -579,6 +596,27 @@ console.log('flash screens seen:', flashes);
   console.log('hidden species celebration ok');
 }
 
+// 1.14.1: a Wolf life of exactly 30 turns lands on mastery level 1 (30); the bar is full and says so
+{
+  const { createAccount, openAllSpecies, rollBirth, startRun } = await import('../src/engine');
+  const base = openAllSpecies(createAccount());
+  const acc = { ...base, mastery: { ...base.mastery, wolf: 0 }, tutorial: { ...base.tutorial, coached: true }, hiddenFound: { ...(base.hiddenFound ?? {}), mayfly: true, dormouse: true } };
+  const r = startRun(acc, 'wolf', {}, [], rollBirth('wolf', 7), 12, 'Kestrel').run;
+  r.ended = { type: 'old_age', cause: 'You lived a full life.' };
+  r.age = 30; r.turnsTaken = 30; r.rests = 5;
+  await remount({ species_account_v1: JSON.stringify(acc), species_run_v1: JSON.stringify(r) });
+  await clickText('See how your last life ended');
+  await clickText('Your legacy');
+  if (document.querySelector('.flash')) await clickText('Continue');
+  const row = Array.from(document.querySelectorAll('.gainrow')).find((g) => g.textContent!.includes('Wolf mastery'));
+  if (!row) throw new Error('the wolf mastery bar should show');
+  const w = (sel: string) => parseFloat((row.querySelector(sel) as HTMLElement).style.width);
+  if (Math.abs(w('.gainbase') + w('.gainadd') - 100) > 0.5 || w('.gainadd') < 99) throw new Error('30 mastery from 0 should fill the level 1 bar: ' + w('.gainbase') + '+' + w('.gainadd'));
+  if (!row.querySelector('.gainnote')?.textContent!.includes('Level 1 reached. 0 of 50 toward level 2.')) throw new Error('the note should say level 1 reached: ' + row.textContent);
+  if (!has('Time survived (30 turns)') || !has('Kestrel lived 30 turns')) throw new Error('Time survived should name the 30 turns');
+  console.log('mastery level-up bar ok');
+}
+
 // unlock flash: seed an account that has already won as a deer, so the next finished life unlocks the wolf
 {
   await remount({ species_account_v1: JSON.stringify({ wins: { deer: 1 } }) });
@@ -808,7 +846,7 @@ console.log('flash screens seen:', flashes);
 // v1.3: one screen per turn. The Status button, the goal pill, the sheets and their focus, the ⓘ hints, threat hints, Details.
 // These lives are seeded, so their dice are fixed and every check is the same on every run.
 {
-  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun } = await import('../src/engine');
+  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun, SPECIES } = await import('../src/engine');
   type Run = ReturnType<typeof startRun>['run'];
   const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
   // a young mouse in a calm turn: Forage, Rest and Travel are open, and the nest is greyed out until it is grown
@@ -881,12 +919,36 @@ console.log('flash screens seen:', flashes);
     // the deer's two-part goal stacks on two lines, so the top bar never cuts it off
     const lines = Array.from(document.querySelectorAll('.goalpill .gline')).map((e) => e.textContent);
     if (lines.join('|') !== 'Rank 3|Herd 7/8' || !q1('.goalpill.twoline')) throw new Error('deer goal pill wrong: ' + lines.join('|'));
-    // a tap on the goal opens the Status sheet, where the whole goal is
-    await click(q1('.goalpill')!);
-    if (!sheetOpen('status') || !q1('[data-sheet="status"] .goal')) throw new Error('the goal pill should open the Status sheet');
-    await closeSheet('status');
+    // a tap on the goal opens the Goal sheet (1.14): the whole goal, the stages with one marked as now, and what is in the way
+    await press(q1('.goalpill')!);
+    const g = q1('[role="dialog"][data-sheet="goal"] [data-panel="goal"]');
+    if (!g) throw new Error('the goal pill should open the Goal sheet');
+    if (!g.textContent!.includes(SPECIES.deer.goal)) throw new Error('the Goal sheet should state the whole goal');
+    if (g.querySelectorAll('.goalsteps li.now').length !== 1) throw new Error('the Goal sheet should mark one stage as now');
+    if (!g.querySelector('.goalblock, .goalnext')) throw new Error('the Goal sheet should say what is in the way, or what to do next');
+    await clickLabel('Close Goal');
+    if (sheetOpen()) throw new Error('the Goal sheet did not close');
+    if (document.activeElement !== q1('.goalpill')) throw new Error('closing the Goal sheet should hand focus back to the goal pill');
+    // the Status sheet keeps the goal line, with a way into the Goal sheet
+    await openSheet('status');
+    if (!q1('[data-sheet="status"] .goal')) throw new Error('the Status sheet keeps the goal line');
+    await click(q1('[data-sheet="status"] .goallink')!);
+    if (!sheetOpen('goal' as SheetId)) throw new Error('Goal details in the Status sheet should open the Goal sheet');
+    await clickLabel('Close Goal');
   }
   console.log('goal pill ok');
+
+  // the young (1.14): a mouse that nests gets a card with its pups on it, and the card waits for a tap
+  await resume({ ...calmMouse, age: 9, loc: 'clover_field', satiety: 90, energy: 90 });
+  await click(actionBtn('Find a mate and nest'));
+  {
+    const moment = q1('.flashcard [data-panel="young"]');
+    if (!moment) throw new Error('a birth should show the young on the card');
+    const pups = moment.querySelectorAll('.speciessprite.young').length;
+    if (pups < 1 || !moment.textContent!.includes('pups')) throw new Error('the birth card should draw the pups and say so');
+    if (q1('.flashcard .cardtimer')) throw new Error('a birth card waits for a tap');
+  }
+  console.log('young card ok');
 
   // each sheet opens from its button, takes focus, and closes by its close button or Esc, handing focus back
   await resume(mouse);

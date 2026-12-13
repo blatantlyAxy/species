@@ -80,7 +80,9 @@ One screen that never scrolls, with everything important for the turn on it (sin
 | **Turn log panel** | Turn log sheet | Newest first: the turn that just began (upkeep, the new event, what it cost you), then the result of your last action (dimmer), then **Earlier**: the last three turns, each as a whole group. |
 | **Surroundings panel** | Map sheet | Food here, your sight tier (tap it for an explanation), the minimap, and the neighbouring places with their danger and food markers. |
 
-**Goal counter** — Your goal progress in a few characters, in the top bar: "Litters 1/2" for the mouse, "Rank 3 · Herd 7/8" for the deer, "Rank 4/6" for the wolf. Hover over it for the full goal line. The Status sheet always has the whole goal too.
+**Goal counter** — Your goal progress in a few characters, in the top bar: "Litters 1/2" for the mouse, "Rank 3 · Herd 7/8" for the deer, "Rank 4/6" for the wolf. Hover over it for the full goal line. Tapping it opens the **Goal sheet** (1.14.0): the whole goal, each stage marked done (✓), now (▶) or later, **What is stopping you now** (the blockers read from this turn, a threat first), and **Then** (what to tap when nothing is in the way). When the goal can no longer be reached in this life the sheet says so. The Status sheet keeps the goal line and a **Goal details** link to the same sheet.
+
+**Young** (1.14.0) — The litters your animal raises: mouse pups, hare leverets, tiger cubs, mayfly eggs, moose calves. A card shows them at birth (and at weaning for mice) and waits for a tap. The debrief lists each litter and the total. Tiger, mayfly and moose counts are for show only and use no dice.
 
 **Status button** — The button in the top bar that tells you when a meter needs attention. It names the most urgent [meter warning](#needs-meters): **Hurt**, **Hungry**, **Tired** or **Exposed**. Amber is a warning; red with a pulsing dot is critical (pulsing stops with reduced motion on). "+N" means N more meters need attention too. With nothing to report it reads **Status** with a green dot. Tapping it opens the Status sheet.
 
@@ -88,7 +90,7 @@ One screen that never scrolls, with everything important for the turn on it (sin
 
 **Corner map** — A small copy of the minimap in the top-left corner of the scene. A dot on it means a neighbouring place is wary (amber) or dangerous (red). Tapping it opens the Map sheet. You cannot travel from the corner map itself.
 
-**Sheet** — A panel that slides over the Play screen below the top bar, with its title and a ✕ to close it. Three exist: **Status** (from the Status button), **Map** (from the corner map) and **Turn log** (from the Log button or **Details** on a flashcard). Esc or ✕ closes a sheet. The Status button stays in view, so it also opens or closes the Status sheet over any other sheet. While a sheet is open, keys do nothing else. Opening any sheet clears the flashcard first, so a sheet always shows the newest turn. In the Map sheet, tap a neighbouring place to travel there. Sheets replaced the Log and Map tabs in v1.3.0.
+**Sheet** — A panel that slides over the Play screen below the top bar, with its title and a ✕ to close it. Four exist: **Status** (from the Status button), **Goal** (from the goal counter, 1.14.0), **Map** (from the corner map) and **Turn log** (from the Log button or **Details** on a flashcard). Esc or ✕ closes a sheet. The Status button stays in view, so it also opens or closes the Status sheet over any other sheet. While a sheet is open, keys do nothing else. Opening any sheet clears the flashcard first, so a sheet always shows the newest turn. In the Map sheet, tap a neighbouring place to travel there. Sheets replaced the Log and Map tabs in v1.3.0.
 
 **Hint line** — The line above the action buttons. On a calm turn each action with a hint has an **ⓘ** button; tapping it shows that action's hint (and why it is greyed out, if it is) in the hint line, and tapping it again hides it. Esc also hides it. During a threat there is no ⓘ: every button shows its own hint, which is its odds or the stat it tests, because the odds are the choice. A greyed-out action always says why on the button. While you pick where to travel, the hint line says "Where to? (Esc to cancel)".
 
@@ -256,7 +258,7 @@ One account holds everything. It has no combat stats of its own, so every specie
 **Account XP and level** — XP is earned from every run and sets your account level. Thresholds for levels 2 to 10: 50, 130, 250, 450, 750, 1150, 1650, 2250, 3000, then +900 per level.
 
 **XP formula** — (time survived + goal progress + goal bonus + new discoveries) × ending bonus × difficulty bonus, rounded. These are the rows on the debrief.
-- **Time survived**: 1 point per turn lived.
+- **Time survived**: 8 points per season lived, which is 4 points for every 3 turns (a season has been 6 turns since 1.8.0; the points were kept at the old rate so a life earns the same XP for the same share of a year). The row names the turns lived, for example "Time survived (30 turns)" worth 40.
 - **Goal progress**: up to 40 points for progress toward the species goal. Partial credit counts.
 - **Goal bonus**: up to 30 points on a win, more the sooner you win.
 - **New discoveries**: 10 per new codex entry or new mastery level.
@@ -275,7 +277,7 @@ One account holds everything. It has no combat stats of its own, so every specie
 
 **Gene Points (GP)** — A per-species currency spent on the birth screen to raise stats above baseline, up to the cap. One point raises one stat by one. Lowering a stat below baseline refunds a point. Earned per life as that species: 2, plus 3 more for a win. Unspent points are kept. Every species starts with 3; wolf's 3 arrive when it unlocks.
 
-**Mastery** — Per-species experience from living as that species: 1 per turn lived, +15 on a win. Levels at 30, 80 and 160. Each new level counts as a discovery for XP and adds a point of visibility.
+**Mastery** — Per-species experience from living as that species: 1 per turn lived, +15 on a win. Levels at 30, 80 and 160. Each new level counts as a discovery for XP and adds a point of visibility. On the debrief, a level-up fills the bar for the level just finished and says "Level 1 reached. 0 of 50 toward level 2." The account level bar does the same (1.14.1).
 
 **Lives** — Total runs across all species. Birth quirks only start after your first.
 

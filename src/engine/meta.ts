@@ -254,6 +254,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
     species, name: run.name, end, turns: run.age, payout, levelBefore, levelAfter: acc.level, newPerks, famChanges,
     masteryBefore, masteryAfter, unlocks, traitTierUps, notes, newSpecies, coaching,
     ...(hiddenSpecies.length ? { hiddenSpecies } : {}),
+    ...(run.young?.length ? { young: run.young.map((y) => ({ ...y })) } : {}),
   };
   return { account: acc, report };
 }

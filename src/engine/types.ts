@@ -130,6 +130,22 @@ export interface Snap {
   herd: number;
 }
 
+/** The young an animal has (1.14): pups, leverets, a tiger's cubs, a mayfly's eggs, a moose's calves. */
+export type YoungKind = 'pups' | 'leverets' | 'cubs' | 'eggs' | 'calves';
+
+/** One litter (or clutch) in a life, kept for the end screen. Pure record: it never changes play. */
+export interface YoungRecord {
+  kind: YoungKind;
+  /** How many were born (or laid). */
+  born: number;
+  /** How many grew up: weaned pups and leverets. Cubs, eggs and calves count as raised once born. */
+  raised?: number;
+  /** Where, as a place name. */
+  place: string;
+  /** The turn they were born on, as the top bar counts. */
+  turn: number;
+}
+
 export interface TurnReport {
   turn: number;
   action: string;
@@ -146,6 +162,8 @@ export interface TurnReport {
   envHits?: EnvHit[];
   /** Every roll made this turn, in order, for the player's log. Missing on reports saved before 1.9. */
   rolls?: RollNote[];
+  /** Young born, weaned or laid this turn, for the card that shows them (1.14). */
+  young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid' };
 }
 
 /** One roll of the dice, as the player's log shows it. */
@@ -230,6 +248,10 @@ export interface RunState {
   mated?: boolean;
   /** Dormouse: fat stored for the winter sleep, 0 to 100. Food eaten past full goes here. Since 1.12. */
   fat?: number;
+  /** Every litter of the life, for the end screen (1.14). Only a record: play never reads it. */
+  young?: YoungRecord[];
+  /** While a turn is played: the young born, weaned or laid, moved onto the turn's report. Never saved. */
+  youngNote?: TurnReport['young'];
 }
 
 export interface Perk {
@@ -393,6 +415,8 @@ export interface DebriefReport {
   hiddenSpecies?: HiddenId[];
   /** One-off coaching after the first death. */
   coaching?: Coaching;
+  /** The litters of the life, when it had any (1.14). */
+  young?: YoungRecord[];
 }
 
 export interface Coaching {
