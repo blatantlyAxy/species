@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.1 (13 Dec 2026)
+
+- **The Amur Tiger is now just the Tiger**, on the species screen, unlock cards, Account and perks, the codex and the page description.
+
 ## 1.13.0 (13 Dec 2026)
 
 - **The game is now called Mayfly.** The title screen, the page and tab title, the installed app's name, the version line, feedback and crash report emails, How to play and the privacy page all say Mayfly. The species inside the game, including the hidden mayfly, are unchanged, and play logs keep their old first line so the log server still reads them.

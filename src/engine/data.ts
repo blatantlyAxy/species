@@ -124,7 +124,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     startGp: 3, unlockText: 'Reach Deer mastery level 2.', group: 'regular',
   },
   tiger: {
-    id: 'tiger', name: 'Amur Tiger', emoji: '🐅', role: 'Lone predator',
+    id: 'tiger', name: 'Tiger', emoji: '🐅', role: 'Lone predator',
     goal: 'Mark three places as your territory, then raise cubs in it.',
     difficulty: 2.2,
     baseStats: { mobility: 7, strength: 9, health: 7, stamina: 6, intelligence: 6, senses: 7 },
