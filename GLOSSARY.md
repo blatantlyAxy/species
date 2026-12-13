@@ -258,7 +258,7 @@ One account holds everything. It has no combat stats of its own, so every specie
 **Account XP and level** — XP is earned from every run and sets your account level. Thresholds for levels 2 to 10: 50, 130, 250, 450, 750, 1150, 1650, 2250, 3000, then +900 per level.
 
 **XP formula** — (time survived + goal progress + goal bonus + new discoveries) × ending bonus × difficulty bonus, rounded. These are the rows on the debrief.
-- **Time survived**: 1 point per turn lived.
+- **Time survived**: 8 points per season lived, which is 4 points for every 3 turns (a season has been 6 turns since 1.8.0; the points were kept at the old rate so a life earns the same XP for the same share of a year). The row names the turns lived, for example "Time survived (30 turns)" worth 40.
 - **Goal progress**: up to 40 points for progress toward the species goal. Partial credit counts.
 - **Goal bonus**: up to 30 points on a win, more the sooner you win.
 - **New discoveries**: 10 per new codex entry or new mastery level.
@@ -277,7 +277,7 @@ One account holds everything. It has no combat stats of its own, so every specie
 
 **Gene Points (GP)** — A per-species currency spent on the birth screen to raise stats above baseline, up to the cap. One point raises one stat by one. Lowering a stat below baseline refunds a point. Earned per life as that species: 2, plus 3 more for a win. Unspent points are kept. Every species starts with 3; wolf's 3 arrive when it unlocks.
 
-**Mastery** — Per-species experience from living as that species: 1 per turn lived, +15 on a win. Levels at 30, 80 and 160. Each new level counts as a discovery for XP and adds a point of visibility.
+**Mastery** — Per-species experience from living as that species: 1 per turn lived, +15 on a win. Levels at 30, 80 and 160. Each new level counts as a discovery for XP and adds a point of visibility. On the debrief, a level-up fills the bar for the level just finished and says "Level 1 reached. 0 of 50 toward level 2." The account level bar does the same (1.14.1).
 
 **Lives** — Total runs across all species. Birth quirks only start after your first.
 

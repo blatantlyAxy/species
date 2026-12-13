@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.1 (13 Dec 2026)
+
+- **A level-up on the end screen now shows as a full bar.** When a life lifted mastery or the account to a new level, the bar showed only the progress into the new level, so a Wolf life worth exactly 30 mastery (level 1 starts at 30) drew an empty bar. The bar now fills for the level you just finished, and a line under it says "Level 1 reached. 0 of 50 toward level 2." At the top mastery level it says that level is the highest.
+- **Time survived names the turns it counts.** The row now reads, for example, "Time survived (30 turns)" next to 40. It is XP, not turns: a season gives 8 points, which is 4 for every 3 turns since seasons became 6 turns long.
+
 ## 1.14.0 (13 Dec 2026)
 
 - **Tap the goal to see what stands between you and winning.** The goal pill in the top bar now opens a Goal sheet for every species: the whole goal in plain words, each stage with a tick for done and an arrow for where you are, and **What is stopping you now**, read from this turn: too young, too hungry or tired, the wrong place or season, a rival too strong, a cooldown, or a threat that comes first. When nothing is in the way it says what to tap. When the goal can no longer be reached in this life, it says so. The Status sheet keeps the goal line and adds a **Goal details** link.

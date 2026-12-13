@@ -1562,7 +1562,7 @@ function Delta(p: { from: number; to: number; unit?: string }) {
   );
 }
 
-function GainBar(p: { label: ReactNode; before: number; after: number; lo?: number; hi: number; right?: ReactNode; emoji?: string }) {
+function GainBar(p: { label: ReactNode; before: number; after: number; lo?: number; hi: number; right?: ReactNode; emoji?: string; note?: ReactNode }) {
   const lo = p.lo ?? 0;
   const span = Math.max(1, p.hi - lo);
   const b = Math.max(0, Math.min(1, (Math.max(p.before, lo) - lo) / span));
@@ -1577,8 +1577,13 @@ function GainBar(p: { label: ReactNode; before: number; after: number; lo?: numb
         <div className="gainbase" style={{ width: `${b * 100}%` }} />
         <div className="gainadd" style={{ left: `${b * 100}%`, width: `${Math.max(0, a - b) * 100}%` }} />
       </div>
+      {p.note && <div className="small gainnote">{p.note}</div>}
     </div>
   );
+}
+
+function levelNote(level: number, into: number, span: number, unit: string): ReactNode {
+  return <><span className="arrow up">Level {level} reached.</span> {into} of {span}{unit} toward level {level + 1}.</>;
 }
 
 function Debrief(p: {
@@ -1605,7 +1610,7 @@ function Debrief(p: {
       <h3>Experience</h3>
       <table>
         <tbody>
-          <tr><td>Time survived</td><td className="num">{pay.survival}</td></tr>
+          <tr><td>Time survived ({r.turns} turn{r.turns === 1 ? '' : 's'})</td><td className="num">{pay.survival}</td></tr>
           <tr><td>Goal progress</td><td className="num">{pay.goal}</td></tr>
           <tr><td>Goal bonus</td><td className="num">{pay.feats}</td></tr>
           <tr><td>New discoveries</td><td className="num">{pay.discoveries}</td></tr>
@@ -1624,8 +1629,12 @@ function Debrief(p: {
           <>
             <GainBar
               label={<b>Account level {up ? <span className="arrow up">{r.levelBefore} ▲ {r.levelAfter}</span> : r.levelAfter}</b>}
-              before={up ? xpForLevel(lvl) : xpBefore} after={xpAfter} lo={xpForLevel(lvl)} hi={xpForLevel(lvl + 1)}
+              before={xpBefore}
+              after={up ? xpForLevel(lvl) : xpAfter}
+              lo={up ? xpForLevel(r.levelBefore) : xpForLevel(lvl)}
+              hi={up ? xpForLevel(lvl) : xpForLevel(lvl + 1)}
               right={<span className="arrow up">▲ (+{pay.xp} XP)</span>}
+              note={up ? levelNote(lvl, xpAfter - xpForLevel(lvl), xpForLevel(lvl + 1) - xpForLevel(lvl), ' XP') : undefined}
             />
             {up && r.newPerks.map((perk) => (
               <div key={perk.name} className="card"><b>New perk: {perk.name}</b><div className="small">{perk.text}</div></div>
@@ -1636,14 +1645,22 @@ function Debrief(p: {
       {r.masteryAfter > r.masteryBefore && (() => {
         const lvA = masteryLevel(r.masteryAfter);
         const lvB = masteryLevel(r.masteryBefore);
-        const lo = MASTERY_STEPS[Math.min(lvA, MASTERY_STEPS.length - 1)];
-        const hi = MASTERY_STEPS[Math.min(MASTERY_STEPS.length - 1, lvA + 1)];
+        const top = MASTERY_STEPS.length - 1;
+        const lo = MASTERY_STEPS[Math.min(lvA, top)];
+        const hi = MASTERY_STEPS[Math.min(top, lvA + 1)];
+        const up = lvA > lvB;
+        // On a level-up the bar shows the level just finished, full, and a line says where the new level starts.
+        // (1.14.1: before this, 30 mastery landing exactly on level 1 drew an empty bar.)
         return (
           <GainBar
             emoji={SPECIES[p.species].emoji}
-            label={<>{SPECIES[p.species].name} mastery, level {lvA >= lvB && lvA > lvB ? <span className="arrow up">{lvB} ▲ {lvA}</span> : lvA}</>}
-            before={lvA > lvB ? lo : r.masteryBefore} after={r.masteryAfter} lo={lo} hi={Math.max(hi, lo + 1)}
+            label={<>{SPECIES[p.species].name} mastery, level {up ? <span className="arrow up">{lvB} ▲ {lvA}</span> : lvA}</>}
+            before={r.masteryBefore}
+            after={up ? lo : r.masteryAfter}
+            lo={up ? MASTERY_STEPS[lvB] : lo}
+            hi={up ? lo : Math.max(hi, lo + 1)}
             right={<Delta from={r.masteryBefore} to={r.masteryAfter} />}
+            note={up ? (lvA >= top ? `Level ${lvA} reached, the highest.` : levelNote(lvA, r.masteryAfter - lo, hi - lo, '')) : undefined}
           />
         );
       })()}
