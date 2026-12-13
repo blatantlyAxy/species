@@ -1163,6 +1163,29 @@ console.log('flash screens seen:', flashes);
     for (const btn of Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > .btn')))
       for (const prop of ['height', 'max-height', 'overflow'])
         if (cascaded(btn, prop)) throw new Error(`an action button must grow with its label, but it has ${prop}: ${cascaded(btn, prop)}`);
+    // 1.14.2: Done and Back on the Gene Points screen stick to the bottom of the view. A sticky bar only sticks if no box
+    // between it and the scroller hides its overflow, so the prep screen must not have overflow: hidden.
+    {
+      const prep = document.createElement('div');
+      prep.className = 'screen pad stack prep';
+      const bar = document.createElement('div');
+      bar.className = 'stickybar';
+      prep.appendChild(bar);
+      document.body.appendChild(prep);
+      if (cascaded(bar, 'position') !== 'sticky' || cascaded(bar, 'bottom') !== '0px' && cascaded(bar, 'bottom') !== '0')
+        throw new Error(`the Done bar should stick to the bottom, got position ${cascaded(bar, 'position')} bottom ${cascaded(bar, 'bottom')}`);
+      if (cascaded(prep, 'overflow') === 'hidden') throw new Error('the prep screen hides its overflow, so its Done bar cannot stick');
+      prep.remove();
+    }
+    // 1.14.2: in a frame (itch.io turns the frame's scrolling off) the page is fixed and #root scrolls instead
+    {
+      const root = document.getElementById('root')!;
+      if (cascaded(root, 'overflow-y')) throw new Error('on its own page #root should not scroll; the page does');
+      document.documentElement.classList.add('framed');
+      if (cascaded(root, 'overflow-y') !== 'auto') throw new Error('in a frame #root should scroll, got overflow-y ' + cascaded(root, 'overflow-y'));
+      if (cascaded(document.body, 'overflow') !== 'hidden') throw new Error('in a frame the page itself should not scroll');
+      document.documentElement.classList.remove('framed');
+    }
     css.remove();
   }
   console.log('layout rules ok');
