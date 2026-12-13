@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.2 (13 Dec 2026)
+
+- **A tiger's birth place is already its own.** It starts with 1 of its 3 territory places marked, so it marks two more before it can make a den. Before this, a tiger often had its territory only around turn 22 of 34 and grew old before raising cubs. The goal line, the first card and How to play say so. Its life length is unchanged. In 300 test lives the Tiger now wins about 53% of the time, up from 35%.
+
 ## 1.13.1 (13 Dec 2026)
 
 - **The Amur Tiger is now just the Tiger**, on the species screen, unlock cards, Account and perks, the codex and the page description.
