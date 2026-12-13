@@ -396,7 +396,8 @@ export function startRun(
     showOdds: acc.level >= 2, report: null, rests: 0, exhaustion: 0, quietStreak: 0, rules: RULES_VERSION,
   };
   if (species === 'mayfly') { run.satiety = 100; run.mated = false; }
-  if (species === 'tiger') run.territory = [];
+  // 1.13.2: a tiger is born inside its mother's range, so its birth place is already marked as its own
+  if (species === 'tiger') run.territory = [birth.loc];
   if (species === 'dormouse') run.fat = birth.litter === 'strong' ? 10 : 0;
   const given = cleanName(name);
   if (given) run.name = given;
@@ -413,6 +414,7 @@ export function startRun(
   run.world = initWorld(() => rnd(run), birth, species);
   run.visibilityTier = visibilityFor(acc, species, run.stats, run.traits);
   say(run, `${SPECIES[species].name}, ${birth.lines[0].charAt(0).toLowerCase()}${birth.lines[0].slice(1)}`);
+  if (species === 'tiger') say(run, `${LOCATIONS[birth.loc].name} is already yours (1/${TERRITORY_NEED}). Mark ${TERRITORY_NEED - 1} more places to hold a territory.`);
   const bornLines = run.last;
   run.last = [];
   const snap0 = snapOf(run);
