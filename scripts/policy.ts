@@ -79,8 +79,8 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
       if (has('hunt_small')) return { id: 'hunt_small' };
     }
     if (has('mate')) return { id: 'mate' };
-    if (has('mark') && terr.length < 2) return { id: 'mark' };
-    if (terr.length < 2) {
+    if (has('mark') && terr.length < 1) return { id: 'mark' };
+    if (terr.length < 1) {
       const go = travelTo((id) => !terr.includes(id));
       if (go && view.energy > 30) return go;
     } else if (!terr.includes(run.loc)) {
