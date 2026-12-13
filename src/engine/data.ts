@@ -125,7 +125,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   },
   tiger: {
     id: 'tiger', name: 'Tiger', emoji: '🐅', role: 'Lone predator',
-    goal: 'Your birth place is already yours. Mark two more places as territory, then raise cubs in it.',
+    goal: 'Your birth place is already yours. Mark one more place as territory, then mate three times in it.',
     difficulty: 2.2,
     baseStats: { mobility: 7, strength: 9, health: 7, stamina: 6, intelligence: 6, senses: 7 },
     caps: { mobility: 9, strength: 11, health: 9, stamina: 8, intelligence: 8, senses: 9 },
