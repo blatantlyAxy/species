@@ -1,3 +1,4 @@
+import { frameNote } from './frame';
 import { LOCATIONS, PREDATORS, SPECIES, TRAITS, getView } from '../engine';
 import type { Account, RollNote, RunState, WhileResult } from '../engine';
 import { BUILD_DATE, VERSION } from './version';
@@ -285,6 +286,7 @@ function plainHead(account: Account, run: RunState, note?: string): string[] {
     ...(run.mutation ? [run.mutation] : []),
     `Birth: ${run.birth.lines.join(' ')}`,
     `Device: ${typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'}`,
+    frameNote(),
   ];
   if (note) lines.push(note);
   return lines;
@@ -302,6 +304,7 @@ function headOf(account: Account, run: RunState, note?: string): string[] {
     ...(run.mutation ? [run.mutation] : []),
     `Birth: ${run.birth.lines.join(' ')} (luck ${run.birth.luck}, litter ${run.birth.litter}, neighbours ${run.birth.neighbours}, season start ${run.startOffset})`,
     `Device: ${typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'}`,
+    frameNote(),
   ];
   if (note) lines.push(note);
   return lines;

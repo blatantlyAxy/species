@@ -15,7 +15,8 @@ import { turnSounds } from './sound/turnSounds';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { PRIVACY_URL } from './native';
 import { TEST_OPEN_ALL } from './stage';
-import { scrollToTop } from './frame';
+import { frameNote, scrollToTop } from './frame';
+import { ScrollHelper } from './ScrollHelper';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -82,6 +83,7 @@ export function App() {
     `Screen: ${fbFrom}`,
     `Account level ${account.level}, ${account.lives} lives`,
     run ? `Run: ${run.species}, turn ${run.age}, ${run.loc}, hp ${run.hp}` : 'No run in progress',
+    frameNote(),
   ].join('. ');
 
   const setTutorial = (f: (t: TutorialState) => TutorialState) => setAccount((a) => ({ ...a, tutorial: f(a.tutorial) }));
@@ -206,6 +208,7 @@ export function App() {
           onContinue={() => { if (run) setSpecies(run.species); setScreen('play'); }} onStart={goSelect}
           onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
+          onFeedback={openFeedback}
           onSoundToggle={() => setAccount((a) => {
             const on = !(a.settings.sound || a.settings.music);
             return { ...a, settings: { ...a.settings, sound: on, music: on } };
@@ -260,6 +263,7 @@ export function App() {
       {screen === 'guide' && <Guide onClose={() => setScreen(guideFrom)} closeLabel={guideFrom === 'play' ? 'Back to my life' : 'Back'} />}
       {screen === 'feedback' && <Feedback context={fbContext} onClose={() => setScreen(fbFrom)} />}
       {screen !== 'feedback' && !(screen === 'play' && run) && <VersionFooter onFeedback={openFeedback} />}
+      <ScrollHelper />
     </div>
   );
 }
@@ -275,12 +279,14 @@ function levelProgress(a: Account): number {
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
-  onOpenAll?: () => void;
+  onFeedback: () => void; onOpenAll?: () => void;
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
   return (
     <>
       <div className="screen pad titlecard">
+        {/* 1.14.4: feedback at the top as well as in the footer, so it is in reach without scrolling */}
+        <button type="button" className="linkbtn feedbacktop" onClick={p.onFeedback}>Feedback</button>
         <button type="button" className="linkbtn soundtoggle" aria-pressed={soundOn} onClick={p.onSoundToggle}>
           {soundOn ? 'Sound on' : 'Sound off'}
         </button>

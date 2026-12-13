@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.4 (13 Dec 2026)
+
+- **A scroll arrow for when swiping does nothing.** A player in Safari still could not scroll inside the itch.io page after 1.14.3. Inside the itch.io page a small round arrow now sits on the right edge, halfway down, whenever a screen runs past the bottom: tap it to page down, and at the end it points up. The first swipe, wheel or key that scrolls the screen hides it for the session, so players whose scrolling works see it at most once. It stays if a swipe ever scrolls nothing.
+- **Feedback and Send log without scrolling.** The main menu has a Feedback link at its top left, and the Feedback screen keeps Back to the game and Send log pinned to its top, with the result of sending shown there too.
+- **Logs say how the game was shown.** A sent log and the feedback note now carry one line on the frame: its size, how tall the screen was, whether a swipe ever scrolled it, how many swipes or wheel turns moved nothing and how often the arrow was used. Nothing new leaves the device unless you send it.
+- A stray bracket in the styles dropped one rule, so a greyed-out action alone on the last row of the dock now keeps its hint to one line, as intended.
+
 ## 1.14.3 (13 Dec 2026)
 
 - **Swipes that start on a button scroll the game too.** In Reddit's browser on iPhone a swipe only scrolled when it began on the scene; one that began on a button or the event card did nothing. In the itch.io page the play screen now scrolls as one piece, so a swipe from anywhere moves it.
