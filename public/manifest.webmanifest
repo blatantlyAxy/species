@@ -1,6 +1,6 @@
 {
-  "name": "Species",
-  "short_name": "Species",
+  "name": "Mayfly",
+  "short_name": "Mayfly",
   "description": "Live one animal's life at a time. Die often. Come back stranger. A turn-based evolution game.",
   "start_url": "./",
   "scope": "./",

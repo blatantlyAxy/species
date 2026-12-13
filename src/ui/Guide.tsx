@@ -76,8 +76,8 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Offline', 'Once loaded, the game works without a connection. Add it to your home screen to play it like an app.'],
   ] },
   { id: 'credits', title: 'Credits', items: [
-    ['TierZoo', 'Species is built on the foundation laid by TierZoo, the YouTube series by Patrick "Patch" Lacey that explains evolution as if animals were players choosing builds in a game. The idea for this game comes from there. Find it at tierzoo.com.'],
-    ['Independent', 'Species is a fan-made game. It is not affiliated with or endorsed by TierZoo.'],
+    ['TierZoo', 'Mayfly is built on the foundation laid by TierZoo, the YouTube series by Patrick "Patch" Lacey that explains evolution as if animals were players choosing builds in a game. The idea for this game comes from there. Find it at tierzoo.com.'],
+    ['Independent', 'Mayfly is a fan-made game. It is not affiliated with or endorsed by TierZoo.'],
     ['Made by', 'Mayfly.'],
   ] },
 ];

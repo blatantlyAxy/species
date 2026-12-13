@@ -280,7 +280,7 @@ function Menu(p: {
           {soundOn ? 'Sound on' : 'Sound off'}
         </button>
         <TitleArt />
-        <PixelHeading level={1} text="Species" className="logo" />
+        <PixelHeading level={1} text="Mayfly" className="logo" />
         <p className="dim" style={{ textAlign: 'center' }}>Live one life at a time. Die often. Come back stranger.</p>
         <div className="small dim">Level {p.account.level} &middot; {p.account.xp} XP &middot; {p.account.lives} lives lived</div>
         <div className="meter"><div style={{ width: `${levelProgress(p.account) * 100}%` }} /></div>

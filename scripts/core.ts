@@ -372,7 +372,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
 {
   const { GLYPHS, pixelTextWidth, pixelRuns } = await import('../src/ui/pixel/PixelText');
   for (const [ch, g] of Object.entries(GLYPHS)) if (g.length !== 35 || /[^.#]/.test(g)) fail(`glyph ${ch} should be 5x7`);
-  for (const t of ['Species', 'Choose a species', 'Settings', 'Codex', 'Account', 'How to play', 'Send feedback', 'Victory', 'A full life?']) {
+  for (const t of ['Mayfly', 'Species', 'Choose a species', 'Settings', 'Codex', 'Account', 'How to play', 'Send feedback', 'Victory', 'A full life?']) {
     for (const ch of t.toUpperCase()) if (ch !== ' ' && !(ch in GLYPHS)) fail(`the pixel font is missing "${ch}" for "${t}"`);
   }
   eq(pixelTextWidth('AB'), 11, 'two letters are 5 wide with a 1 pixel gap');
