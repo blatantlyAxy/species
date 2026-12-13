@@ -30,8 +30,18 @@ body { min-height: 100vh; }
 html.framed, html.framed body { height: 100%; min-height: 0; overflow: hidden; overscroll-behavior: none; }
 html.framed #root { position: fixed; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch; }
-html.framed .console.playing { height: 100%; }
+/* 1.14.3: in a frame the play screen is at least the frame's height and grows past it rather than scrolling inside
+   itself, so #root is the one scrolling box. A second box inside it caught swipes that began on a button or card in
+   Reddit's iPhone browser and scrolled nothing, while swipes on the scene scrolled. */
+html.framed .console.playing { height: auto; min-height: 100%; }
+html.framed .playshell { overflow: visible; }
+/* 1.14.3: in an app's own browser (see frame.ts) its floating bars sit over the top and bottom of the frame, so the
+   scrolling box starts below the top bar and ends above the bottom edge. The band behind the bars is the page colour. */
+html.framed.inapp { --app-bar-top: clamp(84px, 14vh, 124px); --app-bar-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+html.framed.inapp #root { top: var(--app-bar-top); bottom: var(--app-bar-bottom); }
 button { font-family: inherit; }
+/* a swipe that starts on a button or link scrolls the page; this also drops the double-tap zoom wait on taps */
+button, a, [role="button"], .flashcard, .card { touch-action: manipulation; }
 
 .console {
   max-width: 560px;
