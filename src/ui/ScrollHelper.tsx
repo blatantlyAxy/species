@@ -8,27 +8,30 @@ import { onScrollWatch, pageScroll, scrollBox, scrollRoom, scrollWatch } from '.
 
 type Show = 'down' | 'up' | null;
 
-function decide(): Show {
+function decide(onlyIfBroken: boolean): Show {
   const el = scrollBox();
   if (!el) return null;
   const broken = scrollWatch.deadSwipes + scrollWatch.deadWheels > 0;
   if (scrollWatch.gestureWorked && !broken) return null;
+  if (onlyIfBroken && !broken) return null;
   const r = scrollRoom(el);
   if (r.down > 24) return 'down';
   if (r.up > 24) return 'up';
   return null;
 }
 
-export function ScrollHelper() {
-  const [show, setShow] = useState<Show>(() => decide());
+/** quiet: on the play screen, where the arrow could cover a button's info mark, it shows only once a swipe has failed. */
+export function ScrollHelper(p: { quiet?: boolean }) {
+  const quiet = !!p.quiet;
+  const [show, setShow] = useState<Show>(() => decide(quiet));
   useEffect(() => {
-    const update = () => setShow(decide());
+    const update = () => setShow(decide(quiet));
     const off = onScrollWatch(update);
     update();
     // a safety net for layout changes nothing reports (fonts, images)
     const t = setInterval(update, 1500);
     return () => { off(); clearInterval(t); };
-  }, []);
+  }, [quiet]);
   if (!show) return null;
   return (
     <button type="button" className="btn scrollhelp" data-part="scrollhelp"

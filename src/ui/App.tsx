@@ -263,7 +263,7 @@ export function App() {
       {screen === 'guide' && <Guide onClose={() => setScreen(guideFrom)} closeLabel={guideFrom === 'play' ? 'Back to my life' : 'Back'} />}
       {screen === 'feedback' && <Feedback context={fbContext} onClose={() => setScreen(fbFrom)} />}
       {screen !== 'feedback' && !(screen === 'play' && run) && <VersionFooter onFeedback={openFeedback} />}
-      <ScrollHelper />
+      <ScrollHelper quiet={screen === 'play'} />
     </div>
   );
 }
