@@ -808,7 +808,7 @@ console.log('flash screens seen:', flashes);
 // v1.3: one screen per turn. The Status button, the goal pill, the sheets and their focus, the ⓘ hints, threat hints, Details.
 // These lives are seeded, so their dice are fixed and every check is the same on every run.
 {
-  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun } = await import('../src/engine');
+  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun, SPECIES } = await import('../src/engine');
   type Run = ReturnType<typeof startRun>['run'];
   const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
   // a young mouse in a calm turn: Forage, Rest and Travel are open, and the nest is greyed out until it is grown
@@ -881,12 +881,36 @@ console.log('flash screens seen:', flashes);
     // the deer's two-part goal stacks on two lines, so the top bar never cuts it off
     const lines = Array.from(document.querySelectorAll('.goalpill .gline')).map((e) => e.textContent);
     if (lines.join('|') !== 'Rank 3|Herd 7/8' || !q1('.goalpill.twoline')) throw new Error('deer goal pill wrong: ' + lines.join('|'));
-    // a tap on the goal opens the Status sheet, where the whole goal is
-    await click(q1('.goalpill')!);
-    if (!sheetOpen('status') || !q1('[data-sheet="status"] .goal')) throw new Error('the goal pill should open the Status sheet');
-    await closeSheet('status');
+    // a tap on the goal opens the Goal sheet (1.14): the whole goal, the stages with one marked as now, and what is in the way
+    await press(q1('.goalpill')!);
+    const g = q1('[role="dialog"][data-sheet="goal"] [data-panel="goal"]');
+    if (!g) throw new Error('the goal pill should open the Goal sheet');
+    if (!g.textContent!.includes(SPECIES.deer.goal)) throw new Error('the Goal sheet should state the whole goal');
+    if (g.querySelectorAll('.goalsteps li.now').length !== 1) throw new Error('the Goal sheet should mark one stage as now');
+    if (!g.querySelector('.goalblock, .goalnext')) throw new Error('the Goal sheet should say what is in the way, or what to do next');
+    await clickLabel('Close Goal');
+    if (sheetOpen()) throw new Error('the Goal sheet did not close');
+    if (document.activeElement !== q1('.goalpill')) throw new Error('closing the Goal sheet should hand focus back to the goal pill');
+    // the Status sheet keeps the goal line, with a way into the Goal sheet
+    await openSheet('status');
+    if (!q1('[data-sheet="status"] .goal')) throw new Error('the Status sheet keeps the goal line');
+    await click(q1('[data-sheet="status"] .goallink')!);
+    if (!sheetOpen('goal' as SheetId)) throw new Error('Goal details in the Status sheet should open the Goal sheet');
+    await clickLabel('Close Goal');
   }
   console.log('goal pill ok');
+
+  // the young (1.14): a mouse that nests gets a card with its pups on it, and the card waits for a tap
+  await resume({ ...calmMouse, age: 9, loc: 'clover_field', satiety: 90, energy: 90 });
+  await click(actionBtn('Find a mate and nest'));
+  {
+    const moment = q1('.flashcard [data-panel="young"]');
+    if (!moment) throw new Error('a birth should show the young on the card');
+    const pups = moment.querySelectorAll('.speciessprite.young').length;
+    if (pups < 1 || !moment.textContent!.includes('pups')) throw new Error('the birth card should draw the pups and say so');
+    if (q1('.flashcard .cardtimer')) throw new Error('a birth card waits for a tap');
+  }
+  console.log('young card ok');
 
   // each sheet opens from its button, takes focus, and closes by its close button or Esc, handing focus back
   await resume(mouse);

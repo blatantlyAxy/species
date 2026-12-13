@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { foodState, meterAlerts } from '../engine';
-import type { Action, MeterAlert, RunView } from '../engine';
+import { foodState, goalDetail, meterAlerts, SPECIES } from '../engine';
+import type { Action, MeterAlert, RunState, RunView } from '../engine';
 import { Minimap } from './Minimap';
 import { MeterIcon } from './pixel/Art';
 
@@ -166,5 +166,45 @@ export function ActionButtons(p: {
         );
       })}
     </>
+  );
+}
+
+const STEP_MARK = { done: '✓', now: '▶', later: '·' } as const;
+
+/**
+ * The Goal sheet (1.14): the whole goal, the stages on the way with what is done, and what is stopping you from
+ * the next stage right now, read from the live game state. Opened by the goal pill in the top bar.
+ */
+export function GoalPanel(p: { run: RunState }) {
+  const g = goalDetail(p.run);
+  const def = SPECIES[p.run.species];
+  return (
+    <div className="goalpanel" data-panel="goal">
+      <p className="goalwhole"><span aria-hidden="true">{def.emoji} </span>{g.goal}</p>
+      {g.steps.length > 0 && (
+        <ol className="goalsteps">
+          {g.steps.map((s) => (
+            <li key={s.label} className={s.state}>
+              <span className="gmark" aria-hidden="true">{STEP_MARK[s.state]}</span>
+              <span className="glabel">{s.label}{s.state === 'done' ? <span className="srhead"> (done)</span> : s.state === 'now' ? <span className="srhead"> (you are here)</span> : null}</span>
+              {s.note && <span className="gnote">{s.note}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {g.blockers.length > 0 && (
+        <div className={`goalblock ${g.outOfReach ? 'lost' : ''}`}>
+          <h3>{g.outOfReach ? 'Out of reach in this life' : 'What is stopping you now'}</h3>
+          <ul>{g.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+        </div>
+      )}
+      {g.next && (
+        <div className="goalnext">
+          <h3>{g.blockers.length ? 'Then' : 'Nothing is in the way'}</h3>
+          <p>{g.next}</p>
+        </div>
+      )}
+      {g.notes.length > 0 && <ul className="goalnotes">{g.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+    </div>
   );
 }
