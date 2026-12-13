@@ -22,8 +22,6 @@ export const NEST_ENERGY = 10;
 export const NURSE_ENERGY = 3;
 /** The cover a mouse needs to nest. */
 const NEST_COVER = 2;
-/** Food a tiger gives up each time it feeds its cubs. */
-export const TIGER_NURSE_FOOD = 8;
 const NPC_STR: Record<number, number> = { 1: 10, 2: 9, 3: 9, 4: 8 };
 
 // ---- 1.12: the five new species ----
@@ -34,8 +32,13 @@ export const HARE_NURSE_TURNS = 4;
 /** Moose: rut fights to win in one autumn, and each rival bull's Strength in turn. */
 export const RUT_NEED = 2;
 const RUT_STR = [9, 11];
-/** Tiger: places to mark before it can raise cubs. */
-export const TERRITORY_NEED = 3;
+/** Tiger: places it must mark as its territory before it can mate. 3 up to 1.13.2, 2 in 1.13.3 (birth place included). */
+export const TERRITORY_NEED = 1;
+/** Tiger: matings in its territory that win (1.13.3), and the turns before another tigress comes by. */
+export const MATE_NEED = 3;
+export const MATE_REST = 2;
+/** Tiger: the chance a tigress answers its call (1.13.3). A call with no answer costs 6 Energy and a turn's wait. */
+export const MATE_CHANCE = 0.45;
 /** Mayfly: the turn (completed turns) from which the swarm rises at dusk. */
 export const DUSK = 5;
 /** Dormouse: fat used per turn of the winter sleep, the least fat to lie down with, and the cover it sleeps in. */
@@ -45,7 +48,7 @@ const SLEEP_COVER = 3;
 /** Hunters and rivals that are not on the map: their events are not weighted by how many are present. */
 const AMBIENT = new Set(['rival', 'rival_tiger', 'swallow', 'trout']);
 /** Species that raise young in a nest or den, and how many litters the goal needs. */
-const LITTER_GOAL: Partial<Record<SpeciesId, number>> = { mouse: 2, hare: 1, tiger: 1 };
+const LITTER_GOAL: Partial<Record<SpeciesId, number>> = { mouse: 2, hare: 1 };
 /** Is this a hunter (no grazing, threats answered by standing ground)? */
 const isHunter = (sp: SpeciesId) => sp === 'wolf' || sp === 'tiger';
 /** Turns until the next spring begins. */
@@ -413,6 +416,7 @@ export function startRun(
   run.world = initWorld(() => rnd(run), birth, species);
   run.visibilityTier = visibilityFor(acc, species, run.stats, run.traits);
   say(run, `${SPECIES[species].name}, ${birth.lines[0].charAt(0).toLowerCase()}${birth.lines[0].slice(1)}`);
+  if (species === 'tiger') say(run, `Once grown, mark one place as your territory, then mate ${MATE_NEED} times there.`);
   const bornLines = run.last;
   run.last = [];
   const snap0 = snapOf(run);
@@ -900,7 +904,7 @@ export function getActions(run: RunState): Action[] {
     const n = run.nest!;
     acts.push({
       id: 'nurse', label: `Feed the ${young} (${n.turnsLeft} turn${n.turnsLeft === 1 ? '' : 's'} to go)`,
-      hint: `${n.pups} ${young}. Costs ${run.species === 'tiger' ? `${TIGER_NURSE_FOOD} Food and ` : ''}${NURSE_ENERGY} Energy.`,
+      hint: `${n.pups} ${young}. Costs ${NURSE_ENERGY} Energy.`,
       disabled: n.loc !== run.loc ? `Not with the ${young} · they are at ${LOCATIONS[n.loc].name}` : undefined,
     });
   };
@@ -923,25 +927,25 @@ export function getActions(run: RunState): Action[] {
     if (terr.length < TERRITORY_NEED || !terr.includes(run.loc)) {
       let why: string | undefined;
       if (terr.includes(run.loc)) why = 'Already yours';
-      else if (terr.length >= TERRITORY_NEED) why = `You hold ${TERRITORY_NEED} places`;
+      else if (terr.length >= TERRITORY_NEED) why = 'You already have a territory';
       else if (stage === 'juvenile') why = 'Not grown yet';
       else if (run.energy < 10) why = 'Too tired';
       acts.push({
-        id: 'mark', label: `Mark this place as yours (${terr.length}/${TERRITORY_NEED})`,
+        id: 'mark', label: 'Mark this place as your territory',
         hint: 'Scent and claw marks on the trees. Costs 6 Energy. Rival tigers may come to test you.', disabled: why,
       });
     }
-    if (run.nest) nurseBtn('cubs');
-    else if (run.litters < 1) {
+    if (run.litters < MATE_NEED) {
       let why: string | undefined;
       if (stage === 'juvenile') why = 'Not grown yet';
-      else if (terr.length < TERRITORY_NEED) why = `Mark ${TERRITORY_NEED - terr.length} more place${TERRITORY_NEED - terr.length === 1 ? '' : 's'} first`;
+      else if (terr.length < TERRITORY_NEED) why = 'Mark a territory first';
       else if (!terr.includes(run.loc)) why = 'Go to your territory';
+      else if (run.cooldown > 0) why = `No tigress near yet (${run.cooldown})`;
       else if (run.satiety < 50) why = 'Too hungry';
       else if (run.energy < 20) why = 'Too tired';
       acts.push({
-        id: 'den', label: 'Find a mate and make a den',
-        hint: `Needs ${TERRITORY_NEED} marked places, and you in one of them, with Food 50 and Energy 20. Cubs need feeding ${NEST_TURNS} times.`,
+        id: 'mate', label: `Find a tigress and mate (${run.litters}/${MATE_NEED})`,
+        hint: `Needs you in your territory, with Food 50 and Energy 20. A tigress answers a little under half the time. Mating costs ${NEST_ENERGY} Energy, and ${MATE_REST} turns pass before another comes by; an unanswered call costs 6 Energy.`,
         disabled: why,
       });
     }
@@ -1452,15 +1456,23 @@ function perform(run: RunState, id: string, target?: string) {
       (run.territory ??= []).push(run.loc);
       const n = run.territory.length;
       say(run, n >= TERRITORY_NEED
-        ? `You mark ${loc.name}. ${n} places are yours now: a territory. Energy -6.`
+        ? `You mark ${loc.name} as your territory. Call for tigresses here. Energy -6.`
         : `You mark ${loc.name} as yours (${n}/${TERRITORY_NEED}). Energy -6.`);
       break;
     }
-    case 'den': {
-      const cubs = clamp(2 + (run.satiety >= 75 ? 1 : 0) - (seasonOf(run) === 3 ? 1 : 0), 1, 4);
-      run.nest = { pups: cubs, turnsLeft: NEST_TURNS, loc: run.loc };
+    case 'mate': {
+      if (rnd(run) >= MATE_CHANCE) {
+        run.cooldown = 1;
+        energyCost(run, 6);
+        say(run, `You call and call at ${loc.name}, but no tigress answers. Energy -6.`);
+        break;
+      }
+      run.litters++;
+      run.cooldown = MATE_REST;
       energyCost(run, NEST_ENERGY);
-      say(run, `A tigress answers your call. In a den at ${loc.name}, ${cubs} cubs are born. Energy -${NEST_ENERGY}.`);
+      say(run, run.litters >= MATE_NEED
+        ? `A tigress answers your call at ${loc.name}. That is ${MATE_NEED} matings: your line will carry on here. Energy -${NEST_ENERGY}.`
+        : `A tigress answers your call at ${loc.name}, and you mate (${run.litters}/${MATE_NEED}). She moves on. Energy -${NEST_ENERGY}.`);
       break;
     }
     case 'rut': {
@@ -1548,7 +1560,7 @@ function perform(run: RunState, id: string, target?: string) {
         say(run, 'You leave the nest behind. The pups are lost.');
         run.nest = null;
       } else if (run.nest && run.nest.loc === run.loc) {
-        say(run, run.species === 'tiger' ? 'You leave the cubs hidden in the den.' : 'You leave the leverets lying still in the grass.');
+        say(run, 'You leave the leverets lying still in the grass.');
       }
       energyCost(run, 6 + moveExtra(run) + (run.species === 'moose' ? 2 : 0));
       run.loc = dest;
@@ -1583,15 +1595,12 @@ function perform(run: RunState, id: string, target?: string) {
       if (!run.nest) break;
       run.nest.turnsLeft--;
       energyCost(run, NURSE_ENERGY);
-      if (run.species === 'tiger') gainSatiety(run, -TIGER_NURSE_FOOD);
       if (run.nest.turnsLeft <= 0 && run.species !== 'mouse') {
         run.litters++;
-        say(run, run.species === 'tiger'
-          ? `The cubs are big enough to follow you. ${run.nest.pups} cub${run.nest.pups === 1 ? '' : 's'} will grow up in your territory.`
-          : `The leverets are weaned. ${run.nest.pups} young hare${run.nest.pups === 1 ? '' : 's'} lope off into the meadow.`);
+        say(run, `The leverets are weaned. ${run.nest.pups} young hare${run.nest.pups === 1 ? '' : 's'} lope off into the meadow.`);
         run.nest = null;
       } else if (run.species !== 'mouse') {
-        say(run, run.species === 'tiger' ? `You bring meat to the den. Food -${TIGER_NURSE_FOOD}, Energy -${NURSE_ENERGY}.` : `You slip back and feed the leverets. Energy -${NURSE_ENERGY}.`);
+        say(run, `You slip back and feed the leverets. Energy -${NURSE_ENERGY}.`);
       } else if (run.nest.turnsLeft <= 0) {
         run.litters++;
         say(run, `The litter is weaned. ${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'} scatter${run.nest.pups === 1 ? 's' : ''} into the grass. Energy -${NURSE_ENERGY}.`);
@@ -1638,8 +1647,8 @@ function checkWin(run: RunState) {
     run.ended = { type: 'win', cause: 'You are the pack alpha.' };
   } else if (run.species === 'hare' && run.litters >= 1 && run.age + 1 >= HARE_YEAR) {
     run.ended = { type: 'win', cause: 'A litter raised, and a full year lived.' };
-  } else if (run.species === 'tiger' && run.litters >= 1) {
-    run.ended = { type: 'win', cause: 'Your cubs grow up in your own territory.' };
+  } else if (run.species === 'tiger' && run.litters >= MATE_NEED) {
+    run.ended = { type: 'win', cause: `You held a territory and mated ${MATE_NEED} times in it.` };
   } else if (run.species === 'moose' && run.standing >= RUT_NEED) {
     run.ended = { type: 'win', cause: 'You won the autumn rut.' };
   }
@@ -1661,8 +1670,7 @@ export function progressOf(run: RunState): number {
     return clamp(0.5 * Math.min(1, run.litters + nestPart) + 0.5 * Math.min(1, (run.age + 1) / HARE_YEAR) - 0.05, 0, 0.95);
   }
   if (run.species === 'tiger') {
-    const nestPart = run.nest ? 0.4 * (1 - run.nest.turnsLeft / NEST_TURNS) : 0;
-    return clamp(0.5 * Math.min(1, (run.territory ?? []).length / TERRITORY_NEED) + nestPart, 0, 0.95);
+    return clamp(0.4 * Math.min(1, (run.territory ?? []).length / TERRITORY_NEED) + 0.6 * Math.min(1, run.litters / MATE_NEED), 0, 0.95);
   }
   if (run.species === 'moose') return clamp(run.standing / RUT_NEED, 0, 0.95);
   if (run.species === 'mayfly') {
@@ -1805,8 +1813,8 @@ export function getView(run: RunState): RunView {
   }
   if (run.species === 'tiger') {
     const t = (run.territory ?? []).length;
-    goalLine = `Territory ${t}/${TERRITORY_NEED} places marked. Cubs raised: ${run.litters}/1.`;
-    goalShort = `Territory ${t}/${TERRITORY_NEED} · Cubs ${run.litters}/1`;
+    goalLine = `Territory: ${t >= TERRITORY_NEED ? 'marked' : 'not yet'}. Matings: ${run.litters}/${MATE_NEED}.`;
+    goalShort = `Territory ${Math.min(t, TERRITORY_NEED)}/${TERRITORY_NEED} · Mated ${run.litters}/${MATE_NEED}`;
   }
   if (run.species === 'moose') {
     goalLine = `Rut wins this autumn: ${run.standing}/${RUT_NEED}. The rut is only in autumn.`;
@@ -1897,7 +1905,9 @@ export function normalizeRun(raw: any): RunState | null {
   if (typeof run.quietStreak !== 'number' || !Number.isInteger(run.quietStreak) || run.quietStreak < 0) run.quietStreak = 0;
   if (typeof run.gorges !== 'number' || !Number.isInteger(run.gorges) || run.gorges < 0) delete run.gorges;
   if (run.species === 'tiger') {
-    run.territory = Array.isArray(run.territory) ? [...new Set(run.territory.filter((id) => !!LOCATIONS[id]))].slice(0, TERRITORY_NEED) : [];
+    run.territory = Array.isArray(run.territory) ? [...new Set(run.territory.filter((id) => !!LOCATIONS[id]))].slice(0, 3) : [];
+    // 1.13.3: tigers mate instead of raising cubs; a den from an older save counts as one mating
+    if (run.nest) { run.litters = Math.min(MATE_NEED - 1, (run.litters ?? 0) + 1); run.nest = null; }
   } else delete run.territory;
   if (run.species === 'dormouse') run.fat = typeof run.fat === 'number' && run.fat >= 0 ? Math.min(100, Math.round(run.fat)) : 0;
   else delete run.fat;

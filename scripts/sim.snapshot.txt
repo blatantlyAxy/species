@@ -30,10 +30,10 @@ MOOSE  (300 lives)
   killers: {"wolf":18,"You collapsed from exhaustion.":5,"You froze.":1,"You starved.":7}
 
 TIGER  (300 lives)
-  win 35%  death 2%  old age 63%
-  first-life win rate (fresh account): 34%
-  avg turns 31.9  avg xp 290
-  killers: {"You collapsed from exhaustion.":2,"You starved.":3}
+  win 55%  death 3%  old age 42%
+  first-life win rate (fresh account): 52%
+  avg turns 28.0  avg xp 331
+  killers: {"You starved.":6,"You collapsed from exhaustion.":1,"You froze.":1}
 
 MAYFLY  (300 lives)
   win 65%  death 3%  old age 32%

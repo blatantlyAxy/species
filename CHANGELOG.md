@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.13.4 (13 Dec 2026)
+
+- **The Tiger marks one place as its territory, then mates three times there.** A tiger no longer starts with its birth place as territory; once grown, it marks any one place, and that is its territory. Finding a mate works as in 1.13.3: a tigress answers a little under half the time. The goal line, the first card and How to play say so. In 300 test lives the Tiger wins about 55% of the time, next to the Hare's 56%.
+
+## 1.13.3 (13 Dec 2026)
+
+- **The Tiger has a new goal: hold a territory, then mate three times in it.** Its birth place is still its own, and it now marks just one more place to hold a territory, in place of two. Then it calls for a mate there three times. A tigress answers a little under half the time: a mating costs 10 Energy and two turns pass before another comes by, and an unanswered call costs 6 Energy. Dens and cubs are gone; a den in a saved tiger life counts as one mating. The goal line, the first card and How to play say so. In 300 test lives the Tiger wins about 55% of the time (53% in 1.13.2), next to the Hare's 56%.
+
+## 1.13.2 (13 Dec 2026)
+
+- **A tiger's birth place is already its own.** It starts with 1 of its 3 territory places marked, so it marks two more before it can make a den. Before this, a tiger often had its territory only around turn 22 of 34 and grew old before raising cubs. The goal line, the first card and How to play say so. Its life length is unchanged. In 300 test lives the Tiger now wins about 53% of the time, up from 35%.
+
+## 1.13.1 (13 Dec 2026)
+
+- **The Amur Tiger is now just the Tiger**, on the species screen, unlock cards, Account and perks, the codex and the page description.
+
+## 1.13.0 (13 Dec 2026)
+
+- **The game is now called Mayfly.** The title screen, the page and tab title, the installed app's name, the version line, feedback and crash report emails, How to play and the privacy page all say Mayfly. The species inside the game, including the hidden mayfly, are unchanged, and play logs keep their old first line so the log server still reads them.
+
 ## 1.12.5 (12 Dec 2026)
 
 - **The hidden species stay hidden on the Account screen.** Account and perks listed the mayfly and the dormouse by name to a brand-new player. Until you find one, it now shows as "???: a hidden species, found by how you play", the same as on the species screen.

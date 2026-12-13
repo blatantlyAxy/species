@@ -40,7 +40,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'species', title: 'Species', items: [
     ['Hare', 'A fast grazer of the open meadow. Win by raising one litter of leverets and living a full year (24 turns). Hares have their young anywhere, even in the open, and the leverets lie hidden while you travel: come back to the place they were born to feed them 3 times. Lying flat in your form works best in winter, when your coat matches the snow, and worst in spring.'],
     ['Moose', 'The biggest browser in the forest, and slow: each move costs 2 more Energy, and it eats a lot. Win the autumn rut by beating two rival bulls (Strength 8, then 10) in one autumn; the count starts again each year. A moose can kick a lone wolf away, but every extra wolf makes that harder. At the river it can swim to escape (Stamina against the wolves\' speed).'],
-    ['Tiger', 'A lone hunter of the forest. Win by marking three places as your territory, then raising a litter of cubs in a den in one of them. Mark this place costs 6 Energy. Stalk deer uses Senses and Strength, and cover helps. Feeding the cubs costs 8 Food and 3 Energy each time. Rival tigers come to test a tiger with territory: give way and you lose a marked place.'],
+    ['Tiger', 'A lone hunter of the forest. Win by marking one place as your territory, then mating three times there. Marking costs 6 Energy. Calling for a mate needs Food 50 and Energy 20. A tigress answers a little under half the time: mating costs 10 Energy and two turns pass before another comes by, and an unanswered call costs 6 Energy. Stalk deer uses Senses and Strength, and cover helps. Rival tigers come to test a tiger with territory: give way and you lose a marked place.'],
     ['Mayfly (hidden)', 'One day of life, never eating. Morning, afternoon, dusk, then night. From dusk (turn 6) the swarm rises over the river: Dance in the swarm to find a mate (Mobility against 6), then lay your eggs on the water. Swallows and trout hunt the swarm. Resting gives back only half as much Energy.'],
     ['Dormouse (hidden)', 'A round, sleepy forager. Eat past full to store Fat. In autumn or winter, under thick cover, Curl up and hibernate: the sleep to spring burns 5 Fat a turn, and if your Fat runs out first you never wake. In thinner cover a fox may dig you out. Wake in spring to win.'],
   ] },
@@ -76,8 +76,8 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Offline', 'Once loaded, the game works without a connection. Add it to your home screen to play it like an app.'],
   ] },
   { id: 'credits', title: 'Credits', items: [
-    ['TierZoo', 'Species is built on the foundation laid by TierZoo, the YouTube series by Patrick "Patch" Lacey that explains evolution as if animals were players choosing builds in a game. The idea for this game comes from there. Find it at tierzoo.com.'],
-    ['Independent', 'Species is a fan-made game. It is not affiliated with or endorsed by TierZoo.'],
+    ['TierZoo', 'Mayfly is built on the foundation laid by TierZoo, the YouTube series by Patrick "Patch" Lacey that explains evolution as if animals were players choosing builds in a game. The idea for this game comes from there. Find it at tierzoo.com.'],
+    ['Independent', 'Mayfly is a fan-made game. It is not affiliated with or endorsed by TierZoo.'],
     ['Made by', 'Mayfly.'],
   ] },
 ];

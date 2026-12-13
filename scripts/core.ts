@@ -372,7 +372,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
 {
   const { GLYPHS, pixelTextWidth, pixelRuns } = await import('../src/ui/pixel/PixelText');
   for (const [ch, g] of Object.entries(GLYPHS)) if (g.length !== 35 || /[^.#]/.test(g)) fail(`glyph ${ch} should be 5x7`);
-  for (const t of ['Species', 'Choose a species', 'Settings', 'Codex', 'Account', 'How to play', 'Send feedback', 'Victory', 'A full life?']) {
+  for (const t of ['Mayfly', 'Species', 'Choose a species', 'Settings', 'Codex', 'Account', 'How to play', 'Send feedback', 'Victory', 'A full life?']) {
     for (const ch of t.toUpperCase()) if (ch !== ' ' && !(ch in GLYPHS)) fail(`the pixel font is missing "${ch}" for "${t}"`);
   }
   eq(pixelTextWidth('AB'), 11, 'two letters are 5 wide with a 1 pixel gap');
@@ -729,19 +729,26 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const thin = act({ ...autumn, fat: E.FAT_TO_SLEEP }, 'hibernate');
     if (thin.ended?.type !== 'death') fail('a sleeper whose fat runs out never wakes');
   }
-  // the tiger marks three places, then raises cubs in a den in one of them
+  // the tiger (1.13.4): marks one place as its territory, then mates three times there
   {
     let r = grown(life('tiger', 9));
-    r = { ...r, loc: 'deep_pines', satiety: 90, energy: 90 };
-    if (ok(r, 'den')) fail('no den before a territory');
+    if ((r.territory ?? []).length !== 0) fail('a tiger is born with no territory');
+    r = { ...r, satiety: 90, energy: 90, event: null };
+    if (ok(r, 'mate')) fail('no mating before a territory');
     r = act(r, 'mark');
-    if ((r.territory ?? []).length !== 1) fail('marking adds a place');
-    r = { ...r, event: null, territory: ['deep_pines', 'birch_edge', 'sheltered_glen'], satiety: 90, energy: 90 };
-    if (!ok(r, 'den')) fail('a tiger with three places can den in one');
-    if (ok({ ...r, loc: 'open_meadow' }, 'den')) fail('the den must be in the territory');
-    r = act(r, 'den');
-    for (let i = 0; i < 3 && !r.ended; i++) r = act({ ...r, event: null, satiety: 90, energy: 90 }, 'nurse');
-    if (r.ended?.type !== 'win') fail('weaned cubs win for a tiger: ' + JSON.stringify(r.ended) + ' ' + r.litters);
+    if ((r.territory ?? []).length !== 1) fail('marking makes a territory');
+    r = { ...r, event: null, satiety: 90, energy: 90, cooldown: 0 };
+    if (!ok(r, 'mate')) fail('a tiger in its territory can mate');
+    const away = LOC_IDS.find((id) => !(r.territory ?? []).includes(id))!;
+    if (ok({ ...r, loc: away }, 'mate')) fail('mating must be in the territory');
+    let calls = 0;
+    while (!r.ended && calls++ < 60) {
+      const before = r.litters;
+      r = act({ ...r, event: null, satiety: 90, energy: 90, hp: 50, cooldown: 0 }, 'mate');
+      if (!r.ended && r.litters > before && r.cooldown < 1) fail('a mating is followed by a wait');
+    }
+    if (r.ended?.type !== 'win' || r.litters !== 3) fail('three matings win for a tiger: ' + JSON.stringify(r.ended) + ' ' + r.litters);
+    if (calls < 4) fail('a tigress should not answer every call');
   }
   // the moose: the rut only in autumn, two wins in one autumn; it swims to escape wolves at the river
   {

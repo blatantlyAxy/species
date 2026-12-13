@@ -188,9 +188,10 @@ function goalState(run: RunState): string {
     parts.push(`litters ${run.litters}/2`);
     if (run.nest) parts.push(`nest at ${place(run.nest.loc)}: ${run.nest.pups} ${run.nest.pups === 1 ? 'pup' : 'pups'}, ${run.nest.turnsLeft} ${run.nest.turnsLeft === 1 ? 'turn' : 'turns'} to wean`);
     if (run.mateCall) parts.push('a mate is calling');
-  } else if (run.species === 'hare' || run.species === 'tiger') {
+  } else if (run.species === 'tiger') {
+    parts.push(`matings ${run.litters}/3`, `territory ${(run.territory ?? []).map(place).join(', ') || 'none'}`);
+  } else if (run.species === 'hare') {
     parts.push(`litters ${run.litters}/1`);
-    if (run.species === 'tiger') parts.push(`territory ${(run.territory ?? []).map(place).join(', ') || 'none'}`);
     if (run.nest) parts.push(`young at ${place(run.nest.loc)}: ${run.nest.pups}, ${run.nest.turnsLeft} ${run.nest.turnsLeft === 1 ? 'turn' : 'turns'} to wean`);
   } else if (run.species === 'moose') {
     parts.push(`rut wins ${run.standing}`);

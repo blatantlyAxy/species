@@ -5,7 +5,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 // after the first upload to either store.
 const config: CapacitorConfig = {
   appId: 'dev.startswithakshay.species',
-  appName: 'Species',
+  appName: 'Mayfly',
   webDir: 'dist',
   backgroundColor: '#14161f',
   ios: { contentInset: 'never' },
