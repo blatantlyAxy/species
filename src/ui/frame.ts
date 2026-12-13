@@ -46,12 +46,138 @@ export function markFramed(): void {
   const html = document.documentElement;
   html.classList.add('framed');
   if (params().has('inapp') || isInAppBrowser()) html.classList.add('inapp');
+  watchScrolling();
 }
 
 /** Back to the top of the page, for a new screen. Covers both the framed box and the page's own scroll. */
 export function scrollToTop(): void {
   const root = document.getElementById('root');
-  if (root) root.scrollTop = 0;
+  if (root) { markOwnScroll(); root.scrollTop = 0; }
   const page = document.scrollingElement;
   if (page) page.scrollTop = 0;
+}
+
+// 1.14.4: a Safari player on itch.io still could not scroll after 1.14.3, and the cause could not be seen from here.
+// In a frame the game now watches its own scrolling box: whether a swipe, wheel or key has ever moved it, and how many
+// swipes and wheel turns moved nothing although there was more to see. ScrollHelper (ScrollHelper.tsx) shows a small
+// arrow that pages the screen whenever there is more below and no gesture has moved it yet, and the play log and the
+// feedback note carry these counts (frameNote) so a report says what happened.
+
+export interface ScrollWatch {
+  /** A swipe, wheel or key moved the scrolling box at least once. */
+  gestureWorked: boolean;
+  /** Swipes that should have scrolled and did not. */
+  deadSwipes: number;
+  /** Wheel or trackpad turns that should have scrolled and did not. */
+  deadWheels: number;
+  /** Times the arrow was used. */
+  helperUsed: number;
+}
+
+export const scrollWatch: ScrollWatch = { gestureWorked: false, deadSwipes: 0, deadWheels: 0, helperUsed: 0 };
+const listeners = new Set<() => void>();
+let ownScrollUntil = 0;
+
+/** The next scroll events come from the game itself (a new screen, the arrow), not from the player. */
+export function markOwnScroll(ms = 700): void {
+  ownScrollUntil = Date.now() + ms;
+}
+
+export function onScrollWatch(f: () => void): () => void {
+  listeners.add(f);
+  return () => { listeners.delete(f); };
+}
+
+function changed(): void {
+  for (const f of Array.from(listeners)) f();
+}
+
+/** The framed scrolling box (#root), or null when the game is not in a frame. */
+export function scrollBox(): HTMLElement | null {
+  if (typeof document === 'undefined' || !document.documentElement.classList.contains('framed')) return null;
+  return document.getElementById('root');
+}
+
+/** How far the box can still go down and up, in pixels. */
+export function scrollRoom(el: HTMLElement): { down: number; up: number } {
+  return { down: Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop), up: Math.max(0, el.scrollTop) };
+}
+
+/** Pages the box by most of its height; dir 1 is down, -1 is up. */
+export function pageScroll(dir: 1 | -1): void {
+  const el = scrollBox();
+  if (!el) return;
+  scrollWatch.helperUsed += 1;
+  markOwnScroll(900);
+  const by = Math.max(80, Math.round(el.clientHeight * 0.75)) * dir;
+  const before = el.scrollTop;
+  try {
+    el.scrollBy({ top: by, behavior: 'smooth' });
+  } catch {
+    el.scrollTop = before + by;
+  }
+  // an engine that ignores smooth scrolling on an element still gets there
+  setTimeout(() => { if (el.scrollTop === before) el.scrollTop = before + by; changed(); }, 450);
+  changed();
+}
+
+/** Starts watching the framed box. Safe to call more than once; does nothing outside a frame. */
+export function watchScrolling(): void {
+  const el = scrollBox();
+  if (!el || el.dataset.watched) return;
+  el.dataset.watched = '1';
+  el.addEventListener('scroll', () => {
+    if (Date.now() > ownScrollUntil && !scrollWatch.gestureWorked) scrollWatch.gestureWorked = true;
+    changed();
+  }, { passive: true });
+  let startY = 0;
+  let startTop = 0;
+  let room = { down: 0, up: 0 };
+  el.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    if (!t) return;
+    startY = t.clientY;
+    startTop = el.scrollTop;
+    room = scrollRoom(el);
+  }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dy = startY - t.clientY; // positive: finger moved up, so the page should move down
+    const wanted = dy > 40 ? room.down : dy < -40 ? room.up : 0;
+    // momentum can still be running at touchend, so judge a moment later
+    setTimeout(() => {
+      if (wanted > 8 && el.scrollTop === startTop) { scrollWatch.deadSwipes += 1; changed(); }
+    }, 250);
+  }, { passive: true });
+  el.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) < 4) return;
+    const r = scrollRoom(el);
+    const wanted = e.deltaY > 0 ? r.down : r.up;
+    const top = el.scrollTop;
+    setTimeout(() => {
+      if (wanted > 8 && el.scrollTop === top) { scrollWatch.deadWheels += 1; changed(); }
+    }, 250);
+  }, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => changed());
+    ro.observe(el);
+    const watchChild = () => { const c = el.firstElementChild; if (c) ro.observe(c); };
+    watchChild();
+    if (typeof MutationObserver !== 'undefined') new MutationObserver(() => { watchChild(); changed(); }).observe(el, { childList: true });
+  }
+  window.addEventListener('resize', () => changed());
+}
+
+/** One line on how the game is shown and how scrolling went, for the play log and the feedback note. */
+export function frameNote(): string {
+  if (typeof document === 'undefined') return 'Frame: unknown';
+  const html = document.documentElement;
+  if (!html.classList.contains('framed')) return 'Frame: own page';
+  const el = document.getElementById('root');
+  const view = `${window.innerWidth}x${window.innerHeight}`;
+  const box = el ? `box ${el.clientHeight} of ${el.scrollHeight} tall at ${Math.round(el.scrollTop)}` : 'no box';
+  const w = scrollWatch;
+  return `Frame: ${html.classList.contains('inapp') ? 'app browser' : 'yes'}, view ${view}, ${box}, `
+    + `gesture scroll ${w.gestureWorked ? 'worked' : 'not seen'}, dead swipes ${w.deadSwipes}, dead wheel ${w.deadWheels}, arrow used ${w.helperUsed}`;
 }

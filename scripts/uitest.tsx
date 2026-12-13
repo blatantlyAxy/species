@@ -203,9 +203,15 @@ const exerciseMutations = async () => {
 
 await clickText('Send feedback');
 if (!document.body.textContent!.includes('Send feedback') || !document.querySelector('textarea')) throw new Error('feedback screen missing');
+// 1.14.4: Back and Send log sit in a bar at the top of the Feedback screen, and the main menu has Feedback at its top
+{
+  const bar = document.querySelector('[data-part="fbbar"]');
+  if (!bar || !bar.textContent!.includes('Back to the game') || !/Send log|No log yet/.test(bar.textContent!)) throw new Error('feedback top bar missing: ' + bar?.textContent);
+}
 await clickText('Bug');
 await clickText('Back to the game');
 if (!document.body.textContent!.includes('Live one life')) throw new Error('did not return to menu');
+if (!document.querySelector('.titlecard .feedbacktop')) throw new Error('the main menu should offer Feedback at its top');
 console.log('feedback ok');
 {
   const { CrashScreen, buildCrashReport } = await import('../src/ui/Support');
@@ -1212,6 +1218,79 @@ console.log('flash screens seen:', flashes);
       ];
       for (const [ua, want] of cases)
         if (isInAppBrowser(ua, 5) !== want) throw new Error(`isInAppBrowser should be ${want} for ${ua}`);
+    }
+    // 1.14.4: Back and Send log pinned to the top of the Feedback screen; the paging arrow fixed to the frame's edge
+    {
+      const fb = document.createElement('div');
+      fb.className = 'screen pad stack fbscreen';
+      const bar = document.createElement('div');
+      bar.className = 'stickytop';
+      fb.appendChild(bar);
+      const arrow = document.createElement('button');
+      arrow.className = 'btn scrollhelp';
+      document.body.append(fb, arrow);
+      if (cascaded(bar, 'position') !== 'sticky' || !['0', '0px'].includes(cascaded(bar, 'top')))
+        throw new Error(`the Feedback bar should stick to the top, got position ${cascaded(bar, 'position')} top ${cascaded(bar, 'top')}`);
+      if (cascaded(fb, 'overflow') === 'hidden') throw new Error('the Feedback screen hides its overflow, so its top bar cannot stick');
+      if (cascaded(arrow, 'position') !== 'fixed') throw new Error('the scroll arrow should be fixed to the frame, got ' + cascaded(arrow, 'position'));
+      fb.remove(); arrow.remove();
+    }
+    // 1.14.4: in a frame the game counts swipes that scrolled nothing, shows the arrow until a swipe has worked, and says so in the log line
+    {
+      const frame = await import('../src/ui/frame');
+      const { ScrollHelper } = await import('../src/ui/ScrollHelper');
+      if (frame.frameNote() !== 'Frame: own page') throw new Error('outside a frame the log should say own page, got ' + frame.frameNote());
+      document.documentElement.classList.add('framed');
+      const box = document.createElement('div');
+      box.id = 'root';
+      const real = document.getElementById('root')!;
+      real.id = 'root-real';
+      document.body.appendChild(box);
+      let top = 0;
+      Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 1500 });
+      Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 600 });
+      Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+      (box as any).scrollBy = ({ top: by }: { top: number }) => { top += by; };
+      frame.watchScrolling();
+      const holder = document.createElement('div');
+      document.body.appendChild(holder);
+      const r2 = createRoot(holder);
+      await act(async () => { r2.render(React.createElement(ScrollHelper)); });
+      const arrowBtn = () => holder.querySelector('[data-part="scrollhelp"]') as HTMLButtonElement | null;
+      if (!arrowBtn() || arrowBtn()!.getAttribute('aria-label') !== 'Scroll down') throw new Error('a long framed screen should show the down arrow');
+      await click(arrowBtn()!);
+      if (top !== 450 || frame.scrollWatch.helperUsed !== 1) throw new Error(`the arrow should page down by 3/4 of the box, got ${top}`);
+      // a scroll event the arrow caused is not a gesture, so the arrow stays
+      await act(async () => { box.dispatchEvent(new dom.window.Event('scroll')); });
+      if (frame.scrollWatch.gestureWorked || !arrowBtn()) throw new Error('the arrow\'s own scroll should not count as a working swipe');
+      top = 900;
+      await act(async () => { box.dispatchEvent(new dom.window.Event('scroll')); });
+      if (!arrowBtn() || arrowBtn()!.getAttribute('aria-label') !== 'Scroll up') throw new Error('at the bottom the arrow should point up');
+      // a swipe that moved nothing is counted and shows in the log line
+      top = 0;
+      const touch = (type: string, y: number) => {
+        const ev = new dom.window.Event(type) as any;
+        ev[type === 'touchend' ? 'changedTouches' : 'touches'] = [{ clientY: y }];
+        box.dispatchEvent(ev);
+      };
+      await act(async () => { await new Promise((r) => setTimeout(r, 950)); });
+      touch('touchstart', 500); touch('touchend', 300);
+      await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+      if (frame.scrollWatch.deadSwipes !== 1) throw new Error('a swipe that scrolled nothing should be counted, got ' + frame.scrollWatch.deadSwipes);
+      const note = frame.frameNote();
+      if (!note.includes('dead swipes 1') || !note.includes('box 600 of 1500') || !note.includes('arrow used 1')) throw new Error('frame note: ' + note);
+      // a real swipe hides the arrow, unless swipes have also failed (then it stays)
+      await act(async () => { box.dispatchEvent(new dom.window.Event('scroll')); });
+      if (!frame.scrollWatch.gestureWorked) throw new Error('a player scroll should count as a working gesture');
+      if (!arrowBtn()) throw new Error('after a dead swipe the arrow should stay even once a swipe works');
+      frame.scrollWatch.deadSwipes = 0;
+      await act(async () => { box.dispatchEvent(new dom.window.Event('scroll')); });
+      if (arrowBtn()) throw new Error('once swipes scroll the box the arrow should go');
+      await act(async () => { r2.unmount(); });
+      holder.remove(); box.remove();
+      real.id = 'root';
+      document.documentElement.classList.remove('framed');
+      Object.assign(frame.scrollWatch, { gestureWorked: false, deadSwipes: 0, deadWheels: 0, helperUsed: 0 });
     }
     css.remove();
   }
