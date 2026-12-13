@@ -6,10 +6,12 @@ import { initSound } from './ui/sound/audio';
 import { isNativeApp } from './ui/native';
 import { restoreSaves } from './ui/storage';
 import { showStageBadge } from './ui/stage';
+import { markFramed } from './ui/frame';
 import './ui/styles.css';
 
 initSound();
 showStageBadge();
+markFramed();
 
 // In the phone apps, saves lost by the web view are restored first; on the website this resolves at once.
 void restoreSaves().finally(() => {

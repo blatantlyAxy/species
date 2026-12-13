@@ -15,6 +15,7 @@ import { turnSounds } from './sound/turnSounds';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { PRIVACY_URL } from './native';
 import { TEST_OPEN_ALL } from './stage';
+import { scrollToTop } from './frame';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -173,6 +174,9 @@ export function App() {
       return (e as Error).message;
     }
   };
+
+  // 1.14.2: a new screen starts at its top, not where the last one was scrolled to
+  useEffect(() => { scrollToTop(); }, [screen]);
 
   // the play log's sealed detail needs the server's public key; fetch it once, quietly, and seal anything waiting
   useEffect(() => { void flushDetails(); }, []);

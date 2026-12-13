@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.2 (13 Dec 2026)
+
+- **Done and Back stay in reach on a phone.** On the Gene Points screen the Back and Done (or Be born) buttons now stay pinned to the bottom of the screen while the stats and mutations scroll under them. Before this, on a phone the buttons sat below the bottom edge, and inside the itch.io page, which does not let a game scroll, they could not be reached at all.
+- **The game scrolls itself inside the itch.io page.** When Mayfly runs in another page's frame, its own screens scroll, so any long screen (the species list, the end screen, How to play, Send feedback) can be scrolled to its last button. This also holds in the in-app browsers of apps such as Reddit on iPhone, which measure the screen differently from Safari. On its own site it scrolls as before.
+- **Each new screen opens at its top**, not partway down where the last screen was scrolled to.
+
 ## 1.14.1 (13 Dec 2026)
 
 - **A level-up on the end screen now shows as a full bar.** When a life lifted mastery or the account to a new level, the bar showed only the progress into the new level, so a Wolf life worth exactly 30 mastery (level 1 starts at 30) drew an empty bar. The bar now fills for the level you just finished, and a line under it says "Level 1 reached. 0 of 50 toward level 2." At the top mastery level it says that level is the highest.
