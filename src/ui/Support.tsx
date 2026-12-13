@@ -242,7 +242,11 @@ export function Feedback(p: { context: string; onClose: () => void }) {
           {log.busy ? 'Sending...' : log.life ? 'Send log' : 'No log yet'}
         </button>
         <div className="stickystatus">
-          {log.status ? log.statusLine : <span className="small dim">Send log sends your newest life's log with your note. What it holds is below.</span>}
+          {log.status ? log.statusLine : (
+            <span className="small dim">
+              {log.life ? "Send log sends your newest life's log with your note. What it holds is below." : 'Play a life and its log can be sent from here.'}
+            </span>
+          )}
         </div>
       </div>
       <PixelHeading text="Send feedback" />
