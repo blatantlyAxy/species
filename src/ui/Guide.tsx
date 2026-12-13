@@ -13,7 +13,8 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'turn', title: 'A turn', items: [
     ['Turn', 'Pick one action. The world then moves on: time passes, something may happen, and the next turn begins.'],
     ['The Play screen', 'Everything you need each turn fits on one screen. The top bar has Menu, where and when you are, your goal counter, the Status button and ?. Then the scene, the event, and the action buttons at the bottom. Details open in sheets when you ask for them.'],
-    ['Goal counter', 'Your progress in the top bar: Litters 1/2 for the mouse, Rank and Herd for the deer, Rank for the wolf, and each new species its own count. The full goal is in the Status sheet.'],
+    ['Goal counter', 'Your progress in the top bar: Litters 1/2 for the mouse, Rank and Herd for the deer, Rank for the wolf, and each new species its own count. Tap it for the Goal sheet: each stage of your goal, where you are, and what is stopping you from the next stage right now.'],
+    ['Your young', 'When your animal has young, the card shows them, and the end screen lists every litter you raised.'],
     ['Flashcard', 'The short card laid over the scene after you act: what happened in one line, and how Health, Food, Energy and your herd changed. Quiet results fade by themselves. A hurt, a threat, a death or a win waits for a tap, Enter or the Continue button. Details opens the Turn log.'],
     ['Action hints', 'On a calm turn, tap an action\'s ⓘ to read what it does in the line above the buttons. During a threat every button shows its odds or the stat it tests. A greyed-out action always says why.'],
     ['Sheets', 'Panels that open over the screen. Status opens from the Status button, Map from the small map in the scene, and Turn log from the Log button above the actions. The Turn log is newest first: the turn that just began, the result of your last action, then earlier turns. Esc or ✕ closes a sheet.'],

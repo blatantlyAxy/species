@@ -797,3 +797,99 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   }
   console.log('1.12.0 checks ok: 8 species in 3 groups, mayfly day, dormouse sleep, tiger territory, moose rut, hare leverets, unlocks, saves');
 }
+
+// ---- 1.14.0: the Goal sheet (stages and what is in the way), and the young ----
+{
+  const { SPECIES_ORDER } = await import('../src/engine/data');
+  const { goalDetail } = await import('../src/engine/goal');
+  const M = await import('../src/engine/meta');
+  const life = (sp: (typeof SPECIES_ORDER)[number], seed: number): RunState => {
+    const a = createAccount(); a.unlocked[sp] = true;
+    return startRun(a, sp, {}, [], rollBirth(sp, seed), seed).run;
+  };
+  // the action that moves the stage you are on forward, if there is one
+  const goalAction = (r: RunState): string | null => {
+    switch (r.species) {
+      case 'mouse': return r.litters >= 2 ? null : r.nest ? 'nurse' : 'breed';
+      case 'hare': return r.litters >= 1 ? null : r.nest ? 'nurse' : 'breed';
+      case 'tiger': return (r.territory ?? []).length ? 'mate' : 'mark';
+      case 'moose': return 'rut';
+      case 'mayfly': return r.mated ? 'lay' : 'swarm';
+      case 'dormouse': return 'hibernate';
+      case 'deer': return r.rank > 1 ? 'vie' : null;
+      case 'wolf': return 'challenge';
+    }
+    return null;
+  };
+  let checked = 0;
+  for (const sp of SPECIES_ORDER) {
+    for (let seed = 1; seed <= 30; seed++) {
+      let r = life(sp, seed);
+      for (let t = 0; t < 60 && !r.ended; t++) {
+        const g = goalDetail(r);
+        if (!g.goal) fail(`${sp}: no goal text`);
+        if (g.steps.filter((s) => s.state === 'now').length !== 1) fail(`${sp}: the Goal sheet should mark exactly one stage as now`);
+        const threat = r.event?.kind === 'threat';
+        if (threat && !g.blockers[0]?.includes('Deal with it first')) fail(`${sp}: a threat comes first on the Goal sheet`);
+        const id = goalAction(r);
+        const a = id ? getActions(r).find((x) => x.id === id) : undefined;
+        if (!threat && a) {
+          if (a.disabled && !g.blockers.length) fail(`${sp} turn ${r.age + 1}: ${id} is greyed (${a.disabled}) but the Goal sheet names nothing in the way`);
+          if (!a.disabled && g.blockers.length && !g.outOfReach && sp !== 'dormouse') fail(`${sp} turn ${r.age + 1}: ${id} can be done but the Goal sheet says: ${g.blockers.join(' | ')}`);
+          if (!a.disabled && !g.blockers.length && !g.next) fail(`${sp}: nothing in the way, so the Goal sheet should say what to do next`);
+          checked++;
+        }
+        // play on: the goal action when it can be done, else something sensible
+        const acts = getActions(r).filter((x) => !x.disabled);
+        const pick = acts.find((x) => x.id === id) ?? acts.find((x) => x.id === 'hide' || x.id === 'fight')
+          ?? (r.energy < 40 ? acts.find((x) => x.id === 'rest') : undefined)
+          ?? acts.find((x) => x.id === 'forage' || x.id === 'hunt_small' || x.id === 'stalk') ?? acts[0];
+        r = act(r, pick.id, pick.targets?.[0]?.id);
+      }
+      const end = goalDetail(r);
+      if (r.ended && (end.steps.length || !end.next)) fail(`${sp}: an ended life shows only how it ended`);
+    }
+  }
+  if (checked < 500) fail('too few Goal sheet checks: ' + checked);
+  // a dormouse in autumn with too little fat to reach spring is warned, though the button is open
+  {
+    const d = life('dormouse', 3);
+    const autumn = ((12 - d.startOffset) % 24 + 24) % 24 + 1;
+    const g = goalDetail({ ...d, age: autumn, loc: 'deep_pines', fat: 25, event: null });
+    if (!g.blockers.some((b) => b.includes('would not wake'))) fail('a thin dormouse in autumn is told it would not wake');
+  }
+  // a deer whose herd is under 6 is told plainly that this life cannot reach the goal
+  {
+    const g = goalDetail({ ...life('deer', 2), age: 8, rank: 1, herd: 5, event: null });
+    if (!g.outOfReach) fail('a deer with 5 in the herd cannot reach the goal');
+  }
+
+  // the young: born and weaned on the card, kept for the end screen
+  {
+    let r = { ...life('mouse', 4), age: 8, loc: 'clover_field', satiety: 90, energy: 90, event: null, world: { ...life('mouse', 4).world, preds: [] } } as RunState;
+    r = act(r, 'breed');
+    if (r.report?.young?.moment !== 'born' || r.report.young.kind !== 'pups' || r.report.young.count !== r.nest?.pups) fail('the birth card shows the pups');
+    eq(r.young?.length, 1, 'one litter recorded');
+    for (let i = 0; i < 3 && r.nest; i++) r = act({ ...r, event: null, satiety: 90, energy: 90 }, 'nurse');
+    if (r.report?.young?.moment !== 'weaned') fail('the weaning card shows the young');
+    if (r.young?.[0].raised !== r.report?.young?.count) fail('weaned pups counted as raised');
+    if (act({ ...r, event: null }, 'rest').report?.young) fail('an ordinary turn has no young on its card');
+    const done = M.finishRun(createAccount(), { ...r, ended: { type: 'win', cause: 'test' } }).report;
+    eq(done.young?.length, 1, 'the end screen gets the litters');
+    // old saves and bad records load cleanly
+    const back = normalizeRun(JSON.parse(JSON.stringify({ ...r, young: [{ kind: 'pups', born: 3, place: 'x', turn: 2 }, null, { born: 'many' }], youngNote: { x: 1 } })));
+    eq(back?.young?.length, 1, 'bad young records dropped on load');
+    if (back && 'youngNote' in back) fail('the card note is never saved');
+  }
+  {
+    // a tiger's cubs, 2 to 4, without touching the dice
+    let t = { ...life('tiger', 6), age: 9, territory: ['deep_pines'], loc: 'deep_pines', satiety: 90, energy: 90, cooldown: 0, event: null } as RunState;
+    let born = 0;
+    for (let i = 0; i < 12 && t.litters < 3 && !t.ended; i++) {
+      t = act({ ...t, event: null, satiety: 90, energy: 90, cooldown: 0, world: { ...t.world, preds: [] } }, 'mate');
+      if (t.report?.young) { born++; const c = t.report.young.count; if (c < 2 || c > 4 || t.report.young.kind !== 'cubs') fail('a tiger litter is 2 to 4 cubs'); }
+    }
+    if (born !== (t.young?.length ?? 0) || born !== t.litters) fail('each mating records one litter of cubs');
+  }
+  console.log(`1.14.0 checks ok: Goal sheet agrees with the actions (${checked} turns), young on the card and the end screen, saves`);
+}
