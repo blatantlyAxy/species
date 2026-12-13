@@ -220,6 +220,7 @@ console.log('feedback ok');
   console.log('crash screen ok');
 }
 let flashes = 0;
+let levelUpBars = 0;
 for (const species of ['Field Mouse', 'Deer']) {
   await clickText('Begin');
   if (species === 'Field Mouse') {
@@ -294,9 +295,25 @@ for (const species of ['Field Mouse', 'Deer']) {
     if (!document.body.textContent!.includes(w)) throw new Error('debrief missing: ' + w);
   }
   if (!/Sir Squeak lived \d+ turn/.test(document.body.textContent!)) throw new Error('the debrief should say how long the named animal lived');
+  {
+    // 1.14.1: Time survived names the same turns as the lived line, and a level-up bar is drawn full with a note
+    const lived = /Sir Squeak lived (\d+) turn/.exec(document.body.textContent!)![1];
+    if (!new RegExp(`Time survived \\(${lived} turns?\\)`).test(document.body.textContent!)) throw new Error('Time survived should name the turns lived');
+    for (const row of Array.from(document.querySelectorAll('.gainrow'))) {
+      const note = row.querySelector('.gainnote');
+      const up = /▲ \d/.test(row.querySelector('.row')!.textContent!.replace(/\(\+.*$/, ''));
+      if (up !== !!note) throw new Error('a level-up bar needs its note, and only a level-up: ' + row.textContent);
+      if (!note) continue;
+      levelUpBars++;
+      const w = (sel: string) => parseFloat((row.querySelector(sel) as HTMLElement).style.width);
+      if (Math.abs(w('.gainbase') + w('.gainadd') - 100) > 0.5) throw new Error('a level-up bar should be full: ' + row.textContent);
+      if (!/Level \d+ reached\./.test(note.textContent!)) throw new Error('the level-up note should say the level reached');
+    }
+  }
   console.log(species, 'finished after', steps, 'clicks;', document.querySelector('h2')?.textContent);
   await clickText('Main menu');
 }
+console.log('level-up bars checked:', levelUpBars);
 await clickText('Codex'); console.log('codex ok'); await clickText('Back');
 await clickText('Account');
 {
@@ -577,6 +594,27 @@ console.log('flash screens seen:', flashes);
   await clickText('Your legacy');
   if (q1('[data-panel="hidden-find"]') || !has('Time survived')) throw new Error('the celebration plays only the first time');
   console.log('hidden species celebration ok');
+}
+
+// 1.14.1: a Wolf life of exactly 30 turns lands on mastery level 1 (30); the bar is full and says so
+{
+  const { createAccount, openAllSpecies, rollBirth, startRun } = await import('../src/engine');
+  const base = openAllSpecies(createAccount());
+  const acc = { ...base, mastery: { ...base.mastery, wolf: 0 }, tutorial: { ...base.tutorial, coached: true }, hiddenFound: { ...(base.hiddenFound ?? {}), mayfly: true, dormouse: true } };
+  const r = startRun(acc, 'wolf', {}, [], rollBirth('wolf', 7), 12, 'Kestrel').run;
+  r.ended = { type: 'old_age', cause: 'You lived a full life.' };
+  r.age = 30; r.turnsTaken = 30; r.rests = 5;
+  await remount({ species_account_v1: JSON.stringify(acc), species_run_v1: JSON.stringify(r) });
+  await clickText('See how your last life ended');
+  await clickText('Your legacy');
+  if (document.querySelector('.flash')) await clickText('Continue');
+  const row = Array.from(document.querySelectorAll('.gainrow')).find((g) => g.textContent!.includes('Wolf mastery'));
+  if (!row) throw new Error('the wolf mastery bar should show');
+  const w = (sel: string) => parseFloat((row.querySelector(sel) as HTMLElement).style.width);
+  if (Math.abs(w('.gainbase') + w('.gainadd') - 100) > 0.5 || w('.gainadd') < 99) throw new Error('30 mastery from 0 should fill the level 1 bar: ' + w('.gainbase') + '+' + w('.gainadd'));
+  if (!row.querySelector('.gainnote')?.textContent!.includes('Level 1 reached. 0 of 50 toward level 2.')) throw new Error('the note should say level 1 reached: ' + row.textContent);
+  if (!has('Time survived (30 turns)') || !has('Kestrel lived 30 turns')) throw new Error('Time survived should name the 30 turns');
+  console.log('mastery level-up bar ok');
 }
 
 // unlock flash: seed an account that has already won as a deer, so the next finished life unlocks the wolf

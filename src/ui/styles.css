@@ -335,6 +335,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .arrow.down { color: var(--bad); font-weight: bold; }
 .arrow.same { color: var(--dim); }
 .gainrow { display: grid; gap: 4px; }
+.gainnote { color: var(--ink); opacity: 0.85; }
 .gaintrack { position: relative; height: 14px; background: #0c0e15; border: 2px solid #0c0e15; border-radius: 3px; overflow: hidden;
   background-image: repeating-linear-gradient(90deg, transparent 0 7px, #0c0e15 7px 8px); }
 .gainbase { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: 0.55; }
