@@ -448,14 +448,15 @@ function push(life: LifeLog, entry: string, after: RunState) {
 }
 
 /** One turn was played (or tried). Never throws: the log must not break the game. */
-export function logTurn(account: Account, before: RunState, after: RunState, actionId: string, target?: string): void {
+export function logTurn(account: Account, before: RunState, after: RunState, actionId: string, target?: string, shown?: string): void {
   try {
     const s = readStore();
     const life = currentLife(s, account, before);
     push(life, turnStory(before, after, actionId, { target }), after);
     writeStore(s);
     const tapped = takeTaps();
-    queueDetail(life.id, [turnEntry(before, after, actionId, { target }), ...(tapped ? [tapped] : [])].join('\n'));
+    // shown: whether the turn came up as a card or as a line in the feed (1.15)
+    queueDetail(life.id, [turnEntry(before, after, actionId, { target }), ...(shown ? [shown] : []), ...(tapped ? [tapped] : [])].join('\n'));
   } catch { /* ignore */ }
 }
 

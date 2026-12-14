@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.15.0 (14 Dec 2026)
+
+- **Fewer cards to tap through.** A routine turn no longer brings up a card. What you did, what changed and anything small that happened go in a short log under the scene: the last three lines, the newest brightest. The Health, Food and Energy bars show the change as a small +/- that fades. A card still comes, and waits for you, for a threat, a hurt, young born or weaned, and the end of a life.
+- **Fast-forward runs until something needs you.** ⏩ Rest a while and Forage a while used to stop at any event, so most runs ended after a turn or two. They now keep going through small events (a scent on the wind, mist, a storm, a find of seeds, a far-off howl) and list them in the log. They stop for a predator, a mate, a carcass or windfall worth a look, a hurt, or a meter running low. In your first three lives they also stop for an event you have never met. A run that ends at its goal shows its summary briefly and goes by itself; an interrupted one still waits.
+- **Full text the first time, one line after.** The first time you meet an event, its line says NEW and carries the whole description. After that it is a short line; tap any line to read all of it. The event box over the scene now shows only events that ask something of you. Every event you have met, with its text, is in a new **Field guide** at the bottom of the Turn log, kept on your device.
+- **Unlock hints.** The species screen has a **Show unlock hints** button while any species is locked. It shows, on each locked species, what opens it (for example "Win as a mouse" for the hare, and clues for the two hidden ones). For now it is free; it is the one step a later version can tie to an optional ad.
+- A card for Health lost to hunger or cold now says why ("You are starving. -2 Health.") in place of the routine "Time passes" line.
+- How to play describes the log feed, the field guide and the new fast-forward stops. A new first-time tip explains the log.
+- Player logs say for each turn whether it was shown as a card or a log line.
+
 ## 1.14.4 (13 Dec 2026)
 
 - **A scroll arrow for when swiping does nothing.** A player in Safari still could not scroll inside the itch.io page after 1.14.3. Inside the itch.io page a small round arrow now sits on the right edge, halfway down, whenever a screen runs past the bottom: tap it to page down, and at the end it points up. The first swipe, wheel or key that scrolls the screen hides it for the session, so players whose scrolling works see it at most once. It stays if a swipe ever scrolls nothing. During a life it appears only after a swipe has failed, so it never sits over the action buttons otherwise.

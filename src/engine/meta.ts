@@ -1,4 +1,4 @@
-import { LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SPECIES, TIER2_USES, TRAITS, levelForXp } from './data';
+import { EVENTS, LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SPECIES, TIER2_USES, TRAITS, levelForXp } from './data';
 import { GORGES_FOR_DORMOUSE, progressOf, stageOf } from './run';
 import { coachingFor } from './tutorial';
 import type {
@@ -35,11 +35,11 @@ export function createAccount(): Account {
   };
 }
 
-export const TIP_IDS: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season', 'shortcut', 'nest'];
+export const TIP_IDS: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season', 'shortcut', 'nest', 'feed'];
 
 export function createTutorial(): TutorialState {
   return {
-    introSeen: false, tipsOff: false, coached: false,
+    introSeen: false, tipsOff: false, coached: false, eventsSeen: {}, unlockHints: false,
     tipsSeen: Object.fromEntries(TIP_IDS.map((t) => [t, false])) as Record<TipId, boolean>,
   };
 }
@@ -111,8 +111,22 @@ export function normalizeAccount(raw: any): Account {
       tipsOff: typeof saved?.tipsOff === 'boolean' ? saved.tipsOff : t.tipsOff,
       coached: typeof saved?.coached === 'boolean' ? saved.coached : t.coached,
       tipsSeen: flags(t.tipsSeen, saved?.tipsSeen),
+      eventsSeen: seenEvents(saved?.eventsSeen),
+      unlockHints: saved?.unlockHints === true,
     },
   };
+}
+
+const EVENT_IDS = new Set(EVENTS.map((e) => e.id));
+
+/** Keep only known event ids, each with a short string of text. */
+function seenEvents(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (EVENT_IDS.has(k) && typeof v === 'string') out[k] = v.slice(0, 400);
+  }
+  return out;
 }
 
 export function masteryLevel(xp: number): number {

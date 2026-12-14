@@ -1109,12 +1109,25 @@ function repeatOf(run: RunState, a: Action): Action['repeat'] | undefined {
   const verb = a.id === 'rest' ? 'Rest' : a.id === 'hunt_small' ? 'Hunt' : run.species === 'deer' ? 'Graze' : 'Forage';
   return {
     label: repeatLabel(run, a.id),
-    hint: `${verb} turn after turn until ${METER_NAME[meter]} is back to about ${WHILE_TARGET}. Stops early if anything happens.`
+    hint: `${verb} turn after turn until ${METER_NAME[meter]} is back to about ${WHILE_TARGET}. Stops when something needs you.`
       + (both ? ` ${METER_NAME[meter]} comes first: it would cost Health sooner.` : ''),
   };
 }
 
-export type WhileStop = 'reached' | 'threat' | 'event' | 'hurt' | 'warning' | 'loss' | 'stalled' | 'ended' | 'limit' | 'unavailable' | 'grown';
+export type WhileStop = 'reached' | 'threat' | 'event' | 'new' | 'hurt' | 'warning' | 'loss' | 'stalled' | 'ended' | 'limit' | 'unavailable' | 'grown';
+
+/**
+ * Does this event need the player? A threat or a mate is a choice; a carcass is a new meal to take; a windfall is
+ * worth stopping a rest for (a forage already eats it). Anything else (weather, a scent, a small find, mist, a quiet
+ * turn) is routine: it shows as a line in the log and never stops the shortcut. Since 1.15.
+ */
+export function needsPlayer(ev: ActiveEvent | null | undefined, actionId?: string): boolean {
+  if (!ev) return false;
+  if (ev.kind === 'threat' || ev.kind === 'social') return true;
+  if (ev.id === 'carcass') return true;
+  if (ev.kind === 'windfall' && !ev.id.startsWith('find_')) return actionId !== 'forage';
+  return false;
+}
 
 export interface WhileResult {
   /** The run after the last turn. */
@@ -1135,11 +1148,13 @@ const WARN_PHRASE: Record<string, string> = {
 
 /**
  * Repeat Rest, Forage, Graze or Hunt small prey, turn after turn, until the meter it fills is back to about
- * WHILE_TARGET. Each turn is an ordinary turn. It stops early for anything new: a threat or any other event, lost
- * Health, a herd-mate or pup lost, another meter dropping into a warning, or no progress two turns running.
+ * WHILE_TARGET. Each turn is an ordinary turn. It stops early for anything that needs you (see needsPlayer): a
+ * threat, a mate, a windfall; and for lost Health, a herd-mate or pup lost, another meter dropping into a warning, or
+ * no progress two turns running. Routine events play through (1.15; before, any event stopped it). With `seen`, an
+ * event the player has never met also stops it, once, so its full text can be read.
  * A threat is never answered for you: it stops on the turn the threat appears and the choice is yours.
  */
-export function actWhile(run0: RunState, actionId: string): WhileResult {
+export function actWhile(run0: RunState, actionId: string, seen?: (eventId: string) => boolean): WhileResult {
   const meter = REPEAT_METER[actionId] ?? 'energy';
   const steps: RunState[] = [];
   let run = run0;
@@ -1164,13 +1179,14 @@ export function actWhile(run0: RunState, actionId: string): WhileResult {
     if (run.species === 'mouse' && stageOf(prev) === 'juvenile' && stageOf(run) !== 'juvenile' && !run.nest) {
       return done('grown', `Stopped early: you are grown. Mice nest only under cover. ${nestAdvice(run)}`);
     }
-    if (ev && ev.kind !== 'quiet') return done('event', `Stopped early: ${ev.name}.`);
+    if (needsPlayer(ev, actionId)) return done('event', `Stopped early: ${ev!.name}.`);
     if (run.hp < prev.hp) {
       const cause = (run.report?.envHits ?? []).map((h) => h.chip).join(', ');
       return done('hurt', `Stopped early: you lost Health${cause ? ` (${cause})` : ''}.`);
     }
     if (run.herd < prev.herd) return done('loss', 'Stopped early: a herd-mate was lost.');
     if (prev.nest && (!run.nest || run.nest.pups < prev.nest.pups)) return done('loss', 'Stopped early: a pup was lost.');
+    if (ev && seen && !seen(ev.id)) return done('new', `Stopped early: something new, ${ev.name}.`);
     if (run[meter] >= WHILE_TARGET) return done('reached', `${name} is back to ${Math.round(run[meter])}.`);
     const now = level(run);
     for (const m of ['hp', 'hunger', 'energy', 'safety']) {
