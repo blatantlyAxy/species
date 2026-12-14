@@ -508,7 +508,10 @@ console.log('flash screens seen:', flashes);
   if (savedAccount().tutorial?.tipsSeen?.first_turn !== true) throw new Error('seen flag not saved');
 
   // calm turns go in the feed with no card (1.15); the first card that does come is held until you tap it, and explains itself
-  for (let i = 0; i < 60 && !q1('.flashcard') && !has('Your legacy'); i++) await click(liveActions()[0]);
+  // (2.0: a tap that keeps going ends on its own summary card, which is not that card; Enter goes on from it)
+  for (let i = 0; i < 60 && !q1('.flashcard:not(.ffcard)') && !has('Your legacy'); i++) {
+    if (q1('.ffcard')) await key('Enter'); else await click(liveActions()[0]);
+  }
   if (!q1('.flashcard') || !has('This is what just happened. Tap to go on.')) throw new Error('flashcard tip missing');
   await wait(1400);
   if (!q1('.flashcard')) throw new Error('the first card must wait for a tap');
@@ -1088,7 +1091,7 @@ console.log('flash screens seen:', flashes);
     const forage = view.actions.find((a) => a.id === 'forage')!;
     const breed = view.actions.find((a) => a.id === 'breed')!;
     await click(info(rest.label));
-    if (info(rest.label).getAttribute('aria-pressed') !== 'true' || dockHint() !== `${rest.label}: ${rest.hint}`) throw new Error('ⓘ should show the hint above the actions: ' + dockHint());
+    if (info(rest.label).getAttribute('aria-pressed') !== 'true' || dockHint() !== `${rest.label}: ${rest.hint} ${rest.repeat!.hint}`) throw new Error('ⓘ should show the hint above the actions: ' + dockHint());
     await click(info(forage.label));
     if (info(rest.label).getAttribute('aria-pressed') !== 'false' || !dockHint().startsWith(`${forage.label}: ${forage.hint}`)) throw new Error('another ⓘ should swap the hint');
     await click(info(forage.label));
@@ -1117,44 +1120,54 @@ console.log('flash screens seen:', flashes);
   }
   console.log('action hints ok');
 
-  // 1.8: ⏩ rests (or eats) turn after turn until the meter is back to about 60, then one card says what happened
+  // 2.0: one tap of Rest keeps going turn after turn until Energy is back to about 60, then one card says what happened
   {
-    const tired: Run = { ...mouse, energy: 20, satiety: 90, safety: 90 };
+    // a start that plays at least two turns (a windfall or a threat on the first turn makes it an ordinary turn)
+    const energy = 15;
+    const rng = Array.from({ length: 40 }, (_, k) => mouse.rng + k).find((x) => actWhile({ ...mouse, rng: x, energy, satiety: 90, safety: 90 }, 'rest').steps.length >= 3) ?? mouse.rng;
+    const tired: Run = { ...mouse, rng, energy, satiety: 90, safety: 90 };
     const expect = actWhile(tired, 'rest');
     const n = expect.steps.length;
-    if (n < 1) throw new Error('a tired mouse should be able to rest a while');
+    if (n < 2) throw new Error('a tired mouse should rest for more than one turn from one tap: ' + expect.why);
     await resume(tired);
-    const ff = () => q1('[data-panel="actions"] button.ffbtn[aria-label="Rest a while"]') as HTMLButtonElement | null;
-    if (!ff()) throw new Error('Rest should have a ⏩ when Energy is low');
-    if (q1('[data-panel="actions"] button.ffbtn[aria-label="Forage a while"]')) throw new Error('no ⏩ on Forage when Food is already above 60');
+    if (q1('[data-panel="actions"] button.ffbtn')) throw new Error('there is no separate ⏩ button any more');
+    const rest = () => actionBtn('Rest') as HTMLButtonElement;
     // reduced motion: straight to the summary
-    await click(ff()!);
+    await click(rest());
     const card = () => q1('.flashcard.ffcard');
-    if (!card()) throw new Error('the shortcut should end on its summary card');
+    if (!card()) throw new Error('one tap of Rest should play on and end on its summary card');
     const cut = !['reached', 'limit', 'ended'].includes(expect.stop);
-    const title = cut ? `⚠ Interrupted after ${n} turn${n === 1 ? '' : 's'}` : `⏩ ${n} turn${n === 1 ? '' : 's'} passed`;
+    const title = cut ? `⚠ Interrupted after ${n} turns` : `⏩ ${n} turns passed`;
     if (!card()!.textContent!.includes(title)) throw new Error('the summary should count the turns: ' + card()!.textContent);
-    if (cut !== card()!.classList.contains('ffcut') || cut !== !!q1('.ffflash')) throw new Error('a cut-short shortcut should flash and say so loudly');
-    if (!card()!.textContent!.includes(`Energy 20 to ${Math.round(expect.run.energy)}`)) throw new Error('the summary should say how Energy changed: ' + card()!.textContent);
+    if (cut !== card()!.classList.contains('ffcut') || cut !== !!q1('.ffflash')) throw new Error('a cut-short repeat should flash and say so loudly');
+    if (!card()!.textContent!.includes(`Energy ${energy} to ${Math.round(expect.run.energy)}`)) throw new Error('the summary should say how Energy changed: ' + card()!.textContent);
     if (!card()!.textContent!.includes(expect.why.replace(/^Stopped early: /, ''))) throw new Error('the summary should say why it stopped: ' + expect.why);
-    if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.run.turnsTaken) throw new Error('the shortcut should save every turn it played');
+    if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.run.turnsTaken) throw new Error('the repeat should save every turn it played');
     await key('Enter');
     if (card() || turnNo() !== getView(expect.run).turn) throw new Error('Enter should close the summary on the new turn');
-    // with motion: a sun or moon crosses the sky and a badge counts the turns; Enter skips to the summary
+    // with motion: a sun or moon crosses the sky, a badge counts the turns, and Pause is on screen
     g.__reduceMotion = false;
     await resume(tired);
-    await click(ff()!);
+    await click(rest());
     if (!q1('.ffsky .fforb') || !q1('.ffsky .ffbit') || !q1('.ffbadge')!.textContent!.includes(`Turn 1 of ${n}`)) throw new Error('fast forward should show the sky sweep and a turn badge');
     if (turnNo() !== getView(tired).turn || card()) throw new Error('fast forward starts on the turn you were on, with no card yet');
-    if (!dockHint().includes('Rest a while')) throw new Error('the dock should say what is playing');
-    if (n > 1) {
-      await wait(1560);
-      if (!q1('.ffbadge')!.textContent!.includes(`Turn 2 of ${n}`) || turnNo() !== getView(tired).turn + 1) throw new Error('each turn should go by in turn');
-    }
+    if (!dockHint().includes('Resting')) throw new Error('the dock should say what is playing: ' + dockHint());
+    const pause = () => q1('[data-panel="actions"] .ffpause') as HTMLButtonElement | null;
+    if (!pause()) throw new Error('Pause should be on screen while it plays');
+    await wait(900);
+    if (!q1('.ffbadge')!.textContent!.includes(`Turn 2 of ${n}`) || turnNo() !== getView(tired).turn + 1) throw new Error('each turn should go by in turn');
     await key('Enter');
     if (!card() || q1('.ffsky')) throw new Error('Enter should skip to the summary');
     await key('Enter');
     if (card()) throw new Error('a second Enter closes the summary');
+    // Pause: the turn going by finishes, and the turns after it never happen
+    await resume(tired);
+    await click(rest());
+    await click(pause()!);
+    if (!card() || !card()!.textContent!.includes('⏸ Paused after 1 turn') || q1('.ffsky')) throw new Error('Pause should stop after the turn going by: ' + card()?.textContent);
+    if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.steps[0].turnsTaken) throw new Error('a paused repeat keeps only the turns played');
+    await key('Enter');
+    if (card() || turnNo() !== getView(expect.steps[0]).turn || !actionBtn('Rest')) throw new Error('after a pause the next turn is ready to play');
     g.__reduceMotion = true;
   }
   console.log('fast forward ok');

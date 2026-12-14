@@ -609,14 +609,9 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .playshell .actions .dockcell.hasinfo > .btn { padding-right: 32px; }
 @media (max-width: 380px) { .playshell .actions.grid2 .btn { font-size: 12.5px; padding: 8px; } .playshell .actions .dockcell.hasinfo > .btn { padding-right: 30px; } }
 
-/* ---- the "a while" shortcut (1.8): a ⏩ beside the ⓘ, then turns going by in fast forward ---- */
-.ffbtn { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 28px; height: 28px; padding: 0;
-  border: 2px solid var(--bezel-hi); border-radius: 6px; background: #0f111a; color: var(--accent); font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
-.dockcell.hasinfo > .ffbtn { right: 32px; }
-.ffbtn:hover, .ffbtn:focus-visible { border-color: var(--accent); outline: none; }
-.playshell .actions .dockcell.hasrepeat > .btn { padding-right: 36px; }
-.playshell .actions .dockcell.hasrepeat.hasinfo > .btn { padding-right: 62px; }
-@media (max-width: 380px) { .playshell .actions .dockcell.hasrepeat.hasinfo > .btn { padding-right: 58px; } }
+/* ---- one tap keeps going (2.0; the "a while" shortcut since 1.8): turns go by in fast forward, with Pause ---- */
+.ffctl { display: flex; align-items: center; gap: 10px; }
+.ffctl .btn { flex: 1; }
 
 /* time going by: each turn the sun (or the moon) rises from behind the hills, climbs and sets, slowly, while the light
    warms at dawn and dusk; wind streaks past carrying snow, leaves, petals, seeds or dust */

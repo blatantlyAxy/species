@@ -1249,10 +1249,10 @@ function FastForwardSky(p: { turn: number; biome: string; season: string }) {
   );
 }
 
-/** The shortcut being played: the run before it, what it did, and how far the playback has got (-1 = not yet the first turn). */
-interface FastForward { from: RunState; res: WhileResult; label: string; i: number; done: boolean }
+/** The repeat being played: the run before it, what it did, and how far the playback has got (-1 = not yet the first turn). */
+interface FastForward { from: RunState; res: WhileResult; id: string; label: string; i: number; done: boolean }
 
-const FF_STEP_MS = 1500; // each skipped turn is one slow rise and set of the sun or moon
+const FF_STEP_MS = 850; // each turn going by is one rise and set of the sun or moon (2.0: quicker, was 1.5 s)
 const FF_SUMMARY_MS = 1800; // a shortcut that got there shows its summary this long, then goes on (1.15)
 /** Under this many lives, a shortcut stops once at each event never met before. */
 const NEW_PLAYER_LIVES = 3;
@@ -1273,7 +1273,7 @@ function ffChanges(ff: FastForward): string {
 }
 
 /** Did the shortcut stop for something, rather than because it got there or the life ended? */
-const ffCutShort = (ff: FastForward) => !ff.res.run.ended && !['reached', 'limit', 'ended'].includes(ff.res.stop);
+const ffCutShort = (ff: FastForward) => !ff.res.run.ended && !['reached', 'limit', 'ended', 'paused'].includes(ff.res.stop);
 
 /** gold for a win, red for danger (a threat, a hurt, a loss, a death), amber for any other early stop, plain otherwise */
 function ffTone(ff: FastForward): 'gold' | 'bad' | 'warn' | 'plain' {
@@ -1293,7 +1293,7 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
   return (
     <div className={`flashcard ffcard ${tone} ${cut ? 'ffcut' : ''}`} role={cut ? 'alert' : 'status'} aria-live={cut ? 'assertive' : 'polite'}
       onClick={p.onDismiss} data-panel="result">
-      <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : `⏩ ${turns} passed`}</div>
+      <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : ff.res.stop === 'paused' ? `⏸ Paused after ${turns}` : `⏩ ${turns} passed`}</div>
       {cut && <div className={`ffwhy ${tone}`}>{ff.res.why.replace(/^Stopped early: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
       {!cut && <div className="ffwhy">{ff.res.why}</div>}
@@ -1351,7 +1351,7 @@ function Play(p: {
   // sounds for the new turn, played once its result card has gone
   const nextSounds = useRef<ReturnType<typeof turnSounds>['next']>([]);
 
-  // the "a while" shortcut as it plays, turn by turn, then its summary card
+  // one tap that keeps going (2.0), as it plays, turn by turn, then its summary card
   const [ff, setFf] = useState<FastForward | null>(null);
   // how the shortcut's last turn sounds (the meal, a hurt, a death), played as its summary card lands
   const ffEnd = useRef<ReturnType<typeof turnSounds>['now']>([]);
@@ -1396,38 +1396,73 @@ function Play(p: {
     p.onRun(after);
   }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen]);
 
-  /** Rest, forage, graze or hunt turn after turn. Every turn is played and saved at once; the screen then plays them back. */
+  // the turns of the repeat already put in the feed, and the events known as they went in
+  const ffFed = useRef<{ n: number; known: Record<string, string> }>({ n: 0, known: {} });
+
+  /**
+   * One tap of Rest, Forage, Graze, Hunt or Nurse keeps going turn after turn (2.0). Every turn is played and saved at
+   * once; the screen then plays them back, and Pause keeps only the turns already shown. When it would only be one
+   * turn, it is an ordinary turn.
+   */
   const startWhile = useCallback((a: Action) => {
     if (!a.repeat || a.disabled || run.ended) return;
+    // a new player's repeat also stops, once, at an event they have never met, so its text can be read
+    const res = actWhile(run, a.id, p.account.lives < NEW_PLAYER_LIVES ? (e) => !!eventsSeen[e] : undefined);
+    if (res.steps.length <= 1) { doAct(a.id); return; }
     if (activeTip) onTipSeen(activeTip);
     setPicking(null);
     setSheet(null);
     setAbout(null);
     setHeld(null);
-    // a new player's shortcut also stops, once, at an event they have never met, so its text can be read
-    const res = actWhile(run, a.id, p.account.lives < NEW_PLAYER_LIVES ? (e) => !!eventsSeen[e] : undefined);
-    if (!res.steps.length) return;
-    logShortcut(p.account, run, a.id, a.repeat.label, res);
-    setFeed((f) => {
-      const known = { ...eventsSeen };
-      let out = f;
-      for (const st of res.steps) {
-        out = pushFeed(out, feedFor(st, (e) => !!known[e]));
-        if (st.event) known[st.event.id] = st.event.text;
-      }
-      return out;
-    });
-    onEventsSeen(eventsMet(res.steps));
+    ffFed.current = { n: 0, known: { ...eventsSeen } };
     const instant = prefersReducedMotion();
-    setFf({ from: run, res, label: a.repeat.label, i: instant ? res.steps.length - 1 : -1, done: instant });
+    setFf({ from: run, res, id: a.id, label: a.repeat.label, i: instant ? res.steps.length - 1 : -1, done: instant });
     // what the last turn brought (a predator's cry, a windfall) sounds once the summary has gone
     const lastSounds = turnSounds(res.steps[res.steps.length - 2] ?? run, res.run);
     ffEnd.current = lastSounds.now;
     nextSounds.current = lastSounds.next;
     p.onRun(res.run);
-  }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen]);
+  }, [run, p, activeTip, onTipSeen, eventsSeen, doAct]);
 
   const skipFf = useCallback(() => setFf((f) => (f && !f.done ? { ...f, i: f.res.steps.length - 1, done: true } : f)), []);
+
+  /** Pause: the turn going by now finishes, and the repeat stops there. The turns after it never happen. */
+  const pauseFf = useCallback(() => {
+    if (!ff || ff.done) return;
+    const all = ff.res.steps;
+    const keep = Math.min(all.length, ff.i + 2);
+    if (keep >= all.length) { skipFf(); return; }
+    const steps = all.slice(0, keep);
+    const last = steps[steps.length - 1];
+    const res: WhileResult = { ...ff.res, steps, run: last, stop: 'paused', why: 'You paused. Tap an action to carry on.' };
+    const sounds = turnSounds(steps[steps.length - 2] ?? ff.from, last);
+    ffEnd.current = sounds.now;
+    nextSounds.current = sounds.next;
+    setFf({ ...ff, res, i: steps.length - 1, done: true });
+    p.onRun(last);
+  }, [ff, p, skipFf]);
+
+  // the feed fills turn by turn as the repeat plays; when it is done, the turns played go in the log
+  useEffect(() => {
+    if (!ff) return;
+    const upto = ff.done ? ff.res.steps.length : ff.i + 1;
+    const fed = ffFed.current;
+    if (upto <= fed.n) return;
+    const add = ff.res.steps.slice(fed.n, upto);
+    setFeed((f) => {
+      let out = f;
+      for (const st of add) {
+        out = pushFeed(out, feedFor(st, (e) => !!fed.known[e]));
+        if (st.event) fed.known[st.event.id] = st.event.text;
+      }
+      return out;
+    });
+    fed.n = upto;
+    if (ff.done) {
+      logShortcut(p.account, ff.from, ff.id, ff.label, ff.res);
+      onEventsSeen(eventsMet(ff.res.steps));
+    }
+  }, [ff, p.account, onEventsSeen]);
 
   const dismissFf = useCallback(() => {
     setAcked(run.turnsTaken);
@@ -1470,8 +1505,9 @@ function Play(p: {
   const choose = useCallback((a: Action) => {
     if (a.disabled) return;
     if (a.targets) setPicking(a);
+    else if (a.repeat) startWhile(a);
     else doAct(a.id);
-  }, [doAct]);
+  }, [doAct, startWhile]);
 
   /** Fade the card away. The scene and the bars show the new turn as the card leaves. */
   const dismiss = useCallback((instant = false) => {
@@ -1537,9 +1573,10 @@ function Play(p: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (ff && !sheet) {
-        // while the shortcut plays, Enter, Space or Esc skips to its end; on the summary they go on
+        // while the repeat plays, Esc or P pauses it and Enter or Space skips to its end; on the summary they go on
         const onControl = e.target instanceof window.Element && !!e.target.closest('button, a, input, select, textarea');
         if ((e.key === 'Enter' || e.key === ' ') && onControl) return;
+        if (!ff.done && (e.key === 'Escape' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); pauseFf(); return; }
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
           e.preventDefault();
           if (ff.done) dismissFf(); else skipFf();
@@ -1564,7 +1601,7 @@ function Play(p: {
           const calm = !hold && !run.ended && run.event?.kind !== 'threat';
           const a = view.actions[Number(e.key) - 1];
           dismiss(true);
-          if (calm && a && !a.disabled && !a.targets) setTimeout(() => doAct(a.id), 0);
+          if (calm && a && !a.disabled && !a.targets) setTimeout(() => choose(a), 0);
         }
         return;
       }
@@ -1582,7 +1619,7 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf]);
+  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf]);
 
   // the first-play tour (1.16): once, on a calm screen with nothing else open
   const [tour, setTour] = useState<TourStep[] | null>(null);
@@ -1608,8 +1645,13 @@ function Play(p: {
   let dockClass = 'actions';
   if (ff && !ff.done) {
     dockClass += ' hascard';
-    head = <span>⏩ {ff.label}…</span>;
-    body = <button className="btn center wide" onClick={skipFf}>Skip to the end</button>;
+    head = <span>⏩ {ff.label}, turn after turn…</span>;
+    body = (
+      <div className="ffctl">
+        <button className="btn center wide ffpause" onClick={pauseFf}>⏸ Pause</button>
+        <button type="button" className="linkbtn" onClick={skipFf}>Skip to the end</button>
+      </div>
+    );
   } else if (ff) {
     dockClass += ' hascard';
     body = <button className="btn center wide primary" autoFocus onClick={dismissFf}>Continue</button>;
@@ -1653,7 +1695,7 @@ function Play(p: {
   } else {
     if (!p.account.settings.actionList) dockClass += ' grid2';
     head = hintLine(view.actions, about, threat);
-    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} onRepeat={startWhile} />;
+    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} />;
   }
 
   return (
