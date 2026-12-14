@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1 (14 Dec 2026)
+
+- **Hidden species stay hidden.** Their unlock hints no longer name them or spell out how to find them. The mayfly's hint is now "No rest for the wicked." and the dormouse's is "Gluttony is a sin, but it's a satisfying one."
+- **How to play** names a hidden species only once you have found it: its Species entry, the mayfly's 10-turn life and the Unlocking species line wait until then.
+- **The hawk's unlock hint** names mice and hares, the animals that meet the most hawks.
+- Each live release is now also uploaded to the itch.io page by itself.
+
 ## 2.0.0 (14 Dec 2026)
 
 The first big release since Mayfly went public: everything from 1.14.4 to 1.18.0, as played on the test copy, with nothing else changed.
