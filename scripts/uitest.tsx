@@ -290,6 +290,9 @@ for (const species of ['Field Mouse', 'Deer']) {
     const sceneHun = q1('[data-panel="scene-bars"] .scenebar.food[role="meter"]');
     if (!sceneHun || !/^\d+$/.test(sceneHun.getAttribute('aria-valuenow') ?? '')) throw new Error('bad Food bar on the scene');
     if (!sceneHun.classList.contains('fed') || !q1('[data-panel="scene-bars"] [data-icon="food"]')) throw new Error('a fed animal should have a green Food bar and a full acorn');
+    // 2.1.0: Energy and Safety are always on the scene too (Adam's note)
+    const labels = Array.from(document.querySelectorAll('[data-panel="scene-bars"] .scenebar[role="meter"]')).map((b) => b.getAttribute('aria-label'));
+    if (labels.join(',') !== 'Health,Food,Energy,Safety') throw new Error('the scene shows Health, Food, Energy and Safety: ' + labels.join(','));
     await openSheet('status');
     const hun = document.querySelector('[data-sheet="status"] .bar.food .num')?.textContent ?? '';
     if (hun !== `${sceneHun.getAttribute('aria-valuenow')}/100`) throw new Error('bad Food bar in the Status sheet: ' + hun);

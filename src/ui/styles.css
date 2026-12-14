@@ -524,11 +524,16 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
    (which would make the stage and the sky grow each other); the stage is at least as tall as the picture */
 .scenestage > .pixelwrap.fill { position: absolute; left: 0; right: 0; bottom: 0; }
 .scene.haspixel > .scenestage { min-height: calc(100cqw * 64 / 160); }
-.scenestage > .sprites { flex: none; height: 84px; margin: 0 0 26px; }
-.scenebars { position: absolute; left: 4px; right: 4px; bottom: 3px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; z-index: 1; }
+.scenestage > .sprites { flex: none; height: 84px; margin: 0 0 46px; }
+.scenebars { position: absolute; left: 4px; right: 4px; bottom: 3px; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; z-index: 1; }
 .scenebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; padding: 2px 6px;
   border-radius: 4px; background: rgba(12, 14, 21, 0.78); font-size: 10px; font-weight: bold; letter-spacing: 0.04em; text-transform: uppercase; }
 .scenebar.hp { color: var(--hp); }
+.scenebar.en { color: var(--en); } .scenebar.safe { color: var(--safe); }
+.scenebar.en.warn, .scenebar.safe.warn { color: var(--warn); }
+.scenebar.en.bad, .scenebar.safe.bad { color: var(--bad); }
+.scenebar.en.bad .sbfill, .scenebar.safe.bad .sbfill { animation: alertpulse 0.8s steps(2) infinite; }
+.scenebar.warn .sbnum, .scenebar.bad .sbnum { color: currentColor; }
 .sbtrack { height: 6px; border-radius: 2px; background: #0c0e15; overflow: hidden; }
 .sbfill { display: block; height: 100%; background: currentColor; transition: width 0.25s steps(8); }
 .sbnum { color: var(--ink); min-width: 2ch; text-align: right; }
@@ -671,7 +676,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .ffcard .ffwhy.warn { color: var(--warn); }
 .ffcard .ffwhy.bad { color: #ff9c9c; }
 @media (prefers-reduced-motion: reduce) {
-  .turnroll, .bar.food.starving .fill, .scenebar.food.starving .sbfill, .ffflash, .ffcard.ffcut { animation: none; }
+  .turnroll, .bar.food.starving .fill, .scenebar.food.starving .sbfill, .scenebar.en.bad .sbfill, .scenebar.safe.bad .sbfill, .ffflash, .ffcard.ffcut { animation: none; }
 }
 
 /* ---- hidden species found (1.5): a full-screen moment between the end of a life and its results ---- */
