@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0 (14 Dec 2026)
+
+The first big release since Mayfly went public: everything from 1.14.4 to 1.18.0, as played on the test copy, with nothing else changed.
+
+- **The Hawk**, the first animal that flies (1.18.0).
+- **One tap keeps going** for every animal, with **⏸ Pause** on screen, and **Nurse until weaned** as an option of its own (1.17.0, 1.17.1).
+- **A first-play tour**, **smoother motion**, and **anonymous play counts** with Google Analytics 4 on the website (1.16.0).
+- **Fewer text boxes**: cards only for moments that need you, a log under the scene, short lines for things you have met before, and unlock hints on locked species (1.15.0).
+- **A scroll arrow** inside the itch.io page for when swiping does nothing (1.14.4).
+
 ## 1.18.0 (14 Dec 2026)
 
 - **A new species: the Hawk, the first animal that flies.** It unlocks when your codex's Hawk entry is full (spot, hide from and escape hawks as a mouse, hare or dormouse). A save whose Hawk entry is already full gets it straight away.
