@@ -12,7 +12,7 @@ export const RULES_VERSION = 2;
 /** Places (nodes). Paths are listed once in PATHS below; each place's neighbours are derived from them. */
 const PLACES: Omit<Location, 'adj'>[] = [
   { id: 'open_meadow', name: 'Open Meadow', biome: 'meadow', food: 5, cover: 1, x: 34, y: 50,
-    blurb: 'Wide grass under an open sky. Plenty to eat, nowhere to hide.' },
+    blurb: 'Plenty to eat, nowhere to hide.' },
   { id: 'clover_field', name: 'Clover Field', biome: 'meadow', food: 7, cover: 2, x: 56, y: 74,
     blurb: 'Thick clover and seed heads as far as you can see.' },
   { id: 'birch_edge', name: 'Birch Edge', biome: 'forest', food: 4, cover: 3, x: 58, y: 42,
@@ -98,7 +98,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     maxAge: 30, adultAt: 5, elderAt: 24,
     drain: { satiety: 7, energy: 4 }, turnsPerDay: 1,
     spawn: { birch_edge: 3, deep_pines: 3, open_meadow: 1, windy_ridge: 1 },
-    startGp: 3, unlockText: 'Fill the Wolf entry in your codex, or win a life as a deer.', group: 'predator',
+    startGp: 3, unlockText: 'Gain familiarity with wolves, or win as a deer.', group: 'predator',
   },
   // ---- 1.12: five more ----
   hare: {
@@ -110,18 +110,18 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     maxAge: 32, adultAt: 5, elderAt: 26,
     drain: { satiety: 5, energy: 4 }, turnsPerDay: 1,
     spawn: { open_meadow: 3, clover_field: 2, shallow_ford: 1, windy_ridge: 1 },
-    startGp: 3, unlockText: 'Win a life as a mouse.', group: 'regular',
+    startGp: 3, unlockText: 'Win as a mouse.', group: 'regular',
   },
   moose: {
     id: 'moose', name: 'Moose', emoji: '🫎', role: 'Big browser',
-    goal: 'Win the autumn rut: beat two rival bulls in one autumn.',
+    goal: 'Win the autumn rut: beat two rivals in one autumn.',
     difficulty: 1.4,
     baseStats: { mobility: 5, strength: 9, health: 8, stamina: 7, intelligence: 3, senses: 5 },
     caps: { mobility: 7, strength: 11, health: 10, stamina: 9, intelligence: 5, senses: 7 },
     maxAge: 34, adultAt: 6, elderAt: 28,
     drain: { satiety: 7, energy: 4 }, turnsPerDay: 1,
     spawn: { reed_bank: 3, shallow_ford: 2, birch_edge: 2, deep_pines: 1 },
-    startGp: 3, unlockText: 'Reach Deer mastery level 2.', group: 'regular',
+    startGp: 3, unlockText: '', group: 'regular',
   },
   tiger: {
     id: 'tiger', name: 'Tiger', emoji: '🐅', role: 'Lone predator',
@@ -132,7 +132,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     maxAge: 34, adultAt: 6, elderAt: 28,
     drain: { satiety: 8, energy: 4 }, turnsPerDay: 1,
     spawn: { deep_pines: 3, birch_edge: 2, sheltered_glen: 1 },
-    startGp: 3, unlockText: 'Win a life as a wolf.', group: 'predator',
+    startGp: 3, unlockText: 'Win as a wolf.', group: 'predator',
   },
   mayfly: {
     id: 'mayfly', name: 'Mayfly', emoji: '🪰', role: 'One day',
@@ -166,7 +166,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     maxAge: 30, adultAt: 5, elderAt: 24,
     drain: { satiety: 6, energy: 4 }, turnsPerDay: 1,
     spawn: { windy_ridge: 2, birch_edge: 2, deep_pines: 1, open_meadow: 1, sheltered_glen: 1 },
-    startGp: 3, unlockText: 'Fill the Hawk entry in your codex.', group: 'predator',
+    startGp: 3, unlockText: 'Gain familiarity with hawks.', group: 'predator',
   },
 };
 
@@ -195,7 +195,7 @@ export const TRAITS: Record<TraitId, { id: TraitId; name: string; stat: string; 
   },
   keen_nose: {
     id: 'keen_nose', name: 'Keen Nose', stat: 'Senses',
-    benefit: 'Catch threats early: +1 on your first response, and a wider view of nearby danger',
+    benefit: 'Spot threats early, and see danger further off',
     price: 'Costs extra Energy each turn',
     tier2: 'Awakened: +2 on your first response', unit: 'early warnings',
   },
@@ -285,7 +285,7 @@ export const EVENTS: EventDef[] = [
     text: 'Something low and russet is slinking through the cover at {loc}. A fox.' },
   // 1.11: a wolf pack is a danger to a mouse too, rarer than the hunters that live on mice
   { id: 'wolf_mouse', name: 'Wolves Passing Through', kind: 'threat', pred: 'wolf', weight: 1, species: ['mouse'],
-    text: 'A wolf pack trots through {loc}, noses low. They would snap up a mouse without breaking stride.' },
+    text: 'A wolf pack trots through {loc}. They would snap up a mouse without stopping.' },
   { id: 'wolf_pack_deer', name: 'Wolves Near the Herd', kind: 'threat', pred: 'wolf', weight: 10, species: ['deer'],
     biomes: ['meadow', 'forest', 'highlands'],
     text: 'The herd goes still. A wolf pack has your scent at {loc}.' },
@@ -352,19 +352,19 @@ export const EVENTS: EventDef[] = [
   { id: 'cold_snap', name: 'Cold Snap', kind: 'weather', effect: 'cold', weight: 3, seasons: [2, 3],
     text: 'A hard cold sweeps across {loc}.' },
   { id: 'rain_storm', name: 'Rain Storm', kind: 'weather', effect: 'rain', weight: 3, seasons: [0, 1, 2],
-    text: 'Rain hammers {loc}. Tracks wash away and everyone keeps their head down.' },
+    text: 'Rain hammers {loc}. Tracks wash away, and everyone lies low.' },
   { id: 'sickness', name: 'Sickness', kind: 'hazard', effect: 'sick', weight: 1.5, seasons: [1, 2],
     text: 'A sickness is moving through the animals around {loc}.' },
   // Social / sight
   { id: 'mate_call', name: 'A Mate Calls', kind: 'social', effect: 'mate', weight: 3, species: ['mouse'],
     seasons: [0, 1, 2], minAge: 5,
-    text: 'A mate is squeaking from the grass near {loc}.' },
+    text: 'Mate squeaks nearby.' },
   { id: 'hare_box', name: 'Boxing Hares', kind: 'social', effect: 'mate', weight: 3, species: ['hare'],
     seasons: [0, 1], minAge: 5,
-    text: 'Hares are boxing in the grass at {loc}. It is the breeding season, and one of them is looking your way.' },
+    text: 'Hares are boxing at {loc}. Breeding season: one looks your way.' },
   { id: 'sky_dance', name: 'A Sky Dance', kind: 'social', effect: 'mate', weight: 3, species: ['hawk'],
     seasons: [0, 1], minAge: 5,
-    text: 'A hawk is wheeling and calling high over {loc}, then folding its wings and dropping. A sky dance: it is looking for a mate.' },
+    text: 'A hawk is wheeling, soaring, and dropping back down. A sky dance: it is looking for a mate.' },
   { id: 'witness_hunt', name: 'A Distant Hunt', kind: 'sight', effect: 'witness', weight: 2.5, species: ['mouse', 'deer', 'hare', 'moose'],
     biomes: ['meadow', 'forest'],
     text: 'Far off across {loc} you watch a hunt play out.' },

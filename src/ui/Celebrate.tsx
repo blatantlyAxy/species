@@ -10,13 +10,13 @@ import { playSfx } from './sound/audio';
 const HIDDEN: Record<HiddenId, { title: string; how: (name: string) => string; more: string }> = {
   mayfly: {
     title: 'The Mayfly',
-    how: (name) => `${name} lived a whole life without resting once. Something with no time to rest has noticed.`,
-    more: 'A mayfly lives a single day. You can play one now: it is waiting on the species screen.',
+    how: (name) => `${name} never rested once. Your restlessness yields rewards. Something with no time to rest stirs in the margins of the codex.`,
+    more: 'A mayfly lives a single day. It awaits you on the species screen.',
   },
   dormouse: {
     title: 'The Dormouse',
-    how: (name) => `${name} kept eating long after it was full. Something round and sleepy has noticed.`,
-    more: 'A dormouse eats until it is plump, then sleeps the winter away. You can play one now: it is waiting on the species screen.',
+    how: (name) => `${name} kept eating long after it was full. Your gluttony yields rewards. Something round stirs in the margins of the codex.`,
+    more: 'A dormouse eats until it is plump, then sleeps the winter away. It awaits you on the species screen.',
   },
 };
 

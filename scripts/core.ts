@@ -167,7 +167,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   const lostByTurn: number[][] = [];
   for (let i = 0; i < 3; i++) { const s = step(drained(r)); lostByTurn.push(s.lost); r = s.next; }
   eq([lostByTurn, r.exhaustion], [[[1], [2], [3]], 3], 'three turns on empty cost 1, then 2, then 3 Health');
-  if (!r.history.some((l) => l.includes('running on empty'))) fail('the log says why Health is falling');
+  if (!r.history.some((l) => l.includes('turns without rest') || l.includes('Out of Energy'))) fail('the log says why Health is falling');
   const restedUp = step(drained(r), 'rest');
   eq([restedUp.lost, restedUp.next.exhaustion], [[], 0], 'Rest clears exhaustion, and the next turn begins with Energy');
   // getting Energy back any other way also ends the streak
@@ -585,9 +585,9 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     let grownLine = '';
     for (let i = 0; i < 12 && !grownLine && !r.ended; i++) {
       r = act({ ...r, loc: 'open_meadow' as const, event: null, hp: 99, satiety: 90, energy: 90 }, 'rest');
-      grownLine = (r.report?.arrival ?? []).find((l) => l.startsWith('You are grown')) ?? '';
+      grownLine = (r.report?.arrival ?? []).find((l) => l.startsWith('You are mature')) ?? '';
     }
-    if (!/find a mate and nest/.test(grownLine) || !/too open/.test(grownLine) || !/Clover Field|Birch Edge/.test(grownLine)) fail('growing up should say a mouse can nest and where: ' + grownLine);
+    if (!/can mate/.test(grownLine) || !/Cover needed/.test(grownLine) || !/Clover Field|Birch Edge/.test(grownLine)) fail('growing up should say a mouse can nest and where: ' + grownLine);
     // arriving somewhere with cover says so
     const moved = act({ ...m, event: null }, 'travel', 'birch_edge');
     if (!(moved.report?.resolve ?? []).some((l) => /cover here for a nest/.test(l))) fail('arriving at cover should say a nest is possible');
@@ -622,7 +622,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
         res = eatOn(young);
       }
     }
-    if (res.stop !== 'grown' || !/only under cover/.test(res.why) || !/Clover Field|Birch Edge/.test(res.why)) fail('the shortcut should stop when a mouse grows up: ' + res.stop + ' ' + res.why);
+    if (res.stop !== 'grown' || !/Cover needed/.test(res.why) || !/Clover Field|Birch Edge/.test(res.why)) fail('the shortcut should stop when a mouse grows up: ' + res.stop + ' ' + res.why);
   }
 
   // older saves: a life saved under the 8-turn seasons is moved onto the 6-turn calendar once, with its age scaled
@@ -685,8 +685,8 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
       const before = run;
       run = act(run, a.id);
       const said = [...(run.report?.resolve ?? []), ...(run.report?.arrival ?? [])].join(' ');
-      if (a.id === 'breed' && run.nest && !before.nest) { nestSaid = true; if (!said.includes(`Energy -${NEST_ENERGY}`)) fail('nesting should say what Energy it cost: ' + said); }
-      if (run.hp > before.hp && !run.ended && !said.includes('Health +')) healedSilently++;
+      if (a.id === 'breed' && run.nest && !before.nest) { nestSaid = true; if (!/pups are born/.test(said)) fail('nesting should say the pups are born: ' + said); }
+      if (run.hp > before.hp && !run.ended && !said.includes('Health +') && !/Rested|Napped/.test(said)) healedSilently++; // 2.1.0: rest shows its gains in the bars only (his call)
     }
   }
   if (!wolves) fail('wolves should sometimes attack a mouse that shares their place');
@@ -716,11 +716,11 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     run = { ...run, world: { ...run.world, preds: [] } };
     const said = (r: RunState) => [...(r.report?.resolve ?? []), ...(r.report?.arrival ?? [])].join(' ');
     const r1 = act(run, 'forage');
-    if (r1.energy > LOW_ENERGY || !said(r1).includes('Energy is getting low')) fail('dropping to low Energy should say so: ' + said(r1));
+    if (r1.energy > LOW_ENERGY || !said(r1).includes('Energy low (')) fail('dropping to low Energy should say so: ' + said(r1));
     const r2 = act({ ...r1, event: null }, 'forage');
-    if (r2.energy > LOW_ENERGY / 2 || !said(r2).includes('Energy is nearly gone')) fail('nearing empty should say so: ' + Math.round(r2.energy) + ' ' + said(r2));
+    if (r2.energy > LOW_ENERGY / 2 || !said(r2).includes('Energy nearly gone (')) fail('nearing empty should say so: ' + Math.round(r2.energy) + ' ' + said(r2));
     const high = act({ ...run, energy: 80 }, 'forage');
-    if (said(high).includes('Energy is')) fail('no Energy nudge while it is high');
+    if (/Energy (low|nearly gone) \(/.test(said(high))) fail('no Energy nudge while it is high');
   }
   console.log('1.11.0 checks ok: hunters present, wolves on mice, healing said, nest energy said, (full), dormouse, forage words, Energy nudges');
 }
@@ -825,7 +825,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
       if (!r.ended && r.litters > before && r.cooldown < 1) fail('a mating is followed by a wait');
     }
     if (r.ended?.type !== 'win' || r.litters !== 3) fail('three matings win for a tiger: ' + JSON.stringify(r.ended) + ' ' + r.litters);
-    if (calls < 4) fail('a tigress should not answer every call');
+    if (calls < 4) fail('a mate should not answer every call');
   }
   // the moose: the rut only in autumn, two wins in one autumn; it swims to escape wolves at the river
   {
@@ -940,7 +940,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const d = life('dormouse', 3);
     const autumn = ((12 - d.startOffset) % 24 + 24) % 24 + 1;
     const g = goalDetail({ ...d, age: autumn, loc: 'deep_pines', fat: 25, event: null });
-    if (!g.blockers.some((b) => b.includes('would not wake'))) fail('a thin dormouse in autumn is told it would not wake');
+    if (!g.blockers.some((b) => b.includes('Not enough Fat to reach spring'))) fail('a thin dormouse in autumn is told it would not wake');
   }
   // a deer whose herd is under 6 is told plainly that this life cannot reach the goal
   {
@@ -1037,7 +1037,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     let r = { ...base, age, loc: 'open_meadow' } as RunState;
     const low = getActions(r).find((a) => a.id === 'breed');
     if (!low?.disabled?.startsWith('Needs a tall tree')) fail('a hawk cannot nest on open ground: ' + low?.disabled);
-    if (!goalDetail(r).blockers.some((b) => b.includes('no tall trees'))) fail('the Goal sheet says why');
+    if (!goalDetail(r).blockers.some((b) => b.includes('No high places'))) fail('the Goal sheet says why');
     r = act({ ...r, loc: 'deep_pines' }, 'breed');
     if (!r.nest || r.report?.young?.kind !== 'chicks') fail('a hawk nests high and its chicks hatch');
     const all = getActions({ ...r, event: null }).find((a) => a.id === NURSE_ALL);
@@ -1062,7 +1062,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (!old.unlocked.hawk || old.gp.hawk !== SPECIES.hawk.startGp) fail('an old save with the Hawk entry full can fly');
     const notYet = normalizeAccount({ version: 6, codex: { hawk: 99 } });
     if (notYet.unlocked.hawk) fail('99 is not full');
-    if (M.speciesUnlockStatus(base, 'hawk') !== 'Hawk familiarity 0/100') fail('the lock says what it needs');
+    if (M.speciesUnlockStatus(base, 'hawk') !== 'Gain familiarity with hawks (Codex 0/100)') fail('the lock says what it needs');
   }
   // a hawk plays whole lives without throwing
   for (let seed = 1; seed <= 40; seed++) {

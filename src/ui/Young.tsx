@@ -16,17 +16,17 @@ const word = (kind: YoungKind, n: number) => `${n.toLocaleString('en-GB')} ${n =
 export function youngLine(y: NonNullable<TurnReport['young']>): string {
   const n = y.count;
   if (y.moment === 'weaned') {
-    if (y.kind === 'chicks') return `${word('chicks', n)} fledged. They step off the nest, open their wings and are gone over the trees.`;
+    if (y.kind === 'chicks') return `${word('chicks', n)} fledged and gone over the trees.`;
     return y.kind === 'leverets'
       ? `${word('leverets', n)} weaned. They lope off into the meadow, quick and ready for the world.`
-      : `${word('pups', n)} weaned. They scatter into the grass to start lives of their own.`;
+      : `${word('pups', n)} weaned, off to lives of their own.`;
   }
   switch (y.kind) {
-    case 'pups': return `${word('pups', n)}, pink and blind, curled up together in the nest at ${y.place}.`;
-    case 'leverets': return `${word('leverets', n)}, already furred and wide-eyed, tucked in the grass at ${y.place}.`;
-    case 'cubs': return `In the spring, the tigress will raise ${word('cubs', n)} of yours, not far from ${y.place}.`;
+    case 'pups': return `${word('pups', n)}, pink and blind, in the nest at ${y.place}.`;
+    case 'leverets': return `${word('leverets', n)} hide in the grass at ${y.place}.`;
+    case 'cubs': return `In the spring, your mate will raise ${word('cubs', n)} of yours, not far from ${y.place}.`;
     case 'eggs': return `About ${word('eggs', n)} sink into the river at ${y.place}. Next year they rise as mayflies.`;
-    case 'chicks': return `${word('chicks', n)}, white and fluffy, calling for food in a nest of sticks high up at ${y.place}.`;
+    case 'chicks': return `${word('chicks', n)} call for food high up at ${y.place}.`;
     case 'calves': return n === 1 ? 'Next spring, a calf of yours will be born.' : 'Next spring, twin calves of yours will be born.';
   }
 }

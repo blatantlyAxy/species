@@ -205,7 +205,7 @@ const exerciseMutations = async () => {
   if (!has('Slots full (1/1). Unpick one to swap.')) throw new Error('slots-full hint missing');
   await click(traitBtns()[0]);
   if (traitBtns().some((b) => b.disabled) || has('Slots full')) throw new Error('slots did not free up after unpicking');
-  for (const w of ['Mutations (pick up to', 'Upgrades at 10', 'Raising a stat costs 1 Gene Point', 'Upkeep']) {
+  for (const w of ['Mutations (pick up to', 'Upgrades at 10', 'Raising a stat costs a Gene Point', 'Upkeep']) {
     if (!has(w)) throw new Error('prep screen missing: ' + w);
   }
   await clickText('Sprinter');
@@ -250,7 +250,7 @@ for (const species of ['Field Mouse', 'Deer']) {
     await clickText('Done');
   } else {
     // 1.12: the species screen is grouped, and every locked species says what opens it
-    for (const w of ['Wild animals', 'Predators', 'Hidden species', 'Win a life as a mouse.', 'Reach Deer mastery level 2.', 'Win a life as a wolf.', 'Live a life in an unusual way'])
+    for (const w of ['Wild animals', 'Predators', 'Hidden species', 'Win as a mouse.', 'Deer mastery needed - current', 'Win as a wolf.', 'Live an unusual life'])
       if (!has(w)) throw new Error('species screen missing: ' + w);
     await clickText(species);
     await exerciseMutations();
@@ -524,12 +524,12 @@ console.log('flash screens seen:', flashes);
   await intoTheWild();
 
   // first turn tip, then Got it
-  if (!q1('[data-panel="tip"]') || !has('Food, Energy and Safety change as time passes')) throw new Error('first-turn tip missing');
+  if (!q1('[data-panel="tip"]') || !has('Food, Energy and Safety drop over time')) throw new Error('first-turn tip missing');
   if (q1('[data-panel="actions"] [data-panel="tip"]') || !q1('[data-panel="actions"] .dockcell button.btn')) throw new Error('a tip must never cover the buttons');
   if (!q1('[data-panel="tip"] button[aria-label="How to play"]')) throw new Error('tip needs a ? button that opens How to play');
   await clickText('Got it');
   // another tip may follow at once (a predator or a low meter on the very first turn), so check this one is gone
-  if (has('Food, Energy and Safety change as time passes')) throw new Error('Got it should clear the tip');
+  if (has('Food, Energy and Safety drop over time')) throw new Error('Got it should clear the tip');
   if (savedAccount().tutorial?.tipsSeen?.first_turn !== true) throw new Error('seen flag not saved');
 
   // calm turns go in the feed with no card (1.15); the first card that does come is held until you tap it, and explains itself
@@ -662,7 +662,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Your legacy');
   const card = q1('[data-panel="coaching"]');
   if (!card) throw new Error('the first death should add a coaching card');
-  for (const w of ['What happened.', 'A hawk caught me.', 'Next time.', 'cover', 'My Gene Points.']) {
+  for (const w of ['What I take with me', 'A hawk caught me.', 'cover', 'Gene Points to spend']) {
     if (!card.textContent!.includes(w)) throw new Error('coaching card missing: ' + w);
   }
   if (savedAccount().tutorial?.coached !== true) throw new Error('coached flag not saved');
@@ -690,7 +690,7 @@ console.log('flash screens seen:', flashes);
   const reveal = q1('[data-panel="hidden-find"]');
   if (!reveal) throw new Error('a life with no rest should open the hidden species screen');
   if (reveal.getAttribute('role') !== 'dialog' || !reveal.getAttribute('aria-labelledby')) throw new Error('the celebration is a labelled dialog');
-  for (const w of ['Hidden species found', 'The Mayfly', 'Fern lived a whole life without resting once', 'Codex']) {
+  for (const w of ['Hidden species found', 'The Mayfly', 'Fern never rested once', 'codex']) {
     if (!reveal.textContent!.includes(w)) throw new Error('celebration missing: ' + w);
   }
   if (!reveal.querySelector('svg[role="img"][aria-label="The Mayfly"] rect')) throw new Error('the celebration draws the mayfly');
@@ -699,7 +699,7 @@ console.log('flash screens seen:', flashes);
   await clickText('See how the life went');
   if (q1('[data-panel="hidden-find"]') || !has('New species: Wolf')) throw new Error('the wolf unlock follows the celebration');
   await clickText('Continue');
-  if (!has('Time survived') || !has('the mayfly')) throw new Error('the results follow, and still note the find');
+  if (!has('Time survived') || !has('A mayfly lives a single day')) throw new Error('the results follow, and still note the find');
   // a second life with no rest: already found, so no celebration
   await remount(noRestDeath(savedAccount()));
   await clickText('See how your last life ended');
@@ -760,7 +760,7 @@ console.log('flash screens seen:', flashes);
   await clickText('How to play');
   if (!q1('[data-screen="guide"]') || !has('Dying is progress')) throw new Error('How to play screen missing');
   await clickText('Meters');
-  if (!has('Green is fed, amber is hungry')) throw new Error('guide sections should open');
+  if (!has('Amber is hungry, red is starving')) throw new Error('guide sections should open');
   // 2.0.1: How to play names a hidden species only once it is found
   const guideText = () => q1('[data-screen="guide"]')!.textContent!;
   await clickText('Species');
@@ -860,11 +860,11 @@ console.log('flash screens seen:', flashes);
 
   // damaged saves: the backup is used, and an unplayable life is dropped with a notice
   await remount({ species_account_v1: '{broken', species_account_backup_v1: JSON.stringify(played) });
-  if (!has('backup from the end of your last life was restored') || !has('3 lives lived')) throw new Error('backup should be restored when the save is damaged');
+  if (!has('Your last backup was restored') || !has('3 lives lived')) throw new Error('backup should be restored when the save is damaged');
   await remount({ species_account_v1: 'null{' });
-  if (!has('started fresh') || !has('0 lives lived')) throw new Error('an unreadable save with no backup starts fresh with a notice');
+  if (!has('Starting fresh') || !has('0 lives lived')) throw new Error('an unreadable save with no backup starts fresh with a notice');
   await remount({ species_account_v1: JSON.stringify(played), species_run_v1: JSON.stringify({ species: 'salmon', loc: 'nowhere' }) });
-  if (!has('could not be continued') || has('Continue your life')) throw new Error('an unplayable life must be dropped with a notice');
+  if (!has('could not continue in this version') || has('Continue your life')) throw new Error('an unplayable life must be dropped with a notice');
   if (localStorage.getItem('species_run_v1')) throw new Error('the unplayable life should be removed from storage');
   // a v0.7.0 save loads and keeps its progress
   await remount({ species_account_v1: JSON.stringify({ version: 1, xp: 260, level: 4, lives: 7, unlocked: { mouse: true, deer: true, wolf: true },

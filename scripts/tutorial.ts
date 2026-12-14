@@ -89,7 +89,7 @@ console.log('tutorial rules ok;', deathsCoached, 'first-death coachings checked;
   const open = { ...base, age: 12, loc: 'open_meadow' as const };
   if (!triggeredTips({ run: open, view: getView(open), cardUp: false }).includes('nest')) fail('a grown mouse gets the nest tip');
   const t = tipText('nest', { run: open, view: getView(open), cardUp: false });
-  if (!/only where there is cover/.test(t) || !/Open Meadow is too open/.test(t) || !/(Clover Field|Birch Edge) next door has cover/.test(t)) fail('nest tip on open ground: ' + t);
+  if (!/Cover needed/.test(t) || !/Nearest cover in (Clover Field|Birch Edge)/.test(t)) fail('nest tip on open ground: ' + t);
   const covered = { ...base, age: 12, loc: 'birch_edge' as const };
   if (!/Birch Edge has cover/.test(tipText('nest', { run: covered, view: getView(covered), cardUp: false }))) fail('nest tip in cover');
   const nesting = { ...open, nest: { pups: 2, turnsLeft: 2, loc: 'open_meadow' as const } };

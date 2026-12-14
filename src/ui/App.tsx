@@ -39,9 +39,9 @@ type Screen =
 const PRED_EMOJI: Record<string, string> = { hawk: '🦅', fox: '🦊', wolf: '🐺', rival: '🐺', rival_hawk: '🦅', crows: '🐦' };
 
 const LOAD_NOTICE: Record<string, string> = {
-  backup: 'Your save could not be read, so the backup from the end of your last life was restored.',
-  reset: 'Your save could not be read and there was no backup, so the game has started fresh.',
-  run: 'The life you had in progress could not be continued in this version. Your account progress is safe.',
+  backup: 'Your save could not be read. Your last backup was restored.',
+  reset: 'Your save could not be read, and there was no backup. Starting fresh.',
+  run: 'Your life in progress could not continue in this version. Your progress is safe.',
 };
 
 const newSeed = () => (Math.floor(Math.random() * 2 ** 31) + 1) >>> 0;
@@ -462,7 +462,7 @@ function SettingsScreen(p: {
       <button className="btn danger" onClick={() => (eraseArmed ? p.onErase() : setEraseArmed(true))}>
         {eraseArmed ? 'Tap again to erase everything' : 'Erase save'}
       </button>
-      {eraseArmed && <p className="small warnline">This removes your account, codex, unlocks and any life in progress from this device. It cannot be undone.</p>}
+      {eraseArmed && <p className="small warnline">This erases all progress on this device. It cannot be undone.</p>}
       <button className="btn center" onClick={p.onBack}>Back</button>
     </div>
   );
@@ -492,14 +492,14 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
   // how far along each lock is, for its meter (0 to 100)
   const lockMeter = (id: SpeciesId): { text: string; pct: number } | null => {
     switch (id) {
-      case 'wolf': return { text: `Wolf familiarity ${a.codex.wolf}/100, or win a run as a deer`, pct: a.codex.wolf };
-      case 'hare': return { text: `Mouse wins ${a.wins.mouse}/1`, pct: Math.min(1, a.wins.mouse) * 100 };
+      case 'wolf': return { text: `Codex ${a.codex.wolf}/100`, pct: a.codex.wolf };
+      case 'hare': return { text: '', pct: Math.min(1, a.wins.mouse) * 100 };
       case 'moose': {
         const need = MASTERY_STEPS[2];
-        return { text: `Deer mastery ${Math.min(a.mastery.deer, need)}/${need}`, pct: Math.min(100, (a.mastery.deer / need) * 100) };
+        return { text: `Deer mastery needed - current ${Math.min(a.mastery.deer, need)}/${need}`, pct: Math.min(100, (a.mastery.deer / need) * 100) };
       }
-      case 'tiger': return { text: `Wolf wins ${a.wins.wolf}/1`, pct: Math.min(1, a.wins.wolf) * 100 };
-      case 'hawk': return { text: `Hawk familiarity ${a.codex.hawk}/100`, pct: a.codex.hawk };
+      case 'tiger': return { text: `Wins ${a.wins.wolf}/1`, pct: Math.min(1, a.wins.wolf) * 100 };
+      case 'hawk': return { text: `Codex ${a.codex.hawk}/100`, pct: a.codex.hawk };
       default: return null;
     }
   };
@@ -509,8 +509,8 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
     { title: 'Hidden species', ids: SPECIES_ORDER.filter((id) => SPECIES[id].group === 'hidden') },
   ];
   const HOW_FOUND: Partial<Record<SpeciesId, string>> = {
-    mayfly: 'You found it by living a whole life without resting once.',
-    dormouse: 'You found it by eating long past full, again and again, in one life.',
+    mayfly: 'Found by never resting once.',
+    dormouse: 'Found by eating far past full.',
   };
   return (
     <div className="screen pad stack">
@@ -537,12 +537,12 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
                   </>
                 ) : hidden ? (
                   <div className="small dim">
-                    A hidden species. Live a life in an unusual way to find it.
+                    Hidden species. Live an unusual life to find it.
                     {hints && UNLOCK_HINT[id] && <div className="hinttext">Hint: {UNLOCK_HINT[id]}</div>}
                   </div>
                 ) : (
                   <div className="small dim">
-                    {d.unlockText}{lock ? ` (${lock.text})` : ''}
+                    {[d.unlockText, lock?.text ? `(${lock.text})` : ''].filter(Boolean).join(' ')}
                     {lock && <div className="meter"><div style={{ width: `${lock.pct}%` }} /></div>}
                     {hints && UNLOCK_HINT[id] && <div className="hinttext">Hint: {UNLOCK_HINT[id]}</div>}
                   </div>
@@ -697,9 +697,9 @@ function Prep(p: {
       <h3 className="srhead">Stats &middot; {left} Gene Points left</h3>
       <details className="explain small dim">
         <summary>How stats and Gene Points work</summary>
-        <p>Raising a stat costs 1 Gene Point and makes you hungrier or more tired.</p>
-        <p>Lower a stat to get a Gene Point back.</p>
-        <p>Tap a bar to set a stat. The mark shows where you start; upkeep begins above it. Green is Gene Points spent, amber is refunded. A stat's upkeep is listed under its bar once you raise it.</p>
+        <p>Raising a stat costs a Gene Point, and more Food or Energy.</p>
+        <p>Lower a stat to get a point back.</p>
+        <p>Tap a bar to set a stat. Upkeep shows under each raised bar.</p>
       </details>
       <div className="row presets">
         {PRESETS.map((pr) => {
@@ -800,7 +800,7 @@ function Birth(p: {
     <div className="screen pad stack">
       <PixelHeading text="Birth luck"><span className={`badge ${p.birth.luck}`}>{p.birth.luck}</span></PixelHeading>
       {firstLife && (
-        <p className="small dim">Season is when in the year you begin, Start is how well set up you are, and Place is where you land and who lives nearby (tap a label for more).</p>
+        <p className="small dim">Season, Start and Place shape this life. Tap a label to learn more.</p>
       )}
       {birthRows(p.birth).map((r) => (
         <div key={r.label} className="birthrow">
@@ -822,7 +822,7 @@ function Birth(p: {
             onChange={(e) => p.onName(e.target.value)} />
           <button type="button" className="btn" onClick={() => p.onName(suggestName(p.species, Math.random(), named))}>Suggest</button>
         </div>
-        <div id="animal-name-hint" className="small dim">{named ? `${named} it is.` : `Up to ${NAME_MAX} letters. You'll see it over your ${kind} all life.`}</div>
+        <div id="animal-name-hint" className="small dim">{named ? `${named} it is.` : `Up to ${NAME_MAX} letters.`}</div>
         <button type="submit" className="btn primary center" disabled={!named}>Into the wild {SPECIES[p.species].emoji}</button>
       </form>
       {canReroll && <button className="btn center" onClick={p.onReroll}>Reroll this birth (once)</button>}
@@ -1142,7 +1142,7 @@ function MetersPanel(p: { view: RunView; species: SpeciesId; onGoal?: () => void
 
 /** Out of Energy: what the next turn will cost, so the growing price is plain. */
 const EXHAUSTED_ADVICE = (streak: number) =>
-  `Exhausted: rest now. Each turn you begin with no Energy costs Health, ${exhaustionLoss(streak)} next turn and one more each turn after.`;
+  'Exhausted: rest now. Every turn costs more Health.';
 
 /** What each warning on the Status button asks of you. */
 const ALERT_ADVICE: Record<MeterAlert['meter'], string> = {
@@ -1153,10 +1153,10 @@ const ALERT_ADVICE: Record<MeterAlert['meter'], string> = {
 };
 
 const SIGHT_HELP = [
-  'Tier 0: I only know the place I stand in.',
-  'Tier 1: I can tell how dangerous the places next to me are.',
-  'Tier 2: I can also judge the food next door, and the map shows places two paths away.',
-  'Tier 3: I can name the predators next door, and the whole map is clear.',
+  'Sight 0: I see only where I stand.',
+  'Sight 1: I sense danger next door.',
+  'Sight 2: I see food next door, and places two paths away.',
+  'Sight 3: I know the hunters next door, and the whole map.',
 ];
 
 function SurroundingsPanel(p: { view: RunView; emoji: string; canTravel: boolean; onTravel: (id: string) => void }) {
@@ -1169,7 +1169,7 @@ function SurroundingsPanel(p: { view: RunView; emoji: string; canTravel: boolean
       <button type="button" className="linkbtn sightbtn" aria-expanded={sightOpen} onClick={() => setSightOpen(!sightOpen)}>Sight: tier {view.tier} of 3</button>
       {sightOpen && (
         <div className="small dim sighthelp">
-          {SIGHT_HELP[view.tier]} Sight grows with account level, mastery of this species, high Senses, Keen Nose and a fuller codex.
+          {SIGHT_HELP[view.tier]} Sight grows as I learn and level up.
         </div>
       )}
       {p.canTravel && <span className="dim"> Tap a place to travel.</span>}
@@ -1198,7 +1198,7 @@ function resultLine(r: TurnReport, ended: RunState['ended'], tone: ReturnType<ty
     return `${r.threat.name}: ${verdict}.`;
   }
   // the line that cost Health, not the routine 'Time passes' line ahead of it (1.15)
-  if (tone === 'warn') return r.arrival.find((l) => /Health/.test(l)) ?? r.arrival.find((l) => !/^Time passes:/.test(l)) ?? r.arrival[0] ?? '';
+  if (tone === 'warn') return r.arrival.find((l) => /Health/.test(l)) ?? r.arrival.find((l) => !/ over time\.$/.test(l)) ?? r.arrival[0] ?? '';
   return r.resolve[0] !== undefined ? cardLine(r.resolve[0]) : r.arrival[0] ?? '';
 }
 
@@ -1951,9 +1951,8 @@ function Debrief(p: {
       {r.coaching && (
         <div className="card coach" data-panel="coaching">
           <b>What I take with me</b>
-          <p><b>What happened.</b> {r.coaching.ended}</p>
-          <p><b>Next time.</b> {r.coaching.suggestion}</p>
-          <p><b>My Gene Points.</b> I have {p.account.gp[p.species]} to spend on the next screen. {r.coaching.spend} Every point I raise costs upkeep, and lowering a stat gives a point back.</p>
+          <p>{r.coaching.ended} {r.coaching.suggestion}</p>
+          <p>I have {p.account.gp[p.species]} Gene Points to spend on the next screen. {r.coaching.spend}</p>
         </div>
       )}
       <h3>Experience</h3>
@@ -2038,7 +2037,7 @@ function Codex(p: { account: Account; onBack: () => void }) {
   return (
     <div className="screen pad stack">
       <PixelHeading text="Codex" />
-      <p className="small dim">The more you learn about an animal, the closer you get to playing as it. Seeing, escaping, watching and beating a species all count. Dying to it counts least.</p>
+      <p className="small dim">Learn an animal to play as it. Seeing, escaping, watching and beating it all count.</p>
       {ids.map((id) => {
         const f = p.account.codex[id];
         const e = CODEX_NOTES[id];

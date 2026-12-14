@@ -253,7 +253,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
     hiddenSpecies.push('mayfly');
     acc.unlocked.mayfly = true;
     acc.gp.mayfly += SPECIES.mayfly.startGp;
-    unlocks.push('Something stirred in the margins of your codex. A life lived without a single rest has shown you a hidden species: the mayfly. You can now play one.');
+    unlocks.push('You never rested once. Your restlessness yields rewards. Something with no time to rest stirs in the margins of the codex. A mayfly lives a single day. It awaits you on the species screen.');
   }
   // the dormouse: a glutton's reward, for eating well past full again and again in one life (see eat() in run.ts)
   if (!acc.hiddenFound.dormouse && (run.gorges ?? 0) >= GORGES_FOR_DORMOUSE) {
@@ -261,7 +261,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
     hiddenSpecies.push('dormouse');
     acc.unlocked.dormouse = true;
     acc.gp.dormouse += SPECIES.dormouse.startGp;
-    unlocks.push('Something round stirred in the margins of your codex. A life of eating past full has shown you a hidden species: the dormouse. You can now play one.');
+    unlocks.push('You kept eating long after you were full. Your gluttony yields rewards. Something round stirs in the margins of the codex. A dormouse eats until it is plump, then sleeps the winter away. It awaits you on the species screen.');
   }
 
   // the first death gets one coaching card, once
@@ -295,11 +295,11 @@ export function openAllSpecies(a: Account): Account {
 
 export function speciesUnlockStatus(a: Account, id: SpeciesId): string {
   if (a.unlocked[id]) return 'Unlocked';
-  if (id === 'wolf') return `Wolf familiarity ${a.codex.wolf}/100, or win a run as a deer`;
-  if (id === 'hare') return `Win a run as a mouse (${a.wins.mouse}/1)`;
-  if (id === 'moose') return `Reach Deer mastery level 2 (${Math.min(a.mastery.deer, MASTERY_STEPS[2])}/${MASTERY_STEPS[2]} mastery)`;
-  if (id === 'tiger') return `Win a run as a wolf (${a.wins.wolf}/1)`;
-  if (id === 'hawk') return `Hawk familiarity ${a.codex.hawk}/100`;
+  if (id === 'wolf') return `Gain familiarity with wolves (Codex ${a.codex.wolf}/100), or win as a deer`;
+  if (id === 'hare') return `Win as a mouse (${a.wins.mouse}/1)`;
+  if (id === 'moose') return `Deer mastery needed - current ${Math.min(a.mastery.deer, MASTERY_STEPS[2])}/${MASTERY_STEPS[2]}`;
+  if (id === 'tiger') return `Win as a wolf (Wins ${a.wins.wolf}/1)`;
+  if (id === 'hawk') return `Gain familiarity with hawks (Codex ${a.codex.hawk}/100)`;
   if (id === 'mayfly' || id === 'dormouse') return 'Hidden';
   return 'Locked';
 }

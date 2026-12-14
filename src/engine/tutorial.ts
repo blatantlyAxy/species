@@ -39,14 +39,14 @@ export function triggeredTips(c: TipContext): TipId[] {
 }
 
 const THREAT_OPTIONS: Record<SpeciesId, string> = {
-  mouse: 'hide, bolt, or keep eating and gamble',
+  mouse: 'hide, bolt, or gamble',
   deer: 'hide, bolt, stand and fight, or warn the herd',
   wolf: 'stand my ground, back down or slip away',
-  hare: 'lie flat, sprint away, or keep eating and gamble',
+  hare: 'lie flat, sprint away, or gamble',
   moose: 'stand still, crash away, kick out, or swim the river where there is one',
   tiger: 'stand my ground, give way or slip away',
   mayfly: 'settle on a reed or lift away',
-  dormouse: 'freeze, scurry up a tree, or keep eating and gamble',
+  dormouse: 'freeze, scurry up a tree, or gamble',
   hawk: 'take to the air, strike with my talons or give way',
 };
 
@@ -54,18 +54,18 @@ export function tipText(id: TipId, c: TipContext): string {
   const { run, view } = c;
   switch (id) {
     case 'first_turn':
-      return 'Food, Energy and Safety change as time passes. The Status button at the top warns me when one runs low.';
+      return 'Food, Energy and Safety drop over time. Status warns me when one runs low.';
     case 'meter_low':
       return 'I am running low. Eat or rest before it gets worse.';
     case 'predator':
-      return `Something is watching me. I can ${THREAT_OPTIONS[run.species]}, ${run.showOdds ? 'and the odds are on each button' : 'and each button shows the stat it tests'}.`;
+      return `Something is watching me. I can ${THREAT_OPTIONS[run.species]}. ${run.showOdds ? 'Each choice shows its odds.' : 'Each choice tests a stat.'}`;
     case 'flashcard':
       return 'This is what just happened. Tap to go on.';
     case 'feed':
-      return 'Small things go in the log under the scene. A card only stops me when I have to choose, or when I get hurt.';
+      return 'Small things go in the log. A card stops me only to choose, or when I am hurt.';
     case 'travel':
       return view.tier >= 1
-        ? 'Each place has its own food and cover. The marks show danger and food nearby.'
+        ? 'Each place has its own food and cover. The map shows what is nearby.'
         : 'Each place has its own food and cover. For now I can only see where I stand.';
     case 'hurt':
       return 'That cost me Health. Resting helps me recover.';
@@ -73,10 +73,10 @@ export function tipText(id: TipId, c: TipContext): string {
       return 'The season changed. Food and cold change with it.';
     case 'nest': {
       const here = LOCATIONS[run.loc];
-      if (here.cover >= 2) return `I am grown. I can nest, but only where there is cover to hide the pups. ${here.name} has cover, so I can find a mate here.`;
+      if (here.cover >= 2) return `I am mature, and can mate. ${here.name} has cover.`;
       const near = here.adj.filter((id) => LOCATIONS[id].cover >= 2).map((id) => LOCATIONS[id].name);
-      return `I am grown. I can nest, but only where there is cover to hide the pups. ${here.name} is too open` +
-        (near.length ? `; ${near[0]} next door has cover.` : '. The nest marks on the map show where to go.');
+      return 'I am mature, and can mate. Cover needed. ' +
+        (near.length ? `Nearest cover in ${near[0]}.` : 'The map shows where to find it.');
     }
     case 'shortcut':
     {
@@ -84,9 +84,10 @@ export function tipText(id: TipId, c: TipContext): string {
       const names = view.actions.filter((a) => a.repeat && a.id !== 'nurse_all').map((a) => a.label);
       const all = view.actions.find((a) => a.id === 'nurse_all');
       const which = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? 'Rest';
-      return `${which} keep${names.length > 1 ? '' : 's'} going turn after turn from one tap. ` +
-        (all ? `${all.label.replace(/ \(.*\)$/, '')} plays every turn of nursing that is left. ` : '') +
-        'They stop when something needs me: a predator, a mate, lost Health, or Food or Energy dropping into the red. Pause stops them any time.';
+      const allName = all ? all.label.replace(/ \(.*\)$/, '') : '';
+      return `${which} keep${names.length > 1 ? '' : 's'} going repeatedly. ` +
+        (all ? (run.species === 'hawk' ? `${allName} keeps feeding until the chicks fledge. ` : `${allName} keeps nursing until the young are weaned. `) : '') +
+        'They stop when I am threatened, requested to mate, or if I am sick or hungry.';
     }
   }
 }
