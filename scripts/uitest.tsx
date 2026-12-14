@@ -586,7 +586,8 @@ console.log('flash screens seen:', flashes);
   await remount({});
   await clickText('Begin'); await clickText('Skip'); await intoTheWild();
   await wait(50);
-  for (let i = 1; i < total; i++) await clickText('Next');
+  // the step count depends on what this turn shows (an event box, the log feed), so step until the last one
+  for (let i = 0; i < 15 && !has('Start playing'); i++) await clickText('Next');
   if (!has('Start playing')) throw new Error('the last step should say Start playing');
   await clickText('Start playing');
   if (q1('[data-panel="tour"]') || savedAccount().tutorial?.tourSeen !== true) throw new Error('Start playing should end the tour');
