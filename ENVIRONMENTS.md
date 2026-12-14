@@ -72,6 +72,22 @@ To build a copy locally: `SPECIES_STAGE=test npm run build` (or `dev`). Unset me
    species, Settings, Build, Branch control, turn off builds for non-production branches. Production builds from
    `main` stay on.
 
+## itch.io
+
+Each push to `main` also uploads the live build to https://mayflyspecies.itch.io/mayfly (`.github/workflows/itch.yml`).
+It builds exactly as prod does (`npm run build`, no stage) and runs `butler push dist mayflyspecies/mayfly:html5
+--userversion <VERSION>`, so the itch page shows the same version as the live game. No zip by hand any more.
+
+- **Key:** the repository secret `BUTLER_API_KEY`, an itch API key (itch: Settings, API keys). If it is missing the
+  workflow fails with a clear error and uploads nothing.
+- **Pushes to `dev` and pull requests** only run `butler status`: a read-only check that the key works. They never
+  change the itch page.
+- **One-time on itch, after the first upload:** the butler upload appears as a new file on the game's Edit page, next
+  to the zips uploaded by hand. Tick "This file will be played in the browser" on the new one, then delete (or hide)
+  the old hand-made zip so players get the butler build. Later pushes replace the same upload, so this is needed once.
+- **Rolling back itch:** ship the earlier version again through `test` and `main`, or upload an older zip by hand and
+  mark it as the browser file.
+
 ## Rolling back prod
 
 In the Cloudflare dashboard: Workers & Pages, species, Deployments, pick the earlier version, Rollback. Then revert
