@@ -59,15 +59,21 @@ export function StatusButton(p: { view: RunView; open: boolean; onToggle: () => 
   );
 }
 
-/** Health and Food as thin bars on the ground strip of the scene. Food is full when fed and drains, like Health. */
+/** Health, Food, Energy and Safety as thin bars on the ground strip of the scene (Energy and Safety since 2.1.0). */
 export function SceneBars(p: { view: RunView }) {
   const { view } = p;
   const fs = foodState(view.satiety);
+  const alerts = meterAlerts(view);
+  const level = (m: 'energy' | 'safety') => alerts.find((a) => a.meter === m)?.level ?? 'ok';
+  const levelText = (m: 'energy' | 'safety') => alerts.find((a) => a.meter === m)?.label.toLowerCase();
   return (
     <div className="scenebars" data-panel="scene-bars">
       <SceneBar cls="hp" label="Health" value={view.hp} max={view.maxHp} />
       <SceneBar cls={`food ${fs}`} label="Food" value={view.satiety} max={100}
         text={fs === 'fed' ? undefined : fs === 'hungry' ? 'hungry' : 'starving'} />
+      {/* 2.1.0: Energy and Safety always in view too, amber under the warning line and red under the critical one (Adam's note) */}
+      <SceneBar cls={`en ${level('energy')}`} label="Energy" value={Math.round(view.energy)} max={100} text={levelText('energy')} />
+      <SceneBar cls={`safe ${level('safety')}`} label="Safety" value={Math.round(view.safety)} max={100} text={levelText('safety')} />
     </div>
   );
 }

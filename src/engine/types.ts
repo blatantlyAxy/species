@@ -166,6 +166,13 @@ export interface TurnReport {
   rolls?: RollNote[];
   /** Young born, weaned or laid this turn, for the card that shows them (1.14). */
   young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid' };
+  /** 2.1.0: a step toward or away from the goal this turn (a rank won or lost, a herd-mate lost), for the main screen. */
+  goal?: { line: string; good: boolean }[];
+  /** 2.1.0: the goal's stages as a checklist, shown with a goal moment; `fresh` marks a stage this turn completed. */
+  goalSteps?: { label: string; done: boolean; fresh?: boolean }[];
+  /** 2.1.0: the food eaten or the rest length taken, by id, and whether the food was a hunt. */
+  target?: string;
+  hunt?: boolean;
 }
 
 /** One roll of the dice, as the player's log shows it. */
@@ -213,6 +220,10 @@ export interface RunState {
   herd: number;
   rank: number;
   standing: number;
+  /** 2.1.0: goal stages already shown as done, so each one pops up once a life. */
+  goalSeen?: string[];
+  /** 2.1.0: a place the wind or a stir in your sleep said danger was at, and the turn it said so. */
+  sensed?: { loc: string; age: number };
   cooldown: number;
   nest: { pups: number; turnsLeft: number; loc: string } | null;
   litters: number;
@@ -253,6 +264,22 @@ export interface RunState {
   /** Hawk: up in the sky after soaring. The next turn's view is wide, the next dive is better aimed, and nothing on
    *  the ground can reach you until you come down. Since 1.18. */
   aloft?: boolean;
+  /** 2.1.0: a weather spell (rain, mist, cold, snow) and the turns it has left. Without one, the season's default. */
+  weather?: { kind: 'rain' | 'mist' | 'cold' | 'snow'; turns: number };
+  /** 2.1.0: a windfall's food, at its place, for the turns it has left. */
+  windfall?: { id: string; loc: string; turns: number };
+  /** 2.1.0: the food picked last, kept on the main buttons as "again". */
+  lastFood?: string;
+  /** 2.1.0: deep sleep under way, with the turns it has left. */
+  sleep?: { left: number };
+  /** 2.1.0: woken suddenly: Mobility and Senses -1 for the next turn. */
+  groggy?: boolean;
+  /** 2.1.0, wolf and tiger: a big kill to come back to, where and for how many more turns. */
+  kill?: { loc: string; left: number };
+  /** 2.1.0, hare: the turn it last re-ate in its form. */
+  reeat?: number;
+  /** 2.1.0, hawk: raided a songbird nest this turn, so crows are likelier. */
+  raided?: boolean;
   /** Every litter of the life, for the end screen (1.14). Only a record: play never reads it. */
   young?: YoungRecord[];
   /** While a turn is played: the young born, weaned or laid, moved onto the turn's report. Never saved. */
@@ -325,6 +352,46 @@ export interface Action {
   targets?: { id: string; label: string; note?: string }[];
   /** One tap keeps this action going turn after turn (Rest, Forage, Graze, Hunt small prey, Nurse until weaned). Since 1.8; one tap since 2.0. */
   repeat?: { label: string; hint: string };
+  /** 2.1.0: the eat button flips to these foods (target = the food's id). */
+  foods?: FoodOption[];
+  /** 2.1.0: the Rest button flips to these lengths (target = nap, rest or deep). */
+  rests?: RestOption[];
+  /** 2.1.0: the target this button plays, such as the last food picked for "Seeds again". */
+  target?: string;
+  /** 2.1.0: a line that heads the flipped menu, such as "You are full". */
+  menuNote?: string;
+}
+
+/** One food on the eat menu (2.1.0). */
+export interface FoodOption {
+  id: string;
+  label: string;
+  /** About how much Food it gives here and now. */
+  food: number;
+  /** What it costs in Energy here and now. */
+  energy: number;
+  exposure: 'low' | 'normal' | 'high';
+  /** Its catch, in one line. */
+  note: string;
+  /** Your chance, in percent, when it is a hunt and odds are shown. */
+  odds?: number;
+  disabled?: string;
+  /** One tap keeps eating it. */
+  repeat: boolean;
+  /** The last food you picked. */
+  again?: boolean;
+  /** Its drawing in the scene. */
+  sprite: string;
+  kind: 'staple' | 'rich' | 'safe' | 'poor' | 'special';
+}
+
+/** One rest length on the Rest menu (2.1.0). */
+export interface RestOption {
+  id: 'nap' | 'rest' | 'deep';
+  label: string;
+  turns: number;
+  hint: string;
+  disabled?: string;
 }
 
 export interface Neighbour {
@@ -388,9 +455,13 @@ export interface RunView {
   /** Tiger: places marked as territory (since 1.12). */
   territory?: number;
   foodHere: string;
+  /** 2.1.0: the weather now, for the chip in the top bar. turns is set while a spell lasts. */
+  weather: { id: string; name: string; icon: string; line: string; turns?: number };
   goalLine: string;
   /** The goal as a short counter for the top bar, such as "Litters 1/2". */
   goalShort: string;
+  /** 2.1.0: a season-timed goal with little time left; the chip shows the time, in amber. */
+  goalTight?: true;
   /** season: 0 spring to 3 winter, so the map can wear the season's colours. */
   map: { nodes: MapNode[]; paths: [string, string][]; season: number };
 }

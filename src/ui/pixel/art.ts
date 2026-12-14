@@ -23,6 +23,9 @@ export const PAL: Record<string, string> = {
   p: '#f2a2b0', // pink
   y: '#ffd34e', // yellow
   r: '#d9534f', // red
+  v: '#4e9a48', // leaf green (2.1.0 foods)
+  V: '#2f6038', // dark leaf green
+  u: '#55a8e0', // water blue
 };
 
 export type SpriteId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox' | 'nest' | 'mayfly' | 'dormouse'
@@ -299,6 +302,8 @@ export interface SceneSpec {
   /** Other animals of your kind standing with you (herd or pack), drawn small. Capped when drawn. */
   companions?: number;
   nest?: boolean;
+  /** 2.1.0: the foods on the eat menu, in menu order; the first four are drawn at FOOD_SPOTS. */
+  foods?: FoodSpriteId[];
   /** 0 or 1: the two steps of the idle bob. */
   frame: number;
 }
@@ -388,6 +393,12 @@ class Canvas {
   }
   rect(x: number, y: number, w: number, h: number, c: number) {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, c);
+  }
+  grid(rows: string[], x: number, y: number, scale: number) {
+    for (let j = 0; j < rows.length; j++) for (let i = 0; i < rows[j].length; i++) {
+      const ch = rows[j][i];
+      if (ch !== '.' && PAL32[ch] !== undefined) this.rect(x + i * scale, y + j * scale, scale, scale, PAL32[ch]);
+    }
   }
   sprite(id: SpriteId, x: number, y: number, scale: number, flip = false, shade?: Record<string, string>) {
     const rows = SPRITES[id];
@@ -493,6 +504,40 @@ function backdrop(c: Canvas, spec: SceneSpec) {
   }
 }
 
+
+/**
+ * 2.1.0: the foods on the eat menu, drawn small on the ground at set spots so you can see what there is before
+ * you open the menu. 8 by 8 grids, drawn at scale 2 (16 scene pixels), on the same palette as the animals.
+ */
+export type FoodSpriteId = 'seeds' | 'seedheads' | 'grubs' | 'berries' | 'roots' | 'grass' | 'clover' | 'acorns' | 'twigs'
+  | 'reeds' | 'flowers' | 'nuts' | 'vole' | 'hare' | 'deer' | 'calf' | 'kill' | 'worms' | 'nest' | 'pellet';
+export const FOOD_PX = 16;
+export const FOOD_SPRITES: Record<FoodSpriteId, string[]> = {
+  seeds: ['........', '........', '........', '........', '..t...t.', '.tb.t.bt', '...tb...', '.t....t.'],
+  seedheads: ['.t...t..', 'tyt.tyt.', '.t...t..', '.v..tv..', '.v.tyt..', '.v..v...', '.v..v...', 'vv.vv...'],
+  grubs: ['........', '........', '........', '........', '..wwg...', '.wwgww..', 'BBBBBBBB', 'BbBBbBBB'],
+  berries: ['..vvvv..', '.vrvvrv.', 'vvvrvvvv', 'vrvvvrvv', 'vvvvrvvv', '.vrvvvv.', '..vVVv..', '...BB...'],
+  roots: ['........', '........', '........', '...BB...', '..BbbB..', '.Bb..bB.', 'Bb....bB', 'b......b'],
+  grass: ['........', '........', 'v...v...', 'v.v.v.v.', 'vvv.vvv.', 'VvvvvVvv', 'vVvVvvVv', 'VVVVVVVV'],
+  clover: ['........', '..p..p..', '.ppp.pp.', '..v..v..', '.vvv.vv.', 'vvVvvvVv', '.v.v.v..', 'VVVVVVVV'],
+  acorns: ['........', '........', '.BB..BB.', 'BbbB.BbB', '.tt...t.', '.tt..tt.', '..t...t.', '........'],
+  twigs: ['.......b', '......b.', '.b...b..', '..b.b...', '...bb...', '..b..b..', '.b....b.', 'b.......'],
+  reeds: ['.V...V..', '.v.V.v..', '.v.v.v.V', '.v.v.v.v', 'uv.v.vuv', 'uvuvuvuv', 'uuuuuuuu', 'uGuuGuuu'],
+  flowers: ['........', '.y...p..', 'yoy.ppp.', '.y...p..', '.v...v..', '.vv.vv..', '..v.v...', 'VVVVVVVV'],
+  nuts: ['........', '...vv...', '..vvvv..', '.tbbbbt.', '.bttttb.', '.btttbb.', '..bbbb..', '........'],
+  vole: ['........', '........', '........', '..bbbb..', '.bbbbbkb', 'bbbbbbbb', '.p....p.', '........'],
+  hare: ['.....kk.', '.....gg.', '....gGG.', '.gggGGGk', 'gGGGGGG.', '.GGGGGG.', '..g..g..', '........'],
+  deer: ['.B....B.', '..B..B..', '...tt...', 'tttttt..', 'tbtttt..', '.tttt...', '.t..t...', '.t..t...'],
+  calf: ['........', '...tt...', '..ttk...', 'tttttt..', 'twtwtt..', '.tttt...', '.t..t...', '.t..t...'],
+  kill: ['........', '........', '........', '........', '...r....', '.ttttrt.', 'tttrtttt', '.r..r.r.'],
+  worms: ['........', '........', '........', '........', '.pp..pp.', 'p..pp..p', 'BBBBBBBB', 'BbBBBbBB'],
+  nest: ['........', '........', '........', '..wgw...', '.wgwgw..', 'bBbBbBb.', '.bBbBb..', '........'],
+  pellet: ['........', '........', '........', '........', '...bb...', '..bBBb.b', '.bBb.bBb', '........'],
+};
+/** Where the foods sit on the ground, in the order of the menu (at most four), clear of you and of a hunter. */
+export const FOOD_SPOTS = [88, 144, 20, 2] as const;
+export const foodTop = (): number => GROUND_Y - FOOD_PX + 2;
+
 /** The most sky rows drawn above the picture, so a very tall screen doesn't make an endless canvas. */
 export const SKY_MAX = 240;
 
@@ -572,6 +617,11 @@ function drawPicture(spec: SceneSpec): Frame {
   backdrop(c, spec);
   const shadow = rgb('#1a1c2c');
   const bob = spec.frame % 2;
+  // the foods on the menu, on the ground at their spots, behind the animals
+  (spec.foods ?? []).slice(0, FOOD_SPOTS.length).forEach((f, i) => {
+    const g = FOOD_SPRITES[f];
+    if (g) c.grid(g, FOOD_SPOTS[i], foodTop(), 2);
+  });
   // companions stand behind, small
   const mates = Math.min(4, Math.max(0, spec.companions ?? 0));
   for (let i = 0; i < mates; i++) {

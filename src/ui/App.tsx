@@ -10,7 +10,7 @@ import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
 import { EndingArt, MeterIcon, SpeciesSprite, TitleArt } from './pixel/Art';
 import { PixelHeading, PixelText } from './pixel/PixelText';
-import type { SpriteId } from './pixel/art';
+import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
 import { turnSounds } from './sound/turnSounds';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
@@ -26,9 +26,10 @@ import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, foodState, meterAlerts, needsPlayer, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  EAT_LABEL, wakeEarly,
 } from '../engine';
 import type {
-  Account, Action, BirthRoll, CodexId, DebriefReport, MeterAlert, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
+  Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
   TutorialState, WhileResult,
 } from '../engine';
 
@@ -38,9 +39,9 @@ type Screen =
 const PRED_EMOJI: Record<string, string> = { hawk: '🦅', fox: '🦊', wolf: '🐺', rival: '🐺', rival_hawk: '🦅', crows: '🐦' };
 
 const LOAD_NOTICE: Record<string, string> = {
-  backup: 'Your save could not be read, so the backup from the end of your last life was restored.',
-  reset: 'Your save could not be read and there was no backup, so the game has started fresh.',
-  run: 'The life you had in progress could not be continued in this version. Your account progress is safe.',
+  backup: 'Your save could not be read. Your last backup was restored.',
+  reset: 'Your save could not be read, and there was no backup. Starting fresh.',
+  run: 'Your life in progress could not continue in this version. Your progress is safe.',
 };
 
 const newSeed = () => (Math.floor(Math.random() * 2 ** 31) + 1) >>> 0;
@@ -222,6 +223,7 @@ export function App() {
       )}
       {screen === 'menu' && (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
+          liveLife={run && !run.ended ? { kind: SPECIES[run.species].name.toLowerCase(), name: run.name } : undefined}
           onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) trackLifeResume(run); } setScreen('play'); }} onStart={goSelect}
           onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
@@ -305,9 +307,11 @@ function levelProgress(a: Account): number {
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
-  onFeedback: () => void; onOpenAll?: () => void;
+  onFeedback: () => void; onOpenAll?: () => void; liveLife?: { kind: string; name?: string };
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
+  // 2.1.0: Begin with a life still going asks first, so a life is never lost by a stray tap (Adam's note)
+  const [askAbandon, setAskAbandon] = useState(false);
   return (
     <>
       <div className="screen pad titlecard">
@@ -326,7 +330,18 @@ function Menu(p: {
         {(p.hasRun || p.hasEnded) && (
           <button className="btn primary" onClick={p.onContinue}>{p.hasEnded ? 'See how your last life ended' : 'Continue your life'}</button>
         )}
-        <button className="btn primary" onClick={p.onStart}>Begin</button>
+        {askAbandon && p.liveLife ? (
+          <div className="abandonask" role="alertdialog" aria-labelledby="abandon-q">
+            <p id="abandon-q"><strong>Your {p.liveLife.kind}{p.liveLife.name ? `, ${p.liveLife.name},` : ''} is still alive. Abandon it?</strong></p>
+            <p className="small dim">Starting a new life replaces this one for good.</p>
+            <div className="row">
+              <button className="btn danger" onClick={() => { setAskAbandon(false); p.onStart(); }}>Abandon it</button>
+              <button className="btn" autoFocus onClick={() => setAskAbandon(false)}>Keep it</button>
+            </div>
+          </div>
+        ) : (
+          <button className="btn primary" onClick={() => (p.liveLife ? setAskAbandon(true) : p.onStart())}>Begin</button>
+        )}
         {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !p.account.unlocked[id]) && (
           <button className="btn testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
         )}
@@ -447,7 +462,7 @@ function SettingsScreen(p: {
       <button className="btn danger" onClick={() => (eraseArmed ? p.onErase() : setEraseArmed(true))}>
         {eraseArmed ? 'Tap again to erase everything' : 'Erase save'}
       </button>
-      {eraseArmed && <p className="small warnline">This removes your account, codex, unlocks and any life in progress from this device. It cannot be undone.</p>}
+      {eraseArmed && <p className="small warnline">This erases all progress on this device. It cannot be undone.</p>}
       <button className="btn center" onClick={p.onBack}>Back</button>
     </div>
   );
@@ -477,14 +492,14 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
   // how far along each lock is, for its meter (0 to 100)
   const lockMeter = (id: SpeciesId): { text: string; pct: number } | null => {
     switch (id) {
-      case 'wolf': return { text: `Wolf familiarity ${a.codex.wolf}/100, or win a run as a deer`, pct: a.codex.wolf };
-      case 'hare': return { text: `Mouse wins ${a.wins.mouse}/1`, pct: Math.min(1, a.wins.mouse) * 100 };
+      case 'wolf': return { text: `Codex ${a.codex.wolf}/100`, pct: a.codex.wolf };
+      case 'hare': return { text: '', pct: Math.min(1, a.wins.mouse) * 100 };
       case 'moose': {
         const need = MASTERY_STEPS[2];
-        return { text: `Deer mastery ${Math.min(a.mastery.deer, need)}/${need}`, pct: Math.min(100, (a.mastery.deer / need) * 100) };
+        return { text: `Deer mastery needed - current ${Math.min(a.mastery.deer, need)}/${need}`, pct: Math.min(100, (a.mastery.deer / need) * 100) };
       }
-      case 'tiger': return { text: `Wolf wins ${a.wins.wolf}/1`, pct: Math.min(1, a.wins.wolf) * 100 };
-      case 'hawk': return { text: `Hawk familiarity ${a.codex.hawk}/100`, pct: a.codex.hawk };
+      case 'tiger': return { text: `Wins ${a.wins.wolf}/1`, pct: Math.min(1, a.wins.wolf) * 100 };
+      case 'hawk': return { text: `Codex ${a.codex.hawk}/100`, pct: a.codex.hawk };
       default: return null;
     }
   };
@@ -494,8 +509,8 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
     { title: 'Hidden species', ids: SPECIES_ORDER.filter((id) => SPECIES[id].group === 'hidden') },
   ];
   const HOW_FOUND: Partial<Record<SpeciesId, string>> = {
-    mayfly: 'You found it by living a whole life without resting once.',
-    dormouse: 'You found it by eating long past full, again and again, in one life.',
+    mayfly: 'Found by never resting once.',
+    dormouse: 'Found by eating far past full.',
   };
   return (
     <div className="screen pad stack">
@@ -522,12 +537,12 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
                   </>
                 ) : hidden ? (
                   <div className="small dim">
-                    A hidden species. Live a life in an unusual way to find it.
+                    Hidden species. Live an unusual life to find it.
                     {hints && UNLOCK_HINT[id] && <div className="hinttext">Hint: {UNLOCK_HINT[id]}</div>}
                   </div>
                 ) : (
                   <div className="small dim">
-                    {d.unlockText}{lock ? ` (${lock.text})` : ''}
+                    {[d.unlockText, lock?.text ? `(${lock.text})` : ''].filter(Boolean).join(' ')}
                     {lock && <div className="meter"><div style={{ width: `${lock.pct}%` }} /></div>}
                     {hints && UNLOCK_HINT[id] && <div className="hinttext">Hint: {UNLOCK_HINT[id]}</div>}
                   </div>
@@ -682,9 +697,9 @@ function Prep(p: {
       <h3 className="srhead">Stats &middot; {left} Gene Points left</h3>
       <details className="explain small dim">
         <summary>How stats and Gene Points work</summary>
-        <p>Raising a stat costs 1 Gene Point and makes you hungrier or more tired.</p>
-        <p>Lower a stat to get a Gene Point back.</p>
-        <p>Tap a bar to set a stat. The mark shows where you start; upkeep begins above it. Green is Gene Points spent, amber is refunded. A stat's upkeep is listed under its bar once you raise it.</p>
+        <p>Raising a stat costs a Gene Point, and more Food or Energy.</p>
+        <p>Lower a stat to get a point back.</p>
+        <p>Tap a bar to set a stat. Upkeep shows under each raised bar.</p>
       </details>
       <div className="row presets">
         {PRESETS.map((pr) => {
@@ -785,7 +800,7 @@ function Birth(p: {
     <div className="screen pad stack">
       <PixelHeading text="Birth luck"><span className={`badge ${p.birth.luck}`}>{p.birth.luck}</span></PixelHeading>
       {firstLife && (
-        <p className="small dim">Season is when in the year you begin, Start is how well set up you are, and Place is where you land and who lives nearby (tap a label for more).</p>
+        <p className="small dim">Season, Start and Place shape this life. Tap a label to learn more.</p>
       )}
       {birthRows(p.birth).map((r) => (
         <div key={r.label} className="birthrow">
@@ -807,7 +822,7 @@ function Birth(p: {
             onChange={(e) => p.onName(e.target.value)} />
           <button type="button" className="btn" onClick={() => p.onName(suggestName(p.species, Math.random(), named))}>Suggest</button>
         </div>
-        <div id="animal-name-hint" className="small dim">{named ? `${named} it is.` : `Up to ${NAME_MAX} letters. You'll see it over your ${kind} all life.`}</div>
+        <div id="animal-name-hint" className="small dim">{named ? `${named} it is.` : `Up to ${NAME_MAX} letters.`}</div>
         <button type="submit" className="btn primary center" disabled={!named}>Into the wild {SPECIES[p.species].emoji}</button>
       </form>
       {canReroll && <button className="btn center" onClick={p.onReroll}>Reroll this birth (once)</button>}
@@ -866,7 +881,7 @@ function reportTone(r: TurnReport, ended: RunState['ended']): 'bad' | 'good' | '
 
 function isNotable(r: TurnReport, ended: RunState['ended']): boolean {
   // young born or weaned (1.14) hold the card too: a moment worth a look
-  return !!r.threat || !!ended || r.afterArrival.hp < r.before.hp || !!r.young;
+  return !!r.threat || !!ended || r.afterArrival.hp < r.before.hp || !!r.young || !!r.goal;
 }
 
 /** Result of the action you took: heading, verdict, what happened, and the stat changes. */
@@ -979,7 +994,7 @@ const FOE_TAG: Record<string, string> = {
 };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
-function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean }) {
+function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string }) {
   const { view } = p;
   return (
     <div className="playbar" data-panel="topbar">
@@ -987,11 +1002,16 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
       <div className="where">
         <div key={view.locName} className="place" title={view.blurb}>{view.locName}</div>
         <div className="when">
-          {view.seasonName} &middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span>/{view.maxTurns}
+          {view.seasonName}
+          {/* 2.1.0: the weather now; a spell of rain, mist, cold or snow lasts a few turns and changes what there is to eat */}
+          <span key={view.weather.id} className={`wxchip ${view.weather.id}`} data-panel="weather" title={`${view.weather.name}: ${view.weather.line}`}>
+            <span aria-hidden="true">{view.weather.icon}</span> {view.weather.name}
+          </span>
+          {' '}&middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span>/{view.maxTurns}
         </div>
       </div>
       {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
-      <button type="button" className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
+      <button type="button" key={p.goalPulse ?? 'goal'} className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''} ${view.goalTight ? 'tight' : ''} ${p.goalPulse ? (p.goalPulse.endsWith('up') ? 'goalpulse up' : 'goalpulse down') : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
         <span key={view.goalShort} className="goalnow" aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
         <span className="srhead">Goal: {view.goalLine}</span>
       </button>
@@ -1011,6 +1031,11 @@ function EnvironmentPanel(p: {
   ff?: { turn: number; of: number };
   /** The shortcut was cut short: the stage flashes once (bad: red, warn: amber). */
   alarm?: 'bad' | 'warn';
+  /** 2.1.0: the scene can be tapped: a food (first tap shows it, a second eats), your animal (Rest), the hunter. */
+  chosenFood?: string | null;
+  onFood?: (id: string) => void;
+  onPlayer?: () => void;
+  onFoe?: () => void;
 }) {
   const { run, view } = p;
   const pixel = !p.classic && canDrawPixels();
@@ -1019,6 +1044,8 @@ function EnvironmentPanel(p: {
   const ev = view.event;
   const rep = run.report;
   const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
+  // the foods on the eat menu are drawn where you stand (2.1.0)
+  const foods = (view.actions.find((a) => a.id === 'eat')?.foods ?? []).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: o.disabled }));
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
@@ -1030,7 +1057,8 @@ function EnvironmentPanel(p: {
               companions: run.species === 'deer' ? view.herd! - 1 : run.species === 'wolf' ? 3 : 0,
               nest: !!view.nest && run.nest?.loc === run.loc,
             }}
-            playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill />
+            playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
+            foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} />
         ) : (
           <div className="sprites" data-scene="classic">
             <span className="sprite">{def.emoji}</span>
@@ -1114,7 +1142,7 @@ function MetersPanel(p: { view: RunView; species: SpeciesId; onGoal?: () => void
 
 /** Out of Energy: what the next turn will cost, so the growing price is plain. */
 const EXHAUSTED_ADVICE = (streak: number) =>
-  `Exhausted: rest now. Each turn you begin with no Energy costs Health, ${exhaustionLoss(streak)} next turn and one more each turn after.`;
+  'Exhausted: rest now. Every turn costs more Health.';
 
 /** What each warning on the Status button asks of you. */
 const ALERT_ADVICE: Record<MeterAlert['meter'], string> = {
@@ -1125,10 +1153,10 @@ const ALERT_ADVICE: Record<MeterAlert['meter'], string> = {
 };
 
 const SIGHT_HELP = [
-  'Tier 0: I only know the place I stand in.',
-  'Tier 1: I can tell how dangerous the places next to me are.',
-  'Tier 2: I can also judge the food next door, and the map shows places two paths away.',
-  'Tier 3: I can name the predators next door, and the whole map is clear.',
+  'Sight 0: I see only where I stand.',
+  'Sight 1: I sense danger next door.',
+  'Sight 2: I see food next door, and places two paths away.',
+  'Sight 3: I know the hunters next door, and the whole map.',
 ];
 
 function SurroundingsPanel(p: { view: RunView; emoji: string; canTravel: boolean; onTravel: (id: string) => void }) {
@@ -1141,7 +1169,7 @@ function SurroundingsPanel(p: { view: RunView; emoji: string; canTravel: boolean
       <button type="button" className="linkbtn sightbtn" aria-expanded={sightOpen} onClick={() => setSightOpen(!sightOpen)}>Sight: tier {view.tier} of 3</button>
       {sightOpen && (
         <div className="small dim sighthelp">
-          {SIGHT_HELP[view.tier]} Sight grows with account level, mastery of this species, high Senses, Keen Nose and a fuller codex.
+          {SIGHT_HELP[view.tier]} Sight grows as I learn and level up.
         </div>
       )}
       {p.canTravel && <span className="dim"> Tap a place to travel.</span>}
@@ -1170,8 +1198,33 @@ function resultLine(r: TurnReport, ended: RunState['ended'], tone: ReturnType<ty
     return `${r.threat.name}: ${verdict}.`;
   }
   // the line that cost Health, not the routine 'Time passes' line ahead of it (1.15)
-  if (tone === 'warn') return r.arrival.find((l) => /Health/.test(l)) ?? r.arrival.find((l) => !/^Time passes:/.test(l)) ?? r.arrival[0] ?? '';
+  if (tone === 'warn') return r.arrival.find((l) => /Health/.test(l)) ?? r.arrival.find((l) => !/ over time\.$/.test(l)) ?? r.arrival[0] ?? '';
   return r.resolve[0] !== undefined ? cardLine(r.resolve[0]) : r.arrival[0] ?? '';
+}
+
+/**
+ * 2.1.0: a rank won or lost, a herd-mate lost or a stage of the goal done stands out on the card, with the whole goal
+ * as a checklist and the stage just done highlighted (Adam's note). The same block shows on the one-tap summary card.
+ */
+function GoalMoment(p: { rep: TurnReport }) {
+  const { rep } = p;
+  if (!rep.goal) return null;
+  return (
+    <>
+      <div className="goalmoment">{rep.goal.map((g) => <div key={g.line} className={`gm ${g.good ? 'up' : 'down'}`}>{g.good ? '▲' : '▼'} {g.line}</div>)}</div>
+      {rep.goalSteps && rep.goalSteps.length > 0 && (
+        <ul className="goalcheck" aria-label="Your goal">
+          {rep.goalSteps.map((s) => (
+            <li key={s.label} className={`${s.done ? 'done' : ''} ${s.fresh ? 'fresh' : ''}`}>
+              <span className="box" aria-hidden="true">{s.done ? '☑' : '☐'}</span>
+              <span>{s.label}</span>
+              <span className="sr">{s.done ? ' (done)' : ' (not yet)'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
 }
 
 /**
@@ -1186,7 +1239,8 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
       : tone === 'bad' ? (p.run.ended ? 'Life over' : 'That hurt')
         : tone === 'good' ? 'Close call, survived'
           : tone === 'warn' ? worldHeading(rep)
-            : rep.action;
+            : rep.goal ? (rep.goal.some((g) => g.good) ? 'A step up' : 'A setback')
+              : rep.action;
   // The chip covers the whole turn, so it names a cause only when the world, not your action, took the Health.
   const hpCause = rep.afterAction.hp === rep.before.hp ? hpCauseOf(rep) : undefined;
   return (
@@ -1196,6 +1250,7 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
       <div className="flashtitle">{title}</div>
       <div className="resultline">{resultLine(rep, p.run.ended, tone)}</div>
       {rep.young && <YoungMoment young={rep.young} />}
+      <GoalMoment rep={rep} />
       <Chips a={rep.before} b={rep.afterArrival} hpCause={hpCause} />
       <div className="cardfoot">
         <span className="cardhint small dim">
@@ -1255,7 +1310,7 @@ function FastForwardSky(p: { turn: number; biome: string; season: string }) {
 }
 
 /** The repeat being played: the run before it, what it did, and how far the playback has got (-1 = not yet the first turn). */
-interface FastForward { from: RunState; res: WhileResult; id: string; label: string; i: number; done: boolean }
+interface FastForward { from: RunState; res: WhileResult; id: string; target?: string; label: string; i: number; done: boolean }
 
 const FF_STEP_MS = 850; // each turn going by is one rise and set of the sun or moon (2.0: quicker, was 1.5 s)
 const FF_SUMMARY_MS = 1800; // a shortcut that got there shows its summary this long, then goes on (1.15)
@@ -1277,6 +1332,15 @@ function ffChanges(ff: FastForward): string {
   return `${parts.join(', ')}.`;
 }
 
+/** A goal moment among the turns the shortcut played (the last one), so the summary card pops it up too (2.1.0). */
+function ffGoal(ff: FastForward): TurnReport | undefined {
+  for (let i = ff.res.steps.length - 1; i >= 0; i--) {
+    const r = ff.res.steps[i].report;
+    if (r?.goal?.length && !ff.res.steps[i].ended) return r;
+  }
+  return undefined;
+}
+
 /** Did the shortcut stop for something, rather than because it got there or the life ended? */
 const ffCutShort = (ff: FastForward) => !ff.res.run.ended && !['reached', 'limit', 'ended', 'paused'].includes(ff.res.stop);
 
@@ -1295,18 +1359,22 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
   const tone = ffTone(ff);
   const cut = ffCutShort(ff);
   const turns = `${n} turn${n === 1 ? '' : 's'}`;
+  const goal = ffGoal(ff);
+  // a goal moment is the reason it stopped: the block says it, so the line above it does not repeat it
+  const why = ff.res.stop === 'goal' && goal ? '' : ff.res.why;
   return (
     <div className={`flashcard ffcard ${tone} ${cut ? 'ffcut' : ''}`} role={cut ? 'alert' : 'status'} aria-live={cut ? 'assertive' : 'polite'}
       onClick={p.onDismiss} data-panel="result">
       <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : ff.res.stop === 'paused' ? `⏸ Paused after ${turns}` : `⏩ ${turns} passed`}</div>
-      {cut && <div className={`ffwhy ${tone}`}>{ff.res.why.replace(/^Stopped early: /, '')}</div>}
+      {cut && why && <div className={`ffwhy ${tone}`}>{why.replace(/^Stopped( early)?: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
-      {!cut && <div className="ffwhy">{ff.res.why}</div>}
+      {!cut && <div className="ffwhy">{why}</div>}
+      {goal && <GoalMoment rep={goal} />}
       <div className="cardfoot">
-        <span className="cardhint small dim">{cut ? 'Tap or press Enter to continue' : null}</span>
+        <span className="cardhint small dim">{cut || goal ? 'Tap or press Enter to continue' : null}</span>
         <button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); p.onDetails(); }}>Details</button>
       </div>
-      {!cut && <div className="cardtimer" style={{ animationDuration: `${FF_SUMMARY_MS}ms` }} />}
+      {!cut && !goal && <div className="cardtimer" style={{ animationDuration: `${FF_SUMMARY_MS}ms` }} />}
     </div>
   );
 }
@@ -1328,6 +1396,24 @@ function TipStrip(p: { text: string; onGotIt: () => void; onHide: () => void; on
 type SheetId = 'status' | 'log' | 'map' | 'goal';
 const SHEET_TITLE: Record<SheetId, string> = { status: 'Status', log: 'Turn log', map: 'Map', goal: 'Goal' };
 
+/** What a way of eating is called while it keeps going. */
+const EATING_WORD: Record<string, string> = { Forage: 'Foraging', Graze: 'Grazing', Browse: 'Browsing', Hunt: 'Hunting' };
+
+/** A food's numbers on its button: what it gives, what it costs, the odds of a hunt, and how exposed it leaves you. */
+function foodLine(o: FoodOption): string {
+  const parts = [`Food +${o.food}`, `Energy ${o.energy}`];
+  if (o.odds !== undefined) parts.push(`${o.odds}% to catch`);
+  if (o.exposure === 'high') parts.push('Exposed');
+  else if (o.exposure === 'low') parts.push('Safer');
+  return parts.join(' · ');
+}
+
+/** The hunter on the scene, tapped: what it is and your odds, from the action hints. */
+function foeLine(name: string, actions: Action[]): ReactNode {
+  const odds = actions.filter((a) => a.hint && !a.disabled).map((a) => `${a.label}: ${a.hint}`);
+  return <span><b>{name}.</b> {odds.join(' · ')}</span>;
+}
+
 function Play(p: {
   account: Account; run: RunState; onRun: (r: RunState) => void; onFinish: () => void; onMenu: () => void;
   onTipSeen: (id: TipId) => void; onHideTips: () => void; onGuide: () => void;
@@ -1338,7 +1424,16 @@ function Play(p: {
   const { run } = p;
   const eventsSeen = p.account.tutorial.eventsSeen;
   const view = useMemo(() => getView(run), [run]);
+  // the Travel, eat or Rest menu the action buttons have flipped to, and a food tapped once on the scene (2.1.0)
   const [picking, setPicking] = useState<Action | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  // the hunter on the scene was tapped: the hint line says what it is and your odds
+  const [foeInfo, setFoeInfo] = useState(false);
+  const openMenu = useCallback((a: Action | null, pick: string | null = null) => {
+    setPicking(a);
+    setChosen(pick);
+    setFoeInfo(false);
+  }, []);
   const rep = run.report;
   const [acked, setAcked] = useState(run.turnsTaken);
   // The run as it was before your last action. The scene, the bars and the sheets keep showing it while the
@@ -1383,7 +1478,7 @@ function Play(p: {
 
   const doAct = useCallback((id: string, target?: string) => {
     if (activeTip) onTipSeen(activeTip);
-    setPicking(null);
+    openMenu(null);
     setSheet(null);
     setAbout(null);
     const after = act(run, id, target);
@@ -1399,35 +1494,35 @@ function Play(p: {
     playSequence(sounds.now);
     nextSounds.current = sounds.next;
     p.onRun(after);
-  }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen]);
+  }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen, openMenu]);
 
   // the turns of the repeat already put in the feed, and the events known as they went in
   const ffFed = useRef<{ n: number; known: Record<string, string> }>({ n: 0, known: {} });
 
   /**
-   * One tap of Rest, Forage, Graze, Hunt or Nurse until weaned keeps going turn after turn (2.0). Every turn is played and saved at
-   * once; the screen then plays them back, and Pause keeps only the turns already shown. When it would only be one
-   * turn, it is an ordinary turn.
+   * One tap keeps going turn after turn (2.0): a food that repeats, Rest's three turns, a deep sleep, Nurse until
+   * weaned. Every turn is played and saved at once; the screen then plays them back, and Pause keeps only the turns
+   * already shown. When it would only be one turn, it is an ordinary turn.
    */
-  const startWhile = useCallback((a: Action) => {
-    if (!a.repeat || a.disabled || run.ended) return;
+  const startWhile = useCallback((id: string, target: string | undefined, label: string) => {
+    if (run.ended) return;
     // a new player's repeat also stops, once, at an event they have never met, so its text can be read
-    const res = actWhile(run, a.id, p.account.lives < NEW_PLAYER_LIVES ? (e) => !!eventsSeen[e] : undefined);
-    if (res.steps.length <= 1) { doAct(a.id); return; }
+    const res = actWhile(run, id, p.account.lives < NEW_PLAYER_LIVES ? (e) => !!eventsSeen[e] : undefined, target);
+    if (res.steps.length <= 1) { doAct(id, target); return; }
     if (activeTip) onTipSeen(activeTip);
-    setPicking(null);
+    openMenu(null);
     setSheet(null);
     setAbout(null);
     setHeld(null);
     ffFed.current = { n: 0, known: { ...eventsSeen } };
     const instant = prefersReducedMotion();
-    setFf({ from: run, res, id: a.id, label: a.repeat.label, i: instant ? res.steps.length - 1 : -1, done: instant });
+    setFf({ from: run, res, id, target, label, i: instant ? res.steps.length - 1 : -1, done: instant });
     // what the last turn brought (a predator's cry, a windfall) sounds once the summary has gone
     const lastSounds = turnSounds(res.steps[res.steps.length - 2] ?? run, res.run);
     ffEnd.current = lastSounds.now;
     nextSounds.current = lastSounds.next;
     p.onRun(res.run);
-  }, [run, p, activeTip, onTipSeen, eventsSeen, doAct]);
+  }, [run, p, activeTip, onTipSeen, eventsSeen, doAct, openMenu]);
 
   const skipFf = useCallback(() => setFf((f) => (f && !f.done ? { ...f, i: f.res.steps.length - 1, done: true } : f)), []);
 
@@ -1437,9 +1532,11 @@ function Play(p: {
     const all = ff.res.steps;
     const keep = Math.min(all.length, ff.i + 2);
     if (keep >= all.length) { skipFf(); return; }
-    const steps = all.slice(0, keep);
-    const last = steps[steps.length - 1];
-    const res: WhileResult = { ...ff.res, steps, run: last, stop: 'paused', why: 'You paused. Tap an action to carry on.' };
+    // pausing a deep sleep wakes you, a little groggy (2.1.0)
+    const kept = all[keep - 1];
+    const last = kept.sleep ? wakeEarly(kept) : kept;
+    const steps = [...all.slice(0, keep - 1), last];
+    const res: WhileResult = { ...ff.res, steps, run: last, stop: 'paused', why: kept.sleep ? 'You woke early, a little groggy.' : 'You paused. Tap an action to carry on.' };
     const sounds = turnSounds(steps[steps.length - 2] ?? ff.from, last);
     ffEnd.current = sounds.now;
     nextSounds.current = sounds.next;
@@ -1500,7 +1597,8 @@ function Play(p: {
 
   // a shortcut that simply got there leaves its summary up for a moment, then goes on by itself (1.15);
   // one that was cut short waits for you, because something needs you
-  const ffAuto = !!ff?.done && !ffCutShort(ff);
+  // a goal moment among the turns waits too, so the checklist can be read (2.1.0)
+  const ffAuto = !!ff?.done && !ffCutShort(ff) && !ffGoal(ff);
   useEffect(() => {
     if (!ffAuto || sheet) return;
     const t = setTimeout(() => dismissFf(), FF_SUMMARY_MS);
@@ -1509,10 +1607,42 @@ function Play(p: {
 
   const choose = useCallback((a: Action) => {
     if (a.disabled) return;
-    if (a.targets) setPicking(a);
-    else if (a.repeat) startWhile(a);
-    else doAct(a.id);
-  }, [doAct, startWhile]);
+    if (a.targets || a.foods || a.rests) openMenu(a);
+    else if (a.repeat) startWhile(a.id, a.target, a.repeat.label);
+    else doAct(a.id, a.target);
+  }, [doAct, startWhile, openMenu]);
+
+  /** A choice on the open menu: a place, a food or a length of rest. */
+  const pickOption = useCallback((id: string) => {
+    const a = picking;
+    if (!a) return;
+    if (a.foods) {
+      const o = a.foods.find((x) => x.id === id);
+      if (!o || o.disabled) return;
+      if (o.repeat) startWhile('eat', o.id, EATING_WORD[EAT_LABEL[run.species] ?? 'Forage'] ?? 'Eating');
+      else doAct('eat', o.id);
+    } else if (a.rests) {
+      const o = a.rests.find((x) => x.id === id);
+      if (!o || o.disabled) return;
+      if (o.id === 'nap') doAct('rest', 'nap');
+      else startWhile('rest', o.id, o.id === 'deep' ? 'Sleeping' : 'Resting');
+    } else if (a.targets?.some((t) => t.id === id)) doAct(a.id, id);
+  }, [picking, run.species, doAct, startWhile]);
+
+  // the scene can be tapped (2.1.0): a food shows its line and lights its button, and a second tap eats it
+  const sceneCalm = !ff && !cardPending && !run.ended && !sheet;
+  const eatAction = view.actions.find((a) => a.id === 'eat' && !a.disabled && a.foods);
+  const tapFood = useCallback((id: string) => {
+    if (!sceneCalm || !eatAction?.foods?.some((o) => o.id === id)) return;
+    if (picking?.id === 'eat' && chosen === id) pickOption(id);
+    else if (picking?.id === 'eat') setChosen(id);
+    else openMenu(eatAction, id);
+  }, [sceneCalm, eatAction, picking, chosen, pickOption, openMenu]);
+  const tapPlayer = useCallback(() => {
+    const rest = view.actions.find((a) => a.id === 'rest' && !a.disabled && a.rests);
+    if (sceneCalm && rest) openMenu(rest);
+  }, [sceneCalm, view.actions, openMenu]);
+  const tapFoe = useCallback(() => { if (sceneCalm) setFoeInfo((v) => !v); }, [sceneCalm]);
 
   /** Fade the card away. The scene and the bars show the new turn as the card leaves. */
   const dismiss = useCallback((instant = false) => {
@@ -1611,12 +1741,12 @@ function Play(p: {
         return;
       }
       if (run.ended) return;
-      if (e.key === 'Escape') { setPicking(null); setAbout(null); return; }
+      if (e.key === 'Escape') { openMenu(null); setAbout(null); return; }
       const n = Number(e.key);
       if (!n || n < 1) return;
-      if (picking?.targets) {
-        const t = picking.targets[n - 1];
-        if (t) doAct(picking.id, t.id);
+      if (picking) {
+        const it = (picking.foods ?? picking.rests ?? picking.targets ?? [])[n - 1];
+        if (it) pickOption(it.id);
       } else {
         const a = view.actions[n - 1];
         if (a) choose(a);
@@ -1624,7 +1754,7 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf]);
+  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
 
   // the first-play tour (1.16): once, on a calm screen with nothing else open
   const [tour, setTour] = useState<TourStep[] | null>(null);
@@ -1674,15 +1804,43 @@ function Play(p: {
         <button className="btn primary center" onClick={p.onFinish}>Your legacy</button>
       </>
     );
+  } else if (picking?.foods || picking?.rests) {
+    // 2.1.0: the eat and Rest buttons flip over to the choices, like a battle menu; Back or Esc flips them back
+    if (!p.account.settings.actionList) dockClass += ' grid2';
+    dockClass += ' flipmenu';
+    const pick = picking.foods?.find((o) => o.id === chosen);
+    head = pick ? <span><b>{pick.label}:</b> {foodLine(pick)}. {pick.note}{pick.disabled ? <span className="why"> {pick.disabled}.</span> : null} <span className="dim">Tap again to eat.</span></span>
+      : <span className="dim">{picking.menuNote ?? (picking.foods ? 'What to eat?' : 'How long?')} (Back or Esc to go back)</span>;
+    body = (
+      <>
+        {picking.foods?.map((o, i) => (
+          <button key={o.id} className={`btn foodopt ${o.id === chosen ? 'chosen' : ''}`} data-food={o.id} disabled={!!o.disabled} title={o.note}
+            onClick={() => pickOption(o.id)}>
+            <span className="key">{i + 1}</span>{o.label}
+            <span className="hint">{foodLine(o)}{o.disabled ? <span className="why"> · {o.disabled}</span> : null}</span>
+          </button>
+        ))}
+        {picking.rests?.map((o: RestOption, i) => (
+          <button key={o.id} className="btn restopt" data-rest={o.id} disabled={!!o.disabled} onClick={() => pickOption(o.id)}>
+            <span className="key">{i + 1}</span>{o.label}
+            <span className="hint">{o.turns} turn{o.turns === 1 ? '' : 's'}{o.hint ? ` · ${o.hint}` : ''}{o.disabled ? <span className="why"> · {o.disabled}</span> : null}</span>
+          </button>
+        ))}
+        <button className="btn center wide" onClick={() => openMenu(null)}>Back</button>
+      </>
+    );
   } else if (picking) {
     if (!p.account.settings.actionList) dockClass += ' grid2';
-    head = <span className="dim">Where to? (Esc to cancel)</span>;
+    // 2.1.0: Lead flips over to a warning when danger is on the next step
+    if (picking.menuNote) dockClass += ' flipmenu';
+    head = picking.menuNote ? <span className="warnline"><b>{picking.menuNote}</b> <span className="dim">(Esc to cancel)</span></span>
+      : <span className="dim">Where to? (Esc to cancel)</span>;
     body = (
       <>
         {picking.targets!.map((t, i) => {
           const n = view.neighbours.find((x) => x.id === t.id);
           return (
-            <button key={t.id} className="btn" onClick={() => doAct(picking.id, t.id)}>
+            <button key={t.id} className="btn" onClick={() => pickOption(t.id)}>
               <span className="key">{i + 1}</span>{t.label}
               {n?.danger || t.note ? (
                 <span className="hint">
@@ -1694,22 +1852,23 @@ function Play(p: {
             </button>
           );
         })}
-        <button className="btn center wide" onClick={() => setPicking(null)}>Cancel</button>
+        <button className="btn center wide" onClick={() => openMenu(null)}>Cancel</button>
       </>
     );
   } else {
     if (!p.account.settings.actionList) dockClass += ' grid2';
-    head = hintLine(view.actions, about, threat);
+    head = threat && foeInfo && run.event ? foeLine(run.event.name, view.actions) : hintLine(view.actions, about, threat);
     body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} />;
   }
 
   return (
     <div className="screen playshell">
-      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} rolling={!!ff && !ff.done}
+      <PlayBar view={shownView} goalPulse={!cardPending && !ff && rep?.goal ? `${rep.turn}-${rep.goal.some((g) => g.good) ? 'up' : 'down'}` : undefined} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} rolling={!!ff && !ff.done}
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
+          chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
           ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
             : cardPending && (
@@ -1792,9 +1951,8 @@ function Debrief(p: {
       {r.coaching && (
         <div className="card coach" data-panel="coaching">
           <b>What I take with me</b>
-          <p><b>What happened.</b> {r.coaching.ended}</p>
-          <p><b>Next time.</b> {r.coaching.suggestion}</p>
-          <p><b>My Gene Points.</b> I have {p.account.gp[p.species]} to spend on the next screen. {r.coaching.spend} Every point I raise costs upkeep, and lowering a stat gives a point back.</p>
+          <p>{r.coaching.ended} {r.coaching.suggestion}</p>
+          <p>I have {p.account.gp[p.species]} Gene Points to spend on the next screen. {r.coaching.spend}</p>
         </div>
       )}
       <h3>Experience</h3>
@@ -1879,7 +2037,7 @@ function Codex(p: { account: Account; onBack: () => void }) {
   return (
     <div className="screen pad stack">
       <PixelHeading text="Codex" />
-      <p className="small dim">The more you learn about an animal, the closer you get to playing as it. Seeing, escaping, watching and beating a species all count. Dying to it counts least.</p>
+      <p className="small dim">Learn an animal to play as it. Seeing, escaping, watching and beating it all count.</p>
       {ids.map((id) => {
         const f = p.account.codex[id];
         const e = CODEX_NOTES[id];

@@ -1,4 +1,5 @@
 import { cleanName } from './names';
+import { goalClock, goalDetail } from './goal';
 import {
   CODEX_NOTES, EVENTS, LOCATIONS, PATHS, PREDATORS, RULES_VERSION, SEASON_NAMES, SPECIES, START_OFFSETS, TIER2_USES,
   TRAITS, MASTERY_STEPS, YEAR_LEN,
@@ -12,6 +13,12 @@ import type {
   RollNote, RunView, SpeciesId, Snap, Stage, Stat, TraitId, TurnReport,
 } from './types';
 import { STATS, STAT_LABEL } from './types';
+import type { FoodOption, RestOption } from './types';
+import {
+  DEEP_ENERGY, DEEP_HEAL, DEEP_SLEEP, DEEP_WAKE_PENALTY, DOZE_FAT, EAT_ANYTHING, EAT_LABEL, FOODS, FOOD_BY_ID, OLD_EAT, PICK_AT, QUICK_BITE,
+  REST_TURNS, SPELL_TURNS, WEATHER, defaultWeather,
+} from './food';
+import type { Exposure, FoodDef, RestKind, WeatherId } from './food';
 
 export const GLEN = 'sheltered_glen';
 /** Turns of nursing before a litter is weaned. 4 up to 1.7; 3 from 1.8, when lives got a quarter shorter. */
@@ -28,15 +35,15 @@ export const NPC_STR: Record<number, number> = { 1: 10, 2: 9, 3: 9, 4: 8 };
 export const HARE_YEAR = YEAR_LEN;
 /** Hare: feeds it takes to wean the leverets, who lie out in the open all that time. */
 export const HARE_NURSE_TURNS = 4;
-/** Moose: rut fights to win in one autumn, and each rival bull's Strength in turn. */
+/** Moose: rut fights to win in one autumn, and each rival's Strength in turn. */
 export const RUT_NEED = 2;
 export const RUT_STR = [9, 11];
 /** Tiger: places it must mark as its territory before it can mate. 3 up to 1.13.2, 2 in 1.13.3 (birth place included). */
 export const TERRITORY_NEED = 1;
-/** Tiger: matings in its territory that win (1.13.3), and the turns before another tigress comes by. */
+/** Tiger: matings in its territory that win (1.13.3), and the turns before another mate comes by. */
 export const MATE_NEED = 3;
 export const MATE_REST = 2;
-/** Tiger: the chance a tigress answers its call (1.13.3). A call with no answer costs 6 Energy and a turn's wait. */
+/** Tiger: the chance a mate answers its call (1.13.3). A call with no answer costs 6 Energy and a turn's wait. */
 export const MATE_CHANCE = 0.45;
 /** Mayfly: the turn (completed turns) from which the swarm rises at dusk. */
 export const DUSK = 5;
@@ -177,6 +184,8 @@ export function effStat(run: RunState, s: Stat): number {
   const st = stageOf(run);
   if (st === 'juvenile' && (s === 'strength' || s === 'stamina')) v -= 1;
   if (st === 'elder' && (s === 'mobility' || s === 'stamina')) v -= 1;
+  // woken suddenly from a sleep (2.1.0)
+  if (run.groggy && (s === 'mobility' || s === 'senses')) v -= 1;
   return Math.max(1, v);
 }
 
@@ -263,7 +272,7 @@ export const GORGES_FOR_DORMOUSE = 3;
 const GORGE_LINES = [
   'You are already full, but it is too good to stop.',
   'Your belly is round and tight. You keep eating anyway.',
-  'You eat like a dormouse. Something round stirs in the margins of your codex.',
+  'You eat like a dormouse.',
 ];
 
 /**
@@ -271,7 +280,7 @@ const GORGE_LINES = [
  * when nearly full never claims more than it gave. Eating well past full is never punished: it counts as a gorge,
  * and enough gorges in one life reveal a hidden species (see GORGES_FOR_DORMOUSE). Returns the "Food +N" text.
  */
-function eat(run: RunState, n: number): { sum: string; gorge?: string } {
+function eat(run: RunState, n: number, fatMult = 1): { sum: string; gorge?: string } {
   const before = run.satiety;
   gainSatiety(run, n);
   const got = Math.round(run.satiety - before);
@@ -279,7 +288,7 @@ function eat(run: RunState, n: number): { sum: string; gorge?: string } {
   let fatSum = '';
   if (run.species === 'dormouse' && before + n > 100) {
     const f0 = run.fat ?? 0;
-    run.fat = Math.min(100, Math.round(f0 + (before + n - 100)));
+    run.fat = Math.min(100, Math.round(f0 + (before + n - 100) * fatMult));
     if (run.fat > f0) fatSum = `, Fat +${run.fat - f0}`;
   }
   let gorge: string | undefined;
@@ -490,7 +499,7 @@ export function startRun(
 // ---------- turn start: upkeep and event ----------
 
 /** What one turn passing takes from Food and Energy, here and now. */
-function drainsOf(run: RunState): { food: number; energy: number } {
+function drainsOf(run: RunState, rest?: RestKind): { food: number; energy: number } {
   const def = SPECIES[run.species];
   const season = seasonOf(run);
   const upkeep = upkeepOf(run.species, run.stats);
@@ -502,6 +511,8 @@ function drainsOf(run: RunState): { food: number; energy: number } {
   if (season === 3 && !LOCATIONS[run.loc].sheltered) energy += 1;
   // a mayfly never eats: it lives its one day on what it stored as a nymph
   if (run.species === 'mayfly') food = 0;
+  // 2.1.0: a deep sleep burns half the Food; a dormouse's long doze burns Fat instead (see beginTurn)
+  if (rest === 'deep') food = run.species === 'dormouse' ? 0 : Math.ceil(food / 2);
   return { food, energy };
 }
 
@@ -520,16 +531,24 @@ export function urgentNeed(run: RunState): 'satiety' | 'energy' {
   return energy < food && energy <= URGENT_TURNS ? 'energy' : 'satiety';
 }
 
-/** Start a turn: upkeep, then the turn's event. `rested` is true when the turn before it was spent resting. */
-function beginTurn(run: RunState, first = false, rested = false) {
+/**
+ * Start a turn: upkeep, then the turn's event. `rest` is how the turn before it was spent resting, if it was, and
+ * `exposure` how exposed the last meal left you (2.1.0).
+ */
+function beginTurn(run: RunState, first = false, rest?: RestKind, exposure?: Exposure) {
   const def = SPECIES[run.species];
   const loc = LOCATIONS[run.loc];
   const season = seasonOf(run);
   if (!first) {
-    const { food: drain, energy: eDrain } = drainsOf(run);
+    const { food: drain, energy: eDrain } = drainsOf(run, rest);
     gainSatiety(run, -drain);
     energyCost(run, eDrain);
-    say(run, `Time passes: Food -${drain}, Energy -${eDrain}.`);
+    say(run, `Food -${drain}, Energy -${eDrain} over time.`);
+    if (rest === 'deep' && run.species === 'dormouse') run.fat = Math.max(0, (run.fat ?? 0) - DOZE_FAT);
+    // 2.1.0: spells, windfall foods and a kill to come back to wear off
+    if (run.weather && (--run.weather.turns <= 0 || (run.weather.kind === 'snow' && season !== 3))) delete run.weather;
+    if (run.windfall && --run.windfall.turns <= 0) delete run.windfall;
+    if (run.kill && --run.kill.left <= 0) delete run.kill;
 
     // running on empty: each turn begun with no Energy costs one more Health than the last, until you rest
     if (run.energy <= 0) {
@@ -538,8 +557,8 @@ function beginTurn(run: RunState, first = false, rested = false) {
       run.hp -= loss;
       envHit(run, 'Exhaustion', 'exhaustion', loss);
       say(run, run.exhaustion === 1
-        ? `You are out of Energy. -${loss} Health, and more each turn until you rest.`
-        : `Still no rest, ${run.exhaustion} turns running on empty. -${loss} Health.`);
+        ? 'Out of Energy. Health drops each turn until you rest.'
+        : `${run.exhaustion} turns without rest. Health -${loss}.`);
       if (run.hp <= 0) { die(run, 'You collapsed from exhaustion.'); return; }
     } else run.exhaustion = 0;
 
@@ -565,7 +584,7 @@ function beginTurn(run: RunState, first = false, rested = false) {
       }
     } else if (run.species === 'deer' && season === 3 && !loc.sheltered && run.herd > 1 && chanceRoll(run, 0.2 * keep(run), 'Herd-mate lost to winter')) {
       run.herd--;
-      say(run, 'A weak herd-mate fails in the winter.');
+      say(run, 'A weak herd-mate dies in the winter.');
     }
     if (run.species === 'deer' && run.satiety < 20 && run.herd > 1 && chanceRoll(run, 0.2 * keep(run), 'Herd-mate lost to hunger')) {
       run.herd--;
@@ -597,7 +616,7 @@ function beginTurn(run: RunState, first = false, rested = false) {
     // the rut is one autumn's contest: outside autumn a moose's rut wins count for nothing (1.12)
     if (run.species === 'moose' && season !== 2 && run.standing > 0) {
       run.standing = 0;
-      say(run, 'The rut is over for this year. Next autumn starts from nothing.');
+      say(run, 'The rut is over for this year. Next autumn you start again from zero.');
     }
     // passive regeneration: a well-fed animal heals a little every few turns. Said out loud since 1.11, so a Health
     // gain never comes from nowhere.
@@ -617,8 +636,33 @@ function beginTurn(run: RunState, first = false, rested = false) {
   );
   // soaring high, nothing on the ground can reach you
   if (run.aloft) run.safety = clamp(run.safety + 15, 0, 100);
+  // 2.1.0: how exposed the last meal left you
+  if (exposure === 'low') run.safety = clamp(run.safety + 10, 0, 100);
+  if (exposure === 'high') run.safety = clamp(run.safety - 15, 0, 100);
 
-  drawEvent(run, rested);
+  drawEvent(run, rest, exposure);
+  delete run.raided;
+  // 2.1.0: deep in sleep, a hunter that could catch you moving in next door may stir you, if your Senses catch it
+  if (!run.ended && rest === 'deep' && run.sleep && run.event?.kind !== 'threat') {
+    const near = loc.adj.find((id) => threatsAt(run.world, id, run.species).length > 0);
+    if (near) {
+      const pred = PREDATORS[threatsAt(run.world, near, run.species)[0]];
+      const p = clamp(50 + 8 * (effStat(run, 'senses') - pred.senses), 10, 90);
+      if (chanceRoll(run, p / 100, 'Stir in your sleep')) {
+        run.event = {
+          id: 'stir', name: 'You Stir', kind: 'sight',
+          text: `You stir. A ${pred.name.toLowerCase()} is moving at ${LOCATIONS[near].name}, next door. Keep sleeping, or wake up?`,
+        };
+        say(run, `You stir: a ${pred.name.toLowerCase()} is next door at ${LOCATIONS[near].name}.`);
+        run.sensed = { loc: near, age: run.age };
+      }
+    }
+  }
+}
+
+/** The weather now: a spell while one lasts, else the season's own (2.1.0). */
+export function weatherOf(run: RunState): WeatherId {
+  return run.weather?.kind ?? defaultWeather(seasonOf(run));
 }
 
 /** Neighbouring places with enough cover for a mouse to nest. */
@@ -628,14 +672,12 @@ export function coverNear(run: RunState): string[] {
 
 /** One line on where a grown mouse can nest from here. */
 export function nestAdvice(run: RunState): string {
-  if (LOCATIONS[run.loc].cover >= NEST_COVER) return `There is cover here at ${LOCATIONS[run.loc].name}, so you can nest now.`;
+  if (LOCATIONS[run.loc].cover >= NEST_COVER) return `${LOCATIONS[run.loc].name} has cover.`;
   const near = coverNear(run);
-  return near.length
-    ? `${LOCATIONS[run.loc].name} is too open for a nest, but ${near.join(' and ')} next door ${near.length === 1 ? 'has' : 'have'} cover.`
-    : `${LOCATIONS[run.loc].name} is too open for a nest. Look for a place with cover.`;
+  return near.length ? `Cover needed. Nearest cover in ${near.join(' or ')}.` : 'Cover needed. Look for a place with cover.';
 }
 
-function eligibleEvents(run: RunState): { w: number; v: EventDef }[] {
+function eligibleEvents(run: RunState, exposure?: Exposure): { w: number; v: EventDef }[] {
   const loc = LOCATIONS[run.loc];
   const season = seasonOf(run);
   const out: { w: number; v: EventDef }[] = [];
@@ -655,8 +697,17 @@ function eligibleEvents(run: RunState): { w: number; v: EventDef }[] {
       // with none here only rarely shows up (one passing through). Which hunter comes is a weighted draw among them.
       w *= presence(countPred(run.world, run.loc, e.pred)) * (run.species === 'deer' ? 3.4 : run.species === 'moose' ? 2.5 : 1);
       w *= clamp(1 + (60 - run.safety) / 100, 0.6, 1.6);
+      // 2.1.0: a low-exposure meal makes a threat 40% less likely, a high one 60% more
+      if (exposure === 'low') w *= 0.6;
+      if (exposure === 'high') w *= 1.6;
+      // the crows come for a hawk that raided a songbird nest
+      if (e.pred === 'crows' && run.raided) w *= 3;
+      // a rival tiger smells a kill left lying
+      if (e.pred === 'rival_tiger' && run.kill?.loc === run.loc) w *= 1.5;
     }
     if (e.kind === 'windfall' && e.id !== 'carcass' && e.effect !== 'snack' && run.world.food[run.loc] < 2) w *= 0.3;
+    // a windfall already here doesn't come again on top of itself
+    if (e.kind === 'windfall' && run.windfall?.id === e.id && run.windfall.loc === run.loc) continue;
     if (e.effect === 'scent' && !scentFrom(run)) continue;
     // a turn with nothing in it makes the next one likelier to hold something
     if (e.kind === 'quiet') w *= QUIET_AFTER[Math.min(run.quietStreak ?? 0, QUIET_AFTER.length - 1)];
@@ -674,14 +725,14 @@ export function presence(n: number): number {
 export const QUIET_AFTER = [1, 0.4, 0.1];
 
 /** Something this animal could smell from a neighbouring place: a predator for prey, deer for a wolf. */
-function scentFrom(run: RunState): { place: string; what: string } | null {
+function scentFrom(run: RunState): { id: string; place: string; what: string } | null {
   for (const id of LOCATIONS[run.loc].adj) {
     if (isHunter(run.species)) {
-      if (run.world.deer[id] >= 2) return { place: LOCATIONS[id].name, what: 'deer' };
+      if (run.world.deer[id] >= 2) return { id, place: LOCATIONS[id].name, what: 'deer' };
       continue;
     }
     const t = threatsAt(run.world, id, run.species)[0];
-    if (t) return { place: LOCATIONS[id].name, what: PREDATORS[t].name.toLowerCase() };
+    if (t) return { id, place: LOCATIONS[id].name, what: PREDATORS[t].name.toLowerCase() };
   }
   return null;
 }
@@ -691,8 +742,11 @@ export function wakeChance(run: RunState, pred: PredatorDef): number {
   return clamp(60 + 8 * (effStat(run, 'senses') + Math.floor(LOCATIONS[run.loc].cover / 2) - pred.senses), 10, 95);
 }
 
-function drawEvent(run: RunState, rested = false) {
-  const options = eligibleEvents(run);
+function drawEvent(run: RunState, rest?: RestKind, exposure?: Exposure) {
+  const rested = !!rest;
+  // mist leaves every meal one step less exposed
+  const exp: Exposure | undefined = run.weather?.kind === 'mist' && exposure ? (exposure === 'high' ? 'normal' : 'low') : exposure;
+  const options = eligibleEvents(run, exp);
   const r = rnd(run);
   const def = weightedPick(options, r);
   const loc = LOCATIONS[run.loc];
@@ -713,32 +767,47 @@ function drawEvent(run: RunState, rested = false) {
     // hares have their young in the open, so any place will do
   } else if (def.effect === 'mate' && loc.cover < 2) {
     const near = coverNear(run);
-    if (near.length) ev.text = `A mate is squeaking from ${near[0]}, next door. There is cover there for a nest: travel there and nest together.`;
-  } else if (def.effect === 'mate') ev.text += ' There is cover here for a nest.';
+    if (near.length) ev.text = `A mate is squeaking from ${near[0]}. Travel there to nest.`;
+  } else if (def.effect === 'mate') ev.text += ' Sufficient cover for nesting.';
   run.event = ev;
   run.quietStreak = def.kind === 'quiet' ? (run.quietStreak ?? 0) + 1 : 0;
+  // 2.1.0: a windfall is a food for two turns, not a card
+  if (def.kind === 'windfall' && def.id !== 'carcass' && !def.id.startsWith('find_') && def.effect !== 'snack') {
+    run.windfall = { id: def.id, loc: run.loc, turns: 2 };
+    const f = FOODS.find((x) => x.windfall === def.id && x.species.includes(run.species));
+    if (f) ev.text += ` ${f.label} is on your food list for two turns.`;
+  }
   if (def.kind === 'threat') {
+    // a deep sleep ends when something comes; you wake groggy if you wake in time
+    const deep = rest === 'deep';
+    if (deep) delete run.sleep;
     if (hasTrait(run, 'keen_nose')) {
       ev.warned = true;
       useTrait(run, 'keen_nose');
+      if (deep) run.groggy = true;
       if (rested) ev.text += ' Your keen nose wakes you in time.';
       say(run, rested ? 'Your keen nose catches it early and wakes you in time.' : 'Your keen nose catches it early.');
     } else if (rested && def.pred) {
       // caught resting: Senses decides whether the animal is awake before the threat is on it
       const roll = 1 + Math.floor(rnd(run) * 100);
-      const wake = wakeChance(run, PREDATORS[def.pred]);
-      note({ what: 'Wake while resting', chance: wake, roll, ok: roll <= wake });
+      const wake = Math.max(5, wakeChance(run, PREDATORS[def.pred]) - (deep ? DEEP_WAKE_PENALTY : 0));
+      note({ what: deep ? 'Wake from deep sleep' : 'Wake while resting', chance: wake, roll, ok: roll <= wake });
       if (roll <= wake) {
-        ev.text += ' You wake in time.';
-        say(run, 'You wake in time.');
+        ev.text += deep ? ' You wake in time, groggy.' : ' You wake in time.';
+        say(run, deep ? 'You wake in time, but groggy: Mobility and Senses -1 this turn.' : 'You wake in time.');
+        if (deep) run.groggy = true;
       } else {
         ev.caught = true;
-        ev.text += ' You were resting and wake too late to run.';
-        say(run, 'Caught resting: you wake too late to run.');
+        ev.text += ' You wake too late to run.';
+        say(run, 'You wake too late to run.');
       }
     }
     if (def.pred && def.pred !== 'rival') run.safety = Math.min(run.safety, 35);
   }
+  // 2.1.0: rain, mist and a cold snap leave a spell behind that lasts a few turns
+  const spell: WeatherId | undefined = def.effect === 'rain' ? 'rain' : def.effect === 'mist' ? 'mist'
+    : def.effect === 'cold' ? (seasonOf(run) === 3 ? 'snow' : 'cold') : undefined;
+  if (spell) run.weather = { kind: spell as 'rain' | 'mist' | 'cold' | 'snow', turns: SPELL_TURNS[spell] ?? 1 };
   switch (def.effect) {
     case 'cold':
       if (!loc.sheltered) {
@@ -782,6 +851,8 @@ function drawEvent(run: RunState, rested = false) {
       if (s) ev.text += isHunter(run.species)
         ? ` It carries the scent of deer from ${s.place}.`
         : ` It carries the scent of a ${s.what} from ${s.place}.`;
+      // 2.1.0: what the wind told you is remembered for this turn and the next, so Lead can warn you
+      if (s && !isHunter(run.species)) run.sensed = { loc: s.id, age: run.age };
       break;
     }
     case 'snack':
@@ -792,6 +863,370 @@ function drawEvent(run: RunState, rested = false) {
       break;
     default: break;
   }
+}
+
+// ---------- 2.1.0: the food menu ----------
+
+const PLANT = new Set(['seed', 'grass', 'browse', 'fruit', 'water']);
+/** Health at a third or less: rich foods and big hunts are too much. */
+export const isHurt = (run: RunState) => run.hp <= maxHpOf(run) / 3;
+/** Food under this: "Eat anything" goes to the top. */
+export const STARVING = 15;
+/** The most foods the menu shows. */
+export const MENU_MAX = 4;
+
+/** Is this food here, in this season and weather, and is there prey for it? null: not listed. A string: listed, greyed. */
+function foodAvail(run: RunState, f: FoodDef): null | { why?: string } {
+  const loc = LOCATIONS[run.loc];
+  const w = weatherOf(run);
+  if (!f.species.includes(run.species)) return null;
+  if (f.windfall) return run.windfall?.id === f.windfall && run.windfall.loc === run.loc ? {} : null;
+  if ((f.biomes || f.places) && !(f.biomes?.includes(loc.biome) || f.places?.includes(run.loc))) return null;
+  if (f.seasons && !f.seasons.includes(seasonOf(run))) return null;
+  if (f.weathers && !f.weathers.includes(w)) return null;
+  if (f.notIn?.includes(w)) return null;
+  if (f.cls === 'grub' && (w === 'frost' || w === 'snow')) return null;
+  const deer = run.world.deer[run.loc];
+  const small = run.world.mouse[run.loc];
+  switch (f.hunt) {
+    case 'pack': case 'test': case 'stalk':
+      return deer < 1 ? { why: 'No deer here' } : {};
+    case 'ambush':
+      return deer < 1 && !loc.adj.some((id) => run.world.deer[id] >= 1) ? { why: 'No deer near the water' } : {};
+    case 'voles': case 'dive': case 'perch':
+      return f.windfall || small >= 0.8 ? {} : { why: 'Nothing here' };
+    case 'stoop':
+      return loc.cover > 2 ? { why: 'Needs open ground' } : {};
+    case 'kill':
+      return run.kill?.loc === run.loc ? {} : null;
+    default: break;
+  }
+  if (f.id === 'reeat') {
+    if (loc.cover < 2) return null;
+    const wait = run.reeat === undefined ? 0 : 3 - (run.age - run.reeat);
+    return wait > 0 ? { why: `Again in ${wait} turn${wait === 1 ? '' : 's'}` } : {};
+  }
+  return {};
+}
+
+/** How much a food gives here and now, before the roll's spread. */
+function foodYield(run: RunState, f: FoodDef): number {
+  let food = f.food;
+  if (f.stock) food *= 0.4 + 0.6 * Math.min(run.world.food[run.loc], 5) / 5;
+  if (f.id === 'seed_heads' && run.loc === 'clover_field') food *= 1.15;
+  const w = weatherOf(run);
+  const grassy = f.cls === 'seed' || f.cls === 'grass';
+  if (w === 'rain') { if (grassy) food *= 0.8; if (f.cls === 'grub') food *= 1.5; }
+  if (w === 'cold') { if (PLANT.has(f.cls)) food *= 0.8; if (f.cls === 'grub') food *= 0.5; }
+  if (w === 'snow' && grassy && f.id !== 'paw_snow') food *= 0.5;
+  if (w === 'warm') { if (f.cls === 'water' || f.cls === 'grub') food *= 1.2; }
+  return Math.max(1, Math.round(food));
+}
+
+/** What a food costs in Energy here and now. */
+function foodEnergy(run: RunState, f: FoodDef): number {
+  let e = f.energy;
+  if (f.stock && f.id !== PICK_AT.id) e += foragingCost(run.world.food[run.loc]) - 4;
+  if (f.hunt === 'pack') e += moveExtra(run);
+  if (weatherOf(run) === 'cold' && f.id !== PICK_AT.id && !hasTrait(run, 'thick_coat')) e += 2;
+  return e;
+}
+
+/** How exposed a food leaves you. A deer grazing in the open with a big herd has many eyes. */
+function foodExposure(run: RunState, f: FoodDef): Exposure {
+  if (f.id === 'graze_open' && run.herd >= 6) return 'normal';
+  return f.exposure;
+}
+
+/** The contest a hunt rolls: your side, the prey's, and its name. */
+function huntContest(run: RunState, f: FoodDef): { a: number; d: number; label: string } | null {
+  const st = (s: Stat) => effStat(run, s);
+  const w = weatherOf(run);
+  const cover = LOCATIONS[run.loc].cover;
+  const track = run.trackBonus ? 1 : 0;
+  let a: number;
+  let d: number;
+  let label = 'Hunt';
+  switch (f.hunt) {
+    case 'pack': case 'test':
+      a = Math.floor((st('mobility') + st('strength')) / 2) + (st('senses') >= 8 ? 1 : 0) + track + (f.hunt === 'test' ? 2 : 0);
+      d = 6;
+      if (w === 'snow') a += 1;
+      break;
+    case 'hare': a = st('mobility'); d = 6; label = 'Chase'; break;
+    case 'voles':
+      a = st('mobility') + 1; d = 3;
+      if (w === 'snow' && st('senses') < 8) a -= 1;
+      break;
+    case 'stalk': case 'ambush':
+      a = Math.floor((st('senses') + st('strength')) / 2) + Math.floor(cover / 2) + track + (f.hunt === 'ambush' ? 1 : 0);
+      d = 7; label = f.hunt === 'stalk' ? 'Stalk' : 'Ambush';
+      if (w === 'mist') a += 1;
+      if (w === 'snow') a += 1;
+      if (f.hunt === 'ambush' && w === 'warm') a += 1;
+      break;
+    case 'calf': a = Math.floor((st('senses') + st('strength')) / 2) + Math.floor(cover / 2); d = 7; label = 'Calf'; break;
+    case 'dive': {
+      const open = cover <= 2 ? 1 : cover >= 4 ? -1 : 0;
+      a = Math.floor((st('senses') + st('mobility')) / 2) + open + track + (f.windfall ? 2 : 0);
+      d = 4 + (seasonOf(run) === 3 ? 1 : 0); label = 'Dive';
+      if (w === 'snow' || w === 'rain') a -= 1;
+      break;
+    }
+    case 'stoop': a = Math.floor((st('mobility') + st('strength')) / 2) + track; d = 7; label = 'Stoop'; break;
+    case 'perch': a = st('senses'); d = 5; label = 'Perch'; break;
+    case 'nest': a = st('mobility'); d = 4; label = 'Raid'; break;
+    default: return null;
+  }
+  // scent washes away in the rain for anything that hunts on the ground
+  if (w === 'rain' && isHunter(run.species)) a -= 1;
+  // hurt or old, every hunt is harder
+  if (isHurt(run)) a -= 1;
+  if (stageOf(run) === 'elder') a -= 1;
+  return { a, d, label };
+}
+
+/** Turn a food into its menu line. */
+function foodOption(run: RunState, f: FoodDef, why?: string): FoodOption {
+  const c = huntContest(run, f);
+  const energy = foodEnergy(run, f);
+  const o: FoodOption = {
+    id: f.id, label: f.act ?? f.label, food: foodYield(run, f), energy, exposure: foodExposure(run, f), note: f.note,
+    repeat: f.repeat, sprite: f.sprite, kind: f.kind,
+  };
+  if (c && run.showOdds) o.odds = clamp(50 + 8 * (c.a - c.d), 5, 95);
+  const stage = stageOf(run);
+  let dis = why;
+  if (!dis && f.big && stage === 'juvenile') dis = 'Too young';
+  if (!dis && f.big && isHurt(run)) dis = 'Too hurt';
+  if (!dis && energy > Math.max(0, run.energy) && energy > 3) dis = 'Too tired';
+  if (dis) o.disabled = dis;
+  return o;
+}
+
+/**
+ * The fallback food: "Make do with scraps" only where food really is scarce (the place is picked bare, or none of
+ * this animal's own food is here), otherwise "Take a quick bite" (2.1.0, his test note: scraps in Clover Field).
+ */
+export function pickAtFor(run: RunState): FoodDef {
+  const ownFood = FOODS.some((f) => { const a = foodAvail(run, f); return !!a && !a.why; });
+  return run.world.food[run.loc] < 1 || !ownFood ? PICK_AT : QUICK_BITE;
+}
+
+/**
+ * Every food this animal could eat right now, as menu lines: at most MENU_MAX, your last pick first, then by Food.
+ * Starving puts "Eat anything" on top; a list with fewer than two gets the fallback (a quick bite, or scraps where food is scarce); low on Energy, one
+ * food of 3 Energy or less is always there.
+ */
+export function foodMenu(run: RunState): FoodOption[] {
+  if (run.species === 'mayfly') return [];
+  let all = FOODS.map((f) => ({ f, a: foodAvail(run, f) })).filter((x) => x.a).map((x) => foodOption(run, x.f, x.a!.why));
+  const plantEater = !isHunter(run.species) && !isFlyer(run.species);
+  // a plant eater always has a second, poorer choice: pick at what is here
+  if (plantEater && all.filter((o) => !o.disabled).length < 2) all.push(foodOption(run, pickAtFor(run)));
+  all.sort((x, y) => (x.disabled ? 1 : 0) - (y.disabled ? 1 : 0) || y.food - x.food);
+  const last = all.findIndex((o) => o.id === run.lastFood);
+  if (last > 0) all.unshift(...all.splice(last, 1));
+  if (last >= 0) all[0].again = true;
+  if (run.satiety < STARVING) all.unshift(foodOption(run, EAT_ANYTHING));
+  let shown = all.slice(0, MENU_MAX);
+  // always something cheap to eat when Energy is low
+  if (run.energy < LOW_ENERGY && !shown.some((o) => !o.disabled && o.energy <= 3)) {
+    const cheap = all.find((o) => !o.disabled && o.energy <= 3) ?? (plantEater ? foodOption(run, pickAtFor(run)) : undefined);
+    if (cheap) shown = [...shown.filter((o) => o.id !== cheap.id).slice(0, MENU_MAX - 1), cheap];
+  }
+  return shown;
+}
+
+/** The food behind an id: the table's, or one of the two the menu adds itself. */
+export function foodDef(id: string): FoodDef | undefined {
+  return FOOD_BY_ID[id] ?? (id === PICK_AT.id ? PICK_AT : id === EAT_ANYTHING.id ? EAT_ANYTHING : undefined);
+}
+
+/** A meal's words, from how much it gave against what the food gives at its best. */
+function mealWords(got: number, f: FoodDef): string {
+  const share = got / f.food;
+  return share >= 0.85 ? 'You eat well' : share >= 0.55 ? 'A fair meal' : 'Slim pickings';
+}
+
+/** Eat one food from the menu (2.1.0). */
+function eatFood(run: RunState, id: string) {
+  const f = id === PICK_AT.id ? pickAtFor(run) : foodDef(id)!;
+  const energy = foodEnergy(run, f);
+  const exp = foodExposure(run, f);
+  if (f.id !== EAT_ANYTHING.id) run.lastFood = f.id;
+  const c = huntContest(run, f);
+  if (!c) {
+    // plants, grubs and the like: no contest, a share of what is here
+    let gain = foodYield(run, f) * (0.8 + 0.4 * spreadRoll(run, 'Food found'));
+    if (f.stock && run.world.food[run.loc] < 0.5) gain = Math.min(gain, 4 + spreadRoll(run, 'Scraps found') * 3);
+    gain = Math.round(gain);
+    const ate = eat(run, gain, f.id === 'hazel' || f.id === 'wf_hazel' ? 2 : 1);
+    if (f.stock) {
+      const take = (FORAGE_TAKE[run.species] ?? 1.2) * (f.kind === 'rich' ? 1.5 : 1);
+      run.world.food[run.loc] = Math.max(0, run.world.food[run.loc] - take);
+    }
+    energyCost(run, energy);
+    let extra = '';
+    if (f.id === 'acorns') { const h = heal(run, 1); if (h) extra = `, Health +${h}`; }
+    if (f.id === 'reeat') run.reeat = run.age;
+    const words = f.id === 'anything' ? 'You eat whatever you can find'
+      : f.id === 'reeat' ? 'You curl up in your hollow and eat your soft droppings, to get the last goodness out of your food'
+      : f === PICK_AT ? 'You make do with scraps'
+      : f === QUICK_BITE ? 'You take a quick bite'
+      : `${f.act ?? f.label}: ${mealWords(gain, f).toLowerCase()}`;
+    sayMeal(run, `${words}${f.windfall ? ' (a windfall!)' : ''}. ${ate.sum}${extra}, Energy -${energy}.`, ate);
+    if (f.id === 'anything' && chanceRoll(run, 0.1, 'Sick from bad food')) {
+      run.hp -= 2;
+      envHit(run, 'Bad food', 'sickness', 2);
+      say(run, 'It was bad. You feel sick. -2 Health.');
+      if (run.hp <= 0) die(run, 'You ate something bad.');
+    }
+    if (exp === 'high') say(run, 'You are out in the open while you eat.');
+    return;
+  }
+  run.trackBonus = false;
+  if (f.hunt === 'kill') {
+    const ate = eat(run, f.food);
+    energyCost(run, energy);
+    sayMeal(run, `You go back to the kill and eat again. ${ate.sum}, Energy -${energy}.`, ate);
+    delete run.kill;
+    return;
+  }
+  const r = clash(run, c.a, c.d, c.label);
+  energyCost(run, energy);
+  const deerKill = () => {
+    run.world.deer[run.loc] = Math.max(0, run.world.deer[run.loc] - 1);
+    addFam(run, 'deer', 20, 'ate it');
+    run.kill = { loc: run.loc, left: 3 };
+  };
+  if (r.ok) {
+    let food = f.food;
+    if (f.hunt === 'dive' && !f.windfall) food = foodYield(run, f);
+    const ate = eat(run, food);
+    let line = '';
+    switch (f.hunt) {
+      case 'pack': run.standing += 1.3; deerKill(); line = 'You bring down a deer. The pack sees what you can do.'; break;
+      case 'test': run.standing += 1.3; deerKill(); line = 'You run the herd until a weak one falls behind, and take it.'; break;
+      case 'hare': line = 'You run the hare down in a burst of speed.'; break;
+      case 'voles': run.world.mouse[run.loc] = Math.max(0.3, run.world.mouse[run.loc] - 0.5); addFam(run, 'mouse', 20, 'ate it'); line = 'A quick snack.'; break;
+      case 'stalk': deerKill(); line = 'You creep close and spring. The deer is yours.'; break;
+      case 'ambush': deerKill(); line = 'A deer lowers its head to drink, and you are on it.'; break;
+      case 'calf': run.kill = { loc: run.loc, left: 3 }; line = 'You cut a calf away from its mother and take it.'; break;
+      case 'dive':
+        run.world.mouse[run.loc] = Math.max(0.3, run.world.mouse[run.loc] - 0.5);
+        addFam(run, 'mouse', 20, 'ate it');
+        line = `You drop out of the sky and come up with a vole${f.windfall ? ', and another, and another' : ''}.`;
+        break;
+      case 'stoop': line = 'You fold your wings and fall like a stone. The hare never sees you.'; break;
+      case 'perch': line = 'You wait on a branch, still as bark, and drop on a mouse below.'; break;
+      case 'nest': run.raided = true; line = 'You tear a songbird nest open. The crows have seen you.'; break;
+      default: break;
+    }
+    sayMeal(run, `${line} ${ate.sum}, Energy -${energy}.`, ate);
+    return;
+  }
+  switch (f.hunt) {
+    case 'pack':
+      say(run, `The deer bolts. The hunt fails. Energy -${energy}.`);
+      if (chanceRoll(run, 0.35, 'Kicked by the deer')) {
+        run.hp -= 2;
+        say(run, 'A hoof catches you. -2 Health.');
+        if (run.hp <= 0) die(run, 'A deer\'s kick killed you.');
+      }
+      break;
+    case 'calf':
+      run.hp -= 3;
+      envHit(run, 'The moose charges', 'charge', 3);
+      say(run, `The mother moose drives you off. -3 Health, Energy -${energy}.`);
+      if (run.hp <= 0) die(run, 'A mother moose killed you.');
+      break;
+    case 'stoop':
+      say(run, `The hare jinks at the last moment. Energy -${energy}.`);
+      if (chanceRoll(run, 0.3, 'Hard landing')) {
+        run.hp -= 1;
+        envHit(run, 'Hard landing', 'landing', 1);
+        say(run, 'You hit the ground hard. -1 Health.');
+        if (run.hp <= 0) die(run, 'You hit the ground too hard.');
+      }
+      break;
+    case 'nest': run.raided = true; say(run, `The parents mob you off the nest. The crows have seen you. Energy -${energy}.`); break;
+    case 'stalk': say(run, `A twig snaps. The deer is gone before you spring. Energy -${energy}.`); break;
+    case 'dive': say(run, `You drop, but it is under a tussock before your talons close. Energy -${energy}.`); break;
+    default: say(run, `It gets away. Energy -${energy}.`); break;
+  }
+}
+
+// ---------- 2.1.0: the rest menu ----------
+
+/** Why this animal can't start a deep sleep here, or undefined when it can. */
+function deepWhy(run: RunState): string | undefined {
+  const spec = DEEP_SLEEP[run.species];
+  if (!spec) return 'Not for a mayfly';
+  const loc = LOCATIONS[run.loc];
+  if (run.species === 'hawk' ? !highPlace(run.loc) : loc.cover < spec.cover && !(run.species === 'deer' && run.herd >= 6)) {
+    return run.species === 'hawk' ? 'Needs a tall tree or crag' : `Not safe: needs cover ${spec.cover} or more`;
+  }
+  for (const id of [run.loc, ...loc.adj]) {
+    const t = threatsAt(run.world, id, run.species)[0];
+    if (t) return `Not safe: a ${PREDATORS[t].name.toLowerCase()} is ${id === run.loc ? 'here' : `at ${LOCATIONS[id].name}`}`;
+  }
+  if (run.safety < 60) return 'Not safe: Safety under 60';
+  if (run.nest) return 'Your young need feeding';
+  if (seasonOf(run) === 3 && loc.harsh) return 'Not here: the wind costs Health';
+  if (run.species === 'dormouse') { if ((run.fat ?? 0) < DOZE_FAT * 5) return `Too thin (Fat ${run.fat ?? 0}/${DOZE_FAT * 5})`; }
+  else if (run.satiety < spec.food) return `Too hungry (Food ${spec.food} first)`;
+  return undefined;
+}
+
+/** The three rest lengths, as menu lines. */
+export function restMenu(run: RunState): RestOption[] {
+  const nap: RestOption = { id: 'nap', label: 'Nap', turns: 1, hint: 'One turn. Energy +30 and Health +1, or Health +2 in cover when you are fed.' };
+  if (run.species === 'mayfly') return [nap];
+  const spec = DEEP_SLEEP[run.species]!;
+  return [
+    nap,
+    { id: 'rest', label: 'Rest', turns: 3, hint: 'Three turns. Only a threat stops it.' },
+    {
+      id: 'deep', label: run.sleep ? 'Keep sleeping' : spec.label, turns: run.sleep ? run.sleep.left : 5,
+      hint: run.species === 'dormouse'
+        ? `Five turns. Energy +${DEEP_ENERGY} and Health +${DEEP_HEAL} a turn, burning ${DOZE_FAT} Fat a turn instead of Food. Needs a safe place.`
+        : `Five turns. Energy +${DEEP_ENERGY} and Health +${DEEP_HEAL} a turn, and Food drains at half speed. Needs a safe place, and you wake slowly.`,
+      disabled: run.sleep ? undefined : deepWhy(run),
+    },
+  ];
+}
+
+/** One turn of rest of the given length (2.1.0). A nap and a rest turn are the old Rest. */
+function restTurn(run: RunState, kind: RestKind) {
+  const loc = LOCATIONS[run.loc];
+  run.rests = (run.rests ?? 0) + 1;
+  run.exhaustion = 0;
+  const e0 = run.energy;
+  if (kind === 'deep') {
+    const first = !run.sleep;
+    run.sleep = { left: (run.sleep?.left ?? REST_TURNS.deep) - 1 };
+    energyCost(run, -DEEP_ENERGY);
+    const healed = heal(run, DEEP_HEAL);
+    const sums = [run.energy > e0 ? `Energy +${Math.round(run.energy - e0)}` : '', healed ? `Health +${healed}` : ''].filter(Boolean);
+    const name = DEEP_SLEEP[run.species]?.label ?? 'Deep sleep';
+    say(run, `${first ? `${name}: you sink into a deep sleep.` : 'You sleep on, deep and still.'}${sums.length ? ` ${sums.join(', ')}.` : ''}`);
+    if (run.sleep.left <= 0) delete run.sleep;
+    return;
+  }
+  delete run.sleep;
+  energyCost(run, run.species === 'mayfly' ? -15 : -30);
+  heal(run, 1 + (loc.cover >= 3 && run.satiety >= 30 ? 1 : 0));
+  say(run, kind === 'nap' ? 'Napped.' : 'Rested.');
+}
+
+/** Woken before a deep sleep is over, by your own choice to stop: groggy for the next turn (2.1.0). */
+export function wakeEarly(run0: RunState): RunState {
+  if (!run0.sleep) return run0;
+  const run = structuredClone(run0);
+  delete run.sleep;
+  run.groggy = true;
+  return run;
 }
 
 // ---------- actions ----------
@@ -904,48 +1339,47 @@ export function getActions(run: RunState): Action[] {
 
   // out of Energy: you can still feed, but every turn begun on empty costs Health, more each time (see beginTurn)
   const exhausted = run.energy <= 0;
-  const onEmpty = exhausted ? ` Out of Energy: -${exhaustionLoss(run.exhaustion)} Health next turn unless you rest.` : '';
+  const onEmpty = exhausted ? ' Out of Energy: rest, or lose Health.' : '';
 
-  if (isHunter(run.species)) {
-    const deerHere = run.world.deer[run.loc];
-    const mouseHere = run.world.mouse[run.loc];
-    const tiger = run.species === 'tiger';
-    if (ev?.id === 'carcass') acts.push({ id: 'scavenge', label: 'Feast on the carcass', hint: 'Safe. Big meal.' });
+  // 2.1.0: one eat button that flips to the foods here, and one Rest button that flips to its three lengths
+  if (ev?.id === 'carcass') acts.push({ id: 'scavenge', label: 'Feast on the carcass', hint: 'Safe. Big meal.' });
+  if (ev?.id === 'stir' && run.sleep) {
+    acts.push({ id: 'sleep_on', label: 'Keep sleeping', hint: `${run.sleep.left} more turn${run.sleep.left === 1 ? '' : 's'} of deep sleep. The hunter next door may not come.` });
+    acts.push({ id: 'wake', label: 'Wake and watch', hint: 'The sleep ends. You lift your head and keep watch this turn.' });
+  }
+  if (run.species !== 'mayfly') {
+    const foods = foodMenu(run);
+    const full = run.satiety >= FOOD_FULL;
+    const ok = foods.filter((o) => !o.disabled);
+    const word = EAT_LABEL[run.species] ?? 'Eat';
+    const best = ok[0];
     acts.push({
-      id: tiger ? 'stalk' : 'hunt_deer', label: tiger ? 'Stalk deer' : 'Hunt deer',
-      hint: tiger ? 'Your Senses + Strength, and the cover here, vs the deer\'s.' : 'Your Mobility + Strength vs the deer\'s.',
-      disabled: exhausted || run.energy < 15 ? 'Too tired' : deerHere < 1 ? 'No deer here' : undefined,
+      id: 'eat', label: word, foods,
+      hint: (ok.length ? `${ok.length} food${ok.length === 1 ? '' : 's'} here.${best ? ` Best: ${best.label} (Food +${best.food}).` : ''}` : 'Nothing you can eat here right now.') + onEmpty,
+      disabled: ok.length ? undefined : (foods[0]?.disabled ?? 'Nothing to eat here'),
+      menuNote: full ? (run.species === 'dormouse' ? 'You are full. Eating more stores Fat.' : 'You are full.') : undefined,
     });
-    acts.push({ id: 'hunt_small', label: 'Hunt small prey', hint: `Easy, small meal.${onEmpty}`, disabled: mouseHere < 0.8 ? 'Nothing here' : undefined });
-  } else if (isFlyer(run.species)) {
-    // 1.18: a hawk hunts from above. Open ground helps, thick cover hides the prey.
-    const mouseHere = run.world.mouse[run.loc];
-    const open = loc.cover <= 2;
-    acts.push({
-      id: 'hunt_small', label: 'Dive on small prey',
-      hint: `Prey here: ${preyLabel(mouseHere)}. Senses and Mobility, ${open ? 'and open ground helps' : loc.cover >= 4 ? 'but the cover here hides them' : 'and some cover'}. About ${DIVE_ENERGY} Energy.${onEmpty}`,
-      disabled: exhausted || run.energy < DIVE_ENERGY ? 'Too tired' : mouseHere < 0.8 ? 'Nothing here' : undefined,
-    });
-    acts.push({
-      id: 'stoop', label: 'Stoop on a hare',
-      hint: `Fold your wings and drop from high up. A big meal if it lands: Mobility and Strength. Only on open ground. Costs ${STOOP_ENERGY} Energy.`,
-      disabled: !open || (loc.biome !== 'meadow' && loc.biome !== 'highlands') ? 'Needs open ground' : exhausted || run.energy < STOOP_ENERGY ? 'Too tired' : undefined,
-    });
+    const last = foods.find((o) => o.again && !o.disabled);
+    const lastDef = last ? foodDef(last.id) : undefined;
+    if (last && lastDef) {
+      acts.push({
+        id: 'eat_again', target: last.id, label: last.label,
+        hint: `${last.label}: Food about +${last.food}, Energy ${last.energy}.${last.odds !== undefined ? ` ${last.odds}% chance.` : ''}${onEmpty}`,
+      });
+    }
+  }
+  if (isFlyer(run.species)) {
     acts.push({
       id: 'soar', label: run.aloft ? 'Keep soaring' : 'Soar on rising air',
-      hint: `Climb high and look. Next turn you see every hunter around, nothing on the ground can reach you, and your next dive or stoop is better aimed. Costs ${SOAR_ENERGY} Energy.`,
+      hint: 'Rise up to see hunters and prey around. Better hunt next round.',
       disabled: run.energy < SOAR_ENERGY + 3 ? 'Too tired' : undefined,
     });
-  } else if (run.species !== 'mayfly') {
-    const FORAGE: Partial<Record<SpeciesId, string>> = {
-      mouse: 'Forage for seeds', dormouse: 'Forage for nuts and berries', moose: 'Browse', hare: 'Graze',
-    };
-    acts.push({
-      id: 'forage', label: FORAGE[run.species] ?? 'Graze',
-      hint: `Food here: ${foodLabel(run.world.food[run.loc], loc.food * 2)}, about ${foragingCost(run.world.food[run.loc])} Energy.${onEmpty}`,
-    });
   }
-  acts.push({ id: 'rest', label: 'Rest', hint: exhausted ? 'Recover Energy and stop losing Health' : 'Recover Energy and a little Health' });
+  const rests = restMenu(run);
+  acts.push({
+    id: 'rest', label: 'Rest', rests: rests.length > 1 ? rests : undefined,
+    hint: exhausted ? 'Recover Energy and stop losing Health' : rests.length > 1 ? 'Nap, rest or sleep deep' : 'Recover Energy and a little Health',
+  });
 
   const tooTiredToMove = run.energy < 8;
   // a mouse sees which places have cover for a nest, so where to raise a litter is never a guess
@@ -962,22 +1396,32 @@ export function getActions(run: RunState): Action[] {
   }));
   if (run.species === 'deer') {
     const step = pathStep(run.loc, GLEN);
-    const leads = run.rank <= 3;
+    // 2.1.0: only the leader leads. Below rank 1 you follow, and the herd keeps its own pace (Akshay's call)
+    const leads = run.rank <= 1;
     if (step.next) {
+      // 2.1.0: when you can see danger on the next step, the button flips to a warning and a way round (Adam's note)
+      const round = leadRoute(run);
       acts.push({
         id: leads ? 'lead' : 'follow',
         label: leads ? 'Lead the herd toward the Glen' : 'Follow the herd toward the Glen',
-        hint: `${step.dist} step${step.dist === 1 ? '' : 's'} away${leads ? '. The herd trusts your lead' : '. The herd keeps its own pace'}`,
+        hint: round
+          ? `Danger seen at ${LOCATIONS[step.next].name}, the next step`
+          : `${step.dist} step${step.dist === 1 ? '' : 's'} away${leads ? '. The herd trusts your lead' : '. The herd keeps its own pace'}`,
         disabled: tooTiredToMove ? 'Too tired' : undefined,
+        targets: round ? [
+          { id: step.next, label: `${leads ? 'Lead' : 'Follow'} on to ${LOCATIONS[step.next].name}`, note: `${round.foe} there` },
+          ...(round.alt ? [{ id: round.alt, label: leads ? `Lead them round by ${LOCATIONS[round.alt].name}` : `Warn them and go round by ${LOCATIONS[round.alt].name}`, note: `Safer${round.extra ? `, ${round.extra} step${round.extra === 1 ? '' : 's'} longer` : ''} · builds rank` }] : []),
+        ] : undefined,
+        menuNote: round ? `${round.foe} at ${LOCATIONS[step.next].name}, your next step to the Glen.${round.alt ? ` You can ${leads ? 'take the herd round' : 'warn them and go round'} by ${LOCATIONS[round.alt].name}.` : ' There is no safe way round from here.'}` : undefined,
       });
-    } else {
+    } else if (leads) {
       acts.push({ id: 'settle', label: 'Settle the herd', hint: run.herd >= 6 ? 'You are home' : 'Too few herd-mates', disabled: run.herd >= 6 ? undefined : 'Herd too small' });
     }
   }
   acts.push({
     id: 'travel', label: isFlyer(run.species) ? 'Fly' : 'Travel',
     hint: run.nest ? (run.species === 'mouse' ? 'Leaving abandons the nest'
-      : run.species === 'hawk' ? 'Your chicks wait in the nest. Another hawk may raid it while you are gone. Come back to feed them.'
+      : run.species === 'hawk' ? 'Your chicks wait in the nest. A rival may raid it while you are away.'
       : 'Your young stay hidden here. Come back to feed them.')
       : run.species === 'moose' ? 'Move to a neighbouring place. Your size costs 2 more Energy.'
       : isFlyer(run.species) ? `Fly next door, or up to ${FLY_RANGE} paths away in one flight (more Energy).` : 'Move to a neighbouring place',
@@ -990,18 +1434,18 @@ export function getActions(run: RunState): Action[] {
     if (n.turnsLeft < 2) return;
     acts.push({
       id: NURSE_ALL, label: `${label} (${n.turnsLeft} turns)`,
-      hint: `Plays the ${n.turnsLeft} turns of nursing one after another until ${until}, ${NURSE_ENERGY} Energy each.`,
+      hint: `${until}. Interrupts if threatened.`,
       disabled,
     });
   }
   if (run.species === 'mouse') {
     if (run.nest) {
       acts.push({ id: 'nurse', label: `Nurse the litter (${run.nest.turnsLeft} turn${run.nest.turnsLeft === 1 ? '' : 's'} to wean)`, hint: `${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'}. Costs ${NURSE_ENERGY} Energy.`, disabled: run.nest.loc !== run.loc ? 'Not at the nest' : undefined });
-      nurseAll('Nurse until weaned', 'the litter is weaned', run.nest.loc !== run.loc ? 'Not at the nest' : undefined);
+      nurseAll('Nurse until weaned', 'Nurse until weaned', run.nest.loc !== run.loc ? 'Not at the nest' : undefined);
     } else {
       // each reason says what to do about it, so a greyed-out nest is never a puzzle
       let why: string | undefined;
-      let hint = 'Goal: two litters weaned. Mice nest only under cover, and need Food 35 and Energy 15. Building the nest costs ' + NEST_ENERGY + ' Energy, and a litter takes ' + NEST_TURNS + ' turns of nursing at ' + NURSE_ENERGY + ' Energy each.';
+      let hint = `Mating needs: well fed, rested and under cover. Then nurse ${NEST_TURNS} turns at the nest. Raise two litters to win.`;
       if (stage === 'juvenile') {
         why = 'Not grown yet';
         hint = `A mouse can nest once it is grown, from turn ${SPECIES.mouse.adultAt + upkeepOf(run.species, run.stats).growUp + 1}.`;
@@ -1009,8 +1453,7 @@ export function getActions(run: RunState): Action[] {
         const near = coverNear(run);
         // the button itself says what is missing and where to find it, not only that this place is wrong
         why = near.length ? `Needs cover · ${near[0]} is next door` : 'Needs cover · travel to find some';
-        hint = `Mice nest only where there is cover to hide the pups, and ${loc.name} is open ground. ` +
-          (near.length ? `Next door, ${near.join(' and ')} ${near.length === 1 ? 'has' : 'have'} cover.` : 'Travel somewhere with cover, like Clover Field or Birch Edge.');
+        hint = near.length ? `Cover needed. Nearest cover in ${near.join(' or ')}.` : 'Cover needed. Try Clover Field or Birch Edge.';
       } else if (run.satiety < 35) {
         why = 'Too hungry to nest';
         hint = 'A mouse needs Food at 35 or more to raise a litter. Eat first.';
@@ -1041,7 +1484,7 @@ export function getActions(run: RunState): Action[] {
       else if (run.energy < 15) why = 'Too tired';
       acts.push({
         id: 'breed', label: run.mateCall ? 'Join the boxing jack and mate' : 'Find a mate',
-        hint: `Hares have their young in the open, anywhere. The leverets hide while you are away, but a hawk or fox nearby may find one. Feed them ${HARE_NURSE_TURNS} times to wean them. Needs Food 50 and Energy 15.`,
+        hint: `Mating needs: well fed and rested. Leverets are born anywhere and hide while you roam. Come back to feed them ${HARE_NURSE_TURNS} times.`,
         disabled: why,
       });
     }
@@ -1055,7 +1498,7 @@ export function getActions(run: RunState): Action[] {
         disabled: n.loc !== run.loc ? `Not at the nest · it is at ${LOCATIONS[n.loc].name}`
           : run.satiety < HAWK_FEED_FOOD + 4 ? 'Too hungry to share · hunt first' : undefined,
       });
-      nurseAll('Feed the chicks until they fledge', 'the chicks fledge',
+      nurseAll('Feed the chicks until they fledge', 'Feed until fledged',
         n.loc !== run.loc ? 'Not at the nest' : run.satiety < HAWK_FEED_FOOD + 4 ? 'Too hungry to share · hunt first' : undefined);
     } else {
       let why: string | undefined;
@@ -1067,7 +1510,7 @@ export function getActions(run: RunState): Action[] {
       else if (run.energy < HAWK_NEST_ENERGY) why = 'Too tired';
       acts.push({
         id: 'breed', label: run.mateCall ? 'Join the dancing hawk and nest' : 'Find a mate and build a nest',
-        hint: `Hawks nest high, in the forest or the highlands, in spring or summer. Needs Food ${HAWK_NEST_FOOD} and Energy ${HAWK_NEST_ENERGY}; building costs ${NEST_ENERGY} Energy. Then feed the chicks ${HAWK_NURSE_TURNS} times until they fledge.`,
+        hint: `In summers or springs, hawks build their nests high. Forests or highlands are ideal choices. Nesting hawks need to be well fed and rested for nursing ${HAWK_NURSE_TURNS} turns.`,
         disabled: why,
       });
     }
@@ -1082,7 +1525,7 @@ export function getActions(run: RunState): Action[] {
       else if (run.energy < 10) why = 'Too tired';
       acts.push({
         id: 'mark', label: 'Mark this place as your territory',
-        hint: 'Scent and claw marks on the trees. Costs 6 Energy. Rival tigers may come to test you.', disabled: why,
+        hint: 'Claim this place as yours. Rival tigers may come to test you.', disabled: why,
       });
     }
     if (run.litters < MATE_NEED) {
@@ -1090,12 +1533,12 @@ export function getActions(run: RunState): Action[] {
       if (stage === 'juvenile') why = 'Not grown yet';
       else if (terr.length < TERRITORY_NEED) why = 'Mark a territory first';
       else if (!terr.includes(run.loc)) why = 'Go to your territory';
-      else if (run.cooldown > 0) why = `No tigress near yet (${run.cooldown})`;
+      else if (run.cooldown > 0) why = `No mate near yet (${run.cooldown})`;
       else if (run.satiety < 50) why = 'Too hungry';
       else if (run.energy < 20) why = 'Too tired';
       acts.push({
-        id: 'mate', label: `Find a tigress and mate (${run.litters}/${MATE_NEED})`,
-        hint: `Needs you in your territory, with Food 50 and Energy 20. A tigress answers a little under half the time. Mating costs ${NEST_ENERGY} Energy, and ${MATE_REST} turns pass before another comes by; an unanswered call costs 6 Energy.`,
+        id: 'mate', label: `Find a mate (${run.litters}/${MATE_NEED})`,
+        hint: 'Mating needs: well fed and rested. Mates often refuse calls. Mating and being refused both cost Energy.',
         disabled: why,
       });
     }
@@ -1109,8 +1552,8 @@ export function getActions(run: RunState): Action[] {
     else if (run.satiety < 40) why = 'Too hungry';
     const rival = RUT_STR[Math.min(run.standing, RUT_STR.length - 1)];
     acts.push({
-      id: 'rut', label: `Clash antlers with a rival bull (Strength ${rival})`,
-      hint: `Goal: win ${RUT_NEED} fights in one autumn. Wins so far: ${run.standing}/${RUT_NEED}. A loss costs 3 Health.`,
+      id: 'rut', label: `Clash with a rival (Strength ${rival})`,
+      hint: `Win ${RUT_NEED} clashes in one autumn. Wins ${run.standing}/${RUT_NEED}.`,
       disabled: why,
     });
   }
@@ -1123,7 +1566,7 @@ export function getActions(run: RunState): Action[] {
       else if (!river) why = 'The swarm is over the river';
       else if (run.energy < 8) why = 'Too tired';
       acts.push({
-        id: 'swarm', label: 'Dance in the swarm', hint: 'Find a mate in the dusk swarm over the river. Mobility vs the swarm. Costs 8 Energy.', disabled: why,
+        id: 'swarm', label: 'Dance in the swarm', hint: 'Find a mate in the dusk swarm over the river.', disabled: why,
       });
     } else {
       acts.push({ id: 'lay', label: 'Lay your eggs on the water', hint: 'Goal: the next generation.', disabled: river ? undefined : 'Fly back to the river' });
@@ -1139,7 +1582,7 @@ export function getActions(run: RunState): Action[] {
     else if (fat < FAT_TO_SLEEP) why = `Too thin (Fat ${fat}/${FAT_TO_SLEEP})`;
     acts.push({
       id: 'hibernate', label: 'Curl up and hibernate',
-      hint: `Sleep until spring, ${sleep} turns from now, burning ${FAT_PER_SLEEP} Fat a turn (${sleep * FAT_PER_SLEEP} in all). You have ${fat}. Eat past full to store more.`,
+      hint: `Hibernating burns ${FAT_PER_SLEEP} Fat each turn.`,
       disabled: why,
     });
   }
@@ -1151,7 +1594,7 @@ export function getActions(run: RunState): Action[] {
     else if (stage === 'juvenile') why = 'Not grown yet';
     else if (run.cooldown > 0) why = `Recovering (${run.cooldown})`;
     else if (run.energy < 15) why = 'Too tired';
-    else if (run.standing < need) why = `The herd does not trust you yet (rank progress ${run.standing.toFixed(1)}/${need.toFixed(1)})`;
+    else if (run.standing < need) why = "Gain the herd's trust";
     acts.push({
       id: 'vie', label: run.rank <= 1 ? 'Lead doe of the herd' : `Challenge for rank ${target}`,
       hint: 'Goal: become the herd leader. Wits and senses',
@@ -1192,36 +1635,53 @@ export const WHILE_MAX = 30;
 
 /** The option that nurses until the young are weaned: Nurse played turn after turn (2.0). One Nurse is one turn. */
 export const NURSE_ALL = 'nurse_all';
-/** The action a tap really plays: Nurse until weaned plays Nurse. */
-const played = (id: string) => (id === NURSE_ALL ? 'nurse' : id);
-
-/** Which meter each repeating action fills (nursing fills none: it runs until the young are weaned). */
-const REPEAT_METER: Record<string, 'energy' | 'satiety' | null> = { rest: 'energy', forage: 'satiety', hunt_small: 'satiety', [NURSE_ALL]: null };
-const METER_NAME = { energy: 'Energy', satiety: 'Food' } as const;
-
-function repeatLabel(run: RunState, id: string): string {
-  if (id === 'rest') return 'Resting';
-  if (id === 'hunt_small') return 'Hunting';
-  if (id === NURSE_ALL) return run.species === 'mouse' ? 'Nursing' : run.species === 'hawk' ? 'Feeding the chicks' : 'Feeding the young';
-  return run.species === 'deer' ? 'Grazing' : 'Foraging';
-}
 
 /**
- * Rest, Forage, Graze, Hunt small prey and Nurse until weaned keep going turn after turn from one tap, until
- * something needs you (2.0). Not during a threat, and not when the action can't be done. A plain Nurse is one turn.
+ * What a tap really plays, and on what (2.1.0). "Seeds again" plays the eat action on the last food; the old
+ * one-button actions (Forage, Hunt small prey, Hunt deer, Stalk, Stoop) play their food; Keep sleeping is a deep
+ * sleep; a bare Rest is a nap; Nurse until weaned plays Nurse.
  */
-function repeatOf(run: RunState, a: Action): Action['repeat'] | undefined {
-  if (!(a.id in REPEAT_METER) || a.disabled || run.event?.kind === 'threat') return undefined;
-  const until = a.id === 'rest' ? `Energy is back to about ${WHILE_TARGET}`
-    : a.id === NURSE_ALL ? (run.species === 'hawk' ? 'the chicks fledge' : 'the young are weaned')
-    : 'Food is full';
-  return {
-    label: repeatLabel(run, a.id),
-    hint: `One tap keeps going until ${until} or something needs you.`,
-  };
+export function playedAs(run: RunState, id: string, target?: string): { id: string; target?: string } {
+  if (id === NURSE_ALL) return { id: 'nurse' };
+  if (id === 'eat_again') return { id: 'eat', target: target ?? run.lastFood };
+  if (id === 'sleep_on') return { id: 'rest', target: 'deep' };
+  if (id === 'rest') return { id, target: target ?? 'nap' };
+  const old = OLD_EAT[id]?.[run.species];
+  if (old || (id === 'eat' && !target)) {
+    if (target) return { id: 'eat', target };
+    // an old button name (saved games, older tests) or a bare Eat: that food if it is on the menu now, else the
+    // last food, else the first one that can be eaten
+    const ok = foodMenu(run).filter((o) => !o.disabled);
+    return { id: 'eat', target: (ok.find((o) => o.id === old) ?? ok.find((o) => o.id === run.lastFood) ?? ok[0])?.id ?? old };
+  }
+  return { id, target };
 }
 
-export type WhileStop = 'reached' | 'threat' | 'event' | 'new' | 'hurt' | 'warning' | 'loss' | 'stalled' | 'ended' | 'limit' | 'unavailable' | 'grown' | 'paused';
+const METER_NAME = { energy: 'Energy', satiety: 'Food' } as const;
+
+/**
+ * One tap keeps these going (2.0; 2.1.0 for food and rest lengths): a food that repeats, from the eat menu or its
+ * "again" button; Rest and deep sleep, which play their set turns; Nurse until weaned.
+ */
+function repeatOf(run: RunState, a: Action): Action['repeat'] | undefined {
+  if (a.disabled || run.event?.kind === 'threat') return undefined;
+  if (a.id === NURSE_ALL) {
+    return { label: run.species === 'mouse' ? 'Nursing' : run.species === 'hawk' ? 'Feeding the chicks' : 'Feeding the young', hint: `${run.species === 'hawk' ? 'Feed until fledged' : 'Nurse until weaned'}. Interrupts if threatened.` };
+  }
+  if (a.id === 'sleep_on') return { label: 'Sleeping', hint: 'Rest until rested. Interrupts if threatened.' };
+  if (a.id === 'eat_again' && a.target && foodDef(a.target)?.repeat) {
+    return { label: eatingWord(run, a.target), hint: 'Eat until sated. Interrupts if threatened.' };
+  }
+  return undefined;
+}
+
+function eatingWord(run: RunState, food?: string): string {
+  const f = food ? foodDef(food) : undefined;
+  return f?.cls === 'hunt' ? 'Hunting' : run.species === 'deer' || run.species === 'hare' ? 'Grazing' : run.species === 'moose' ? 'Browsing' : 'Foraging';
+}
+
+export type WhileStop = 'reached' | 'threat' | 'event' | 'new' | 'hurt' | 'warning' | 'loss' | 'stalled' | 'ended' | 'limit' | 'unavailable' | 'grown' | 'paused'
+  | 'gone' | 'better' | 'menu' | 'woke' | 'goal';
 
 /**
  * Does this event need the player? A threat or a mate is a choice; a carcass is a new meal to take; a windfall is
@@ -1232,8 +1692,9 @@ export function needsPlayer(ev: ActiveEvent | null | undefined, actionId?: strin
   if (!ev) return false;
   if (ev.kind === 'threat' || ev.kind === 'social') return true;
   if (ev.id === 'carcass') return true;
-  // a forage or a hunt already eats the windfall, so it carries on through it
-  if (ev.kind === 'windfall' && !ev.id.startsWith('find_')) return actionId !== 'forage' && actionId !== 'hunt_small';
+  // 2.1.0: a windfall is a new food on the list, not a card (the repeat stops for it as a better food)
+  if (ev.id === 'stir') return true;
+  void actionId;
   return false;
 }
 
@@ -1249,40 +1710,87 @@ export interface WhileResult {
   why: string;
 }
 
+/** The condition locks on a menu, so a repeat can tell when getting hurt, growing up or growing old changed it. */
+const lockSig = (foods: FoodOption[]) => foods.filter((o) => o.disabled === 'Too hurt' || o.disabled === 'Too young').map((o) => `${o.id}:${o.disabled}`).sort().join('|');
+
+/** Why a food left the list, in one line, from what changed. */
+function goneWhy(prev: RunState, run: RunState, food: string): string {
+  const f = food === PICK_AT.id ? pickAtFor(prev) : foodDef(food);
+  const name = f?.short ?? 'That food';
+  const w0 = weatherOf(prev);
+  const w1 = weatherOf(run);
+  if (w0 !== w1) {
+    if (w0 === 'rain') return `The rain stopped. ${name} ${name.endsWith('s') ? 'are' : 'is'} scarce again.`;
+    return `The weather turned ${WEATHER[w1].name.toLowerCase()}. No more ${name.toLowerCase()}.`;
+  }
+  if (seasonOf(prev) !== seasonOf(run)) return `${SEASON_NAMES[seasonOf(run)]} has come. No more ${name.toLowerCase()}.`;
+  if (f?.windfall) return `The ${name.toLowerCase()} are finished.`;
+  if (f?.hunt === 'kill') return 'Nothing is left of the kill.';
+  const why = foodMenu(run).find((o) => o.id === food)?.disabled;
+  return why ? `${name}: ${why.toLowerCase()}.` : `No more ${name.toLowerCase()} here.`;
+}
+
 /**
- * Repeat Rest, Forage, Graze, Hunt small prey or Nurse, turn after turn (2.0). Each turn is an ordinary turn. It
- * stops for anything that needs you (see needsPlayer): a threat, a mate, a windfall; for lost Health, a herd-mate or
- * pup lost, or Food or Energy dropping under CRITICAL. That last one asks once: a repeat that starts in the red
- * keeps going until the next Health lost, because carrying on is your choice. Resting stops at about WHILE_TARGET,
- * eating when Food is full, nursing when the young are weaned. With `seen`, an event the player has never met also
- * stops it, once, so its full text can be read. A threat is never answered for you.
+ * Keep one choice going turn after turn (2.0; 2.1.0 for foods and rest lengths). Each turn is an ordinary turn.
+ *  - A food (the eat action with its food, or its "again" button): until Food is full. It stops for anything that
+ *    needs you (see needsPlayer), lost Health, a herd-mate or young lost, Food or Energy dropping under CRITICAL,
+ *    the place running out; and since 2.1.0 when the food is gone (season, spell or place), when a better food
+ *    appears (once), and when your condition changes the menu.
+ *  - Rest (3 turns) plays all three, stopping only for a threat. A deep sleep (5 turns) stops only for a threat or
+ *    a stir; pausing one wakes you groggy (wakeEarly).
+ *  - Nurse until weaned: until the young are weaned.
+ * With `seen`, an event the player has never met also stops a food or nursing repeat, once, so its text can be read.
+ * A threat is never answered for you.
  */
-export function actWhile(run0: RunState, actionId: string, seen?: (eventId: string) => boolean): WhileResult {
-  const fills = REPEAT_METER[actionId];
-  const meter = fills ?? 'energy';
-  const id = played(actionId);
+export function actWhile(run0: RunState, actionId: string, seen?: (eventId: string) => boolean, target0?: string): WhileResult {
+  const { id, target } = playedAs(run0, actionId, target0 ?? getActions(run0).find((a) => a.id === actionId)?.target);
   const steps: RunState[] = [];
   let run = run0;
+  const rest = id === 'rest' ? (target as RestKind) : undefined;
+  const eating = id === 'eat';
+  const meter: 'energy' | 'satiety' = eating ? 'satiety' : 'energy';
   const done = (stop: WhileStop, why: string): WhileResult => ({ run, steps, stop, meter, why });
-  if (!(actionId in REPEAT_METER)) return done('unavailable', 'That cannot be repeated.');
+  const repeats = eating ? !!(target && foodDef(target)?.repeat) : rest ? rest !== 'nap' : id === 'nurse' && actionId === NURSE_ALL;
+  if (!repeats) return done('unavailable', 'That cannot be repeated.');
+  const turns = rest ? (rest === 'deep' ? (run0.sleep?.left ?? REST_TURNS.deep) : REST_TURNS[rest]) : WHILE_MAX;
   let stalled = 0;
-  // already rested or already full: one ordinary turn
-  const already = fills === 'energy' ? run0.energy >= WHILE_TARGET : fills === 'satiety' ? run0.satiety >= FOOD_FULL : false;
-  while (steps.length < WHILE_MAX) {
+  let better = false;
+  const already = eating && run0.satiety >= FOOD_FULL;
+  while (steps.length < turns) {
     if (run.ended) return done('ended', run.ended.cause);
-    const a = getActions(run).find((x) => x.id === id);
-    if (!a || a.disabled) return done('unavailable', steps.length ? `You can't keep at it: ${a?.disabled ?? 'not now'}.` : 'That cannot be done right now.');
+    if (eating) {
+      const o = getActions(run).find((x) => x.id === 'eat')?.foods?.find((x) => x.id === target);
+      if (!o || o.disabled) return steps.length ? done('gone', `Stopped: ${goneWhy(steps.length > 1 ? steps[steps.length - 2] : run0, run, target!)}`) : done('unavailable', 'That cannot be done right now.');
+    } else if (rest) {
+      const r = getActions(run).find((x) => x.id === 'rest')?.rests?.find((x) => x.id === rest);
+      if (steps.length && rest === 'deep' && !run.sleep) return done('reached', 'You wake rested.');
+      if (r?.disabled && !(rest === 'deep' && run.sleep)) return done('unavailable', steps.length ? `You can't keep at it: ${r.disabled}.` : `Not now: ${r.disabled}.`);
+    } else {
+      const a = getActions(run).find((x) => x.id === id);
+      if (!a || a.disabled) return done('unavailable', steps.length ? `You can't keep at it: ${a?.disabled ?? 'not now'}.` : 'That cannot be done right now.');
+    }
     const prev = run;
-    run = act(run, id);
+    const menu0 = eating ? foodMenu(prev) : [];
+    run = act(run, id, target);
     steps.push(run);
     if (run.ended) return done('ended', run.ended.cause);
     const ev = run.event;
     if (ev?.kind === 'threat') return done('threat', `Stopped early: ${ev.name}.`);
+    if (rest) {
+      if (ev?.id === 'stir') return done('woke', `Stopped: ${ev.text.split('.')[0]}.`);
+      if (run.report?.goal?.length) return done('goal', `Stopped early: ${run.report.goal.map((g) => g.line).join(', ')}.`);
+      continue;
+    }
     // growing up is when a mouse can first nest, so it never plays past it
     if (run.species === 'mouse' && stageOf(prev) === 'juvenile' && stageOf(run) !== 'juvenile' && !run.nest) {
-      return done('grown', `Stopped early: you are grown. Mice nest only under cover. ${nestAdvice(run)}`);
+      return done('grown', `Stopped early: you are mature, and can mate. ${nestAdvice(run)}`);
     }
     if (needsPlayer(ev, id)) return done('event', `Stopped early: ${ev!.name}.`);
+    // the litter weaned is the end of nursing anyway: say so, and the card still shows the goal stage
+    if (id === 'nurse' && prev.nest && !run.nest && run.herd >= prev.herd) {
+      return done('reached', run.species === 'mouse' ? 'The litter is weaned.' : run.species === 'hawk' ? 'The chicks have fledged.' : 'The young are weaned.');
+    }
+    if (run.report?.goal?.length) return done('goal', `Stopped early: ${run.report.goal.map((g) => g.line).join(', ')}.`);
     if (run.hp < prev.hp) {
       const cause = (run.report?.envHits ?? []).map((h) => h.chip).join(', ');
       return done('hurt', `Stopped early: you lost Health${cause ? ` (${cause})` : ''}.`);
@@ -1293,28 +1801,34 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
       if (id === 'nurse') return done('reached', run.species === 'mouse' ? 'The litter is weaned.' : run.species === 'hawk' ? 'The chicks have fledged.' : 'The young are weaned.');
       return done('loss', 'Stopped early: the nest is lost.');
     }
-    if (ev && ev.kind !== 'quiet' && seen && !seen(ev.id)) return done('new', `Stopped early: something new, ${ev.name}.`);
-    if (already) return done('reached', fills === 'energy' ? `Energy is ${Math.round(run.energy)}.` : `Food is ${Math.round(run.satiety)}.`);
-    if (fills === 'energy' && run.energy >= WHILE_TARGET) return done('reached', `Energy is back to ${Math.round(run.energy)}.`);
-    if (fills === 'satiety' && run.satiety >= FOOD_FULL) return done('reached', `Food is full (${Math.round(run.satiety)}).`);
+    // 2.1.0: an event never met before no longer stops it; only a threat or a choice does (Adam's note)
+    if (already) return done('reached', `Food is ${Math.round(run.satiety)}.`);
+    if (eating && run.satiety >= FOOD_FULL) return done('reached', `Food is full (${Math.round(run.satiety)}).`);
     // Food or Energy dropping into the red asks you once; already in the red when you tapped, it carries on
     for (const m of ['satiety', 'energy'] as const) {
       if (prev[m] >= CRITICAL && run[m] < CRITICAL) {
         return done('warning', `Stopped early: ${METER_NAME[m]} is down to ${Math.max(0, Math.round(run[m]))}.`);
       }
     }
-    if (fills) {
-      stalled = run[fills] > prev[fills] + 2 ? 0 : stalled + 1;
+    if (eating) {
+      const menu1 = foodMenu(run);
+      const mine = menu1.find((o) => o.id === target);
+      if (!mine || mine.disabled) return done('gone', `Stopped: ${goneWhy(prev, run, target!)}`);
+      if (lockSig(menu0) !== lockSig(menu1)) return done('menu', 'Stopped: your condition changed what you can eat.');
+      const richer = menu1.find((o) => !o.disabled && o.id !== target && !menu0.some((p) => p.id === o.id) && o.food > mine.food);
+      if (richer && !better) { better = true; return done('better', `Stopped: something better to eat, ${(foodDef(richer.id)?.label ?? richer.label).toLowerCase()}.`); }
+      stalled = run.satiety > prev.satiety + 2 ? 0 : stalled + 1;
       if (stalled >= 2) {
-        return done('stalled', fills === 'energy' ? 'Stopped early: you are not recovering.'
-          : actionId === 'hunt_small' ? 'Stopped early: the hunting is poor here.' : 'Stopped early: there is little left to eat here.');
+        return done('stalled', foodDef(target!)?.cls === 'hunt' ? 'Stopped early: the hunting is poor here.' : 'Stopped early: there is little left to eat here.');
       }
     }
   }
+  if (rest === 'rest') return done('reached', 'Rested 3 turns.');
+  if (rest === 'deep') return done('reached', 'You wake rested.');
   return done('limit', `${steps.length} turns in a row. Tap again to keep going.`);
 }
 
-export const NPC_WIT: Record<number, number> = { 4: 3, 3: 4, 2: 5, 1: 7 };
+export const NPC_WIT: Record<number, number> = { 4: 3, 3: 4, 2: 5, 1: 6 };
 export function vieNeed(target: number): number {
   return Math.max(0, (5 - target) * 0.5);
 }
@@ -1502,27 +2016,19 @@ function resolveThreat(run: RunState, resp: string) {
   run.event = null;
 }
 
+/** Keep eating through a threat ("Keep eating (risky)"): a share of your usual food, as the old Forage did. */
 function forage(run: RunState, mult = 1) {
+  const last = run.lastFood ? foodDef(run.lastFood) : undefined;
+  const f = last && !last.hunt && foodAvail(run, last) ? last : (FOODS.find((x) => x.kind === 'staple' && x.species.includes(run.species)) ?? PICK_AT);
   const stock = run.world.food[run.loc];
-  const isMouse = run.species === 'mouse';
-  const base = FORAGE_BASE[run.species] ?? 11;
-  let gain = base + 3 * Math.min(stock, 5);
-  gain *= 0.8 + 0.4 * spreadRoll(run, 'Forage yield');
-  if (stock < 0.5) gain = 4 + spreadRoll(run, 'Scraps found') * 3;
-  const ev = run.event;
-  const boosted = ev && ev.kind === 'windfall' && ev.id !== 'carcass' && !ev.id.startsWith('find_');
-  const found = gain;
-  if (boosted) gain *= 1.8;
+  let gain = foodYield(run, f) * (0.8 + 0.4 * spreadRoll(run, 'Forage yield'));
+  if (f.stock && stock < 0.5) gain = 4 + spreadRoll(run, 'Scraps found') * 3;
   gain = Math.round(gain * mult);
   const ate = eat(run, gain);
-  run.world.food[run.loc] = Math.max(0, stock - (FORAGE_TAKE[run.species] ?? 1.5));
+  if (f.stock) run.world.food[run.loc] = Math.max(0, stock - (FORAGE_TAKE[run.species] ?? 1.5));
   const cost = foragingCost(stock);
   energyCost(run, cost);
-  // the numbers come last, as their own sentence, so the turn's card can show the words and leave the sums to its chips
-  // the words follow what was found (1.11.0): before, they followed only how much food the place had left
-  const tail = boosted ? ' (a windfall!)' : '';
-  const search = stock < 1 ? ' You search a long while.' : '';
-  sayMeal(run, `${forageWords(found, isMouse, stock, base)}${tail}.${search} ${ate.sum}, Energy -${cost}.`, ate);
+  sayMeal(run, `${mealWords(gain, f)}. ${ate.sum}, Energy -${cost}.`, ate);
 }
 
 /** What a forage finds before the place's stock is added, and how much of the stock it uses up (1.12). */
@@ -1544,93 +2050,12 @@ export function snapOf(run: RunState): Snap {
   return { hp: Math.max(0, run.hp), satiety: Math.round(run.satiety), energy: Math.round(run.energy), herd: run.herd };
 }
 
-function huntDeer(run: RunState) {
-  const aBase = Math.floor((effStat(run, 'mobility') + effStat(run, 'strength')) / 2);
-  const a = aBase + (effStat(run, 'senses') >= 8 ? 1 : 0) + (run.trackBonus ? 1 : 0);
-  const c = clash(run, a, 6, 'Hunt');
-  energyCost(run, 12 + moveExtra(run));
-  run.trackBonus = false;
-  if (c.ok) {
-    const ate = eat(run, 45);
-    run.standing += 1.3;
-    run.world.deer[run.loc] = Math.max(0, run.world.deer[run.loc] - 1);
-    sayMeal(run, `You bring down a deer. The pack respects the catch. ${ate.sum}.`, ate);
-    addFam(run, 'deer', 20, 'ate it');
-  } else {
-    say(run, 'The deer bolts. The hunt fails.');
-    if (chanceRoll(run, 0.35, 'Kicked by the deer')) {
-      run.hp -= 2;
-      say(run, 'A hoof catches you. -2 Health.');
-      if (run.hp <= 0) die(run, 'A deer\'s kick killed you.');
-    }
-  }
-}
-
-/** A tiger's hunt: a silent approach from cover, so cover and Senses count where a wolf counts speed. */
-function stalkDeer(run: RunState) {
-  const cover = LOCATIONS[run.loc].cover;
-  const a = Math.floor((effStat(run, 'senses') + effStat(run, 'strength')) / 2) + Math.floor(cover / 2) + (run.trackBonus ? 1 : 0);
-  const c = clash(run, a, 7, 'Stalk');
-  energyCost(run, 12);
-  run.trackBonus = false;
-  if (c.ok) {
-    const ate = eat(run, 50);
-    run.world.deer[run.loc] = Math.max(0, run.world.deer[run.loc] - 1);
-    sayMeal(run, `You creep close and spring. The deer is yours. ${ate.sum}.`, ate);
-    addFam(run, 'deer', 20, 'ate it');
-  } else {
-    say(run, 'A twig snaps. The deer is gone before you spring.');
-  }
-}
-
-/**
- * A hawk's dive on a vole or mouse (1.18): Senses to spot it and Mobility to reach it, against the prey. Open ground
- * helps, thick cover hides the prey, and snow hides it a little more. Soaring first aims it (the track bonus).
- */
-function hawkDive(run: RunState) {
-  const cover = LOCATIONS[run.loc].cover;
-  const open = cover <= 2 ? 1 : cover >= 4 ? -1 : 0;
-  const a = Math.floor((effStat(run, 'senses') + effStat(run, 'mobility')) / 2) + open + (run.trackBonus ? 1 : 0);
-  const d = 4 + (seasonOf(run) === 3 ? 1 : 0);
-  const c = clash(run, a, d, 'Dive');
-  energyCost(run, DIVE_ENERGY);
-  run.trackBonus = false;
-  if (c.ok) {
-    const ev = run.event;
-    const boom = !!ev && ev.kind === 'windfall' && !ev.id.startsWith('find_');
-    const ate = eat(run, boom ? 34 : 20);
-    run.world.mouse[run.loc] = Math.max(0.3, run.world.mouse[run.loc] - 0.5);
-    sayMeal(run, `You drop out of the sky and come up with a vole${boom ? ', and another, and another' : ''}. ${ate.sum}, Energy -${DIVE_ENERGY}.`, ate);
-    addFam(run, 'mouse', 20, 'ate it');
-  } else say(run, `You drop, but it is under a tussock before your talons close. Energy -${DIVE_ENERGY}.`);
-}
-
-/** A hawk's stoop on a hare (1.18): a long, fast drop on open ground. A big meal, or a hard landing. */
-function hawkStoop(run: RunState) {
-  const a = Math.floor((effStat(run, 'mobility') + effStat(run, 'strength')) / 2) + (run.trackBonus ? 1 : 0);
-  const c = clash(run, a, 7, 'Stoop');
-  energyCost(run, STOOP_ENERGY);
-  run.trackBonus = false;
-  if (c.ok) {
-    const ate = eat(run, 40);
-    sayMeal(run, `You fold your wings and fall like a stone. The hare never sees you. ${ate.sum}, Energy -${STOOP_ENERGY}.`, ate);
-  } else {
-    say(run, `The hare jinks at the last moment. Energy -${STOOP_ENERGY}.`);
-    if (chanceRoll(run, 0.3, 'Hard landing')) {
-      run.hp -= 1;
-      envHit(run, 'Hard landing', 'landing', 1);
-      say(run, 'You hit the ground hard. -1 Health.');
-      if (run.hp <= 0) die(run, 'You hit the ground too hard.');
-    }
-  }
-}
-
 /** A dormouse sleeps from now to spring on its fat. A shallow sleeping place may be dug out by a fox. */
 function hibernate(run: RunState) {
   const turns = turnsToSpring(run);
   const loc = LOCATIONS[run.loc];
   const need = turns * FAT_PER_SLEEP;
-  say(run, `You curl into a tight ball at ${loc.name} and your heart slows. ${turns} turns of sleep lie ahead.`);
+  say(run, `You curl up at ${loc.name} and sleep. ${turns} turns to spring.`);
   if (loc.cover < 4 && chanceRoll(run, 0.12, 'A fox digs out the sleeper')) {
     run.hp = 0;
     die(run, 'A fox dug you out of your winter nest.', 'fox');
@@ -1652,19 +2077,23 @@ function perform(run: RunState, id: string, target?: string) {
   // a hawk comes down from a soar for anything but more soaring (1.18)
   const wasAloft = !!run.aloft;
   if (run.aloft && id !== 'soar') delete run.aloft;
+  // a deep sleep ends on anything but more deep sleep (2.1.0)
+  if (run.sleep && !(id === 'rest' && target === 'deep')) delete run.sleep;
   switch (id) {
     case 'hide': case 'bolt': case 'fight': case 'warn': case 'risky': case 'submit': case 'swim':
       resolveThreat(run, id);
       return;
-    case 'forage': forage(run); break;
-    case 'hunt_deer': huntDeer(run); break;
-    case 'stalk': stalkDeer(run); break;
+    case 'eat': eatFood(run, target!); break;
+    case 'wake':
+      delete run.sleep;
+      say(run, 'You lift your head and keep watch.');
+      break;
     case 'mark': {
       energyCost(run, 6);
       (run.territory ??= []).push(run.loc);
       const n = run.territory.length;
       say(run, n >= TERRITORY_NEED
-        ? `You mark ${loc.name} as your territory. Call for tigresses here. Energy -6.`
+        ? `You mark ${loc.name} as your territory. Call for a mate here. Energy -6.`
         : `You mark ${loc.name} as yours (${n}/${TERRITORY_NEED}). Energy -6.`);
       break;
     }
@@ -1672,7 +2101,7 @@ function perform(run: RunState, id: string, target?: string) {
       if (rnd(run) >= MATE_CHANCE) {
         run.cooldown = 1;
         energyCost(run, 6);
-        say(run, `You call and call at ${loc.name}, but no tigress answers. Energy -6.`);
+        say(run, `You call and call at ${loc.name}, but no mate answers. Energy -6.`);
         break;
       }
       run.litters++;
@@ -1680,8 +2109,8 @@ function perform(run: RunState, id: string, target?: string) {
       energyCost(run, NEST_ENERGY);
       youngBorn(run, 'cubs', quietCount(run, run.litters, 2, 4));
       say(run, run.litters >= MATE_NEED
-        ? `A tigress answers your call at ${loc.name}. That is ${MATE_NEED} matings: your line will carry on here. Energy -${NEST_ENERGY}.`
-        : `A tigress answers your call at ${loc.name}, and you mate (${run.litters}/${MATE_NEED}). She moves on. Energy -${NEST_ENERGY}.`);
+        ? `A mate answers at ${loc.name}. ${MATE_NEED} matings: your line carries on here.`
+        : `A mate answers your call at ${loc.name} (${run.litters}/${MATE_NEED}), then moves on.`);
       break;
     }
     case 'rut': {
@@ -1690,12 +2119,12 @@ function perform(run: RunState, id: string, target?: string) {
       energyCost(run, 15);
       if (c.ok) {
         run.standing++;
-        say(run, run.standing >= RUT_NEED ? 'The last rival turns away. The autumn is yours.' : `Antlers crash. The rival bull gives way (${run.standing}/${RUT_NEED}).`);
+        say(run, run.standing >= RUT_NEED ? 'The last rival turns away. The autumn is yours.' : `Antlers crash. The rival gives way (${run.standing}/${RUT_NEED}).`);
       } else {
         run.hp -= 3;
         run.cooldown = 2;
         say(run, 'The rival drives you back. -3 Health.');
-        if (run.hp <= 0) die(run, 'A rival bull killed you in the rut.');
+        if (run.hp <= 0) die(run, 'A rival killed you in the rut.');
       }
       break;
     }
@@ -1710,31 +2139,17 @@ function perform(run: RunState, id: string, target?: string) {
     }
     case 'lay':
       youngBorn(run, 'eggs', quietCount(run, 9, 30, 60) * 50);
-      say(run, 'You dip to the water and lay your eggs. Next year they will rise from the river.');
+      say(run, 'You lay your eggs on the water. Next year they rise from the river.');
       run.ended = { type: 'win', cause: 'Your eggs are on the river.' };
       break;
     case 'hibernate': hibernate(run); break;
-    case 'stoop': hawkStoop(run); break;
     case 'soar': {
       energyCost(run, SOAR_ENERGY);
       run.aloft = true;
       run.trackBonus = true;
       say(run, wasAloft
-        ? `You stay up, circling over ${loc.name} without a wingbeat. Energy -${SOAR_ENERGY}.`
-        : `You climb on rising air until ${loc.name} is small below you. From up here you can see everything that moves. Energy -${SOAR_ENERGY}.`);
-      break;
-    }
-    case 'hunt_small': {
-      if (isFlyer(run.species)) { hawkDive(run); break; }
-      const a = effStat(run, 'mobility') + 1;
-      const c = clash(run, a, 3, 'Hunt');
-      energyCost(run, 8);
-      if (c.ok) {
-        const ate = eat(run, 18);
-        run.world.mouse[run.loc] = Math.max(0.3, run.world.mouse[run.loc] - 0.5);
-        sayMeal(run, `A quick snack. ${ate.sum}.`, ate);
-        addFam(run, 'mouse', 20, 'ate it');
-      } else say(run, 'It squirms out of reach.');
+        ? `You keep circling over ${loc.name}.`
+        : `You climb on rising air. Everything that moves at ${loc.name} is in view.`);
       break;
     }
     case 'scavenge': {
@@ -1744,16 +2159,7 @@ function perform(run: RunState, id: string, target?: string) {
       sayMeal(run, `You gorge on the carcass. ${ate.sum}, Energy -3.`, ate);
       break;
     }
-    case 'rest': {
-      run.rests = (run.rests ?? 0) + 1;
-      run.exhaustion = 0;
-      const e0 = run.energy;
-      energyCost(run, run.species === 'mayfly' ? -15 : -30);
-      const healed = heal(run, 1 + (loc.cover >= 3 && run.satiety >= 30 ? 1 : 0));
-      const sums = [run.energy > e0 ? `Energy +${Math.round(run.energy - e0)}` : '', healed ? `Health +${healed}` : ''].filter(Boolean);
-      say(run, `You rest and recover.${sums.length ? ` ${sums.join(', ')}.` : ''}`);
-      break;
-    }
+    case 'rest': restTurn(run, (target as RestKind) ?? 'nap'); break;
     case 'vie': {
       const target = run.rank - 1;
       const d = NPC_WIT[target] ?? 7;
@@ -1773,8 +2179,13 @@ function perform(run: RunState, id: string, target?: string) {
     case 'travel': case 'lead': case 'follow': {
       let dest = target;
       if (id === 'lead' || id === 'follow') {
-        dest = pathStep(run.loc, GLEN).next ?? undefined;
-        if (id === 'lead') { run.cohesion = true; run.standing += 0.5; }
+        const next = pathStep(run.loc, GLEN).next ?? undefined;
+        // 2.1.0: a target other than the next step is the way round danger, and leading the herd round it builds rank
+        const round = !!target && target !== next && reachFrom(run.species, run.loc).includes(target);
+        dest = round ? target : next;
+        // following with the herd earns a little trust too, so rising to leader is not only luck (2.1.0)
+        if (id === 'lead' || round) { run.cohesion = true; run.standing += 0.5; } else run.standing += 0.25;
+        if (round) say(run, id === 'lead' ? 'You steer the herd round the danger. They follow your lead.' : 'You warn the herd and turn aside. They follow you round the danger.');
       }
       if (!dest || !reachFrom(run.species, run.loc).includes(dest)) { say(run, 'There is no path that way.'); break; }
       if (run.nest && run.species === 'mouse') {
@@ -1817,7 +2228,7 @@ function perform(run: RunState, id: string, target?: string) {
         run.mateCall = false;
         youngBorn(run, 'chicks', chicks);
         energyCost(run, NEST_ENERGY);
-        say(run, `You and your mate build a nest of sticks high up at ${loc.name}. ${chicks} chicks hatch, white and fluffy and always hungry. Energy -${NEST_ENERGY}.`);
+        say(run, `You and your mate build a nest high at ${loc.name}. ${chicks} chicks hatch, always hungry.`);
         break;
       }
       if (run.species === 'hare') {
@@ -1826,7 +2237,7 @@ function perform(run: RunState, id: string, target?: string) {
         run.mateCall = false;
         youngBorn(run, 'leverets', lev);
         energyCost(run, NEST_ENERGY);
-        say(run, `You find a mate. ${lev} leverets are born, already furred and wide-eyed, in a dip in the grass at ${loc.name}. Energy -${NEST_ENERGY}.`);
+        say(run, `You find a mate. ${lev} leverets are born at ${loc.name}, furred and wide-eyed.`);
         break;
       }
       const pups = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0) - (seasonOf(run) === 3 ? 1 : 0), 1, 5);
@@ -1834,7 +2245,7 @@ function perform(run: RunState, id: string, target?: string) {
       run.mateCall = false;
       youngBorn(run, 'pups', pups);
       energyCost(run, NEST_ENERGY);
-      say(run, `You find a mate and build a nest. ${pups} pups are born. Building the nest tires you out. Energy -${NEST_ENERGY}.`);
+      say(run, `You find a mate and nest. ${pups} pups are born.`);
       break;
     }
     case 'nurse': {
@@ -1846,7 +2257,7 @@ function perform(run: RunState, id: string, target?: string) {
         if (run.nest.turnsLeft <= 0) {
           run.litters++;
           youngWeaned(run, run.nest.pups);
-          say(run, `The chicks have fledged. ${run.nest.pups} young hawk${run.nest.pups === 1 ? '' : 's'} step off the nest and fly. Food -${HAWK_FEED_FOOD}, Energy -${NURSE_ENERGY}.`);
+          say(run, `The chicks fledge. ${run.nest.pups} young hawk${run.nest.pups === 1 ? '' : 's'} take${run.nest.pups === 1 ? 's' : ''} to the air.`);
           run.nest = null;
         } else say(run, `You tear your catch into strips for the chicks. Food -${HAWK_FEED_FOOD}, Energy -${NURSE_ENERGY}.`);
         break;
@@ -1854,14 +2265,14 @@ function perform(run: RunState, id: string, target?: string) {
       if (run.nest.turnsLeft <= 0 && run.species !== 'mouse') {
         run.litters++;
         youngWeaned(run, run.nest.pups);
-        say(run, `The leverets are weaned. ${run.nest.pups} young hare${run.nest.pups === 1 ? '' : 's'} lope off into the meadow.`);
+        say(run, `The leverets are weaned. ${run.nest.pups} young hare${run.nest.pups === 1 ? '' : 's'} lope off.`);
         run.nest = null;
       } else if (run.species !== 'mouse') {
         say(run, `You slip back and feed the leverets. Energy -${NURSE_ENERGY}.`);
       } else if (run.nest.turnsLeft <= 0) {
         run.litters++;
         youngWeaned(run, run.nest.pups);
-        say(run, `The litter is weaned. ${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'} scatter${run.nest.pups === 1 ? 's' : ''} into the grass. Energy -${NURSE_ENERGY}.`);
+        say(run, `The litter is weaned. ${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'} scatter${run.nest.pups === 1 ? 's' : ''} into the grass.`);
         run.nest = null;
       } else say(run, `You keep the pups warm and fed. Energy -${NURSE_ENERGY}.`);
       break;
@@ -1949,14 +2360,18 @@ export function progressOf(run: RunState): number {
 
 // ---------- the turn ----------
 
-export function act(run0: RunState, actionId0: string, target?: string): RunState {
-  const actionId = played(actionId0);
+export function act(run0: RunState, actionId0: string, target0?: string): RunState {
+  const { id: actionId, target } = playedAs(run0, actionId0, target0);
   const run: RunState = structuredClone(run0);
   if (run.ended) return run;
   run.last = [];
   run.envHits = [];
   const a = getActions(run).find((x) => x.id === actionId);
-  if (!a || a.disabled) {
+  // 2.1.0: a food must be on the menu, and a rest length open (a deep sleep under way carries on)
+  const food = actionId === 'eat' ? a?.foods?.find((o) => o.id === target) : undefined;
+  const len = actionId === 'rest' ? (a?.rests ?? restMenu(run)).find((r) => r.id === target) : undefined;
+  if (!a || (a.disabled && actionId !== 'eat') || (actionId === 'eat' && (!food || food.disabled))
+    || (actionId === 'rest' && (!len || (len.disabled && !(target === 'deep' && run.sleep))))) {
     say(run, 'That cannot be done right now.');
     return run;
   }
@@ -1973,9 +2388,18 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   const wasThreat = !!ev0 && ev0.kind === 'threat' && !!ev0.pred;
   const wasQuiet = !wasThreat;
   const before = snapOf(run);
+  const rank0 = run.rank;
+  const steps0 = goalDetail(run).steps;
   let label = a.label;
-  if (target && a.targets) label = `${a.label}: ${a.targets.find((t) => t.id === target)?.label ?? ''}`;
+  if (target && a.targets) label = (actionId === 'lead' || actionId === 'follow') ? (a.targets.find((t) => t.id === target)?.label ?? a.label)
+    : `${a.label}: ${a.targets.find((t) => t.id === target)?.label ?? ''}`;
+  if (target && a.foods) label = a.foods.find((o) => o.id === target)?.label ?? label;
+  if (target && actionId === 'rest') label = restMenu(run).find((r) => r.id === target)?.label ?? label;
+  const eaten = actionId === 'eat' && target ? foodDef(target) : undefined;
+  const exposure = eaten ? foodExposure(run, eaten) : undefined;
+  const wasGroggy = !!run.groggy;
   perform(run, actionId, target);
+  if (wasGroggy) delete run.groggy;
   // events that were not threats are spent after the turn
   if (wasQuiet) run.event = null;
   if (!run.ended) checkWin(run);
@@ -1998,14 +2422,14 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
         say(run, 'You have grown old. Your time is done.');
       }
     } else {
-      beginTurn(run, false, actionId === 'rest');
+      beginTurn(run, false, actionId === 'rest' ? (target as RestKind) : undefined, exposure);
       // a nudge before Energy runs out (1.11.0), once as it drops to LOW_ENERGY and again as it nears empty
       if (!run.ended && run.energy > 0) {
         const e = Math.round(run.energy);
         if (run.energy <= LOW_ENERGY / 2 && before.energy > LOW_ENERGY / 2) {
-          say(run, `Energy is nearly gone (${e}). Rest now: once it runs out, every turn costs Health.`);
+          say(run, `Energy nearly gone (${e}). Rest now.`);
         } else if (run.energy <= LOW_ENERGY && before.energy > LOW_ENERGY) {
-          say(run, `Energy is getting low (${e}). Rest soon: once it runs out, every turn costs Health.`);
+          say(run, `Energy low (${e}). Rest soon.`);
         }
       }
       if (!run.ended && run.species === 'mayfly') {
@@ -2013,26 +2437,53 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
         if (run.age === DUSK) say(run, 'Dusk. Over the river, the swarm begins to rise.');
       }
       if (!run.ended && run.species === 'dormouse' && seasonOf(run) === 2 && (run.age === 0 || seasonOf({ ...run, age: run.age - 1 }) !== 2)) {
-        say(run, `Autumn. Eat past full to store Fat, then hibernate somewhere with thick cover. You need ${turnsToSpring(run) * FAT_PER_SLEEP} Fat to sleep through to spring from now.`);
+        say(run, `Autumn. Eat past full, then hibernate in thick cover. ${turnsToSpring(run) * FAT_PER_SLEEP} Fat to reach spring.`);
       }
       if (!run.ended && run.species === 'hawk' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
         say(run, HAWK_NEST_SEASONS.includes(seasonOf(run))
-          ? 'You are grown. Find a tall tree or a crag, in the forest or the highlands, and build a nest.'
-          : 'You are grown. Hawks nest in spring and summer, high in a tree or on a crag.');
+          ? 'You are mature, and can nest. Find a tall tree or crag.'
+          : 'You are mature. Hawks nest high, in spring and summer.');
       }
       if (!run.ended && run.species === 'mouse' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
-        say(run, `You are grown, so you can find a mate and nest. Mice nest only where there is cover to hide the pups. ${nestAdvice(run)}`);
+        say(run, `You are mature, and can mate. ${nestAdvice(run)}`);
       }
     }
   }
   const arrival = run.last;
   const report: TurnReport = {
-    turn: turnNo, action: label, actionId, resolve, arrival, before, afterAction, afterArrival: snapOf(run),
+    turn: turnNo, action: label, actionId, target, hunt: eaten ? eaten.cls === 'hunt' : undefined, resolve, arrival, before, afterAction, afterArrival: snapOf(run),
     newEvent: run.ended ? undefined : run.event?.name,
     envHits: run.envHits && run.envHits.length ? run.envHits : undefined,
     young: run.youngNote,
   };
   delete run.youngNote;
+  // 2.1.0: a change in rank or herd is shown on the main screen, not only in the log
+  const goal: { line: string; good: boolean }[] = [];
+  if ((run.species === 'deer' || run.species === 'wolf') && run.rank !== rank0) {
+    goal.push(run.rank < rank0
+      ? { line: run.rank <= 1 ? `You lead the ${run.species === 'deer' ? 'herd' : 'pack'} now` : `Rank ${rank0} → ${run.rank}`, good: true }
+      : { line: `Rank ${rank0} → ${run.rank}`, good: false });
+  }
+  if (run.species === 'deer' && report.afterArrival.herd !== before.herd) {
+    const d = report.afterArrival.herd - before.herd;
+    goal.push({ line: `${d < 0 ? 'Herd-mate lost' : 'Herd grows'}: Herd ${before.herd} → ${report.afterArrival.herd}`, good: d > 0 });
+  }
+  // 2.1.0: a goal stage done for the first time this life (Adam's note: reaching the Glen changed nothing on screen)
+  if (!run.ended) {
+    const steps1 = goalDetail(run).steps;
+    const seen = run.goalSeen ?? [];
+    const fresh = steps1.filter((s) => s.state === 'done' && !seen.includes(s.label)
+      && steps0.find((o) => o.label === s.label)?.state !== 'done');
+    if (fresh.length) {
+      for (let i = goal.length - 1; i >= 0; i--) if (goal[i].line.startsWith('You lead')) goal.splice(i, 1);
+      goal.unshift(...fresh.map((s) => ({ line: `Done: ${s.label}`, good: true })));
+    }
+    run.goalSeen = [...seen, ...steps1.filter((s) => s.state === 'done' && !seen.includes(s.label)).map((s) => s.label)];
+    if (goal.length) {
+      report.goal = goal;
+      report.goalSteps = steps1.map((s) => ({ label: s.label, done: s.state === 'done', fresh: fresh.includes(s) || undefined }));
+    }
+  }
   if (wasThreat && ev0?.pred) {
     const killed = run.ended?.type === 'death' && afterAction.hp <= 0;
     report.threat = {
@@ -2044,6 +2495,28 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   run.last = [...resolve, ...arrival];
   run.history.push(`— Turn ${turnNo} —`, ...resolve, ...arrival);
   if (run.history.length > 80) run.history = run.history.slice(-80);
+}
+
+/** 2.1.0: for a deer moving toward the Glen, the danger it can see on the next step and the best safe way round. */
+export function leadRoute(run: RunState): { foe: string; alt?: string; extra: number } | null {
+  if (run.species !== 'deer') return null;
+  const tier = run.aloft ? 3 : run.visibilityTier;
+  const step = pathStep(run.loc, GLEN);
+  if (!step.next) return null;
+  // you know of the danger if you can see next door, or the wind or a stir told you this turn or the last
+  const told = !!run.sensed && run.sensed.loc === step.next && run.age - run.sensed.age <= 1;
+  if (tier < 1 && !told) return null;
+  const foes = threatsAt(run.world, step.next, run.species);
+  if (!foes.length) return null;
+  const names = [...new Set(foes.map((f) => PREDATORS[f].name))];
+  const foe = names.length > 1 ? 'Predators' : names[0] === 'Wolf pack' ? 'Wolves' : `A ${names[0].toLowerCase()}`;
+  let alt: string | undefined; let best = Infinity;
+  for (const id of reachFrom(run.species, run.loc)) {
+    if (id === step.next || threatsAt(run.world, id, run.species).length) continue;
+    const d = id === GLEN ? 0 : pathStep(id, GLEN).dist;
+    if (d < best) { best = d; alt = id; }
+  }
+  return { foe, alt, extra: alt ? Math.max(0, best + 1 - step.dist) : 0 };
 }
 
 // ---------- view ----------
@@ -2076,7 +2549,7 @@ export function getView(run: RunState): RunView {
     goalShort = `Litters ${run.litters}/2`;
   }
   if (run.species === 'deer') {
-    goalLine = `Rank ${run.rank} in the herd (1 = leader). Herd ${run.herd}/8. Lead at least 6 of them to the Glen by winter.`;
+    goalLine = `Current Rank ${run.rank}. Herd ${run.herd}/8. Minimum 6 should reach Glen under your lead in winter.`;
     goalShort = `Rank ${run.rank} · Herd ${run.herd}/8`;
   }
   if (run.species === 'wolf') {
@@ -2110,7 +2583,11 @@ export function getView(run: RunState): RunView {
       : 'Nest high, in the forest or the highlands, in spring or summer. Then feed the chicks until they fledge.';
     goalShort = run.nest ? `Chicks · ${HAWK_NURSE_TURNS - run.nest.turnsLeft}/${HAWK_NURSE_TURNS} fed` : 'Brood 0/1';
   }
+  // a season-timed goal with little time left shows the time on the chip, in amber (2.1.0)
+  const clock = goalClock(run);
+  if (clock) { goalShort = clock.short; goalLine = `${goalLine} ${clock.line}`; }
   return {
+    goalTight: clock ? true : undefined,
     locName: loc.name, biome: loc.biome, blurb: loc.blurb,
     seasonName: run.species === 'mayfly' ? mayflyTime(run.age) : SEASON_NAMES[seasonOf(run)], turn: run.age + 1, maxTurns: def.maxAge,
     stage: stageOf(run), name: run.name, hp: Math.max(0, run.hp), maxHp: maxHpOf(run), exhaustion: run.exhaustion ?? 0,
@@ -2122,6 +2599,10 @@ export function getView(run: RunState): RunView {
     standing: run.species === 'wolf' ? run.standing : undefined,
     nest: LITTER_GOAL[run.species] ? (run.nest ? { pups: run.nest.pups, turnsLeft: run.nest.turnsLeft } : null) : undefined,
     litters: LITTER_GOAL[run.species] ? run.litters : undefined,
+    weather: (() => {
+      const w = weatherOf(run);
+      return { id: w, ...WEATHER[w], turns: run.weather?.turns };
+    })(),
     foodHere: isHunter(run.species)
       ? `Deer here: ${preyLabel(run.world.deer[run.loc])}`
       : run.species === 'mayfly' ? 'Mayflies do not eat.'
@@ -2183,6 +2664,8 @@ export function normalizeRun(raw: any): RunState | null {
   if (!Array.isArray(run.visited)) run.visited = [run.loc];
   run.visited = run.visited.filter((id) => !!LOCATIONS[id]);
   if (!run.visited.includes(run.loc)) run.visited.push(run.loc);
+  if (run.sensed !== undefined && !(run.sensed && typeof run.sensed.loc === 'string' && LOCATIONS[run.sensed.loc] && typeof run.sensed.age === 'number')) delete run.sensed;
+  if (run.goalSeen !== undefined && !(Array.isArray(run.goalSeen) && run.goalSeen.every((x) => typeof x === 'string'))) delete run.goalSeen;
   const name = cleanName(run.name);
   if (name) run.name = name; else delete run.name;
   // a rest count that can't be trusted counts as unknown, which never reveals the mayfly
@@ -2208,6 +2691,16 @@ export function normalizeRun(raw: any): RunState | null {
   else delete run.mated;
   if (run.species === 'hawk' && run.aloft === true) run.aloft = true;
   else delete run.aloft;
+  // 2.1.0: anything odd in the new fields is dropped, and an older life starts in the season's own weather
+  const turnsOk = (n: any, max: number) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= max;
+  if (!(run.weather && ['rain', 'mist', 'cold', 'snow'].includes(run.weather.kind) && turnsOk(run.weather.turns, 5))) delete run.weather;
+  if (!(run.windfall && FOODS.some((f) => f.windfall === run.windfall!.id) && LOCATIONS[run.windfall.loc] && turnsOk(run.windfall.turns, 2))) delete run.windfall;
+  if (typeof run.lastFood !== 'string' || !foodDef(run.lastFood)) delete run.lastFood;
+  if (!(run.sleep && turnsOk(run.sleep.left, REST_TURNS.deep))) delete run.sleep;
+  if (run.groggy !== true) delete run.groggy;
+  if (!(run.kill && LOCATIONS[run.kill.loc] && turnsOk(run.kill.left, 3))) delete run.kill;
+  if (typeof run.reeat !== 'number' || !Number.isInteger(run.reeat)) delete run.reeat;
+  delete run.raided;
   if (run.rules !== RULES_VERSION) migrateRules(run);
   return run;
 }

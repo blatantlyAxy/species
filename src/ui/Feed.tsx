@@ -44,12 +44,12 @@ function deltaText(a: { hp: number; satiety: number; energy: number }, b: { hp: 
 export function shortEvent(ev: ActiveEvent): string {
   const scent = / It carries the scent of (.+?) from (.+?)\.$/.exec(ev.text);
   if (scent) return `${ev.name}: ${scent[1]}, from ${scent[2]}.`;
-  const tail = / (Your keen nose wakes you in time|You wake in time|You were resting and wake too late to run)\.$/.exec(ev.text);
+  const tail = / (Your keen nose wakes you in time|You wake in time|You wake too late to run)\.$/.exec(ev.text);
   return tail ? `${ev.name}. ${tail[1]}.` : `${ev.name}.`;
 }
 
 /** Lines that only say time passed: the bars and the action's own line already carry that. */
-const ROUTINE_NOTE = /^Time passes:/;
+const ROUTINE_NOTE = /^Food -\d+, Energy -\d+ over time\.$/;
 
 /**
  * The feed lines one turn adds: what your action did, then what the new turn brought. An event that needs you
@@ -77,7 +77,7 @@ export function feedFor(after: RunState, seen: (id: string) => boolean): FeedEnt
   const nextTurn = rep.turn + 1;
   rep.arrival.forEach((line, i) => {
     if (ROUTINE_NOTE.test(line)) return;
-    const bad = /-\d+ Health|You die|out of Energy|nearly gone/.test(line);
+    const bad = /-\d+ Health|Health -\d+|You die|[Oo]ut of Energy|nearly gone/.test(line);
     const warn = !bad && /low|Rest soon|Rest now|starving|hungry/i.test(line);
     const firstSentence = /^.+?[.!?](?= |$)/.exec(line)?.[0] ?? line;
     const short = line.length > 70 && firstSentence.length < line.length;

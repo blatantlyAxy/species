@@ -7,9 +7,9 @@ import type { SfxId } from './recipes';
 // so a predator's cry arrives with the predator.
 
 const ACTION_SFX: Record<string, SfxId> = {
-  forage: 'eat', scavenge: 'eat', risky: 'eat',
+  eat: 'eat', eat_again: 'eat', forage: 'eat', scavenge: 'eat', risky: 'eat',
   hunt_small: 'hunt', hunt_deer: 'hunt', stoop: 'hunt', soar: 'step',
-  rest: 'rest', travel: 'step', nurse: 'nurse', breed: 'nest', howl: 'howl', settle: 'nest',
+  rest: 'rest', sleep_on: 'rest', wake: 'call', travel: 'step', nurse: 'nurse', breed: 'nest', howl: 'howl', settle: 'nest',
   challenge: 'clash', vie: 'clash', fight: 'clash',
   hide: 'hide', bolt: 'dash', warn: 'call', submit: 'yield',
 };
@@ -37,7 +37,7 @@ export function turnSounds(before: RunState, after: RunState): TurnSounds {
   const next: SfxId[] = [];
   if (!rep || rep.turn === 0 || after.turnsTaken === before.turnsTaken) return { now, next };
 
-  const actSfx = rep.actionId ? ACTION_SFX[rep.actionId] : undefined;
+  const actSfx = rep.hunt ? 'hunt' : rep.actionId ? ACTION_SFX[rep.actionId] : undefined;
   if (actSfx) now.push(actSfx);
 
   // how it went

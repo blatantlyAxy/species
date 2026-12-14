@@ -183,11 +183,8 @@ function LogSender(p: { s: LogSenderState }) {
     <div className="stack logsend" data-part="log">
       <div className="fbsub">Send a life's log</div>
       <p className="small dim">
-        The game keeps a log of your last {LOG_LIVES} lives on this device: each turn's story (where you were, your meters,
-        what you faced and chose, what happened), the game version, your settings, your browser type and whether scrolling worked, plus a sealed
-        record of the game's own workings and the buttons you tapped that only the developer can open. Nothing leaves this
-        device unless you press a button below. Send log sends the life you pick, with your note above, to the game's server so the
-        developer can read it. It is deleted after 90 days, and your network address is not stored with it.
+        Send log sends one life's log and your note to the developer. Nothing leaves this device unless you press it.
+        Sent logs are deleted after 90 days.
       </p>
       {lives.length === 0 ? (
         <p className="small dim">No lives logged yet. Logs start with lives played on v{VERSION} or later.</p>
@@ -250,7 +247,7 @@ export function Feedback(p: { context: string; onClose: () => void }) {
         </div>
       </div>
       <PixelHeading text="Send feedback" />
-      <p className="small dim">Tell us what you noticed. The version and where you are in the game are attached automatically.</p>
+      <p className="small dim">Tell us what you noticed. The version and game details are attached.</p>
       <div className="row">
         {CATEGORIES.map((c) => (
           <button key={c} className={`btn chipbtn ${cat === c ? 'on' : ''}`} onClick={() => setCat(c)}>{c}</button>
