@@ -903,12 +903,9 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .wxchip.cold, .wxchip.frost, .wxchip.snow { border-color: #b8c2d0; }
 .wxchip.warm { border-color: #ffd34e; }
 /* the eat and Rest buttons flip over to the choices, like a card turning */
-.playshell .actions.flipmenu { perspective: 600px; }
-.playshell .actions.flipmenu > * { animation: menuflip 0.28s ease-out backwards; transform-origin: 0 50%; }
-.playshell .actions.flipmenu > *:nth-child(2) { animation-delay: 0.03s; }
-.playshell .actions.flipmenu > *:nth-child(3) { animation-delay: 0.06s; }
-.playshell .actions.flipmenu > *:nth-child(4) { animation-delay: 0.09s; }
-@keyframes menuflip { 0% { opacity: 0; transform: perspective(600px) rotateY(-85deg); } 100% { opacity: 1; transform: perspective(600px) rotateY(0); } }
+.playshell .actions.flipmenu { animation: menuflip 0.18s ease-out; transform-origin: 50% 50%; }
+.playshell .actions.flipmenu > * { animation: none; }
+@keyframes menuflip { 0% { opacity: 0.4; transform: perspective(800px) rotateY(90deg); } 100% { opacity: 1; transform: perspective(800px) rotateY(0); } }
 /* 2.1.0: a rank won or lost, or a herd-mate lost: a line on the card, then the goal counter glows as it changes */
 .flashcard .goalmoment { margin: 6px 0 2px; display: grid; gap: 3px; }
 .flashcard .goalmoment .gm { font-weight: 700; font-size: 15px; padding: 4px 8px; border-radius: 6px; animation: gmin 0.45s ease-out backwards; }
@@ -926,4 +923,4 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .scenetap.food.chosen { outline: 2px solid var(--accent); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5); }
 .scenetap.food.off { cursor: not-allowed; }
 .scenetap:focus-visible { outline: 2px dashed var(--accent); }
-@media (prefers-reduced-motion: reduce) { .playshell .actions.flipmenu > * { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .playshell .actions.flipmenu { animation: none; } }
