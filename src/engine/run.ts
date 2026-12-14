@@ -1,4 +1,5 @@
 import { cleanName } from './names';
+import { goalDetail } from './goal';
 import {
   CODEX_NOTES, EVENTS, LOCATIONS, PATHS, PREDATORS, RULES_VERSION, SEASON_NAMES, SPECIES, START_OFFSETS, TIER2_USES,
   TRAITS, MASTERY_STEPS, YEAR_LEN,
@@ -653,6 +654,7 @@ function beginTurn(run: RunState, first = false, rest?: RestKind, exposure?: Exp
           text: `You stir. A ${pred.name.toLowerCase()} is moving at ${LOCATIONS[near].name}, next door. Keep sleeping, or wake up?`,
         };
         say(run, `You stir: a ${pred.name.toLowerCase()} is next door at ${LOCATIONS[near].name}.`);
+        run.sensed = { loc: near, age: run.age };
       }
     }
   }
@@ -725,14 +727,14 @@ export function presence(n: number): number {
 export const QUIET_AFTER = [1, 0.4, 0.1];
 
 /** Something this animal could smell from a neighbouring place: a predator for prey, deer for a wolf. */
-function scentFrom(run: RunState): { place: string; what: string } | null {
+function scentFrom(run: RunState): { id: string; place: string; what: string } | null {
   for (const id of LOCATIONS[run.loc].adj) {
     if (isHunter(run.species)) {
-      if (run.world.deer[id] >= 2) return { place: LOCATIONS[id].name, what: 'deer' };
+      if (run.world.deer[id] >= 2) return { id, place: LOCATIONS[id].name, what: 'deer' };
       continue;
     }
     const t = threatsAt(run.world, id, run.species)[0];
-    if (t) return { place: LOCATIONS[id].name, what: PREDATORS[t].name.toLowerCase() };
+    if (t) return { id, place: LOCATIONS[id].name, what: PREDATORS[t].name.toLowerCase() };
   }
   return null;
 }
@@ -851,6 +853,8 @@ function drawEvent(run: RunState, rest?: RestKind, exposure?: Exposure) {
       if (s) ev.text += isHunter(run.species)
         ? ` It carries the scent of deer from ${s.place}.`
         : ` It carries the scent of a ${s.what} from ${s.place}.`;
+      // 2.1.0: what the wind told you is remembered for this turn and the next, so Lead can warn you
+      if (s && !isHunter(run.species)) run.sensed = { loc: s.id, age: run.age };
       break;
     }
     case 'snack':
@@ -1386,11 +1390,20 @@ export function getActions(run: RunState): Action[] {
     const step = pathStep(run.loc, GLEN);
     const leads = run.rank <= 3;
     if (step.next) {
+      // 2.1.0: when you can see danger on the next step, the button flips to a warning and a way round (Adam's note)
+      const round = leadRoute(run);
       acts.push({
         id: leads ? 'lead' : 'follow',
         label: leads ? 'Lead the herd toward the Glen' : 'Follow the herd toward the Glen',
-        hint: `${step.dist} step${step.dist === 1 ? '' : 's'} away${leads ? '. The herd trusts your lead' : '. The herd keeps its own pace'}`,
+        hint: round
+          ? `Danger seen at ${LOCATIONS[step.next].name}, the next step`
+          : `${step.dist} step${step.dist === 1 ? '' : 's'} away${leads ? '. The herd trusts your lead' : '. The herd keeps its own pace'}`,
         disabled: tooTiredToMove ? 'Too tired' : undefined,
+        targets: round ? [
+          { id: step.next, label: `${leads ? 'Lead' : 'Follow'} on to ${LOCATIONS[step.next].name}`, note: `${round.foe} there` },
+          ...(round.alt ? [{ id: round.alt, label: `Lead them round by ${LOCATIONS[round.alt].name}`, note: `Safer${round.extra ? `, ${round.extra} step${round.extra === 1 ? '' : 's'} longer` : ''} · builds rank` }] : []),
+        ] : undefined,
+        menuNote: round ? `${round.foe} at ${LOCATIONS[step.next].name}, your next step to the Glen.${round.alt ? ` You can take the herd round by ${LOCATIONS[round.alt].name}.` : ' There is no safe way round from here.'}` : undefined,
       });
     } else {
       acts.push({ id: 'settle', label: 'Settle the herd', hint: run.herd >= 6 ? 'You are home' : 'Too few herd-mates', disabled: run.herd >= 6 ? undefined : 'Herd too small' });
@@ -1765,6 +1778,10 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
       return done('grown', `Stopped early: you are grown. Mice nest only under cover. ${nestAdvice(run)}`);
     }
     if (needsPlayer(ev, id)) return done('event', `Stopped early: ${ev!.name}.`);
+    // the litter weaned is the end of nursing anyway: say so, and the card still shows the goal stage
+    if (id === 'nurse' && prev.nest && !run.nest && run.herd >= prev.herd) {
+      return done('reached', run.species === 'mouse' ? 'The litter is weaned.' : run.species === 'hawk' ? 'The chicks have fledged.' : 'The young are weaned.');
+    }
     if (run.report?.goal?.length) return done('goal', `Stopped early: ${run.report.goal.map((g) => g.line).join(', ')}.`);
     if (run.hp < prev.hp) {
       const cause = (run.report?.envHits ?? []).map((h) => h.chip).join(', ');
@@ -1776,7 +1793,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
       if (id === 'nurse') return done('reached', run.species === 'mouse' ? 'The litter is weaned.' : run.species === 'hawk' ? 'The chicks have fledged.' : 'The young are weaned.');
       return done('loss', 'Stopped early: the nest is lost.');
     }
-    if (ev && ev.kind !== 'quiet' && seen && !seen(ev.id)) return done('new', `Stopped early: something new, ${ev.name}.`);
+    // 2.1.0: an event never met before no longer stops it; only a threat or a choice does (Adam's note)
     if (already) return done('reached', `Food is ${Math.round(run.satiety)}.`);
     if (eating && run.satiety >= FOOD_FULL) return done('reached', `Food is full (${Math.round(run.satiety)}).`);
     // Food or Energy dropping into the red asks you once; already in the red when you tapped, it carries on
@@ -2154,8 +2171,12 @@ function perform(run: RunState, id: string, target?: string) {
     case 'travel': case 'lead': case 'follow': {
       let dest = target;
       if (id === 'lead' || id === 'follow') {
-        dest = pathStep(run.loc, GLEN).next ?? undefined;
-        if (id === 'lead') { run.cohesion = true; run.standing += 0.5; }
+        const next = pathStep(run.loc, GLEN).next ?? undefined;
+        // 2.1.0: a target other than the next step is the way round danger, and leading the herd round it builds rank
+        const round = !!target && target !== next && reachFrom(run.species, run.loc).includes(target);
+        dest = round ? target : next;
+        if (id === 'lead' || round) { run.cohesion = true; run.standing += 0.5; }
+        if (round) say(run, 'You steer the herd round the danger. They follow your lead.');
       }
       if (!dest || !reachFrom(run.species, run.loc).includes(dest)) { say(run, 'There is no path that way.'); break; }
       if (run.nest && run.species === 'mouse') {
@@ -2359,8 +2380,10 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   const wasQuiet = !wasThreat;
   const before = snapOf(run);
   const rank0 = run.rank;
+  const steps0 = goalDetail(run).steps;
   let label = a.label;
-  if (target && a.targets) label = `${a.label}: ${a.targets.find((t) => t.id === target)?.label ?? ''}`;
+  if (target && a.targets) label = (actionId === 'lead' || actionId === 'follow') ? (a.targets.find((t) => t.id === target)?.label ?? a.label)
+    : `${a.label}: ${a.targets.find((t) => t.id === target)?.label ?? ''}`;
   if (target && a.foods) label = a.foods.find((o) => o.id === target)?.label ?? label;
   if (target && actionId === 'rest') label = restMenu(run).find((r) => r.id === target)?.label ?? label;
   const eaten = actionId === 'eat' && target ? foodDef(target) : undefined;
@@ -2436,7 +2459,22 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     const d = report.afterArrival.herd - before.herd;
     goal.push({ line: `${d < 0 ? 'Herd-mate lost' : 'Herd grows'}: Herd ${before.herd} → ${report.afterArrival.herd}`, good: d > 0 });
   }
-  if (goal.length && !run.ended) report.goal = goal;
+  // 2.1.0: a goal stage done for the first time this life (Adam's note: reaching the Glen changed nothing on screen)
+  if (!run.ended) {
+    const steps1 = goalDetail(run).steps;
+    const seen = run.goalSeen ?? [];
+    const fresh = steps1.filter((s) => s.state === 'done' && !seen.includes(s.label)
+      && steps0.find((o) => o.label === s.label)?.state !== 'done');
+    if (fresh.length) {
+      for (let i = goal.length - 1; i >= 0; i--) if (goal[i].line.startsWith('You lead')) goal.splice(i, 1);
+      goal.unshift(...fresh.map((s) => ({ line: `Done: ${s.label}`, good: true })));
+    }
+    run.goalSeen = [...seen, ...steps1.filter((s) => s.state === 'done' && !seen.includes(s.label)).map((s) => s.label)];
+    if (goal.length) {
+      report.goal = goal;
+      report.goalSteps = steps1.map((s) => ({ label: s.label, done: s.state === 'done', fresh: fresh.includes(s) || undefined }));
+    }
+  }
   if (wasThreat && ev0?.pred) {
     const killed = run.ended?.type === 'death' && afterAction.hp <= 0;
     report.threat = {
@@ -2448,6 +2486,28 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   run.last = [...resolve, ...arrival];
   run.history.push(`— Turn ${turnNo} —`, ...resolve, ...arrival);
   if (run.history.length > 80) run.history = run.history.slice(-80);
+}
+
+/** 2.1.0: for a deer moving toward the Glen, the danger it can see on the next step and the best safe way round. */
+export function leadRoute(run: RunState): { foe: string; alt?: string; extra: number } | null {
+  if (run.species !== 'deer') return null;
+  const tier = run.aloft ? 3 : run.visibilityTier;
+  const step = pathStep(run.loc, GLEN);
+  if (!step.next) return null;
+  // you know of the danger if you can see next door, or the wind or a stir told you this turn or the last
+  const told = !!run.sensed && run.sensed.loc === step.next && run.age - run.sensed.age <= 1;
+  if (tier < 1 && !told) return null;
+  const foes = threatsAt(run.world, step.next, run.species);
+  if (!foes.length) return null;
+  const names = [...new Set(foes.map((f) => PREDATORS[f].name))];
+  const foe = names.length > 1 ? 'Predators' : names[0] === 'Wolf pack' ? 'Wolves' : `A ${names[0].toLowerCase()}`;
+  let alt: string | undefined; let best = Infinity;
+  for (const id of reachFrom(run.species, run.loc)) {
+    if (id === step.next || threatsAt(run.world, id, run.species).length) continue;
+    const d = id === GLEN ? 0 : pathStep(id, GLEN).dist;
+    if (d < best) { best = d; alt = id; }
+  }
+  return { foe, alt, extra: alt ? Math.max(0, best + 1 - step.dist) : 0 };
 }
 
 // ---------- view ----------
@@ -2591,6 +2651,8 @@ export function normalizeRun(raw: any): RunState | null {
   if (!Array.isArray(run.visited)) run.visited = [run.loc];
   run.visited = run.visited.filter((id) => !!LOCATIONS[id]);
   if (!run.visited.includes(run.loc)) run.visited.push(run.loc);
+  if (run.sensed !== undefined && !(run.sensed && typeof run.sensed.loc === 'string' && LOCATIONS[run.sensed.loc] && typeof run.sensed.age === 'number')) delete run.sensed;
+  if (run.goalSeen !== undefined && !(Array.isArray(run.goalSeen) && run.goalSeen.every((x) => typeof x === 'string'))) delete run.goalSeen;
   const name = cleanName(run.name);
   if (name) run.name = name; else delete run.name;
   // a rest count that can't be trusted counts as unknown, which never reveals the mayfly

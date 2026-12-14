@@ -7,6 +7,7 @@ import {
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
 import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP } from '../src/engine';
+import { leadRoute } from '../src/engine/run';
 
 const fail = (m: string): never => { throw new Error(m); };
 const eq = (a: unknown, b: unknown, m: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`${m}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
@@ -497,22 +498,13 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     for (const id of ['scent', 'mist', 'rain_storm', 'cold_snap', 'find_seeds', 'quiet_day', 'distant_howl', 'witness_hunt', 'fresh_tracks', 'berries']) {
       if (needsPlayer(ev(id), 'rest')) fail(`${id} is routine`);
     }
-    // a new player's eating stops once at an event never met, and never at one already met
-    {
-      let news = 0;
-      for (let seed = 1; seed <= 80; seed++) {
-        const r0 = { ...life('mouse', seed), safety: 90, energy: 90, satiety: 20 };
-        const t = firstRepeat(r0);
-        const res = actWhile(r0, 'eat', () => false, t);
-        if (res.stop === 'new') {
-          news++;
-          if (!res.why.includes(res.run.event!.name)) fail('a new-event stop names the event');
-        }
-        const known = actWhile(r0, 'eat', () => true, t);
-        if (known.stop === 'new') fail('nothing is new when every event is known');
-        if (known.steps.length < res.steps.length) fail('knowing the events never cuts a repeat shorter');
-      }
-      if (!news) fail('a repeat should sometimes stop at a new event');
+    // 2.1.0: a harmless event never met before does not stop a repeat
+    for (let seed = 1; seed <= 80; seed++) {
+      const r0 = { ...life('mouse', seed), safety: 90, energy: 90, satiety: 20 };
+      const t = firstRepeat(r0);
+      const res = actWhile(r0, 'eat', () => false, t);
+      if ((res.stop as string) === 'new') fail('a new harmless event should not stop a repeat');
+      if (res.stop === 'event' && !needsPlayer(res.run.event, 'eat')) fail('an event stop is always one that needs you');
     }
     // eating is not stopped by Energy running low, only by Energy going red; and red asks once
     {
@@ -1121,13 +1113,71 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
         const a = acts.find((x) => x.id === 'vie' || x.id === 'challenge') ?? acts[(seed + t) % acts.length];
         const n = act(r, a.id, a.foods?.find((o) => !o.disabled)?.id ?? a.rests?.[0]?.id ?? a.targets?.[0]?.id);
         const g = n.report?.goal;
-        const moved = n.rank !== r.rank || (sp === 'deer' && n.herd !== r.herd);
+        const moved = n.rank !== r.rank || (sp === 'deer' && n.herd !== r.herd) || !!g?.some((x) => x.line.startsWith('Done: '));
         if (!n.ended && moved !== !!g?.length) fail(`${sp}: goal moment ${JSON.stringify(g)} vs rank ${r.rank}->${n.rank} herd ${r.herd}->${n.herd}`);
         if (g?.length) seen++;
         r = n;
       }
     }
     if (!seen) fail('no goal moment seen');
+  }
+  // Adam's notes: each goal stage pops up once, with the whole goal as a checklist
+  {
+    const stages = new Map<string, number>();
+    for (const sp of ['mouse', 'deer', 'wolf', 'hare'] as const) for (let seed = 1; seed <= 25; seed++) {
+      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      const fired = new Set<string>();
+      for (let t = 0; t < 120 && !r.ended; t++) {
+        const acts = getActions(r).filter((a) => !a.disabled);
+        const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle'].includes(x.id)) ?? acts[(seed + t) % acts.length];
+        const n = act(r, a.id, a.foods?.find((o) => !o.disabled)?.id ?? a.rests?.[0]?.id ?? a.targets?.[0]?.id);
+        for (const line of n.report?.goal ?? []) {
+          if (!line.line.startsWith('Done: ')) continue;
+          const label = line.line.slice(6);
+          if (fired.has(label)) fail(`${sp}: "${label}" popped up twice in one life`);
+          fired.add(label);
+          stages.set(`${sp}: ${label}`, (stages.get(`${sp}: ${label}`) ?? 0) + 1);
+          const steps = n.report!.goalSteps;
+          if (!steps?.some((x) => x.label === label && x.done && x.fresh)) fail(`${sp}: the checklist marks "${label}" as just done`);
+        }
+        if (n.report?.goal && !n.report.goalSteps?.length) fail(`${sp}: a goal moment comes with the checklist`);
+        r = n;
+      }
+    }
+    if (![...stages.keys()].some((k) => k.startsWith('deer: Reach Sheltered Glen'))) fail('reaching the Glen with the herd is a goal moment');
+    if (![...stages.keys()].some((k) => k.startsWith('mouse: '))) fail('a mouse stage is a goal moment');
+    // a deer's Lead flips to a warning when it can see danger on the next step, with a safe way round that builds rank
+    let warned = 0; let roundTaken = 0; let scented = 0;
+    for (let seed = 1; seed <= 200 && (roundTaken < 5 || !scented); seed++) {
+      let r: RunState = startRun(openAllSpecies(createAccount()), 'deer', {}, [], rollBirth('deer', seed), seed).run;
+      if (seed % 2) r = { ...r, visibilityTier: 1 };
+      for (let t = 0; t < 40 && !r.ended; t++) {
+        if (r.visibilityTier === 0 && !r.sensed && leadRoute(r)) fail('a deer that cannot see next door is warned only after the wind or a stir told it');
+        const lead = getActions(r).find((x) => x.id === 'lead' || x.id === 'follow');
+        const round = leadRoute(r);
+        if (lead && !!round !== !!lead.targets) fail('Lead has choices only when danger is seen on the next step');
+        if (lead && round && !lead.disabled) {
+          warned++;
+          if (r.visibilityTier === 0) scented++;
+          if (!lead.menuNote) fail('the Lead warning has a line');
+          const alt = lead.targets!.find((x) => x.id === round.alt);
+          if (round.alt && !alt) fail('the way round is offered');
+          if (alt) {
+            const n = act({ ...r, energy: Math.max(r.energy, 30) }, lead.id, alt.id);
+            if (!n.ended) {
+              if (n.loc !== alt.id) fail('the way round goes where it says');
+              if (n.standing < r.standing + 0.5 - 1e-9 && n.rank === r.rank) fail('the way round builds rank progress');
+              roundTaken++;
+            }
+          }
+        }
+        const acts = getActions(r).filter((a) => !a.disabled);
+        const a = acts[(seed * 7 + t) % acts.length];
+        r = act(r, a.id, a.foods?.find((o) => !o.disabled)?.id ?? a.rests?.[0]?.id ?? a.targets?.[0]?.id);
+      }
+    }
+    if (!scented) fail('the wind telling a deer of wolves next door makes Lead warn it');
+    if (!warned || !roundTaken) fail(`Lead warning seen ${warned} times, way round taken ${roundTaken} times`);
   }
   // an older save gets the season's weather and drops odd new fields
   {
@@ -1138,7 +1188,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if ((n as any).weather || (n as any).lastFood || (n as any).groggy) fail('odd 2.1.0 fields are dropped');
     if (!weatherOf(n)) fail('a save with no weather spell gets the season default');
   }
-  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, old saves load');
+  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load');
 }
 function life0(sp: 'mouse'): RunState {
   const a = createAccount();

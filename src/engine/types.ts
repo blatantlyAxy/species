@@ -168,6 +168,8 @@ export interface TurnReport {
   young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid' };
   /** 2.1.0: a step toward or away from the goal this turn (a rank won or lost, a herd-mate lost), for the main screen. */
   goal?: { line: string; good: boolean }[];
+  /** 2.1.0: the goal's stages as a checklist, shown with a goal moment; `fresh` marks a stage this turn completed. */
+  goalSteps?: { label: string; done: boolean; fresh?: boolean }[];
   /** 2.1.0: the food eaten or the rest length taken, by id, and whether the food was a hunt. */
   target?: string;
   hunt?: boolean;
@@ -218,6 +220,10 @@ export interface RunState {
   herd: number;
   rank: number;
   standing: number;
+  /** 2.1.0: goal stages already shown as done, so each one pops up once a life. */
+  goalSeen?: string[];
+  /** 2.1.0: a place the wind or a stir in your sleep said danger was at, and the turn it said so. */
+  sensed?: { loc: string; age: number };
   cooldown: number;
   nest: { pups: number; turnsLeft: number; loc: string } | null;
   litters: number;

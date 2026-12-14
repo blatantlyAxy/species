@@ -911,12 +911,18 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .flashcard .goalmoment .gm { font-weight: 700; font-size: 15px; padding: 4px 8px; border-radius: 6px; animation: gmin 0.45s ease-out backwards; }
 .flashcard .goalmoment .gm.up { color: #1e5b2a; background: #d6f0d2; }
 .flashcard .goalmoment .gm.down { color: #7a2420; background: #f6d6d3; }
+.flashcard .goalcheck { list-style: none; margin: 4px 0 2px; padding: 6px 8px; display: grid; gap: 2px; border: 1px dashed currentColor; border-radius: 6px; font-size: 13px; opacity: 0.95; }
+.flashcard .goalcheck li { display: flex; gap: 6px; align-items: baseline; opacity: 0.7; }
+.flashcard .goalcheck li.done { opacity: 0.9; }
+.flashcard .goalcheck li.fresh { opacity: 1; font-weight: 700; animation: gmin 0.45s ease-out 0.2s backwards; }
+.flashcard .goalcheck li.fresh .box { color: #1e5b2a; }
+.flashcard .goalcheck .box { font-size: 15px; line-height: 1; }
 @keyframes gmin { 0% { opacity: 0; transform: scale(0.85); } 70% { transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
 .goalpill.goalpulse { animation: goalpulse 1.6s ease-out; }
 @keyframes goalpulse { 0%, 40% { box-shadow: 0 0 0 3px var(--pulse), 0 0 14px 4px var(--pulse); transform: scale(1.08); } 100% { box-shadow: none; transform: none; } }
 .goalpill.goalpulse.up { --pulse: rgba(80, 180, 90, 0.75); }
 .goalpill.goalpulse.down { --pulse: rgba(217, 83, 79, 0.75); }
-@media (prefers-reduced-motion: reduce) { .goalpill.goalpulse, .flashcard .goalmoment .gm { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .goalpill.goalpulse, .flashcard .goalmoment .gm, .flashcard .goalcheck li.fresh { animation: none; } }
 .btn.foodopt.chosen { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* taps on the scene: invisible until chosen */
 .scenetap { position: absolute; padding: 0; margin: 0; border: 0; background: transparent; cursor: pointer; border-radius: 3px; }
@@ -924,3 +930,9 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .scenetap.food.off { cursor: not-allowed; }
 .scenetap:focus-visible { outline: 2px dashed var(--accent); }
 @media (prefers-reduced-motion: reduce) { .playshell .actions.flipmenu { animation: none; } }
+
+/* 2.1.0: Begin asks before it abandons a life that is still going */
+.abandonask { border: 2px solid currentColor; border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; }
+.abandonask p { margin: 0; }
+.abandonask .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.abandonask .row .btn { flex: 1 1 0; }

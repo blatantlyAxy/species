@@ -399,7 +399,9 @@ console.log('flash screens seen:', flashes);
     if (!card.querySelector('.flashtitle')?.textContent || !card.querySelector('.resultline')?.textContent) throw new Error('the card needs a title and a result line');
     if (!card.querySelector('.chips .chip')) throw new Error('the card needs its stat-change chips');
     if (!Array.from(card.querySelectorAll('button')).some((b) => b.textContent === 'Details')) throw new Error('the card needs a Details link');
-    if (card.classList.contains('plain')) throw new Error('only a moment that needs you gets a card');
+    if (card.classList.contains('plain') && !card.querySelector('.goalmoment, .youngcard, .youngmoment')) throw new Error('only a moment that needs you gets a card');
+    // 2.1.0: a goal moment shows the whole goal as a checklist, the stage just done marked
+    if (card.querySelector('.goalmoment .gm.up') && card.querySelector('.goalcheck') && !card.querySelector('.goalcheck li')) throw new Error('the goal checklist lists the stages');
     const dock = q1('[data-panel="actions"]')!;
     const btns = Array.from(dock.querySelectorAll('button'));
     if (dock.querySelector('.dockcell') || btns.length !== 1 || !/^Continue/.test(btns[0].textContent!))
@@ -587,6 +589,18 @@ console.log('flash screens seen:', flashes);
   if (hintTexts.some((h) => /mayfly|dormouse/i.test(h))) throw new Error('a hint names a hidden species: ' + hintTexts.join(' | '));
   if (!hintTexts.includes('Hint: No rest for the wicked.') || !hintTexts.includes("Hint: Gluttony is a sin, but it's a satisfying one.")) throw new Error('hidden species hints should be the two riddles: ' + hintTexts.join(' | '));
 
+  // 2.1.0: Begin with a life still going asks first, and Keep it leaves the life alone (Adam's note)
+  await remount({});
+  await clickText('Begin'); await clickText('Skip'); await intoTheWild();
+  await click(q1('button[aria-label="Menu"]')!);
+  if (!has('Continue your life')) throw new Error('the menu offers to continue a live life');
+  await clickText('Begin');
+  if (!q1('.abandonask') || !/is still alive\. Abandon it\?/.test(q1('.abandonask')!.textContent!)) throw new Error('Begin with a live life asks before abandoning it');
+  await clickText('Keep it');
+  if (q1('.abandonask') || !has('Continue your life')) throw new Error('Keep it closes the question and keeps the life');
+  await clickText('Begin'); await clickText('Abandon it');
+  if (has('Continue your life') && !q1('[data-panel="select"], .select')) throw new Error('Abandon it goes on to a new life');
+  console.log('abandon question ok');
   // 1.16: the first-play tour points at each area once, and Skip or Esc ends it for good
   g.__MAYFLY_TOUR_OFF__ = false;
   await remount({});

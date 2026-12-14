@@ -223,6 +223,7 @@ export function App() {
       )}
       {screen === 'menu' && (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
+          liveLife={run && !run.ended ? { kind: SPECIES[run.species].name.toLowerCase(), name: run.name } : undefined}
           onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) trackLifeResume(run); } setScreen('play'); }} onStart={goSelect}
           onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
@@ -306,9 +307,11 @@ function levelProgress(a: Account): number {
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
-  onFeedback: () => void; onOpenAll?: () => void;
+  onFeedback: () => void; onOpenAll?: () => void; liveLife?: { kind: string; name?: string };
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
+  // 2.1.0: Begin with a life still going asks first, so a life is never lost by a stray tap (Adam's note)
+  const [askAbandon, setAskAbandon] = useState(false);
   return (
     <>
       <div className="screen pad titlecard">
@@ -327,7 +330,18 @@ function Menu(p: {
         {(p.hasRun || p.hasEnded) && (
           <button className="btn primary" onClick={p.onContinue}>{p.hasEnded ? 'See how your last life ended' : 'Continue your life'}</button>
         )}
-        <button className="btn primary" onClick={p.onStart}>Begin</button>
+        {askAbandon && p.liveLife ? (
+          <div className="abandonask" role="alertdialog" aria-labelledby="abandon-q">
+            <p id="abandon-q"><strong>Your {p.liveLife.kind}{p.liveLife.name ? `, ${p.liveLife.name},` : ''} is still alive. Abandon it?</strong></p>
+            <p className="small dim">Starting a new life replaces this one for good.</p>
+            <div className="row">
+              <button className="btn danger" onClick={() => { setAskAbandon(false); p.onStart(); }}>Abandon it</button>
+              <button className="btn" autoFocus onClick={() => setAskAbandon(false)}>Keep it</button>
+            </div>
+          </div>
+        ) : (
+          <button className="btn primary" onClick={() => (p.liveLife ? setAskAbandon(true) : p.onStart())}>Begin</button>
+        )}
         {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !p.account.unlocked[id]) && (
           <button className="btn testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
         )}
@@ -1213,6 +1227,18 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
       {rep.young && <YoungMoment young={rep.young} />}
       {/* 2.1.0: a rank won or lost, or a herd-mate lost, stands out on the card */}
       {rep.goal && <div className="goalmoment">{rep.goal.map((g) => <div key={g.line} className={`gm ${g.good ? 'up' : 'down'}`}>{g.good ? '▲' : '▼'} {g.line}</div>)}</div>}
+      {/* 2.1.0: the goal as a checklist, the stage just done highlighted (Adam's note) */}
+      {rep.goal && rep.goalSteps && rep.goalSteps.length > 0 && (
+        <ul className="goalcheck" aria-label="Your goal">
+          {rep.goalSteps.map((s) => (
+            <li key={s.label} className={`${s.done ? 'done' : ''} ${s.fresh ? 'fresh' : ''}`}>
+              <span className="box" aria-hidden="true">{s.done ? '☑' : '☐'}</span>
+              <span>{s.label}</span>
+              <span className="sr">{s.done ? ' (done)' : ' (not yet)'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <Chips a={rep.before} b={rep.afterArrival} hpCause={hpCause} />
       <div className="cardfoot">
         <span className="cardhint small dim">
@@ -1779,7 +1805,10 @@ function Play(p: {
     );
   } else if (picking) {
     if (!p.account.settings.actionList) dockClass += ' grid2';
-    head = <span className="dim">Where to? (Esc to cancel)</span>;
+    // 2.1.0: Lead flips over to a warning when danger is on the next step
+    if (picking.menuNote) dockClass += ' flipmenu';
+    head = picking.menuNote ? <span className="warnline"><b>{picking.menuNote}</b> <span className="dim">(Esc to cancel)</span></span>
+      : <span className="dim">Where to? (Esc to cancel)</span>;
     body = (
       <>
         {picking.targets!.map((t, i) => {
