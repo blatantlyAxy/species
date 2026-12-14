@@ -542,8 +542,12 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .sbtrack { height: 6px; border-radius: 2px; background: #0c0e15; overflow: hidden; }
 .sbfill { display: block; height: 100%; background: currentColor; transition: width 0.25s steps(8); }
 .sbnum { color: var(--ink); min-width: 2ch; text-align: right; }
-/* pinned to the picture's top corner (the picture is 64/160 of the scene's width tall), not to the top of a tall sky */
-.cornermap { position: absolute; top: max(6px, calc(100% - 100cqw * 64 / 160 + 6px)); left: 6px; z-index: 1; width: 24%; min-width: 84px; max-width: 128px; padding: 2px;
+/* 2.1.0: the map sits at the middle left of the scene, above the bars strip, so it keeps clear of the animal, the
+   foes and the tags (his test note). Its bottom never drops below the top of the foods on the ground (scene row 40 of
+   64, so 24 rows up from the picture's floor), and its top never above the stage. Height = 56/100 of its inner width. */
+.cornermap { --mapw: clamp(84px, 24cqw, 128px); --maph: calc((var(--mapw) - 8px) * 0.56 + 8px);
+  position: absolute; left: 6px; z-index: 1; width: var(--mapw); padding: 2px;
+  top: max(6px, min(calc((100% - var(--sbstrip, 0px) - var(--maph)) / 2), calc(100% - var(--sbstrip, 0px) - 100cqw * 24 / 160 - var(--maph))));
   border: 2px solid #0c0e15; border-radius: 6px; background: rgba(15, 17, 26, 0.82); cursor: pointer; line-height: 0; }
 .cornermap:hover, .cornermap:focus-visible { border-color: var(--accent); outline: none; }
 .cornermap .minimap { margin: 0; border: none; background: transparent; max-height: none; pointer-events: none; }
