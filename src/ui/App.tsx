@@ -1400,7 +1400,7 @@ function Play(p: {
   const ffFed = useRef<{ n: number; known: Record<string, string> }>({ n: 0, known: {} });
 
   /**
-   * One tap of Rest, Forage, Graze, Hunt or Nurse keeps going turn after turn (2.0). Every turn is played and saved at
+   * One tap of Rest, Forage, Graze, Hunt or Nurse until weaned keeps going turn after turn (2.0). Every turn is played and saved at
    * once; the screen then plays them back, and Pause keeps only the turns already shown. When it would only be one
    * turn, it is an ordinary turn.
    */

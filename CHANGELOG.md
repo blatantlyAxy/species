@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.1 (14 Dec 2026)
+
+- **Nursing is your choice.** Nurse the litter (or Feed the leverets) plays one turn again. A new button beside it, **Nurse until weaned** (or **Feed the leverets until weaned**), plays all the nursing turns left in one go: three for a mouse, four for a hare. It still stops for a threat, a mate or another choice, lost Health, or Food or Energy dropping under 20. It shows only while two or more turns are left.
+- One-tap repeat is checked for every animal: Rest, and each animal's way of eating (Forage, Graze, Browse or Hunt small prey), keep going from one tap for all eight species.
+- The first-time tip names the buttons on screen that keep going, so it reads right for every animal.
+
 ## 1.17.0 (14 Dec 2026)
 
 - **One tap keeps going.** Rest, Forage, Graze, Hunt and Nurse now carry on turn after turn from a single tap, so you no longer tap the same button again on turns where nothing happens. The separate ⏩ "a while" buttons are gone. Resting stops once Energy is back to about 60, eating once Food is full, and nursing once the young are weaned.

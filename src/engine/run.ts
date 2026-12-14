@@ -898,9 +898,20 @@ export function getActions(run: RunState): Action[] {
     targets: moves, disabled: tooTiredToMove ? 'Too tired' : undefined,
   });
 
+  // 2.0: one turn of nursing is its own tap; the turns left to weaning are an option of their own
+  function nurseAll(label: string, until: string, disabled: string | undefined) {
+    const n = run.nest!;
+    if (n.turnsLeft < 2) return;
+    acts.push({
+      id: NURSE_ALL, label: `${label} (${n.turnsLeft} turns)`,
+      hint: `Plays the ${n.turnsLeft} turns of nursing one after another until ${until}, ${NURSE_ENERGY} Energy each.`,
+      disabled,
+    });
+  }
   if (run.species === 'mouse') {
     if (run.nest) {
       acts.push({ id: 'nurse', label: `Nurse the litter (${run.nest.turnsLeft} turn${run.nest.turnsLeft === 1 ? '' : 's'} to wean)`, hint: `${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'}. Costs ${NURSE_ENERGY} Energy.`, disabled: run.nest.loc !== run.loc ? 'Not at the nest' : undefined });
+      nurseAll('Nurse until weaned', 'the litter is weaned', run.nest.loc !== run.loc ? 'Not at the nest' : undefined);
     } else {
       // each reason says what to do about it, so a greyed-out nest is never a puzzle
       let why: string | undefined;
@@ -927,11 +938,13 @@ export function getActions(run: RunState): Action[] {
   // ---- the five 1.12 species ----
   const nurseBtn = (young: string) => {
     const n = run.nest!;
+    const away = n.loc !== run.loc ? `Not with the ${young} · they are at ${LOCATIONS[n.loc].name}` : undefined;
     acts.push({
       id: 'nurse', label: `Feed the ${young} (${n.turnsLeft} turn${n.turnsLeft === 1 ? '' : 's'} to go)`,
       hint: `${n.pups} ${young}. Costs ${NURSE_ENERGY} Energy.`,
-      disabled: n.loc !== run.loc ? `Not with the ${young} · they are at ${LOCATIONS[n.loc].name}` : undefined,
+      disabled: away,
     });
+    nurseAll(`Feed the ${young} until weaned`, `the ${young} are weaned`, away);
   };
   if (run.species === 'hare' && run.litters < 1) {
     if (run.nest) nurseBtn('leverets');
@@ -1065,25 +1078,30 @@ export const CRITICAL = 20;
 /** The most turns one tap can play. */
 export const WHILE_MAX = 30;
 
+/** The option that nurses until the young are weaned: Nurse played turn after turn (2.0). One Nurse is one turn. */
+export const NURSE_ALL = 'nurse_all';
+/** The action a tap really plays: Nurse until weaned plays Nurse. */
+const played = (id: string) => (id === NURSE_ALL ? 'nurse' : id);
+
 /** Which meter each repeating action fills (nursing fills none: it runs until the young are weaned). */
-const REPEAT_METER: Record<string, 'energy' | 'satiety' | null> = { rest: 'energy', forage: 'satiety', hunt_small: 'satiety', nurse: null };
+const REPEAT_METER: Record<string, 'energy' | 'satiety' | null> = { rest: 'energy', forage: 'satiety', hunt_small: 'satiety', [NURSE_ALL]: null };
 const METER_NAME = { energy: 'Energy', satiety: 'Food' } as const;
 
 function repeatLabel(run: RunState, id: string): string {
   if (id === 'rest') return 'Resting';
   if (id === 'hunt_small') return 'Hunting';
-  if (id === 'nurse') return run.species === 'mouse' ? 'Nursing' : 'Feeding the young';
+  if (id === NURSE_ALL) return run.species === 'mouse' ? 'Nursing' : 'Feeding the young';
   return run.species === 'deer' ? 'Grazing' : 'Foraging';
 }
 
 /**
- * Rest, Forage, Graze, Hunt small prey and Nurse keep going turn after turn from one tap, until something needs you
- * (2.0). Not during a threat, and not when the action can't be done.
+ * Rest, Forage, Graze, Hunt small prey and Nurse until weaned keep going turn after turn from one tap, until
+ * something needs you (2.0). Not during a threat, and not when the action can't be done. A plain Nurse is one turn.
  */
 function repeatOf(run: RunState, a: Action): Action['repeat'] | undefined {
   if (!(a.id in REPEAT_METER) || a.disabled || run.event?.kind === 'threat') return undefined;
   const until = a.id === 'rest' ? `Energy is back to about ${WHILE_TARGET}`
-    : a.id === 'nurse' ? 'the young are weaned'
+    : a.id === NURSE_ALL ? 'the young are weaned'
     : 'Food is full';
   return {
     label: repeatLabel(run, a.id),
@@ -1129,6 +1147,7 @@ export interface WhileResult {
 export function actWhile(run0: RunState, actionId: string, seen?: (eventId: string) => boolean): WhileResult {
   const fills = REPEAT_METER[actionId];
   const meter = fills ?? 'energy';
+  const id = played(actionId);
   const steps: RunState[] = [];
   let run = run0;
   const done = (stop: WhileStop, why: string): WhileResult => ({ run, steps, stop, meter, why });
@@ -1138,10 +1157,10 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
   const already = fills === 'energy' ? run0.energy >= WHILE_TARGET : fills === 'satiety' ? run0.satiety >= FOOD_FULL : false;
   while (steps.length < WHILE_MAX) {
     if (run.ended) return done('ended', run.ended.cause);
-    const a = getActions(run).find((x) => x.id === actionId);
+    const a = getActions(run).find((x) => x.id === id);
     if (!a || a.disabled) return done('unavailable', steps.length ? `You can't keep at it: ${a?.disabled ?? 'not now'}.` : 'That cannot be done right now.');
     const prev = run;
-    run = act(run, actionId);
+    run = act(run, id);
     steps.push(run);
     if (run.ended) return done('ended', run.ended.cause);
     const ev = run.event;
@@ -1150,7 +1169,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
     if (run.species === 'mouse' && stageOf(prev) === 'juvenile' && stageOf(run) !== 'juvenile' && !run.nest) {
       return done('grown', `Stopped early: you are grown. Mice nest only under cover. ${nestAdvice(run)}`);
     }
-    if (needsPlayer(ev, actionId)) return done('event', `Stopped early: ${ev!.name}.`);
+    if (needsPlayer(ev, id)) return done('event', `Stopped early: ${ev!.name}.`);
     if (run.hp < prev.hp) {
       const cause = (run.report?.envHits ?? []).map((h) => h.chip).join(', ');
       return done('hurt', `Stopped early: you lost Health${cause ? ` (${cause})` : ''}.`);
@@ -1158,7 +1177,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
     if (run.herd < prev.herd) return done('loss', 'Stopped early: a herd-mate was lost.');
     if (prev.nest && run.nest && run.nest.pups < prev.nest.pups) return done('loss', 'Stopped early: a pup was lost.');
     if (prev.nest && !run.nest) {
-      if (actionId === 'nurse') return done('reached', run.species === 'mouse' ? 'The litter is weaned.' : 'The young are weaned.');
+      if (id === 'nurse') return done('reached', run.species === 'mouse' ? 'The litter is weaned.' : 'The young are weaned.');
       return done('loss', 'Stopped early: the nest is lost.');
     }
     if (ev && ev.kind !== 'quiet' && seen && !seen(ev.id)) return done('new', `Stopped early: something new, ${ev.name}.`);
@@ -1709,7 +1728,8 @@ export function progressOf(run: RunState): number {
 
 // ---------- the turn ----------
 
-export function act(run0: RunState, actionId: string, target?: string): RunState {
+export function act(run0: RunState, actionId0: string, target?: string): RunState {
+  const actionId = played(actionId0);
   const run: RunState = structuredClone(run0);
   if (run.ended) return run;
   run.last = [];

@@ -78,7 +78,15 @@ export function tipText(id: TipId, c: TipContext): string {
         (near.length ? `; ${near[0]} next door has cover.` : '. The nest marks on the map show where to go.');
     }
     case 'shortcut':
-      return 'Rest, Forage and Nurse keep going turn after turn from one tap. They stop when something needs me: a predator, a mate, lost Health, or Food or Energy dropping into the red. Pause stops them any time.';
+    {
+      // the actions that repeat are the ones on screen, named as the buttons name them
+      const names = view.actions.filter((a) => a.repeat && a.id !== 'nurse_all').map((a) => a.label);
+      const all = view.actions.find((a) => a.id === 'nurse_all');
+      const which = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? 'Rest';
+      return `${which} keep${names.length > 1 ? '' : 's'} going turn after turn from one tap. ` +
+        (all ? `${all.label.replace(/ \(.*\)$/, '')} plays every turn of nursing that is left. ` : '') +
+        'They stop when something needs me: a predator, a mate, lost Health, or Food or Energy dropping into the red. Pause stops them any time.';
+    }
   }
 }
 
