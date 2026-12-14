@@ -583,7 +583,7 @@ function beginTurn(run: RunState, first = false, rest?: RestKind, exposure?: Exp
       }
     } else if (run.species === 'deer' && season === 3 && !loc.sheltered && run.herd > 1 && chanceRoll(run, 0.2 * keep(run), 'Herd-mate lost to winter')) {
       run.herd--;
-      say(run, 'A weak herd-mate fails in the winter.');
+      say(run, 'A weak herd-mate dies in the winter.');
     }
     if (run.species === 'deer' && run.satiety < 20 && run.herd > 1 && chanceRoll(run, 0.2 * keep(run), 'Herd-mate lost to hunger')) {
       run.herd--;
@@ -615,7 +615,7 @@ function beginTurn(run: RunState, first = false, rest?: RestKind, exposure?: Exp
     // the rut is one autumn's contest: outside autumn a moose's rut wins count for nothing (1.12)
     if (run.species === 'moose' && season !== 2 && run.standing > 0) {
       run.standing = 0;
-      say(run, 'The rut is over for this year. Next autumn starts from nothing.');
+      say(run, 'The rut is over for this year. Next autumn you start again from zero.');
     }
     // passive regeneration: a well-fed animal heals a little every few turns. Said out loud since 1.11, so a Health
     // gain never comes from nowhere.
@@ -1004,7 +1004,7 @@ function foodOption(run: RunState, f: FoodDef, why?: string): FoodOption {
 
 /**
  * Every food this animal could eat right now, as menu lines: at most MENU_MAX, your last pick first, then by Food.
- * Starving puts "Eat anything" on top; a list with nothing on it gets "Pick at what is here"; low on Energy, one
+ * Starving puts "Eat anything" on top; a list with nothing on it gets "Make do with scraps"; low on Energy, one
  * food of 3 Energy or less is always there.
  */
 export function foodMenu(run: RunState): FoodOption[] {
@@ -1060,8 +1060,8 @@ function eatFood(run: RunState, id: string) {
     if (f.id === 'acorns') { const h = heal(run, 1); if (h) extra = `, Health +${h}`; }
     if (f.id === 'reeat') run.reeat = run.age;
     const words = f.id === 'anything' ? 'You eat whatever you can find'
-      : f.id === 'reeat' ? 'You curl up in your form and eat your soft droppings, getting the last good out of your food'
-      : `${mealWords(gain, f)}: ${f.short.toLowerCase()}`;
+      : f.id === 'reeat' ? 'You curl up in your hollow and eat your soft droppings, to get the last goodness out of your food'
+      : `${f.label}: ${mealWords(gain, f).toLowerCase()}`;
     sayMeal(run, `${words}${f.windfall ? ' (a windfall!)' : ''}. ${ate.sum}${extra}, Energy -${energy}.`, ate);
     if (f.id === 'anything' && chanceRoll(run, 0.1, 'Sick from bad food')) {
       run.hp -= 2;
@@ -1093,7 +1093,7 @@ function eatFood(run: RunState, id: string) {
     const ate = eat(run, food);
     let line = '';
     switch (f.hunt) {
-      case 'pack': run.standing += 1.3; deerKill(); line = 'You bring down a deer. The pack respects the catch.'; break;
+      case 'pack': run.standing += 1.3; deerKill(); line = 'You bring down a deer. The pack sees what you can do.'; break;
       case 'test': run.standing += 1.3; deerKill(); line = 'You run the herd until a weak one falls behind, and take it.'; break;
       case 'hare': line = 'You run the hare down in a burst of speed.'; break;
       case 'voles': run.world.mouse[run.loc] = Math.max(0.3, run.world.mouse[run.loc] - 0.5); addFam(run, 'mouse', 20, 'ate it'); line = 'A quick snack.'; break;
@@ -1125,7 +1125,7 @@ function eatFood(run: RunState, id: string) {
     case 'calf':
       run.hp -= 3;
       envHit(run, 'The moose charges', 'charge', 3);
-      say(run, `The mother moose charges you off. -3 Health, Energy -${energy}.`);
+      say(run, `The mother moose drives you off. -3 Health, Energy -${energy}.`);
       if (run.hp <= 0) die(run, 'A mother moose killed you.');
       break;
     case 'stoop':
@@ -1168,17 +1168,17 @@ function deepWhy(run: RunState): string | undefined {
 
 /** The three rest lengths, as menu lines. */
 export function restMenu(run: RunState): RestOption[] {
-  const nap: RestOption = { id: 'nap', label: 'Nap', turns: 1, hint: 'One turn. Energy +30, Health +1, and +1 more in cover when fed.' };
+  const nap: RestOption = { id: 'nap', label: 'Nap', turns: 1, hint: 'One turn. Energy +30 and Health +1, or Health +2 in cover when you are fed.' };
   if (run.species === 'mayfly') return [nap];
   const spec = DEEP_SLEEP[run.species]!;
   return [
     nap,
-    { id: 'rest', label: 'Rest', turns: 3, hint: 'Three turns of resting, stopped only by a threat.' },
+    { id: 'rest', label: 'Rest', turns: 3, hint: 'Three turns. Only a threat stops it.' },
     {
       id: 'deep', label: run.sleep ? 'Keep sleeping' : spec.label, turns: run.sleep ? run.sleep.left : 5,
       hint: run.species === 'dormouse'
-        ? `Five turns. Energy +${DEEP_ENERGY} and Health +${DEEP_HEAL} a turn, burning ${DOZE_FAT} Fat a turn and no Food. Needs a safe place.`
-        : `Five turns. Energy +${DEEP_ENERGY} and Health +${DEEP_HEAL} a turn, on half the Food. Needs a safe place, and you wake slowly.`,
+        ? `Five turns. Energy +${DEEP_ENERGY} and Health +${DEEP_HEAL} a turn, burning ${DOZE_FAT} Fat a turn instead of Food. Needs a safe place.`
+        : `Five turns. Energy +${DEEP_ENERGY} and Health +${DEEP_HEAL} a turn, and Food drains at half speed. Needs a safe place, and you wake slowly.`,
       disabled: run.sleep ? undefined : deepWhy(run),
     },
   ];
@@ -1343,7 +1343,7 @@ export function getActions(run: RunState): Action[] {
     const best = ok[0];
     acts.push({
       id: 'eat', label: word, foods,
-      hint: (ok.length ? `${ok.length} food${ok.length === 1 ? '' : 's'} here${best ? `, best ${best.label.toLowerCase()} (Food +${best.food})` : ''}.` : 'Nothing you can eat here right now.') + onEmpty,
+      hint: (ok.length ? `${ok.length} food${ok.length === 1 ? '' : 's'} here.${best ? ` Best: ${best.label} (Food +${best.food}).` : ''}` : 'Nothing you can eat here right now.') + onEmpty,
       disabled: ok.length ? undefined : (foods[0]?.disabled ?? 'Nothing to eat here'),
       menuNote: full ? (run.species === 'dormouse' ? 'You are full. Eating more stores Fat.' : 'You are full.') : undefined,
     });
