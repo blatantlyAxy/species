@@ -88,14 +88,17 @@ export const FOODS: FoodDef[] = [
   // ---- deer ----
   { id: 'graze_open', species: ['deer'], label: 'Graze in the open', short: 'Grazing', kind: 'staple', cls: 'grass', food: 24, energy: 4, exposure: 'high',
     note: 'Exposed, unless your herd is 6 or more.', sprite: 'grass', biomes: ['meadow', 'highlands'], notIn: ['snow'], repeat: true, stock: true },
+  // 2.1.0: a deer at the river had only scraps, all year (his check of every species)
+  { id: 'bank_d', species: ['deer'], label: 'Riverbank grass', act: 'Graze the riverbank', short: 'Bank grass', kind: 'safe', cls: 'grass', food: 18, energy: 4, exposure: 'normal',
+    note: 'Less food, and the water is close if you must run.', sprite: 'grass', biomes: ['river'], notIn: ['snow'], repeat: true, stock: true },
   { id: 'browse_edge', species: ['deer'], label: 'Browse the wood\'s edge', short: 'Browsing', kind: 'safe', cls: 'browse', food: 18, energy: 4, exposure: 'low',
     note: 'Less food, but the trees hide you.', sprite: 'twigs', biomes: ['forest'], repeat: true, stock: true },
   { id: 'clover_d', species: ['deer'], label: 'Fresh clover and shoots', act: 'Nibble fresh clover and shoots', short: 'Clover', kind: 'rich', cls: 'grass', food: 32, energy: 4, exposure: 'high',
     note: 'Out in the open.', sprite: 'clover', biomes: ['meadow'], seasons: [0, 1], big: true, repeat: true, stock: true },
   { id: 'acorns', species: ['deer'], label: 'Acorns', act: 'Nose out acorns', short: 'Acorns', kind: 'special', cls: 'fruit', food: 30, energy: 5, exposure: 'normal',
     note: 'Autumn only. Health +1.', sprite: 'acorns', biomes: ['forest'], seasons: [2], repeat: true, stock: true },
-  { id: 'paw_snow', species: ['deer'], label: 'Paw through the snow', short: 'Pawing', kind: 'special', cls: 'grass', food: 16, energy: 8, exposure: 'normal',
-    note: 'Hard work, but the grass is under there.', sprite: 'grass', biomes: ['meadow'], weathers: ['snow'], repeat: true },
+  { id: 'paw_snow', species: ['deer', 'moose'], label: 'Paw through the snow', short: 'Pawing', kind: 'special', cls: 'grass', food: 16, energy: 8, exposure: 'normal',
+    note: 'Hard work, but the grass is under there.', sprite: 'grass', biomes: ['meadow', 'river'], weathers: ['snow'], repeat: true },
   { id: 'twigs_d', species: ['deer'], label: 'Twigs and bark', act: 'Chew twigs and bark', short: 'Twigs', kind: 'poor', cls: 'browse', food: 12, energy: 3, exposure: 'low',
     note: 'Winter fare.', sprite: 'twigs', biomes: ['forest', 'highlands'], seasons: [3], repeat: true },
   // ---- hare ----
@@ -119,8 +122,11 @@ export const FOODS: FoodDef[] = [
     note: 'Costly, but wolves won\'t follow you into the water. Not in the cold.', sprite: 'reeds', biomes: ['river'], seasons: GROW, notIn: ['cold'], repeat: true, stock: true },
   { id: 'graze_m', species: ['moose'], label: 'Graze the meadow', short: 'Grazing', kind: 'poor', cls: 'grass', food: 14, energy: 4, exposure: 'normal',
     note: 'Long legs make grazing slow.', sprite: 'grass', biomes: ['meadow'], notIn: ['snow'], repeat: true, stock: true },
+  // 2.1.0: a moose on the hills, or at the river in winter, had only scraps (his check of every species)
+  { id: 'shrubs_m', species: ['moose'], label: 'Upland shrubs', act: 'Browse the upland shrubs', short: 'Shrubs', kind: 'safe', cls: 'browse', food: 18, energy: 4, exposure: 'normal',
+    note: 'Dwarf willow and heather. Less than the valley gives.', sprite: 'twigs', biomes: ['highlands'], seasons: GROW, repeat: true, stock: true },
   { id: 'bark', species: ['moose'], label: 'Strip bark', short: 'Bark', kind: 'poor', cls: 'browse', food: 18, energy: 6, exposure: 'low',
-    note: 'Winter fare.', sprite: 'twigs', biomes: ['forest'], seasons: [3], repeat: true },
+    note: 'Winter fare.', sprite: 'twigs', biomes: ['forest', 'river', 'highlands'], seasons: [3], repeat: true },
   // ---- wolf ----
   { id: 'pack_deer', species: ['wolf'], label: 'Hunt deer with the pack', short: 'Deer hunt', kind: 'rich', cls: 'hunt', food: 45, energy: 12, exposure: 'normal',
     note: 'A failed hunt can take a kick.', sprite: 'deer', hunt: 'pack', big: true, repeat: false },
@@ -163,6 +169,9 @@ export const FOODS: FoodDef[] = [
     note: 'The everyday meal.', sprite: 'berries', biomes: ['forest'], seasons: [1, 2], repeat: true, stock: true },
   { id: 'hazel', species: ['dormouse'], label: 'Hazelnuts', act: 'Crack hazelnuts', short: 'Hazelnuts', kind: 'rich', cls: 'fruit', food: 30, energy: 5, exposure: 'normal',
     note: 'Food past full counts double as Fat.', sprite: 'nuts', biomes: ['forest'], seasons: [2], repeat: true, stock: true },
+  // 2.1.0: a dormouse at the river or on the hills had only scraps (his check of every species)
+  { id: 'scrub_dm', species: ['dormouse'], label: 'Seeds and insects in the scrub', act: 'Forage the scrub for seeds and insects', short: 'Scrub', kind: 'safe', cls: 'seed', food: 16, energy: 4, exposure: 'normal',
+    note: 'Less than the woods give.', sprite: 'seeds', biomes: ['river', 'highlands'], seasons: GROW, repeat: true, stock: true },
   { id: 'ground_seeds', species: ['dormouse'], label: 'Seeds on the ground', act: 'Gather seeds on the ground', short: 'Ground seeds', kind: 'rich', cls: 'seed', food: 22, energy: 4, exposure: 'high',
     note: 'Foxes hunt the ground.', sprite: 'seeds', biomes: ['meadow'], seasons: [1, 2], big: true, repeat: true, stock: true },
   // ---- windfalls: a rich food for two turns at the place where it came ----

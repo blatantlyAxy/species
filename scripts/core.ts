@@ -1199,8 +1199,8 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const bite = act(deer, 'eat', 'pick_at');
     if (!bite.report?.action || !JSON.stringify(bite.report).includes('You take a quick bite')) fail('the quick bite says so in its meal line');
     if (JSON.stringify(bite.report).includes('you eat well')) fail('a quick bite is not called eating well');
-    const river = { ...deer, loc: 'shallow_ford' };
-    if (!foodMenu(river).some((o) => o.label === 'Make do with scraps')) fail('where none of its food grows, a deer makes do with scraps');
+    const winterDormouse = { ...startRun(acc, 'dormouse', {}, [], rollBirth('dormouse', 2), 2).run, loc: 'birch_edge', age: 8, startOffset: 3 * 6 - 8 + 48 } as RunState;
+    if (!foodMenu(winterDormouse).some((o) => o.label === 'Make do with scraps')) fail('where none of its food grows (a dormouse awake in winter), it makes do with scraps');
     const bare = { ...deer, world: { ...deer.world, food: { ...deer.world.food, clover_field: 0.5 } } };
     if (!foodMenu(bare).some((o) => o.label === 'Make do with scraps')) fail('a picked-bare place offers scraps');
     const nouns = /^(Seeds|Grubs|Berries|Acorns|Twigs|Clover|Fresh|Flowers|Caterpillars|Hazelnuts|Worms|A burst|A flush|Bushes|Thick|Voles)\b/;
@@ -1267,16 +1267,21 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     }
     for (const sp of ['mouse', 'hare', 'wolf', 'hawk', 'tiger', 'moose', 'dormouse'] as const) if (!fired.has(sp)) fail(`${sp}: some goal stage pops up during a one-tap run`);
   }
-  // his test note: a hare had only scraps and droppings; now it has a food of its own at every place, season and in snow
+  // his test note: a hare had only scraps and droppings; then his check of every species. Each one now has a food of
+  // its own at every place, in every season and weather (prey on hand for the hunters). The dormouse sleeps the winter.
   {
     const acc = openAllSpecies(createAccount());
-    const base = startRun(acc, 'hare', {}, [], rollBirth('hare', 3), 3).run;
-    for (const loc of ['open_meadow', 'clover_field', 'birch_edge', 'deep_pines', 'shallow_ford', 'reed_bank', 'windy_ridge', 'sheltered_glen']) {
-      for (const season of [0, 1, 2, 3]) for (const snow of season === 3 ? [false, true] : [false]) {
-        const r = { ...base, loc, age: 8, startOffset: season * 6 - 8 + 48, satiety: 60, energy: 60, event: null,
-          ...(snow ? { weather: { kind: 'snow', turns: 3 } } : {}) } as RunState;
-        const own = foodMenu(r).filter((o) => !o.disabled && !['pick_at', 'reeat'].includes(o.id));
-        if (!own.length) fail(`a hare at ${loc} in season ${season}${snow ? ' in snow' : ''} has a food of its own (got ${foodMenu(r).map((o) => o.label).join(', ')})`);
+    const full = Object.fromEntries(LOC_IDS.map((id) => [id, 3]));
+    for (const sp of ['mouse', 'deer', 'hare', 'moose', 'dormouse', 'wolf', 'tiger', 'hawk'] as const) {
+      const base = startRun(acc, sp, {}, [], rollBirth(sp, 3), 3).run;
+      for (const loc of LOC_IDS) for (const season of [0, 1, 2, 3]) {
+        if (sp === 'dormouse' && season === 3) continue;
+        for (const w of season === 3 ? [null, 'snow'] : [null, 'rain', 'mist', 'cold']) {
+          const r = { ...base, world: { ...base.world, deer: full, mouse: full }, loc, age: 8, startOffset: season * 6 - 8 + 48, satiety: 60, energy: 60, event: null,
+            ...(w ? { weather: { kind: w, turns: 2 } } : {}) } as RunState;
+          const own = foodMenu(r).filter((o) => !o.disabled && !['pick_at', 'reeat', 'anything'].includes(o.id));
+          if (!own.length) fail(`a ${sp} at ${loc} in season ${season}${w ? ` in ${w}` : ''} has a food of its own (got ${foodMenu(r).map((o) => o.label).join(', ')})`);
+        }
       }
     }
   }
@@ -1299,7 +1304,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (!f.ended && f.standing < 0.25 - 1e-9) fail(`following the herd builds rank progress (got ${f.standing})`);
     if (NPC_WIT[1] !== 6) fail('the lead doe has wits 6');
   }
-  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, scraps only where food is scarce, food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments, only the leader leads and settles, following builds rank progress, a hare always has a food of its own');
+  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, scraps only where food is scarce, food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments, only the leader leads and settles, following builds rank progress, every species has a food of its own everywhere it lives');
 }
 function life0(sp: 'mouse'): RunState {
   const a = createAccount();
