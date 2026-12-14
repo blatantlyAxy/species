@@ -84,7 +84,7 @@ One screen that never scrolls, with everything important for the turn on it (sin
 
 **Goal moment** (2.1.0) — A rank won or lost, or a herd-mate lost or gained. The turn's card holds and shows the change in green or red, the goal counter glows as it updates, and one-tap play stops for it.
 
-**Rest lengths** (2.1.0) — **Nap** (1 turn), **Rest** (3 turns, stops only for a threat) and each animal's **deep sleep** (5 turns: Curl up tight, Bed down, Lie up in your form, Sleep off a big meal, Roost high, Long doze). Deep sleep needs cover and enough Food, gives more Energy and Health, but makes being caught more likely; pausing it leaves you **groggy**.
+**Rest lengths** (2.1.0) — **Nap** (1 turn), **Rest** (3 turns, stops only for a threat) and each animal's **deep sleep** (5 turns: Curl up tight, Bed down, Lie low in your hollow, Sleep off a big meal, Roost high, Long doze). Deep sleep needs cover and enough Food, gives more Energy and Health, but makes being caught more likely; pausing it leaves you **groggy**.
 
 **Weather chip** (2.1.0) — In the top bar after the season. Fair (spring, autumn), Warm (summer) and Frost (winter) are the defaults; **Rain**, **Mist**, **Cold** and **Snow** come as spells of 1 to 3 turns and change what each food gives and costs.
 

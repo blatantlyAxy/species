@@ -9,6 +9,7 @@
 - **Tap the scene.** The foods on the menu are drawn in the scene. Tap one to pick it and again to eat it. Tap your animal to open Rest, and tap a hunter to see what it is.
 - **Rank and herd changes stand out.** Winning or losing a rank, or the herd losing a member, now stops on a card with the change in green or red, and the goal counter in the top bar glows as it changes. Playing on in one tap stops for it too.
 - **One tap keeps going** works with the menus: a food keeps going until you are full, the food runs out, a better one appears or the menu changes. Rest plays its three turns.
+- **Plainer wording** for several foods, rests and lines: Pick off a weak deer, Watch from a perch, Eat your droppings, Lie low in your hollow, and meal lines that name the food first.
 - How to play and the glossary cover the menus, rest lengths, weather and scene taps. Saves from 2.0.1 keep loading and start in the season's weather.
 
 ## 2.0.1 (14 Dec 2026)
