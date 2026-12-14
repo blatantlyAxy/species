@@ -1595,7 +1595,11 @@ console.log('flash screens seen:', flashes);
   await key(String(firstAt));
   if (turnNo() === getView(hungry).turn && !q1('.ffcard') && !q1('.ffpause')) throw new Error('a number on the menu should eat that food');
   await settle();
-  if (getActions(JSON.parse(localStorage.getItem('species_run_v1')!)).find((a) => a.id === 'eat_again') && !mainBtn('again')) throw new Error('the last food stays on the main buttons as "again"');
+  {
+    const again = getActions(JSON.parse(localStorage.getItem('species_run_v1')!)).find((a) => a.id === 'eat_again');
+    if (again && !mainBtn(again.label)) throw new Error('the last food stays on the main buttons, by its own name');
+    if (again && /again/i.test(again.label)) throw new Error('the last food button has no "again" text');
+  }
 
   // Rest flips to its lengths: a nap is one turn
   await resume(hungry);

@@ -191,7 +191,7 @@ export const EAT_LABEL: Partial<Record<SpeciesId, string>> = {
 
 /** The option a hungry animal falls back on when nothing else is here (my addition, so a list is never empty). */
 export const PICK_AT: FoodDef = {
-  id: 'pick_at', species: [], label: 'Pick at what is here', short: 'Picking', kind: 'poor', cls: 'browse', food: 9, energy: 2, exposure: 'normal',
+  id: 'pick_at', species: [], label: 'Make do with scraps', short: 'Scraps', kind: 'poor', cls: 'browse', food: 9, energy: 2, exposure: 'normal',
   note: 'Nothing good grows here. Scraps.', sprite: 'roots', repeat: true, stock: true,
 };
 /** When Food is under 15: anything at all, with a risk of sickness. */

@@ -2,11 +2,12 @@
 
 ## 2.1.0 (14 Dec 2026)
 
-- **Choose what to eat.** The eat button (Forage, Graze, Browse or Hunt) now flips open a short menu of up to four foods for where you are, the season and the weather: the everyday meal, a richer but riskier one, a small safe one, and sometimes a special find. Each line shows its Food, its Energy and how exposed it leaves you, and hunts show your odds when odds are on. Your last pick sits on top as "again". Number keys pick from the menu and Esc goes back.
-- **Plant eaters always have a second pick.** Where only one food is open, "Pick at what is here" gives a small meal for 2 Energy. Where nothing of yours grows, it is the only food: a sign to move on.
+- **Choose what to eat.** The eat button (Forage, Graze, Browse or Hunt) now flips open sideways to a short menu of up to four foods for where you are, the season and the weather: the everyday meal, a richer but riskier one, a small safe one, and sometimes a special find. Each line shows its Food, its Energy and how exposed it leaves you, and hunts show your odds when odds are on. Your last pick sits on top, and gets its own button beside the eat button by its name, such as Strip bark or Pounce on voles. Number keys pick from the menu and Esc goes back.
+- **Plant eaters always have a second pick.** Where only one food is open, "Make do with scraps" gives a small meal for 2 Energy. Where nothing of yours grows, it is the only food: a sign to move on.
 - **Three ways to rest.** Rest flips open Nap (one turn), Rest (three turns, stops only for a threat) and each animal's own deep sleep (five turns), such as Curl up tight for the mouse and Long doze for the dormouse. Deep sleep needs cover and a full belly, heals more and restores more Energy, but leaves you easier to catch. Pausing a deep sleep wakes you a little groggy.
 - **Weather that lasts.** A weather chip joins the top bar. Rain, mist, cold and snow now last a few turns and change what each food gives and costs; summer is warm and winter has frost. Tap the chip to read what it does.
 - **Tap the scene.** The foods on the menu are drawn in the scene. Tap one to pick it and again to eat it. Tap your animal to open Rest, and tap a hunter to see what it is.
+- **Rank and herd changes stand out.** Winning or losing a rank, or the herd losing a member, now stops on a card with the change in green or red, and the goal counter in the top bar glows as it changes. Playing on in one tap stops for it too.
 - **One tap keeps going** works with the menus: a food keeps going until you are full, the food runs out, a better one appears or the menu changes. Rest plays its three turns.
 - How to play and the glossary cover the menus, rest lengths, weather and scene taps. Saves from 2.0.1 keep loading and start in the season's weather.
 

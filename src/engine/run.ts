@@ -1351,7 +1351,7 @@ export function getActions(run: RunState): Action[] {
     const lastDef = last ? foodDef(last.id) : undefined;
     if (last && lastDef) {
       acts.push({
-        id: 'eat_again', target: last.id, label: `${lastDef.short} again`,
+        id: 'eat_again', target: last.id, label: last.label,
         hint: `${last.label}: Food about +${last.food}, Energy ${last.energy}.${last.odds !== undefined ? ` ${last.odds}% chance.` : ''}${onEmpty}`,
       });
     }
@@ -1660,7 +1660,7 @@ function eatingWord(run: RunState, food?: string): string {
 }
 
 export type WhileStop = 'reached' | 'threat' | 'event' | 'new' | 'hurt' | 'warning' | 'loss' | 'stalled' | 'ended' | 'limit' | 'unavailable' | 'grown' | 'paused'
-  | 'gone' | 'better' | 'menu' | 'woke';
+  | 'gone' | 'better' | 'menu' | 'woke' | 'goal';
 
 /**
  * Does this event need the player? A threat or a mate is a choice; a carcass is a new meal to take; a windfall is
@@ -1757,6 +1757,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
     if (ev?.kind === 'threat') return done('threat', `Stopped early: ${ev.name}.`);
     if (rest) {
       if (ev?.id === 'stir') return done('woke', `Stopped: ${ev.text.split('.')[0]}.`);
+      if (run.report?.goal?.length) return done('goal', `Stopped early: ${run.report.goal.map((g) => g.line).join(', ')}.`);
       continue;
     }
     // growing up is when a mouse can first nest, so it never plays past it
@@ -1764,6 +1765,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
       return done('grown', `Stopped early: you are grown. Mice nest only under cover. ${nestAdvice(run)}`);
     }
     if (needsPlayer(ev, id)) return done('event', `Stopped early: ${ev!.name}.`);
+    if (run.report?.goal?.length) return done('goal', `Stopped early: ${run.report.goal.map((g) => g.line).join(', ')}.`);
     if (run.hp < prev.hp) {
       const cause = (run.report?.envHits ?? []).map((h) => h.chip).join(', ');
       return done('hurt', `Stopped early: you lost Health${cause ? ` (${cause})` : ''}.`);
@@ -2356,6 +2358,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   const wasThreat = !!ev0 && ev0.kind === 'threat' && !!ev0.pred;
   const wasQuiet = !wasThreat;
   const before = snapOf(run);
+  const rank0 = run.rank;
   let label = a.label;
   if (target && a.targets) label = `${a.label}: ${a.targets.find((t) => t.id === target)?.label ?? ''}`;
   if (target && a.foods) label = a.foods.find((o) => o.id === target)?.label ?? label;
@@ -2422,6 +2425,18 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     young: run.youngNote,
   };
   delete run.youngNote;
+  // 2.1.0: a change in rank or herd is shown on the main screen, not only in the log
+  const goal: { line: string; good: boolean }[] = [];
+  if ((run.species === 'deer' || run.species === 'wolf') && run.rank !== rank0) {
+    goal.push(run.rank < rank0
+      ? { line: run.rank <= 1 ? `You lead the ${run.species === 'deer' ? 'herd' : 'pack'} now` : `Rank ${rank0} → ${run.rank}`, good: true }
+      : { line: `Rank ${rank0} → ${run.rank}`, good: false });
+  }
+  if (run.species === 'deer' && report.afterArrival.herd !== before.herd) {
+    const d = report.afterArrival.herd - before.herd;
+    goal.push({ line: `${d < 0 ? 'Herd-mate lost' : 'Herd grows'}: Herd ${before.herd} → ${report.afterArrival.herd}`, good: d > 0 });
+  }
+  if (goal.length && !run.ended) report.goal = goal;
   if (wasThreat && ev0?.pred) {
     const killed = run.ended?.type === 'death' && afterAction.hp <= 0;
     report.threat = {

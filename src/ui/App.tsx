@@ -867,7 +867,7 @@ function reportTone(r: TurnReport, ended: RunState['ended']): 'bad' | 'good' | '
 
 function isNotable(r: TurnReport, ended: RunState['ended']): boolean {
   // young born or weaned (1.14) hold the card too: a moment worth a look
-  return !!r.threat || !!ended || r.afterArrival.hp < r.before.hp || !!r.young;
+  return !!r.threat || !!ended || r.afterArrival.hp < r.before.hp || !!r.young || !!r.goal;
 }
 
 /** Result of the action you took: heading, verdict, what happened, and the stat changes. */
@@ -980,7 +980,7 @@ const FOE_TAG: Record<string, string> = {
 };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
-function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean }) {
+function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string }) {
   const { view } = p;
   return (
     <div className="playbar" data-panel="topbar">
@@ -997,7 +997,7 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
         </div>
       </div>
       {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
-      <button type="button" className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
+      <button type="button" key={p.goalPulse ?? 'goal'} className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''} ${p.goalPulse ? (p.goalPulse.endsWith('up') ? 'goalpulse up' : 'goalpulse down') : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
         <span key={view.goalShort} className="goalnow" aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
         <span className="srhead">Goal: {view.goalLine}</span>
       </button>
@@ -1200,7 +1200,8 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
       : tone === 'bad' ? (p.run.ended ? 'Life over' : 'That hurt')
         : tone === 'good' ? 'Close call, survived'
           : tone === 'warn' ? worldHeading(rep)
-            : rep.action;
+            : rep.goal ? (rep.goal.some((g) => g.good) ? 'A step up' : 'A setback')
+              : rep.action;
   // The chip covers the whole turn, so it names a cause only when the world, not your action, took the Health.
   const hpCause = rep.afterAction.hp === rep.before.hp ? hpCauseOf(rep) : undefined;
   return (
@@ -1210,6 +1211,8 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
       <div className="flashtitle">{title}</div>
       <div className="resultline">{resultLine(rep, p.run.ended, tone)}</div>
       {rep.young && <YoungMoment young={rep.young} />}
+      {/* 2.1.0: a rank won or lost, or a herd-mate lost, stands out on the card */}
+      {rep.goal && <div className="goalmoment">{rep.goal.map((g) => <div key={g.line} className={`gm ${g.good ? 'up' : 'down'}`}>{g.good ? '▲' : '▼'} {g.line}</div>)}</div>}
       <Chips a={rep.before} b={rep.afterArrival} hpCause={hpCause} />
       <div className="cardfoot">
         <span className="cardhint small dim">
@@ -1761,7 +1764,7 @@ function Play(p: {
         {picking.foods?.map((o, i) => (
           <button key={o.id} className={`btn foodopt ${o.id === chosen ? 'chosen' : ''}`} data-food={o.id} disabled={!!o.disabled} title={o.note}
             onClick={() => pickOption(o.id)}>
-            <span className="key">{i + 1}</span>{o.again ? `${o.label} again` : o.label}
+            <span className="key">{i + 1}</span>{o.label}
             <span className="hint">{foodLine(o)}{o.disabled ? <span className="why"> · {o.disabled}</span> : null}</span>
           </button>
         ))}
@@ -1805,7 +1808,7 @@ function Play(p: {
 
   return (
     <div className="screen playshell">
-      <PlayBar view={shownView} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} rolling={!!ff && !ff.done}
+      <PlayBar view={shownView} goalPulse={!cardPending && !ff && rep?.goal ? `${rep.turn}-${rep.goal.some((g) => g.good) ? 'up' : 'down'}` : undefined} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} rolling={!!ff && !ff.done}
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}

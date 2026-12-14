@@ -541,7 +541,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
       eq(actWhile(full, 'eat', () => true, firstRepeat(full)).steps.length, 1, 'eating when full is one turn');
       eq(actWhile({ ...life('mouse', seed), energy: 80, safety: 90, event: null }, 'rest', () => true, 'nap').stop, 'unavailable', 'a nap is one turn');
       const three = actWhile({ ...life('mouse', seed), energy: 20, safety: 90, event: null }, 'rest', () => true, 'rest');
-      if (three.stop !== 'threat' && three.stop !== 'ended' && three.steps.length !== 3) fail(`Rest plays three turns: ${three.stop} ${three.steps.length}`);
+      if (three.stop !== 'threat' && three.stop !== 'ended' && three.stop !== 'goal' && three.steps.length !== 3) fail(`Rest plays three turns: ${three.stop} ${three.steps.length}`);
     }
     // nursing repeats until the litter is weaned, and does not rest
     {
@@ -1111,6 +1111,24 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     }
     if (sp !== 'mayfly' && !DEEP_SLEEP[sp]) fail(`${sp}: no deep sleep name`);
   }
+  // a rank or herd change is a goal moment on the report, and the card holds for it
+  {
+    let seen = 0;
+    for (const sp of ['deer', 'wolf'] as const) for (let seed = 1; seed <= 30; seed++) {
+      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      for (let t = 0; t < 40 && !r.ended; t++) {
+        const acts = getActions(r).filter((a) => !a.disabled);
+        const a = acts.find((x) => x.id === 'vie' || x.id === 'challenge') ?? acts[(seed + t) % acts.length];
+        const n = act(r, a.id, a.foods?.find((o) => !o.disabled)?.id ?? a.rests?.[0]?.id ?? a.targets?.[0]?.id);
+        const g = n.report?.goal;
+        const moved = n.rank !== r.rank || (sp === 'deer' && n.herd !== r.herd);
+        if (!n.ended && moved !== !!g?.length) fail(`${sp}: goal moment ${JSON.stringify(g)} vs rank ${r.rank}->${n.rank} herd ${r.herd}->${n.herd}`);
+        if (g?.length) seen++;
+        r = n;
+      }
+    }
+    if (!seen) fail('no goal moment seen');
+  }
   // an older save gets the season's weather and drops odd new fields
   {
     const r = startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 3), 3).run as any;
@@ -1120,7 +1138,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if ((n as any).weather || (n as any).lastFood || (n as any).groggy) fail('odd 2.1.0 fields are dropped');
     if (!weatherOf(n)) fail('a save with no weather spell gets the season default');
   }
-  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, old saves load');
+  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, old saves load');
 }
 function life0(sp: 'mouse'): RunState {
   const a = createAccount();
