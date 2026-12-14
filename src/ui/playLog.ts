@@ -387,7 +387,9 @@ interface TurnHow {
 function chosenLabel(before: RunState, actionId: string, how: TurnHow) {
   const offered = getView(before).actions;
   const chosen = offered.find((a) => a.id === actionId);
-  return { offered, chosen, tried: chosen ? `${chosen.label}${how.target ? `: ${place(how.target)}` : ''}` : actionId };
+  // 2.1.0: the food or the length of rest picked from the menu, by its own name
+  const sub = how.target ? chosen?.foods?.find((o) => o.id === how.target)?.label ?? chosen?.rests?.find((o) => o.id === how.target)?.label : undefined;
+  return { offered, chosen, tried: chosen ? `${chosen.label}${sub ? `: ${sub}` : how.target ? `: ${place(how.target)}` : ''}` : actionId };
 }
 
 /** One turn in detail, for the sealed part. */

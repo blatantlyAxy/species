@@ -83,7 +83,15 @@ async function toResults() {
 }
 // The action buttons (or the places to travel to). The ⓘ buttons beside them are not actions, so only .btn counts.
 const liveActions = () => (Array.from(document.querySelectorAll('[data-panel="actions"] button.btn')) as HTMLButtonElement[])
-  .filter((b) => !b.disabled && !b.textContent!.startsWith('Cancel'));
+  .filter((b) => !b.disabled && !b.textContent!.startsWith('Cancel') && b.textContent !== 'Back');
+/** 2.1.0: eat and Rest flip the buttons over to a menu; this picks its first open choice (for Rest, the one-turn nap). */
+const throughMenu = async () => {
+  const dock = document.querySelector('[data-panel="actions"].flipmenu');
+  if (!dock) return;
+  const nap = dock.querySelector('[data-rest="nap"]') as HTMLButtonElement | null;
+  const first = nap && !nap.disabled ? nap : (Array.from(dock.querySelectorAll('button.foodopt, button.restopt')) as HTMLButtonElement[]).find((b) => !b.disabled);
+  if (first) await click(first);
+};
 const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const key = (k: string) => act(async () => { window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: k, cancelable: true })); });
 // A real tap focuses the button before the click, and the sheets hand focus back to whatever had it.
@@ -367,6 +375,7 @@ console.log('flash screens seen:', flashes);
     const lines = document.querySelectorAll('[data-panel="feed"] .feedline').length;
     const opts = live();
     await click(opts[pick % opts.length]);
+    await throughMenu();
     if (inFf()) { pick++; await endFf(); continue; }
     const c = q1('.flashcard');
     if (!c) {
@@ -1093,8 +1102,9 @@ console.log('flash screens seen:', flashes);
   // a calm rest is a feed line, not a card (1.15); sheets show the newest turn
   await resume(calmMouse);
   await click(actionBtn('Rest'));
+  await throughMenu();
   if (q1('.flashcard')) throw new Error('resting on a calm turn should not give a card');
-  if (!/Rest/.test(q1('[data-panel="feed"]')?.textContent ?? '')) throw new Error('resting on a calm turn should add a feed line');
+  if (!/Nap/.test(q1('[data-panel="feed"]')?.textContent ?? '')) throw new Error('a nap on a calm turn should add a feed line');
   await openSheet('map');
   if (turnNo() !== 2) throw new Error('the sheet should show the new turn');
   await key('Escape');
@@ -1114,10 +1124,10 @@ console.log('flash screens seen:', flashes);
     }
     if (!dockHint().includes('Tap ⓘ')) throw new Error('the hint line should point at the ⓘ buttons');
     const rest = view.actions.find((a) => a.id === 'rest')!;
-    const forage = view.actions.find((a) => a.id === 'forage')!;
+    const forage = view.actions.find((a) => a.id === 'eat')!;
     const breed = view.actions.find((a) => a.id === 'breed')!;
     await click(info(rest.label));
-    if (info(rest.label).getAttribute('aria-pressed') !== 'true' || dockHint() !== `${rest.label}: ${rest.hint} ${rest.repeat!.hint}`) throw new Error('ⓘ should show the hint above the actions: ' + dockHint());
+    if (info(rest.label).getAttribute('aria-pressed') !== 'true' || dockHint() !== `${rest.label}: ${rest.hint}`) throw new Error('ⓘ should show the hint above the actions: ' + dockHint());
     await click(info(forage.label));
     if (info(rest.label).getAttribute('aria-pressed') !== 'false' || !dockHint().startsWith(`${forage.label}: ${forage.hint}`)) throw new Error('another ⓘ should swap the hint');
     await click(info(forage.label));
@@ -1129,6 +1139,7 @@ console.log('flash screens seen:', flashes);
     // a new turn starts with no hint showing
     await click(info(rest.label));
     await click(actionBtn(rest.label));
+    await throughMenu();
     await key('Enter');
     if (turnNo() !== 2 || document.querySelector('.infobtn[aria-pressed="true"]') || !dockHint().includes('Tap ⓘ')) throw new Error('a new turn should start with every hint hidden');
   }
@@ -1146,20 +1157,27 @@ console.log('flash screens seen:', flashes);
   }
   console.log('action hints ok');
 
-  // 2.0: one tap of Rest keeps going turn after turn until Energy is back to about 60, then one card says what happened
+  // 2.0: one tap keeps going turn after turn; 2.1.0: Rest flips to its lengths, and Rest (3 turns) plays all three,
+  // then one card says what happened
   {
-    // a start that plays at least two turns (a windfall or a threat on the first turn makes it an ordinary turn)
+    // a start that plays all three turns (a threat on the way stops it)
     const energy = 15;
-    const rng = Array.from({ length: 40 }, (_, k) => mouse.rng + k).find((x) => actWhile({ ...mouse, rng: x, energy, satiety: 90, safety: 90 }, 'rest').steps.length >= 3) ?? mouse.rng;
+    const rng = Array.from({ length: 40 }, (_, k) => mouse.rng + k).find((x) => actWhile({ ...mouse, rng: x, energy, satiety: 90, safety: 90 }, 'rest', undefined, 'rest').steps.length >= 3) ?? mouse.rng;
     const tired: Run = { ...mouse, rng, energy, satiety: 90, safety: 90 };
-    const expect = actWhile(tired, 'rest');
+    const expect = actWhile(tired, 'rest', undefined, 'rest');
     const n = expect.steps.length;
-    if (n < 2) throw new Error('a tired mouse should rest for more than one turn from one tap: ' + expect.why);
+    if (n !== 3) throw new Error('Rest should play three turns from one tap: ' + expect.why);
     await resume(tired);
     if (q1('[data-panel="actions"] button.ffbtn')) throw new Error('there is no separate ⏩ button any more');
-    const rest = () => actionBtn('Rest') as HTMLButtonElement;
+    const restBtn = () => actionBtn('Rest') as HTMLButtonElement;
+    const restThree = async () => {
+      await click(restBtn());
+      const three = q1('[data-panel="actions"].flipmenu [data-rest="rest"]');
+      if (!three) throw new Error('Rest should flip to its lengths: ' + q1('[data-panel="actions"]')?.textContent);
+      await click(three);
+    };
     // reduced motion: straight to the summary
-    await click(rest());
+    await restThree();
     const card = () => q1('.flashcard.ffcard');
     if (!card()) throw new Error('one tap of Rest should play on and end on its summary card');
     const cut = !['reached', 'limit', 'ended'].includes(expect.stop);
@@ -1167,14 +1185,14 @@ console.log('flash screens seen:', flashes);
     if (!card()!.textContent!.includes(title)) throw new Error('the summary should count the turns: ' + card()!.textContent);
     if (cut !== card()!.classList.contains('ffcut') || cut !== !!q1('.ffflash')) throw new Error('a cut-short repeat should flash and say so loudly');
     if (!card()!.textContent!.includes(`Energy ${energy} to ${Math.round(expect.run.energy)}`)) throw new Error('the summary should say how Energy changed: ' + card()!.textContent);
-    if (!card()!.textContent!.includes(expect.why.replace(/^Stopped early: /, ''))) throw new Error('the summary should say why it stopped: ' + expect.why);
+    if (!card()!.textContent!.includes(expect.why.replace(/^Stopped( early)?: /, ''))) throw new Error('the summary should say why it stopped: ' + expect.why);
     if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.run.turnsTaken) throw new Error('the repeat should save every turn it played');
     await key('Enter');
     if (card() || turnNo() !== getView(expect.run).turn) throw new Error('Enter should close the summary on the new turn');
     // with motion: a sun or moon crosses the sky, a badge counts the turns, and Pause is on screen
     g.__reduceMotion = false;
     await resume(tired);
-    await click(rest());
+    await restThree();
     if (!q1('.ffsky .fforb') || !q1('.ffsky .ffbit') || !q1('.ffbadge')!.textContent!.includes(`Turn 1 of ${n}`)) throw new Error('fast forward should show the sky sweep and a turn badge');
     if (turnNo() !== getView(tired).turn || card()) throw new Error('fast forward starts on the turn you were on, with no card yet');
     if (!dockHint().includes('Resting')) throw new Error('the dock should say what is playing: ' + dockHint());
@@ -1188,12 +1206,12 @@ console.log('flash screens seen:', flashes);
     if (card()) throw new Error('a second Enter closes the summary');
     // Pause: the turn going by finishes, and the turns after it never happen
     await resume(tired);
-    await click(rest());
+    await restThree();
     await click(pause()!);
     if (!card() || !card()!.textContent!.includes('⏸ Paused after 1 turn') || q1('.ffsky')) throw new Error('Pause should stop after the turn going by: ' + card()?.textContent);
     if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.steps[0].turnsTaken) throw new Error('a paused repeat keeps only the turns played');
     await key('Enter');
-    if (card() || turnNo() !== getView(expect.steps[0]).turn || !actionBtn('Rest')) throw new Error('after a pause the next turn is ready to play');
+    if (card() || turnNo() !== getView(expect.steps[0]).turn || !restBtn()) throw new Error('after a pause the next turn is ready to play');
     g.__reduceMotion = true;
   }
   console.log('fast forward ok');
@@ -1201,6 +1219,7 @@ console.log('flash screens seen:', flashes);
   // Details on the card takes the card away and opens the Log on the turn that just began
   await resume(starving);
   await click(actionBtn('Rest'));
+  await throughMenu();
   {
     // the card's line has the words only; its chips carry the turn's sums, so the two never disagree
     const line = q1('.flashcard .resultline')!.textContent!;
@@ -1259,6 +1278,7 @@ console.log('flash screens seen:', flashes);
     // a held card hangs from the top of the stage, into the sky, so the picture and its Health and Hunger bars stay in view
     await resume(starving);
     await click(actionBtn('Rest'));
+    await throughMenu();
     const card = q1('.scenestage > .flashcard')!;
     if (cascaded(card, 'top') !== '6px' || cascaded(card, 'bottom')) throw new Error(`the card should hang from the top of the stage, got top ${cascaded(card, 'top')} bottom ${cascaded(card, 'bottom')}`);
     const dock = q1('[data-panel="actions"]')!;
@@ -1420,7 +1440,7 @@ console.log('flash screens seen:', flashes);
   if (!(await newSounds(() => clickText('Codex'))).includes('tap')) throw new Error('a menu button should click');
   await clickText('Back');
   await resume(played, mouse);
-  const rest = await newSounds(() => click(actionBtn('Rest')));
+  const rest = await newSounds(async () => { await click(actionBtn('Rest')); await throughMenu(); });
   if (rest[0] !== 'rest' || rest.includes('tap')) throw new Error('Rest should make the rest sound and no click, got ' + rest.join(','));
   // the Sound effects switch silences them, and the menu toggle turns everything back on
   await clickLabel('Menu');
@@ -1432,7 +1452,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Back');
   if (!has('Sound off')) throw new Error('the menu should say the sound is off');
   await clickText('Continue your life');
-  if ((await newSounds(() => click(actionBtn('Rest')))).length) throw new Error('no sounds once sound effects are off');
+  if ((await newSounds(async () => { await click(actionBtn('Rest')); await throughMenu(); })).length) throw new Error('no sounds once sound effects are off');
   await clickLabel('Menu');
   await clickText('Sound off');
   if (savedAccount().settings.sound !== true || savedAccount().settings.music !== true || !has('Sound on')) throw new Error('the menu toggle should turn sound back on');
@@ -1451,6 +1471,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Continue your life');
   const rest = Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > button.btn')).find((b) => b.textContent!.includes('Rest')) as HTMLElement;
   await click(rest);
+  await throughMenu();
   const lives = loggedLives();
   if (lives.length !== 1) throw new Error('a life begun before logging should start a log on its next turn');
   const entry = lives[0].turns.join('\n');
@@ -1526,5 +1547,120 @@ console.log('flash screens seen:', flashes);
   await clickText('Back to the game');
   console.log('play log ok');
 }
+
+// --- 2.1.0: food choices, rest lengths, weather, and the scene you can tap ---
+{
+  const { createAccount, startRun, rollBirth, getView, getActions, actWhile } = await import('../src/engine');
+  const { resetCanvasCheck } = await import('../src/ui/pixel/PixelScene');
+  type Run = ReturnType<typeof startRun>['run'];
+  const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true, tourSeen: true } };
+  const born = startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run;
+  const hungry: Run = { ...born, event: null, satiety: 40, energy: 80, world: { ...born.world, preds: [] } };
+  const resume = async (run: Run) => {
+    await remount({ species_account_v1: JSON.stringify(played), species_run_v1: JSON.stringify(run) });
+    await clickText('Continue your life');
+  };
+  const dock = () => q1('[data-panel="actions"]')!;
+  const hint = () => q1('.dockhint')!.textContent!;
+  const mainBtn = (label: string) => Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > button.btn'))
+    .find((b) => b.textContent!.includes(label)) as HTMLButtonElement;
+  const settle = async () => { for (let k = 0; k < 6 && (q1('.ffcard') || q1('.ffpause') || q1('.flashcard')); k++) { await key('Enter'); await wait(30); } };
+
+  // the weather chip sits beside the season
+  await resume(hungry);
+  const chip = q1('[data-panel="topbar"] [data-panel="weather"]');
+  if (!chip || !chip.textContent!.includes(getView(hungry).weather.name)) throw new Error('the top bar should show the weather: ' + chip?.textContent);
+
+  // Forage flips the buttons over to the foods, numbered, each with its Food and Energy; Back flips them back
+  const eat = getActions(hungry).find((a) => a.id === 'eat')!;
+  if (!eat.foods || eat.foods.length > 4) throw new Error('the eat menu holds one to four foods');
+  await click(mainBtn('Forage'));
+  if (!dock().classList.contains('flipmenu')) throw new Error('Forage should flip the buttons over to the foods');
+  const opts = Array.from(dock().querySelectorAll('button.foodopt')) as HTMLButtonElement[];
+  if (opts.length !== eat.foods.length) throw new Error('every food on the menu gets a button');
+  opts.forEach((b, i) => {
+    if (b.querySelector('.key')?.textContent !== String(i + 1) || !/Food \+\d+ · Energy \d+/.test(b.textContent!)) throw new Error('a food button gives its number, Food and Energy: ' + b.textContent);
+    if (!!eat.foods![i].disabled !== b.disabled) throw new Error('a locked food is greyed out');
+  });
+  await click(Array.from(dock().querySelectorAll('button')).find((b) => b.textContent === 'Back') as HTMLElement);
+  if (dock().classList.contains('flipmenu') || !mainBtn('Forage')) throw new Error('Back should flip the buttons back');
+  // the keys work too: 1 opens the menu, Esc closes it, 1 and 1 eat the first food
+  await key('1');
+  if (!dock().classList.contains('flipmenu')) throw new Error('key 1 should open the eat menu');
+  await key('Escape');
+  if (dock().classList.contains('flipmenu')) throw new Error('Esc should flip the menu back');
+  const first = eat.foods.find((o) => !o.disabled)!;
+  const firstAt = eat.foods.indexOf(first) + 1;
+  await key('1');
+  await key(String(firstAt));
+  if (turnNo() === getView(hungry).turn && !q1('.ffcard') && !q1('.ffpause')) throw new Error('a number on the menu should eat that food');
+  await settle();
+  if (getActions(JSON.parse(localStorage.getItem('species_run_v1')!)).find((a) => a.id === 'eat_again') && !mainBtn('again')) throw new Error('the last food stays on the main buttons as "again"');
+
+  // Rest flips to its lengths: a nap is one turn
+  await resume(hungry);
+  await click(mainBtn('Rest'));
+  const lengths = Array.from(dock().querySelectorAll('button.restopt')).map((b) => (b as HTMLElement).dataset.rest);
+  if (lengths.join(',') !== 'nap,rest,deep') throw new Error('Rest should offer a nap, a rest and a deep sleep: ' + lengths.join(','));
+  await click(q1('[data-rest="nap"]')!);
+  if (turnNo() !== getView(hungry).turn + 1 && !q1('.flashcard')) throw new Error('a nap is one turn');
+  await settle();
+
+  // a deep sleep in a safe place plays on, and Pause wakes you early, groggy
+  {
+    const safe: Run = { ...hungry, loc: 'birch_edge' as Run['loc'], satiety: 80, energy: 20, safety: 95 };
+    const deep = getActions(safe).find((a) => a.id === 'rest')!.rests!.find((o) => o.id === 'deep')!;
+    if (deep.disabled) throw new Error('a full mouse under cover with no hunter near can curl up tight: ' + deep.disabled);
+    const expect = actWhile(safe, 'rest', undefined, 'deep');
+    if (expect.steps.length >= 2) {
+      g.__reduceMotion = false;
+      await resume(safe);
+      await click(mainBtn('Rest'));
+      await click(q1('[data-rest="deep"]')!);
+      const pause = q1('[data-panel="actions"] .ffpause') as HTMLButtonElement | null;
+      if (!pause) throw new Error('a deep sleep should play on with Pause on screen');
+      await click(pause);
+      const saved = JSON.parse(localStorage.getItem('species_run_v1')!);
+      if (saved.sleep || !saved.groggy) throw new Error('pausing a deep sleep should wake you, groggy');
+      if (!q1('.ffcard')!.textContent!.includes('groggy')) throw new Error('the card should say you woke groggy');
+      await settle();
+      g.__reduceMotion = true;
+    }
+  }
+
+  // the scene: the foods are drawn where you stand; a first tap shows a food and lights its button, a second eats
+  {
+    dom.window.HTMLCanvasElement.prototype.getContext = (() => ({
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+      putImageData: () => {},
+    })) as any;
+    resetCanvasCheck();
+    await resume(hungry);
+    const taps = () => Array.from(document.querySelectorAll('[data-scene="pixel"] .scenetap.food')) as HTMLButtonElement[];
+    if (taps().length !== Math.min(4, eat.foods.length)) throw new Error('each food on the menu is on the scene: ' + taps().length);
+    const id = first.id;
+    const tap = () => taps().find((b) => b.dataset.food === id)!;
+    await click(tap());
+    if (!dock().classList.contains('flipmenu') || !q1(`button.foodopt.chosen[data-food="${id}"]`)) throw new Error('a first tap on a food opens the menu with it lit');
+    if (turnNo() !== getView(hungry).turn) throw new Error('a first tap on the scene never spends a turn');
+    if (!hint().includes('Tap again')) throw new Error('the hint line should give the food and say to tap again: ' + hint());
+    await click(tap());
+    if (turnNo() === getView(hungry).turn && !q1('.ffcard') && !q1('.ffpause')) throw new Error('a second tap eats it');
+    await settle();
+    // tapping your animal opens Rest
+    await resume(hungry);
+    await click(q1('[data-scene="pixel"] .scenetap.you')!);
+    if (!q1('[data-panel="actions"].flipmenu [data-rest="nap"]')) throw new Error('tapping your animal should open Rest');
+    await key('Escape');
+    // tapping the hunter says what it is and your odds
+    await resume({ ...hungry, event: { id: 'fox_stalk', name: 'Fox on the Prowl', text: 'A fox.', kind: 'threat', pred: 'fox' } });
+    await click(q1('[data-scene="pixel"] .scenetap.foe')!);
+    if (!hint().includes('Fox on the Prowl') || !hint().includes('vs Fox')) throw new Error('tapping the hunter should give it and your odds: ' + hint());
+    dom.window.HTMLCanvasElement.prototype.getContext = (() => null) as any;
+    resetCanvasCheck();
+  }
+  console.log('2.1.0 food menus, rest lengths, weather chip and scene taps ok');
+}
+
 console.log('UI smoke test passed');
 process.exit(0);
