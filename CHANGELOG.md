@@ -8,6 +8,7 @@
 - **Weather that lasts.** A weather chip joins the top bar. Rain, mist, cold and snow now last a few turns and change what each food gives and costs; summer is warm and winter has frost. Tap the chip to read what it does.
 - **Tap the scene.** The foods on the menu are drawn in the scene. Tap one to pick it and again to eat it. Tap your animal to open Rest, and tap a hunter to see what it is.
 - **Rank and herd changes stand out.** Winning or losing a rank, or the herd losing a member, now stops on a card with the change in green or red, and the goal counter in the top bar glows as it changes. Playing on in one tap stops for it too.
+- **All four meters in view.** Energy and Safety now sit on the scene beside Health and Food, so nothing that matters is hidden in the Status sheet. A bar turns amber under its warning line and red under the critical one.
 - **Each goal stage gets its own moment.** The first time you finish part of your goal, such as reaching Sheltered Glen with the herd or raising a first litter, the card shows your whole goal as a checklist with that stage ticked. Each stage pops up once a life.
 - **Lead warns you of danger.** When you can see danger on the next step to the Glen, or the wind or a stir in your sleep just told you of it, Lead and Follow flip over to a warning. Go on, or lead the herd round by a safer place, which also builds your rank progress.
 - **Begin asks first.** With a life still going, Begin on the title screen asks "Your deer is still alive. Abandon it?" before a new life replaces it.

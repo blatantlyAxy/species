@@ -96,7 +96,7 @@ One screen that never scrolls, with everything important for the turn on it (sin
 
 **Status button** — The button in the top bar that tells you when a meter needs attention. It names the most urgent [meter warning](#needs-meters): **Hurt**, **Hungry**, **Tired** or **Exposed**. Amber is a warning; red with a pulsing dot is critical (pulsing stops with reduced motion on). "+N" means N more meters need attention too. With nothing to report it reads **Status** with a green dot. Tapping it opens the Status sheet.
 
-**Scene bars** — Health and Hunger as two thin bars along the ground of the scene, each with its number, so the two meters that kill you are always in view. Energy and Safety are in the Status sheet.
+**Scene bars** — Health, Food, Energy and Safety as four thin bars along the ground of the scene, two by two, each with its number, so every meter is always in view (Energy and Safety joined in 2.1.0). Energy and Safety turn amber under their warning lines (25 and 30) and red under the critical ones (10 and 15).
 
 **Corner map** — A small copy of the minimap in the top-left corner of the scene. A dot on it means a neighbouring place is wary (amber) or dangerous (red). Tapping it opens the Map sheet. You cannot travel from the corner map itself.
 

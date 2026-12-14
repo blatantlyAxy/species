@@ -34,7 +34,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Food', 'How well fed you are. Full when you have eaten well; it drains a little every turn and fills when you eat. Green is fed, amber is hungry (below 30), and red and blinking is starving (below 15). At 0 you lose Health every turn. The acorn beside it empties as you get hungrier.'],
     ['Energy', 'Spent by moving, fleeing, hunting and foraging. Rest to recover. With too little you cannot bolt or travel. The turn warns you as it drops to 20 and again near 10. At 0 you can still eat, but every turn you begin with no Energy costs Health: 1 the first turn, 2 the next, then 3, until you rest.'],
     ['Safety', 'How calm this place is. Predators nearby push it down, and low Safety makes threats more likely.'],
-    ['Scene bars', 'Health and Food are always on show as thin bars along the ground of the scene. Energy and Safety are in the Status sheet.'],
+    ['Scene bars', 'Health, Food, Energy and Safety are always on show as thin bars along the ground of the scene, each with its number. A bar turns amber when it runs low and red when it is critical.'],
     ['Status button', 'Names the meter that most needs you: Hurt (Health at a third or less), Hungry (Food below 30), Tired (Energy below 25; Exhausted at 0, when it costs Health every turn) or Exposed (Safety below 30). Amber is a warning; red and pulsing means act now. +1 or more means other meters need you too. Tap it for the Status sheet: what to do about each warning, all four meters, your life stage, the six stats and the goal.'],
   ] },
   { id: 'stats', title: 'Stats and Gene Points', items: [
