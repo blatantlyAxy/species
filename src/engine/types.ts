@@ -318,7 +318,7 @@ export interface Action {
   disabled?: string;
   /** Places this action can go to. note is a short word on the place, such as whether a mouse can nest there (since 1.10). */
   targets?: { id: string; label: string; note?: string }[];
-  /** One tap keeps this action going turn after turn (Rest, Forage, Graze, Hunt small prey, Nurse). Since 1.8; one tap since 2.0. */
+  /** One tap keeps this action going turn after turn (Rest, Forage, Graze, Hunt small prey, Nurse until weaned). Since 1.8; one tap since 2.0. */
   repeat?: { label: string; hint: string };
 }
 

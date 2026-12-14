@@ -3,7 +3,7 @@ import {
   LOCATIONS, LOC_IDS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
   NAME_IDEAS, NAME_MAX, cleanName, exhaustionLoss, finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun,
   suggestName, triggeredTips, openAllSpecies, SPECIES_ORDER,
-  CAUGHT_PENALTY, CRITICAL, FOOD_FULL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
+  CAUGHT_PENALTY, CRITICAL, FOOD_FULL, NURSE_ALL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
 import { EVENTS, needsPlayer } from '../src/engine';
@@ -541,15 +541,29 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
         const m = { ...life('mouse', seed), age: 12, satiety: 90, energy: 90, safety: 90, loc: 'birch_edge' as const, event: null };
         const nested = act(m, 'breed');
         if (!nested.nest) continue;
-        const nurse = getActions({ ...nested, event: null }).find((a) => a.id === 'nurse');
-        if (!nurse?.repeat) fail('Nurse keeps going from one tap');
-        const res = actWhile({ ...nested, event: null }, 'nurse', () => true);
+        const acts = getActions({ ...nested, event: null });
+        if (acts.find((a) => a.id === 'nurse')?.repeat) fail('a plain Nurse is one turn');
+        const all = acts.find((a) => a.id === NURSE_ALL);
+        if (!all?.repeat || !/until weaned \(3 turns\)/.test(all.label)) fail('Nurse until weaned is an option of its own: ' + all?.label);
+        const one = act({ ...nested, event: null }, 'nurse');
+        if (one.nest?.turnsLeft !== 2 && one.nest) fail('one Nurse is one turn');
+        if (act({ ...nested, event: null }, NURSE_ALL).turnsTaken !== one.turnsTaken) fail('Nurse until weaned, played as one turn, is a Nurse');
+        if (one.nest?.turnsLeft === 1 && getActions({ ...one, event: null }).some((a) => a.id === NURSE_ALL)) fail('no Nurse until weaned with one turn left');
+        const res = actWhile({ ...nested, event: null }, NURSE_ALL, () => true);
         res.steps.forEach((s, i) => { if (s.report?.actionId !== 'nurse') fail('every step is a nurse'); if (i && s.energy > res.steps[i - 1].energy + 5) fail('nursing does not rest'); });
         if (res.stop === 'reached') { weaned++; if (res.run.nest || !/weaned/.test(res.why)) fail('nursing stops when the litter is weaned: ' + res.why); }
       }
       if (!weaned) fail('nursing should sometimes run all the way to weaning');
     }
     eq(actWhile({ ...life('mouse', 7), energy: 80 }, 'travel').stop, 'unavailable', 'only rest, eating and nursing repeat');
+    eq(actWhile({ ...life('mouse', 7), energy: 80 }, 'nurse').stop, 'unavailable', 'a plain Nurse does not repeat');
+    // every animal: Rest repeats, and so does its way of eating (the mayfly does not eat)
+    for (const sp of SPECIES_ORDER) {
+      const r = { ...startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, 5), 5).run, event: null, energy: 30, satiety: 40, safety: 90 };
+      const ids = getActions(r).filter((a) => a.repeat).map((a) => a.id);
+      if (!ids.includes('rest')) fail(`${sp}: Rest should keep going`);
+      if (sp !== 'mayfly' && !ids.some((id) => id === 'forage' || id === 'hunt_small')) fail(`${sp}: eating should keep going (${ids.join(', ')})`);
+    }
     const threatened = { ...life('mouse', 7), energy: 20, event: { id: 'fox_stalk', name: 'Fox', text: 'A fox.', kind: 'threat' as const, pred: 'fox' as const } };
     if (getActions(threatened).some((a) => a.repeat)) fail('no repeat during a threat');
   }
@@ -822,6 +836,12 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const moved = act({ ...r, event: null, energy: 90 }, 'travel', 'clover_field');
     if (!moved.nest) fail('a hare that travels does not abandon its leverets');
     if (ok({ ...moved, event: null }, 'nurse')) fail('a hare feeds its leverets only where they lie');
+    if (ok({ ...moved, event: null }, NURSE_ALL)) fail('nor all the turns at once');
+    const all = getActions({ ...r, event: null }).find((a) => a.id === NURSE_ALL);
+    if (!all?.repeat || !/^Feed the leverets until weaned \(4 turns\)$/.test(all.label)) fail('a hare can feed its leverets until weaned: ' + all?.label);
+    const fed = actWhile({ ...r, event: null, energy: 90, satiety: 90, safety: 90 }, NURSE_ALL, () => true);
+    if (fed.steps.some((s) => s.report?.actionId !== 'nurse')) fail('every step feeds the leverets');
+    if (fed.stop === 'reached' && (fed.run.nest || fed.steps.length !== 4)) fail('four feeds wean the leverets');
   }
   // unlocks: hare from a mouse win, moose from Deer mastery 2, tiger from a wolf win; found hidden species are playable
   {
