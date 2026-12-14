@@ -7,7 +7,7 @@ import {
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
 import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP } from '../src/engine';
-import { leadRoute } from '../src/engine/run';
+import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
 
 const fail = (m: string): never => { throw new Error(m); };
@@ -1267,7 +1267,26 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     }
     for (const sp of ['mouse', 'hare', 'wolf', 'hawk', 'tiger', 'moose', 'dormouse'] as const) if (!fired.has(sp)) fail(`${sp}: some goal stage pops up during a one-tap run`);
   }
-  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, scraps only where food is scarce, food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments');
+  // his call: only the leader leads or settles the herd; below rank 1 you follow, and following builds a little trust
+  {
+    const acc = openAllSpecies(createAccount());
+    const base = { ...startRun(acc, 'deer', {}, [], rollBirth('deer', 4), 4).run, age: 8, energy: 60, satiety: 70, herd: 7, event: null, predators: [] } as RunState;
+    for (const rank of [4, 3, 2, 1]) {
+      const r = { ...base, rank, loc: 'open_meadow' } as RunState;
+      const ids = getActions(r).map((a) => a.id);
+      const leader = rank === 1;
+      if (ids.includes('lead') !== leader) fail(`rank ${rank}: Lead the herd ${leader ? 'shows' : 'does not show'}`);
+      if (ids.includes('follow') === leader) fail(`rank ${rank}: Follow the herd ${leader ? 'does not show' : 'shows'}`);
+      const glen = getActions({ ...r, loc: 'sheltered_glen' }).map((a) => a.id);
+      if (glen.includes('settle') !== leader) fail(`rank ${rank}: Settle the herd ${leader ? 'shows' : 'does not show'} in the Glen`);
+      for (const a of getActions(r)) for (const t of a.targets ?? []) if (!leader && /^Lead/.test(t.label)) fail(`rank ${rank}: no Lead wording below the leader (${t.label})`);
+    }
+    for (const a of getActions({ ...base, rank: 1 })) if (a.id === 'vie' && !a.disabled) fail('the leader has no one left to challenge');
+    const f = act({ ...base, rank: 3, loc: 'open_meadow', standing: 0 }, 'follow');
+    if (!f.ended && f.standing < 0.25 - 1e-9) fail(`following the herd builds rank progress (got ${f.standing})`);
+    if (NPC_WIT[1] !== 6) fail('the lead doe has wits 6');
+  }
+  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, scraps only where food is scarce, food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments, only the leader leads and settles, following builds rank progress');
 }
 function life0(sp: 'mouse'): RunState {
   const a = createAccount();

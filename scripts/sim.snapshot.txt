@@ -6,10 +6,10 @@ MOUSE  (300 lives)
   killers: {"You succumbed to sickness.":2,"hawk":2,"You froze.":1,"wolf":1}
 
 DEER  (300 lives)
-  win 21%  death 13%  old age 66%
-  first-life win rate (fresh account): 26%
-  avg turns 26.0  avg xp 106
-  killers: {"You collapsed from exhaustion.":16,"wolf":16,"You froze.":2,"You starved.":3,"You succumbed to sickness.":1}
+  win 28%  death 11%  old age 61%
+  first-life win rate (fresh account): 32%
+  avg turns 25.4  avg xp 114
+  killers: {"You collapsed from exhaustion.":15,"wolf":13,"You starved.":3,"You succumbed to sickness.":1,"You froze.":1}
 
 WOLF  (300 lives)
   win 25%  death 0%  old age 75%
