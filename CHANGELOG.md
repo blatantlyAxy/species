@@ -1,5 +1,65 @@
 # Changelog
 
+## 2.0.0 (14 Dec 2026)
+
+The first big release since Mayfly went public: everything from 1.14.4 to 1.18.0, as played on the test copy, with nothing else changed.
+
+- **The Hawk**, the first animal that flies (1.18.0).
+- **One tap keeps going** for every animal, with **⏸ Pause** on screen, and **Nurse until weaned** as an option of its own (1.17.0, 1.17.1).
+- **A first-play tour**, **smoother motion**, and **anonymous play counts** with Google Analytics 4 on the website (1.16.0).
+- **Fewer text boxes**: cards only for moments that need you, a log under the scene, short lines for things you have met before, and unlock hints on locked species (1.15.0).
+- **A scroll arrow** inside the itch.io page for when swiping does nothing (1.14.4).
+
+## 1.18.0 (14 Dec 2026)
+
+- **A new species: the Hawk, the first animal that flies.** It unlocks when your codex's Hawk entry is full (spot, hide from and escape hawks as a mouse, hare or dormouse). A save whose Hawk entry is already full gets it straight away.
+- **Fly.** A hawk's Travel reaches any place up to two paths away in one move, and costs less Energy than walking next door. The map and the Fly list show the places in reach.
+- **Hunting from above.** Dive on small prey (Senses and Mobility, better on open ground), and Stoop on a hare for a big meal on open ground. **Soar on rising air** first: you see every hunter around, nothing on the ground can reach you, and your next dive is better aimed.
+- **Its own dangers.** On the ground a fox can catch it. In the air, rival hawks and mobbing crows come for it. Taking to the air is its escape.
+- **Its goal.** Nest high, in the forest or on the crags, in spring or summer, then feed the chicks five times until they fledge. Each feed shares your catch. A rival hawk may raid the nest while you are away. Feed the chicks until they fledge plays the feeds in one go.
+- New art: the hawk flies over its shadow in the scene, and crows. How to play, the Goal sheet, the species screen's unlock hint and the play log all cover the hawk.
+- Saves are now version 7, which adds the hawk.
+
+## 1.17.1 (14 Dec 2026)
+
+- **Nursing is your choice.** Nurse the litter (or Feed the leverets) plays one turn again. A new button beside it, **Nurse until weaned** (or **Feed the leverets until weaned**), plays all the nursing turns left in one go: three for a mouse, four for a hare. It still stops for a threat, a mate or another choice, lost Health, or Food or Energy dropping under 20. It shows only while two or more turns are left.
+- One-tap repeat is checked for every animal: Rest, and each animal's way of eating (Forage, Graze, Browse or Hunt small prey), keep going from one tap for all eight species.
+- The first-time tip names the buttons on screen that keep going, so it reads right for every animal.
+
+## 1.17.0 (14 Dec 2026)
+
+- **One tap keeps going.** Rest, Forage, Graze, Hunt and Nurse now carry on turn after turn from a single tap, so you no longer tap the same button again on turns where nothing happens. The separate ⏩ "a while" buttons are gone. Resting stops once Energy is back to about 60, eating once Food is full, and nursing once the young are weaned.
+- **It stops only when something needs you:** a threat, a mate or another choice, a windfall worth a look, lost Health, or Food or Energy dropping under 20 (into the red). Energy running low while you eat, or Food while you rest, no longer stops it until it is critical.
+- **Red asks once.** If you tap again while Food or Energy is already in the red, that is your choice: it keeps going until you next lose Health.
+- **Pause.** While the turns go by, a ⏸ Pause button is always on screen (or press Esc or P). The turn going by finishes and nothing after it happens. Skip to the end, or Enter, still jumps to the summary.
+- Turns go by faster in fast forward (under a second each, was 1.5 seconds), and the log under the scene fills in turn by turn as they pass.
+- How to play and the first-time tip describe the new taps.
+
+## 1.16.0 (14 Dec 2026)
+
+- **A first-play tour.** The first time you reach the Play screen, a spotlight walks over each part of it with one short line: the scene, where and when, your goal, Status, Health and Food, the map, the event box and the log under the scene, your choices, the Log and help. Next and Back (or the arrow keys and Enter) move through it, Skip tour or Esc ends it, and it never shows again. Saves that have already lived a life skip it. Settings has **Show the Play screen tour again**.
+- **Smoother motion.** Screens ease in instead of snapping. The scene fades from one picture to the next, and slides a little when you travel. The Health and Food bars glide to their new value, with a pale trace of what was lost that drains after it, and a bar that fills glows briefly. A new place name, turn number, event and goal step ease in, the action buttons arrive one after another, and sheets slide up and slide back down as they close. With reduced motion turned on in your device settings, all of this is off.
+- **Anonymous play counts.** The website version counts plays with Google Analytics 4: a life starting, ending and resuming, species unlocks, the tour, and where a player leaves in the middle of a life. Each event carries the species, the turn, the place, how a life ended and the game version, and never a name. It sets no cookies, turns off Google signals and ad personalisation, sends nothing in the phone apps or when the browser asks not to be tracked, and Settings > Privacy has a switch to turn it off. Plays on the dev and test copies are marked with their stage and sent in debug mode, so they can be kept out of the live numbers. The privacy page and How to play describe it.
+- Saves are now version 6, which adds the tour and the play-count switch.
+
+## 1.15.0 (14 Dec 2026)
+
+- **Fewer cards to tap through.** A routine turn no longer brings up a card. What you did, what changed and anything small that happened go in a short log under the scene: the last three lines, the newest brightest. The Health, Food and Energy bars show the change as a small +/- that fades. A card still comes, and waits for you, for a threat, a hurt, young born or weaned, and the end of a life.
+- **Fast-forward runs until something needs you.** ⏩ Rest a while and Forage a while used to stop at any event, so most runs ended after a turn or two. They now keep going through small events (a scent on the wind, mist, a storm, a find of seeds, a far-off howl) and list them in the log. They stop for a predator, a mate, a carcass or windfall worth a look, a hurt, or a meter running low. In your first three lives they also stop for an event you have never met. A run that ends at its goal shows its summary briefly and goes by itself; an interrupted one still waits.
+- **Full text the first time, one line after.** The first time you meet an event, its line says NEW and carries the whole description. After that it is a short line; tap any line to read all of it. The event box over the scene now shows only events that ask something of you. Every event you have met, with its text, is in a new **Field guide** at the bottom of the Turn log, kept on your device.
+- **Unlock hints.** The species screen has a **Show unlock hints** button while any species is locked. It shows, on each locked species, what opens it (for example "Win as a mouse" for the hare, and clues for the two hidden ones). For now it is free; it is the one step a later version can tie to an optional ad.
+- A card for Health lost to hunger or cold now says why ("You are starving. -2 Health.") in place of the routine "Time passes" line.
+- How to play describes the log feed, the field guide and the new fast-forward stops. A new first-time tip explains the log.
+- Player logs say for each turn whether it was shown as a card or a log line.
+- A quiet turn with nothing going on adds no line of its own to the log.
+
+## 1.14.4 (13 Dec 2026)
+
+- **A scroll arrow for when swiping does nothing.** A player in Safari still could not scroll inside the itch.io page after 1.14.3. Inside the itch.io page a small round arrow now sits on the right edge, halfway down, whenever a screen runs past the bottom: tap it to page down, and at the end it points up. The first swipe, wheel or key that scrolls the screen hides it for the session, so players whose scrolling works see it at most once. It stays if a swipe ever scrolls nothing. During a life it appears only after a swipe has failed, so it never sits over the action buttons otherwise.
+- **Feedback and Send log without scrolling.** The main menu has a Feedback link at its top left, and the Feedback screen keeps Back to the game and Send log pinned to its top, with the result of sending shown there too.
+- **Logs say how the game was shown.** A sent log and the feedback note now carry one line on the frame: its size, how tall the screen was, whether a swipe ever scrolled it, how many swipes or wheel turns moved nothing and how often the arrow was used. Nothing new leaves the device unless you send it.
+- A stray bracket in the styles dropped one rule, so a greyed-out action alone on the last row of the dock now keeps its hint to one line, as intended.
+
 ## 1.14.3 (13 Dec 2026)
 
 - **Swipes that start on a button scroll the game too.** In Reddit's browser on iPhone a swipe only scrolled when it began on the scene; one that began on a button or the event card did nothing. In the itch.io page the play screen now scrolls as one piece, so a swipe from anywhere moves it.

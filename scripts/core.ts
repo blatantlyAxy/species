@@ -3,9 +3,10 @@ import {
   LOCATIONS, LOC_IDS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
   NAME_IDEAS, NAME_MAX, cleanName, exhaustionLoss, finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun,
   suggestName, triggeredTips, openAllSpecies, SPECIES_ORDER,
-  CAUGHT_PENALTY, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
+  CAUGHT_PENALTY, CRITICAL, FOOD_FULL, NURSE_ALL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
+import { EVENTS, needsPlayer } from '../src/engine';
 
 const fail = (m: string): never => { throw new Error(m); };
 const eq = (a: unknown, b: unknown, m: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`${m}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
@@ -76,6 +77,10 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(normalizeAccount({ xp: 260, level: 1 }).level, 4, 'level is always derived from XP');
   eq(normalizeAccount([]).lives, 0, 'an array is not an account');
   eq(normalizeAccount({ version: 1, lives: 2 }).version, SAVE_VERSION, 'old saves are stamped with the current version');
+  // 1.16: the first-play tour is for new players; a save that has played skips it, and a saved answer is kept
+  eq([createAccount().tutorial.tourSeen, normalizeAccount({ lives: 0 }).tutorial.tourSeen, normalizeAccount({ lives: 4 }).tutorial.tourSeen,
+    normalizeAccount({ lives: 4, tutorial: { tourSeen: false } }).tutorial.tourSeen], [false, false, true, false], 'tour seen: new, fresh, played, asked again');
+  eq([createAccount().settings.shareStats, normalizeAccount({ settings: { shareStats: false } }).settings.shareStats], [true, false], 'anonymous play counts: on by default, a switch-off is kept');
 }
 
 // --- run normalising ---
@@ -300,7 +305,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   const acc = createAccount();
   eq([acc.settings.sound, acc.settings.music], [true, true], 'sound and music start on');
   eq(normalizeAccount({ version: 3, settings: { actionList: true, classicScene: false } }).settings,
-    { actionList: true, classicScene: false, sound: true, music: true }, 'a 1.5 save gains the sound switches, on');
+    { actionList: true, classicScene: false, sound: true, music: true, shareStats: true }, 'a 1.5 save gains the sound switches, on');
   const calm: RunState = { ...startRun(acc, 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
   const rested = act(calm, 'rest');
   eq(rested.report?.actionId, 'rest', 'the turn report names the action taken');
@@ -443,13 +448,15 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     if (CAUGHT_PENALTY <= 0) fail('being caught should cost something');
   }
 
-  // the shortcut: ordinary turns, played until the meter is back to about 60 or anything happens; a threat is never answered
+  // 2.0: one tap keeps going. Ordinary turns, played until rest is back to about 60, Food is full, the young are
+  // weaned, or something needs you; a threat is never answered
   {
     const stops = new Set<string>();
+    let throughRoutine = 0;
     for (let seed = 1; seed <= 200; seed++) {
       for (const [id, start] of [['rest', { energy: 15, satiety: 90 }], ['forage', { satiety: 25, energy: 90 }]] as const) {
         const r0 = { ...life(seed % 3 ? 'mouse' : 'deer', seed), safety: 90, ...start };
-        if (!getActions(r0).find((a) => a.id === id)?.repeat) fail(`${id} should offer its shortcut below ${WHILE_TARGET}`);
+        if (!getActions(r0).find((a) => a.id === id)?.repeat) fail(`${id} should keep going from one tap`);
         const res = actWhile(r0, id);
         stops.add(res.stop);
         if (!res.steps.length || res.steps.length > WHILE_MAX) fail(`${id}: ${res.steps.length} turns`);
@@ -457,48 +464,108 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
         res.steps.forEach((s, i) => {
           if (s.turnsTaken !== r0.turnsTaken + i + 1) fail('one turn per step');
           if (s.report?.actionId !== id) fail(`every step is a ${id}: ${s.report?.actionId}`);
-          if (s.report?.threat) fail('the shortcut never answers a threat');
-          if (i < res.steps.length - 1 && s.event && s.event.kind !== 'quiet') fail('it stops on the first event');
+          if (s.report?.threat) fail('the repeat never answers a threat');
+          if (i < res.steps.length - 1 && needsPlayer(s.event, id)) fail('it stops on the first event that needs you');
+          if (i < res.steps.length - 1 && s.event && s.event.kind !== 'quiet') throughRoutine++;
+          // it never plays on past Food or Energy dropping into the red, or past lost Health
+          const prev = i ? res.steps[i - 1] : r0;
+          if (i < res.steps.length - 1 && (s.hp < prev.hp || (['satiety', 'energy'] as const).some((m) => prev[m] >= CRITICAL && s[m] < CRITICAL))) fail('it stops when Health is lost or a meter goes red');
+          // the other meter getting low but not red is not a reason to stop (2.0)
         });
-        const meter = id === 'rest' ? 'energy' : 'satiety';
-        if (res.stop === 'reached' && res.run[meter] < WHILE_TARGET) fail('reached means back to the target');
-        if (res.stop !== 'reached' && res.stop !== 'ended' && res.steps.length < WHILE_MAX && !res.why.startsWith('Stopped early')) fail('an early stop says so: ' + res.why);
+        if (res.stop === 'reached') {
+          if (id === 'rest' && res.run.energy < WHILE_TARGET) fail('rest reached means back to about 60');
+          if (id === 'forage' && res.run.satiety < FOOD_FULL) fail('eating reached means Food is full');
+        }
+        if (!['reached', 'ended', 'limit'].includes(res.stop) && !res.why.startsWith('Stopped early')) fail('an early stop says so: ' + res.why);
         if (res.stop === 'threat' && res.run.event?.kind !== 'threat') fail('a threat stop leaves the threat waiting');
-        // the same turns, one at a time, end in the same place: the shortcut is only a faster way to play them
+        // the same turns, one at a time, end in the same place: the repeat is only a faster way to play them
         let manual: RunState = r0;
         for (let i = 0; i < res.steps.length; i++) manual = act(manual, id);
-        eq(manual, res.run, 'the shortcut plays exactly the turns you would have played');
+        eq(manual, res.run, 'the repeat plays exactly the turns you would have played');
       }
     }
-    for (const s of ['reached', 'threat', 'event']) if (!stops.has(s)) fail(`the shortcut should sometimes stop with ${s}`);
-    // no ⏩ when one turn would do, or when another meter is already low or the action itself would push it into a warning
-    for (let seed = 1; seed <= 60; seed++) {
-      for (const e of [20, 35, 45, 55]) {
-        const r = { ...life('mouse', seed), energy: e, satiety: 90, safety: 90 };
-        const one = act(r, 'rest');
-        if (getActions(r).find((a) => a.id === 'rest')?.repeat && one.report!.afterAction.energy >= WHILE_TARGET) fail('no ⏩ when one rest reaches the target');
-      }
+    for (const s of ['reached', 'threat', 'event']) if (!stops.has(s)) fail(`the repeat should sometimes stop with ${s}`);
+    if (throughRoutine < 20) fail(`routine events should play through the repeat (${throughRoutine} did)`);
+    // 1.15: what needs you, and what does not
+    const ev = (id: string) => { const d = EVENTS.find((e) => e.id === id)!; return { id: d.id, name: d.name, kind: d.kind, pred: d.pred, text: d.text }; };
+    for (const id of ['hawk_shadow', 'mate_call', 'carcass']) if (!needsPlayer(ev(id), 'rest') || !needsPlayer(ev(id), 'forage')) fail(`${id} needs you`);
+    for (const id of ['scent', 'mist', 'rain_storm', 'cold_snap', 'find_seeds', 'quiet_day', 'distant_howl', 'witness_hunt', 'fresh_tracks']) {
+      if (needsPlayer(ev(id), 'rest')) fail(`${id} is routine`);
     }
-    const tiredDeer = { ...life('deer', 4), energy: 5, satiety: 54, safety: 90 };
-    if (getActions(tiredDeer).find((a) => a.id === 'forage')?.repeat) fail('no Graze a while on 5 Energy: the first graze would exhaust the deer');
-    // Food and Energy both low: only the more urgent need offers the shortcut
-    const ff = (r: RunState) => getActions(r).filter((a) => a.repeat).map((a) => a.id).join(',');
-    const hungryAndTired = { ...life('mouse', 4), energy: 20, satiety: 20, safety: 90 };
-    eq(urgentNeed(hungryAndTired), 'satiety', 'Food comes first when Energy is not about to run out');
-    eq(ff(hungryAndTired), 'forage', 'hungry and tired: only Forage a while');
-    if (!getActions(hungryAndTired).find((a) => a.id === 'forage')!.repeat!.hint.includes('Food comes first')) fail('the shortcut says why Food comes first');
-    const nearlySpent = { ...life('mouse', 4), energy: 3, satiety: 20, safety: 90 };
-    eq(urgentNeed(nearlySpent), 'energy', 'Energy comes first when it is about to run out');
-    eq(ff(nearlySpent), 'rest', 'hungry and nearly out of Energy: only Rest a while');
-    const tiredOnly = { ...life('mouse', 4), energy: 20, satiety: 54, safety: 90 };
-    eq(ff(tiredOnly), 'rest', 'only tired: Rest a while as before');
-    const hurtAndTired = { ...life('mouse', 4), energy: 20, satiety: 54, safety: 90, hp: 1 };
-    eq(ff(hurtAndTired), '', 'low Health still hides the shortcut');
-    const full = { ...life('mouse', 7), energy: 80 };
-    if (getActions(full).find((a) => a.id === 'rest')?.repeat) fail('no shortcut when the meter is already above the target');
-    eq(actWhile(full, 'travel').stop, 'unavailable', 'only rest and eating repeat');
+    if (!needsPlayer(ev('berries'), 'rest') || needsPlayer(ev('berries'), 'forage')) fail('a windfall stops a rest, not a forage that eats it');
+    // a new player's repeat stops once at an event never met, and never at one already met
+    {
+      let news = 0;
+      for (let seed = 1; seed <= 80; seed++) {
+        const r0 = { ...life('mouse', seed), safety: 90, energy: 15, satiety: 90 };
+        const res = actWhile(r0, 'rest', () => false);
+        if (res.stop === 'new') {
+          news++;
+          if (!res.why.includes(res.run.event!.name)) fail('a new-event stop names the event');
+        }
+        const known = actWhile(r0, 'rest', () => true);
+        if (known.stop === 'new') fail('nothing is new when every event is known');
+        if (known.steps.length < res.steps.length) fail('knowing the events never cuts a repeat shorter');
+      }
+      if (!news) fail('a repeat should sometimes stop at a new event');
+    }
+    // eating is not stopped by Energy running low, only by Energy going red; and red asks once
+    {
+      let wentRed = 0, keptGoing = 0;
+      for (let seed = 1; seed <= 120; seed++) {
+        const r0 = { ...life('mouse', seed), safety: 90, satiety: 30, energy: 40, event: null };
+        const res = actWhile(r0, 'forage', () => true);
+        if (res.stop === 'warning') {
+          wentRed++;
+          if (!/Energy is down to \d+/.test(res.why) && !/Food is down to \d+/.test(res.why)) fail('a red stop names the meter: ' + res.why);
+          // tapping again while in the red carries on until Health is next lost (or something else needs you)
+          const again = actWhile({ ...res.run, event: null }, 'forage', () => true);
+          if (again.stop === 'warning') fail('red asks only once: ' + again.why);
+          if (again.steps.length > 1) keptGoing++;
+        }
+        // a warning (amber) on the other meter never stops it
+        res.steps.slice(0, -1).forEach((s) => { if (s.energy < CRITICAL) fail('it should have stopped when Energy went red'); });
+      }
+      if (!wentRed) fail('foraging should sometimes run Energy into the red');
+      if (!keptGoing) fail('tapping again in the red should sometimes play more than one turn');
+    }
+    // rest already at the target, or Food already full: one ordinary turn
+    for (let seed = 1; seed <= 20; seed++) {
+      eq(actWhile({ ...life('mouse', seed), energy: 80, safety: 90, event: null }, 'rest', () => true).steps.length, 1, 'rest above 60 is one turn');
+      eq(actWhile({ ...life('mouse', seed), satiety: 99, energy: 90, safety: 90, event: null }, 'forage', () => true).steps.length, 1, 'forage when full is one turn');
+    }
+    // nursing repeats until the litter is weaned, and does not rest
+    {
+      let weaned = 0;
+      for (let seed = 1; seed <= 60; seed++) {
+        const m = { ...life('mouse', seed), age: 12, satiety: 90, energy: 90, safety: 90, loc: 'birch_edge' as const, event: null };
+        const nested = act(m, 'breed');
+        if (!nested.nest) continue;
+        const acts = getActions({ ...nested, event: null });
+        if (acts.find((a) => a.id === 'nurse')?.repeat) fail('a plain Nurse is one turn');
+        const all = acts.find((a) => a.id === NURSE_ALL);
+        if (!all?.repeat || !/until weaned \(3 turns\)/.test(all.label)) fail('Nurse until weaned is an option of its own: ' + all?.label);
+        const one = act({ ...nested, event: null }, 'nurse');
+        if (one.nest?.turnsLeft !== 2 && one.nest) fail('one Nurse is one turn');
+        if (act({ ...nested, event: null }, NURSE_ALL).turnsTaken !== one.turnsTaken) fail('Nurse until weaned, played as one turn, is a Nurse');
+        if (one.nest?.turnsLeft === 1 && getActions({ ...one, event: null }).some((a) => a.id === NURSE_ALL)) fail('no Nurse until weaned with one turn left');
+        const res = actWhile({ ...nested, event: null }, NURSE_ALL, () => true);
+        res.steps.forEach((s, i) => { if (s.report?.actionId !== 'nurse') fail('every step is a nurse'); if (i && s.energy > res.steps[i - 1].energy + 5) fail('nursing does not rest'); });
+        if (res.stop === 'reached') { weaned++; if (res.run.nest || !/weaned/.test(res.why)) fail('nursing stops when the litter is weaned: ' + res.why); }
+      }
+      if (!weaned) fail('nursing should sometimes run all the way to weaning');
+    }
+    eq(actWhile({ ...life('mouse', 7), energy: 80 }, 'travel').stop, 'unavailable', 'only rest, eating and nursing repeat');
+    eq(actWhile({ ...life('mouse', 7), energy: 80 }, 'nurse').stop, 'unavailable', 'a plain Nurse does not repeat');
+    // every animal: Rest repeats, and so does its way of eating (the mayfly does not eat)
+    for (const sp of SPECIES_ORDER) {
+      const r = { ...startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, 5), 5).run, event: null, energy: 30, satiety: 40, safety: 90 };
+      const ids = getActions(r).filter((a) => a.repeat).map((a) => a.id);
+      if (!ids.includes('rest')) fail(`${sp}: Rest should keep going`);
+      if (sp !== 'mayfly' && !ids.some((id) => id === 'forage' || id === 'hunt_small')) fail(`${sp}: eating should keep going (${ids.join(', ')})`);
+    }
     const threatened = { ...life('mouse', 7), energy: 20, event: { id: 'fox_stalk', name: 'Fox', text: 'A fox.', kind: 'threat' as const, pred: 'fox' as const } };
-    if (getActions(threatened).some((a) => a.repeat)) fail('no shortcut during a threat');
+    if (getActions(threatened).some((a) => a.repeat)) fail('no repeat during a threat');
   }
 
   // a mouse that cannot nest is told why and what to do
@@ -664,14 +731,14 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   const E = await import('../src/engine/run');
   const { SPECIES_ORDER } = await import('../src/engine/data');
   const M = await import('../src/engine/meta');
-  eq(SPECIES_ORDER.length, 8, 'eight species');
+  eq(SPECIES_ORDER.length, 9, 'nine species (the hawk since 1.18)');
   for (const sp of SPECIES_ORDER) {
     const d = SPECIES[sp];
     if (!(d.adultAt < d.elderAt && d.elderAt < d.maxAge)) fail(`${sp}: life stages out of order`);
     if (!d.group) fail(`${sp}: no group`);
   }
   eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'regular').length, 4, 'four wild animals');
-  eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'predator').length, 2, 'two predators');
+  eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'predator').length, 3, 'three predators');
   eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'hidden').length, 2, 'two hidden species');
   const fresh = createAccount();
   eq(SPECIES_ORDER.filter((s) => fresh.unlocked[s]), ['mouse', 'deer'], 'only mouse and deer open at the start');
@@ -769,6 +836,12 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const moved = act({ ...r, event: null, energy: 90 }, 'travel', 'clover_field');
     if (!moved.nest) fail('a hare that travels does not abandon its leverets');
     if (ok({ ...moved, event: null }, 'nurse')) fail('a hare feeds its leverets only where they lie');
+    if (ok({ ...moved, event: null }, NURSE_ALL)) fail('nor all the turns at once');
+    const all = getActions({ ...r, event: null }).find((a) => a.id === NURSE_ALL);
+    if (!all?.repeat || !/^Feed the leverets until weaned \(4 turns\)$/.test(all.label)) fail('a hare can feed its leverets until weaned: ' + all?.label);
+    const fed = actWhile({ ...r, event: null, energy: 90, satiety: 90, safety: 90 }, NURSE_ALL, () => true);
+    if (fed.steps.some((s) => s.report?.actionId !== 'nurse')) fail('every step feeds the leverets');
+    if (fed.stop === 'reached' && (fed.run.nest || fed.steps.length !== 4)) fail('four feeds wean the leverets');
   }
   // unlocks: hare from a mouse win, moose from Deer mastery 2, tiger from a wolf win; found hidden species are playable
   {
@@ -812,6 +885,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     switch (r.species) {
       case 'mouse': return r.litters >= 2 ? null : r.nest ? 'nurse' : 'breed';
       case 'hare': return r.litters >= 1 ? null : r.nest ? 'nurse' : 'breed';
+      case 'hawk': return r.litters >= 1 ? null : r.nest ? 'nurse' : 'breed';
       case 'tiger': return (r.territory ?? []).length ? 'mate' : 'mark';
       case 'moose': return 'rut';
       case 'mayfly': return r.mated ? 'lay' : 'swarm';
@@ -892,4 +966,108 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (born !== (t.young?.length ?? 0) || born !== t.litters) fail('each mating records one litter of cubs');
   }
   console.log(`1.14.0 checks ok: Goal sheet agrees with the actions (${checked} turns), young on the card and the end screen, saves`);
+}
+
+// ---- 1.18.0: the hawk, the first animal that flies ----
+{
+  const E = await import('../src/engine/run');
+  const M = await import('../src/engine/meta');
+  const { goalDetail } = await import('../src/engine/goal');
+  const { threatsAt } = await import('../src/engine/world');
+  const hawk = (seed: number, over: Partial<RunState> = {}): RunState => {
+    const a = createAccount(); a.unlocked.hawk = true;
+    const r = startRun(a, 'hawk', {}, [], rollBirth('hawk', seed), seed).run;
+    return { ...r, event: null, world: { ...r.world, preds: [] }, satiety: 90, energy: 90, ...over } as RunState;
+  };
+  const { seasonAt } = await import('../src/engine/world');
+  const springAge = (r: RunState) => { for (let k = 6; k < 60; k++) if (seasonAt(r.startOffset, k) === 0) return k; return 6; };
+  // flight: one move reaches every place within two paths, and costs less than walking next door
+  {
+    const r = hawk(1, { loc: 'open_meadow' });
+    const t = getActions(r).find((a) => a.id === 'travel')!;
+    if (t.label !== 'Fly') fail('a hawk flies');
+    const far = (t.targets ?? []).map((x) => x.id).filter((id) => !LOCATIONS.open_meadow.adj.includes(id));
+    if (!far.length) fail('a hawk reaches places two paths away');
+    const went = act(r, 'travel', far[0]);
+    if (went.loc !== far[0]) fail('a hawk lands two paths away in one move');
+    const mouseT = getActions({ ...r, species: 'mouse' } as RunState).find((a) => a.id === 'travel')!;
+    if ((mouseT.targets ?? []).some((x) => far.includes(x.id))) fail('a mouse still walks next door only');
+    if (!getView(r).map.nodes.some((n) => n.id === far[0] && n.adjacent)) fail('the map lets a hawk tap a place two paths away');
+  }
+  // soaring: no ground hunter can reach it, it sees everything, and the next dive is better aimed
+  {
+    const r = act(hawk(2, { loc: 'open_meadow' }), 'soar');
+    if (!r.aloft || !r.trackBonus) fail('soaring keeps the hawk aloft and aims its next dive');
+    if (r.event?.kind !== 'threat' && getView(r).safety < 95) fail('a soaring hawk is safe from the ground');
+    for (let seed = 1; seed <= 60; seed++) {
+      const fox = { ...hawk(seed, { loc: 'open_meadow', age: 10 }) };
+      const up = act({ ...fox, world: { ...fox.world, preds: [{ id: 'fox' as const, loc: 'open_meadow' }] } }, 'soar');
+      if (up.event?.kind === 'threat' && up.event.pred === 'fox') fail('no fox reaches a soaring hawk');
+    }
+    const after = act({ ...r, event: null }, 'rest');
+    if (after.aloft) fail('landing ends the soar');
+    if (E.normalizeRun(JSON.parse(JSON.stringify({ ...life0('mouse'), aloft: true })))?.aloft) fail('only a hawk can be aloft');
+  }
+  // threats: only the fox on the map; the rival hawk and the crows come as events; taking to the air is the escape
+  {
+    const w = hawk(3).world;
+    const world = { ...w, preds: [{ id: 'fox' as const, loc: 'open_meadow' }, { id: 'hawk' as const, loc: 'open_meadow' }, { id: 'wolf' as const, loc: 'open_meadow' }] };
+    eq(threatsAt(world, 'open_meadow', 'hawk'), ['fox'], 'a hawk fears only the fox on the map');
+    const ev = EVENTS.find((e) => e.id === 'rival_hawk')!;
+    const r = hawk(3, { age: 10, event: { id: ev.id, name: ev.name, text: ev.text, kind: 'threat', pred: 'rival_hawk' } as any });
+    const ids = getActions(r).map((a) => a.id);
+    for (const id of ['bolt', 'fight', 'submit']) if (!ids.includes(id)) fail(`a hawk facing a rival can ${id}`);
+    if (!getActions(r).find((a) => a.id === 'bolt')?.label) fail('the escape has a label');
+    for (const e of EVENTS.filter((x) => x.species?.includes('hawk'))) if (e.species!.length !== 1) fail(`${e.id} is the hawk's alone`);
+  }
+  // the goal: a nest high up in spring or summer, then feeds until the chicks fledge, then the win
+  {
+    const base = hawk(4);
+    const age = springAge(base);
+    let r = { ...base, age, loc: 'open_meadow' } as RunState;
+    const low = getActions(r).find((a) => a.id === 'breed');
+    if (!low?.disabled?.startsWith('Needs a tall tree')) fail('a hawk cannot nest on open ground: ' + low?.disabled);
+    if (!goalDetail(r).blockers.some((b) => b.includes('no tall trees'))) fail('the Goal sheet says why');
+    r = act({ ...r, loc: 'deep_pines' }, 'breed');
+    if (!r.nest || r.report?.young?.kind !== 'chicks') fail('a hawk nests high and its chicks hatch');
+    const all = getActions({ ...r, event: null }).find((a) => a.id === NURSE_ALL);
+    if (!all?.repeat || !/^Feed the chicks until they fledge/.test(all.label)) fail('a hawk can feed until they fledge: ' + all?.label);
+    const feeds = r.nest!.turnsLeft;
+    for (let i = 0; i < feeds && r.nest && !r.ended; i++) {
+      const before = r.satiety;
+      r = act({ ...r, event: null, energy: 90, satiety: Math.max(r.satiety, 60), world: { ...r.world, preds: [] } }, 'nurse');
+      if (r.nest && r.satiety >= Math.max(before, 60)) fail('feeding the chicks shares your food');
+    }
+    if (r.litters !== 1 || r.report?.young?.moment !== 'weaned') fail('the chicks fledge after their feeds');
+    if (r.ended?.type !== 'win') fail('fledged chicks win the hawk its life');
+  }
+  // the unlock: a full Hawk entry in the codex; an old save already full gets the hawk on load
+  {
+    const base = createAccount();
+    if (base.unlocked.hawk) fail('the hawk starts locked');
+    const full = { ...base, codex: { ...base.codex, hawk: 100 } };
+    const a = M.finishRun(full, { ...life0('mouse'), ended: { type: 'death', cause: 'test' } }).account;
+    if (!a.unlocked.hawk || a.gp.hawk !== SPECIES.hawk.startGp) fail('a full Hawk entry opens the hawk');
+    const old = normalizeAccount({ version: 6, codex: { hawk: 100 }, unlocked: { mouse: true, deer: true } });
+    if (!old.unlocked.hawk || old.gp.hawk !== SPECIES.hawk.startGp) fail('an old save with the Hawk entry full can fly');
+    const notYet = normalizeAccount({ version: 6, codex: { hawk: 99 } });
+    if (notYet.unlocked.hawk) fail('99 is not full');
+    if (M.speciesUnlockStatus(base, 'hawk') !== 'Hawk familiarity 0/100') fail('the lock says what it needs');
+  }
+  // a hawk plays whole lives without throwing
+  for (let seed = 1; seed <= 40; seed++) {
+    let r = hawk(seed, { satiety: 70, energy: 80 });
+    r = { ...r, world: hawk(seed).world };
+    for (let t = 0; t < 40 && !r.ended; t++) {
+      const acts = getActions(r).filter((a) => !a.disabled);
+      const a = acts[(seed + t) % acts.length];
+      r = act(r, a.id, a.targets?.[(seed + t) % (a.targets.length || 1)]?.id);
+      if (!getView(r).goalLine && !r.ended) fail('hawk: no goal line');
+    }
+  }
+  console.log('1.18.0 checks ok: the hawk flies two paths, soars, fears the fox on the map and rivals in the air, nests high, feeds its chicks to fledging, unlocks from the codex');
+}
+function life0(sp: 'mouse'): RunState {
+  const a = createAccount();
+  return startRun(a, sp, {}, [], rollBirth(sp, 2), 2).run;
 }

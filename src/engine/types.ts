@@ -10,16 +10,18 @@ export const STAT_LABEL: Record<Stat, string> = {
 };
 
 /**
- * Playable species. Regular: mouse, deer, hare and moose. Predators: wolf and tiger. Hidden: mayfly and dormouse,
- * playable once found. Mouse and deer are open from the start; the rest unlock (see finishRun). Since 1.12.
+ * Playable species. Regular: mouse, deer, hare and moose. Predators: wolf, tiger and hawk (1.18, the first that
+ * flies). Hidden: mayfly and dormouse, playable once found. Mouse and deer are open from the start; the rest unlock
+ * (see finishRun). Since 1.12.
  */
-export type SpeciesId = 'mouse' | 'deer' | 'wolf' | 'hare' | 'moose' | 'tiger' | 'mayfly' | 'dormouse';
+export type SpeciesId = 'mouse' | 'deer' | 'wolf' | 'hare' | 'moose' | 'tiger' | 'mayfly' | 'dormouse' | 'hawk';
 export type CodexId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox';
 /**
- * Hunters and rivals. hawk, fox and wolf roam the world. rival (a pack-mate), rival_tiger, swallow and trout don't:
- * they come only with their own events (see AMBIENT in run.ts). Since 1.12 for the last three.
+ * Hunters and rivals. hawk, fox and wolf roam the world. rival (a pack-mate), rival_tiger, swallow, trout,
+ * rival_hawk and crows don't: they come only with their own events (see AMBIENT in run.ts). Since 1.12 for
+ * rival_tiger, swallow and trout; 1.18 for rival_hawk and crows.
  */
-export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'rival' | 'rival_tiger' | 'swallow' | 'trout';
+export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'rival' | 'rival_tiger' | 'swallow' | 'trout' | 'rival_hawk' | 'crows';
 export type Biome = 'meadow' | 'forest' | 'river' | 'highlands';
 export type TraitId = 'zigzag' | 'keen_nose' | 'thick_coat';
 export type Stage = 'juvenile' | 'adult' | 'elder';
@@ -130,15 +132,15 @@ export interface Snap {
   herd: number;
 }
 
-/** The young an animal has (1.14): pups, leverets, a tiger's cubs, a mayfly's eggs, a moose's calves. */
-export type YoungKind = 'pups' | 'leverets' | 'cubs' | 'eggs' | 'calves';
+/** The young an animal has (1.14): pups, leverets, a tiger's cubs, a mayfly's eggs, a moose's calves, a hawk's chicks (1.18). */
+export type YoungKind = 'pups' | 'leverets' | 'cubs' | 'eggs' | 'calves' | 'chicks';
 
 /** One litter (or clutch) in a life, kept for the end screen. Pure record: it never changes play. */
 export interface YoungRecord {
   kind: YoungKind;
   /** How many were born (or laid). */
   born: number;
-  /** How many grew up: weaned pups and leverets. Cubs, eggs and calves count as raised once born. */
+  /** How many grew up: weaned pups and leverets, fledged chicks. Cubs, eggs and calves count as raised once born. */
   raised?: number;
   /** Where, as a place name. */
   place: string;
@@ -248,6 +250,9 @@ export interface RunState {
   mated?: boolean;
   /** Dormouse: fat stored for the winter sleep, 0 to 100. Food eaten past full goes here. Since 1.12. */
   fat?: number;
+  /** Hawk: up in the sky after soaring. The next turn's view is wide, the next dive is better aimed, and nothing on
+   *  the ground can reach you until you come down. Since 1.18. */
+  aloft?: boolean;
   /** Every litter of the life, for the end screen (1.14). Only a record: play never reads it. */
   young?: YoungRecord[];
   /** While a turn is played: the young born, weaned or laid, moved onto the turn's report. Never saved. */
@@ -260,7 +265,7 @@ export interface Perk {
   text: string;
 }
 
-export type TipId = 'first_turn' | 'meter_low' | 'predator' | 'flashcard' | 'travel' | 'hurt' | 'season' | 'shortcut' | 'nest';
+export type TipId = 'first_turn' | 'meter_low' | 'predator' | 'flashcard' | 'travel' | 'hurt' | 'season' | 'shortcut' | 'nest' | 'feed';
 
 /** Everything the tutorial remembers. Lives on the account, so it carries across lives and species. */
 export interface TutorialState {
@@ -268,6 +273,15 @@ export interface TutorialState {
   tipsOff: boolean;
   tipsSeen: Record<TipId, boolean>;
   coached: boolean;
+  /**
+   * Events met at least once, by event id, each with its text as it first read. The first time an event happens its
+   * whole text shows; after that it is one line, and the field guide keeps the text to reread. Since 1.15.
+   */
+  eventsSeen: Record<string, string>;
+  /** The unlock hints on the species screen are open. One step to reveal them all, meant to be a rewarded unlock later. Since 1.15. */
+  unlockHints: boolean;
+  /** The first-play tour of the Play screen (1.16) has been seen or skipped. */
+  tourSeen: boolean;
 }
 
 export interface Settings {
@@ -279,6 +293,8 @@ export interface Settings {
   sound: boolean;
   /** Play the menu music and the background sound of each place. */
   music: boolean;
+  /** Count plays anonymously (1.16). Off sends nothing. */
+  shareStats: boolean;
 }
 
 export interface Account {
@@ -307,7 +323,7 @@ export interface Action {
   disabled?: string;
   /** Places this action can go to. note is a short word on the place, such as whether a mouse can nest there (since 1.10). */
   targets?: { id: string; label: string; note?: string }[];
-  /** The "a while" shortcut for this action, when it has one now (Rest, Forage, Graze or Hunt small prey). Since 1.8. */
+  /** One tap keeps this action going turn after turn (Rest, Forage, Graze, Hunt small prey, Nurse until weaned). Since 1.8; one tap since 2.0. */
   repeat?: { label: string; hint: string };
 }
 

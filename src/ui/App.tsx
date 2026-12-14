@@ -3,6 +3,7 @@ import { clearLogs, flushDetails, logLifeDone, logLifeStart, logShortcut, logTur
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
 import { ActionButtons, CornerMap, Dock, GoalPanel, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
+import { FieldGuide, TurnFeed, eventsMet, feedFor, pushFeed, type FeedEntry } from './Feed';
 import { YoungFamily, YoungMoment } from './Young';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
 import { skyTop } from './pixel/art';
@@ -15,13 +16,16 @@ import { turnSounds } from './sound/turnSounds';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { PRIVACY_URL } from './native';
 import { TEST_OPEN_ALL } from './stage';
-import { scrollToTop } from './frame';
+import { frameNote, scrollToTop } from './frame';
+import { ScrollHelper } from './ScrollHelper';
+import { Tour, tourSteps, type TourStep } from './Tour';
+import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, watchLeave } from './analytics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  actWhile, exhaustionLoss, foodState, meterAlerts, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  actWhile, exhaustionLoss, foodState, meterAlerts, needsPlayer, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, MeterAlert, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -31,7 +35,7 @@ import type {
 type Screen =
   | 'feedback' | 'guide' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
 
-const PRED_EMOJI: Record<string, string> = { hawk: '🦅', fox: '🦊', wolf: '🐺', rival: '🐺' };
+const PRED_EMOJI: Record<string, string> = { hawk: '🦅', fox: '🦊', wolf: '🐺', rival: '🐺', rival_hawk: '🦅', crows: '🐦' };
 
 const LOAD_NOTICE: Record<string, string> = {
   backup: 'Your save could not be read, so the backup from the end of your last life was restored.',
@@ -82,9 +86,20 @@ export function App() {
     `Screen: ${fbFrom}`,
     `Account level ${account.level}, ${account.lives} lives`,
     run ? `Run: ${run.species}, turn ${run.age}, ${run.loc}, hp ${run.hp}` : 'No run in progress',
+    frameNote(),
   ].join('. ');
 
   const setTutorial = (f: (t: TutorialState) => TutorialState) => setAccount((a) => ({ ...a, tutorial: f(a.tutorial) }));
+  const tourDone = useCallback((skipped: boolean, seen: number) => {
+    setAccount((a) => ({ ...a, tutorial: { ...a.tutorial, tourSeen: true } }));
+    track(skipped ? 'tour_skip' : 'tour_done', { step: seen });
+  }, []);
+
+  // anonymous play counts (1.16): follow the Settings switch, and note where players leave in the middle of a life
+  useEffect(() => setShareStats(account.settings.shareStats), [account.settings.shareStats]);
+  const leaveRef = useRef({ run, screen });
+  leaveRef.current = { run, screen };
+  useEffect(() => watchLeave(() => leaveRef.current), []);
 
   /** The first life skips the species and prep screens: the lowest species, Balanced, no mutation. */
   const goSelect = () => {
@@ -128,6 +143,7 @@ export function App() {
     try {
       const res = startRun(account, species, invest, traits, birth, newSeed(), name);
       logLifeStart(account, res.run);
+      trackLifeStart(account, res.run, traits.length);
       setAccount(res.account);
       setRun(res.run);
       setReport(null);
@@ -143,6 +159,8 @@ export function App() {
     if (!run || !run.ended) return;
     const res = finishRun(account, run);
     logLifeDone();
+    trackLifeEnd(run);
+    for (const n of res.report.newSpecies ?? []) track('species_unlock', { species: n.id });
     setAccount(res.account);
     setSpecies(run.species);
     setReport(res.report);
@@ -153,6 +171,7 @@ export function App() {
   const resetAll = () => {
     eraseAll();
     clearLogs();
+    forgetStatsId();
     setAccount(createAccount());
     setRun(null);
     setReport(null);
@@ -203,9 +222,10 @@ export function App() {
       )}
       {screen === 'menu' && (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
-          onContinue={() => { if (run) setSpecies(run.species); setScreen('play'); }} onStart={goSelect}
+          onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) trackLifeResume(run); } setScreen('play'); }} onStart={goSelect}
           onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
+          onFeedback={openFeedback}
           onSoundToggle={() => setAccount((a) => {
             const on = !(a.settings.sound || a.settings.music);
             return { ...a, settings: { ...a.settings, sound: on, music: on } };
@@ -216,6 +236,8 @@ export function App() {
         ? <Intro onDone={() => { setIntroReplay(false); setScreen('settings'); }} lastLabel="Done" />
         : <Intro onDone={finishIntro} lastLabel="Begin my first life" />)}
       {screen === 'select' && <Select account={account} onPick={choose} onBack={() => setScreen('menu')}
+        // one step opens every hint; free for now, and the place a rewarded unlock would go (2.0)
+        onRevealHints={() => setTutorial((t) => ({ ...t, unlockHints: true }))}
         onOpenAll={TEST_OPEN_ALL ? () => setAccount((a) => openAllSpecies(a)) : undefined} />}
       {screen === 'prep' && (
         <Prep account={account} species={species} invest={invest} setInvest={setInvest}
@@ -232,7 +254,12 @@ export function App() {
       {screen === 'play' && run && (
         <Play account={account} run={run} onRun={setRun} onFinish={finish} onMenu={() => setScreen('menu')}
           onTipSeen={(id) => setTutorial((t) => (t.tipsSeen[id] ? t : { ...t, tipsSeen: { ...t.tipsSeen, [id]: true } }))}
-          onHideTips={() => setTutorial((t) => ({ ...t, tipsOff: true }))} onGuide={openGuide} />
+          onEventsSeen={(met) => setTutorial((t) => {
+            const fresh = Object.entries(met).filter(([id]) => !t.eventsSeen[id]);
+            return fresh.length ? { ...t, eventsSeen: { ...t.eventsSeen, ...Object.fromEntries(fresh) } } : t;
+          })}
+          onHideTips={() => setTutorial((t) => ({ ...t, tipsOff: true }))} onGuide={openGuide}
+          onTourDone={tourDone} />
       )}
       {screen === 'hidden' && report?.hiddenSpecies?.length ? (
         <HiddenFind id={report.hiddenSpecies[0]} name={report.name}
@@ -255,11 +282,14 @@ export function App() {
           onSound={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, sound: v } }))}
           onMusic={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, music: v } }))}
           onShowIntro={() => { setIntroReplay(true); setScreen('intro'); }}
+          onShowTour={() => setTutorial((t) => ({ ...t, tourSeen: false }))}
+          onShareStats={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, shareStats: v } }))}
           onImport={importSave} onErase={resetAll} />
       )}
       {screen === 'guide' && <Guide onClose={() => setScreen(guideFrom)} closeLabel={guideFrom === 'play' ? 'Back to my life' : 'Back'} />}
       {screen === 'feedback' && <Feedback context={fbContext} onClose={() => setScreen(fbFrom)} />}
       {screen !== 'feedback' && !(screen === 'play' && run) && <VersionFooter onFeedback={openFeedback} />}
+      <ScrollHelper quiet={screen === 'play'} />
     </div>
   );
 }
@@ -275,12 +305,14 @@ function levelProgress(a: Account): number {
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
-  onOpenAll?: () => void;
+  onFeedback: () => void; onOpenAll?: () => void;
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
   return (
     <>
       <div className="screen pad titlecard">
+        {/* 1.14.4: feedback at the top as well as in the footer, so it is in reach without scrolling */}
+        <button type="button" className="linkbtn feedbacktop" onClick={p.onFeedback}>Feedback</button>
         <button type="button" className="linkbtn soundtoggle" aria-pressed={soundOn} onClick={p.onSoundToggle}>
           {soundOn ? 'Sound on' : 'Sound off'}
         </button>
@@ -347,7 +379,7 @@ function Switch(p: { label: string; on: boolean; onChange: (v: boolean) => void 
 function SettingsScreen(p: {
   account: Account; hasRun: boolean; onTipsOff: (v: boolean) => void; onActionList: (v: boolean) => void; onClassicScene: (v: boolean) => void;
   onSound: (v: boolean) => void; onMusic: (v: boolean) => void;
-  onShowIntro: () => void; onImport: (code: string) => string | null; onErase: () => void; onBack: () => void;
+  onShowIntro: () => void; onShowTour: () => void; onShareStats: (v: boolean) => void; onImport: (code: string) => string | null; onErase: () => void; onBack: () => void;
 }) {
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -386,6 +418,16 @@ function SettingsScreen(p: {
       <Switch label="Actions as a single list" on={p.account.settings.actionList} onChange={p.onActionList} />
       <p className="small dim">Off shows the action buttons two across, which keeps more of the screen in view.</p>
       <button className="btn" onClick={p.onShowIntro}>Show the intro again</button>
+      <button className="btn" disabled={!p.account.tutorial.tourSeen} onClick={p.onShowTour}>
+        {p.account.tutorial.tourSeen ? 'Show the Play screen tour again' : 'The tour shows when you next play'}
+      </button>
+      {statsAvailable() && (
+        <>
+          <h3>Privacy</h3>
+          <Switch label="Count my plays anonymously" on={p.account.settings.shareStats} onChange={p.onShareStats} />
+          <p className="small dim">Sends which species you play, how long each life lasts, how it ends and where you stop, with no name and no account. It helps decide what to fix next.</p>
+        </>
+      )}
       <h3>Your save</h3>
       <p className="small dim">Progress is kept on this device only. A save code moves it to another device or keeps a backup. It holds your account, not a life in progress.</p>
       <button className="btn" onClick={copy}>Copy save code</button>
@@ -413,8 +455,24 @@ function SettingsScreen(p: {
 
 // ---------------- species select ----------------
 
-function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: () => void; onOpenAll?: () => void }) {
+/**
+ * How to unlock each species, said plainly (1.15). Shown once the player opens the hints on the species screen.
+ * A Reddit player could not work out how to find the hidden ones.
+ */
+const UNLOCK_HINT: Partial<Record<SpeciesId, string>> = {
+  wolf: 'Watching a hunt, hearing wolves howl and escaping a pack all fill the Wolf entry. A deer that wins unlocks it at once.',
+  hare: `Win as a mouse: ${SPECIES.mouse.goal}`,
+  moose: 'Every turn a deer lives adds Deer mastery, and a deer win adds 15 more.',
+  tiger: `Win as a wolf: ${SPECIES.wolf.goal}`,
+  hawk: 'Spotting a hawk, hiding from one and escaping one all fill the Hawk entry. Mice, hares and dormice meet the most hawks.',
+  mayfly: 'A mayfly never sleeps. Live one whole life, as any species, without resting once.',
+  dormouse: 'A dormouse eats far past full. In one life, keep eating when you are already full, three times.',
+};
+
+function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: () => void; onOpenAll?: () => void; onRevealHints: () => void }) {
   const a = p.account;
+  const hints = a.tutorial.unlockHints;
+  const anyLocked = SPECIES_ORDER.some((id) => !a.unlocked[id]);
   // how far along each lock is, for its meter (0 to 100)
   const lockMeter = (id: SpeciesId): { text: string; pct: number } | null => {
     switch (id) {
@@ -425,6 +483,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
         return { text: `Deer mastery ${Math.min(a.mastery.deer, need)}/${need}`, pct: Math.min(100, (a.mastery.deer / need) * 100) };
       }
       case 'tiger': return { text: `Wolf wins ${a.wins.wolf}/1`, pct: Math.min(1, a.wins.wolf) * 100 };
+      case 'hawk': return { text: `Hawk familiarity ${a.codex.hawk}/100`, pct: a.codex.hawk };
       default: return null;
     }
   };
@@ -461,11 +520,15 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
                     <div className="small dim">Mastery {masteryLevel(a.mastery[id])} &middot; {a.wins[id]} wins</div>
                   </>
                 ) : hidden ? (
-                  <div className="small dim">A hidden species. Live a life in an unusual way to find it.</div>
+                  <div className="small dim">
+                    A hidden species. Live a life in an unusual way to find it.
+                    {hints && UNLOCK_HINT[id] && <div className="hinttext">Hint: {UNLOCK_HINT[id]}</div>}
+                  </div>
                 ) : (
                   <div className="small dim">
                     {d.unlockText}{lock ? ` (${lock.text})` : ''}
                     {lock && <div className="meter"><div style={{ width: `${lock.pct}%` }} /></div>}
+                    {hints && UNLOCK_HINT[id] && <div className="hinttext">Hint: {UNLOCK_HINT[id]}</div>}
                   </div>
                 )}
               </div>
@@ -473,6 +536,9 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
           })}
         </div>
       ))}
+      {anyLocked && !hints && (
+        <button className="btn center" data-action="unlock-hints" onClick={p.onRevealHints}>Show unlock hints</button>
+      )}
       {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !a.unlocked[id]) && (
         <button className="btn center testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
       )}
@@ -879,6 +945,10 @@ const prefersReducedMotion = () =>
 
 const CARD_AUTO_MS = 1000; // a quiet card fades up by itself after this long
 const CARD_LEAVE_MS = 340; // time the card takes to fade up into the log
+const SHEET_LEAVE_MS = 140; // time a closing sheet takes to slide away
+const TOUR_DELAY_MS = 450; // the first-play tour starts once the Play screen has faded in
+/** The UI test switches the tour off for every account but its own block. */
+const tourSwitchedOff = () => (globalThis as { __MAYFLY_TOUR_OFF__?: boolean }).__MAYFLY_TOUR_OFF__ === true;
 
 /** Older turns, newest first, each as a whole group. The latest turn is shown above them, so it is dropped here. */
 function earlierTurns(history: string[], max = 3): { label: string; lines: string[] }[] {
@@ -896,13 +966,15 @@ function earlierTurns(history: string[], max = 3): { label: string; lines: strin
 }
 
 const SEASON_INDEX: Record<string, number> = { Spring: 0, Summer: 1, Autumn: 2, Winter: 3 };
-const NEST_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'Nest', hare: 'Leverets', tiger: 'Den' };
-const YOUNG_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'pups', hare: 'leverets', tiger: 'cubs' };
+const NEST_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'Nest', hare: 'Leverets', tiger: 'Den', hawk: 'Nest' };
+const YOUNG_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'pups', hare: 'leverets', tiger: 'cubs', hawk: 'chicks' };
 const FOE_SPRITE: Record<string, SpriteId> = {
   hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf', rival_tiger: 'tiger', swallow: 'swallow', trout: 'trout',
+  rival_hawk: 'hawk', crows: 'crow',
 };
 const FOE_TAG: Record<string, string> = {
   hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival', rival_tiger: 'Rival tiger', swallow: 'Swallow', trout: 'Trout',
+  rival_hawk: 'Rival hawk', crows: 'Crows',
 };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
@@ -912,14 +984,14 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
     <div className="playbar" data-panel="topbar">
       <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
       <div className="where">
-        <div className="place" title={view.blurb}>{view.locName}</div>
+        <div key={view.locName} className="place" title={view.blurb}>{view.locName}</div>
         <div className="when">
-          {view.seasonName} &middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : undefined}>{view.turn}</span>/{view.maxTurns}
+          {view.seasonName} &middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span>/{view.maxTurns}
         </div>
       </div>
       {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
       <button type="button" className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
-        <span aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
+        <span key={view.goalShort} className="goalnow" aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
         <span className="srhead">Goal: {view.goalLine}</span>
       </button>
       {p.status}
@@ -973,8 +1045,8 @@ function EnvironmentPanel(p: {
         <SceneBars view={view} />
         {p.result}
       </div>
-      {ev && (
-        <div className={`eventbox ${ev.kind}`}>
+      {ev && needsPlayer(ev) && (
+        <div key={ev.name} className={`eventbox ${ev.kind}`}>
           {rep?.newEvent === ev.name && <span className="newtag">NEW THIS TURN</span>}
           <b>{ev.name}.</b> {ev.text}
         </div>
@@ -1032,7 +1104,7 @@ function MetersPanel(p: { view: RunView; species: SpeciesId; onGoal?: () => void
         <span className="stage">{view.name ? `${view.name}, ${view.stage}` : view.stage}</span>
         {STATS.map((s) => <span key={s}>{STAT_LABEL[s]} <b>{view.stats[s]}</b></span>)}
       </div>
-      <div className="goal">Goal: {view.goalLine}{view.nest ? ` ${NEST_WORD[run.species] ?? 'Nest'}: ${view.nest.pups} ${YOUNG_WORD[run.species] ?? 'pups'}, ${view.nest.turnsLeft} turn${view.nest.turnsLeft === 1 ? '' : 's'} to wean.` : ''}
+      <div className="goal">Goal: {view.goalLine}{view.nest && run.species !== 'hawk' ? ` ${NEST_WORD[run.species] ?? 'Nest'}: ${view.nest.pups} ${YOUNG_WORD[run.species] ?? 'pups'}, ${view.nest.turnsLeft} turn${view.nest.turnsLeft === 1 ? '' : 's'} to wean.` : ''}
         {p.onGoal && <> <button type="button" className="linkbtn goallink" onClick={p.onGoal}>Goal details</button></>}
       </div>
     </div>
@@ -1096,13 +1168,14 @@ function resultLine(r: TurnReport, ended: RunState['ended'], tone: ReturnType<ty
     const verdict = r.threat.outcome === 'safe' ? 'you came through unharmed' : r.threat.outcome === 'hurt' ? 'you were hurt' : 'you did not survive';
     return `${r.threat.name}: ${verdict}.`;
   }
-  if (tone === 'warn') return r.arrival[0] ?? '';
+  // the line that cost Health, not the routine 'Time passes' line ahead of it (1.15)
+  if (tone === 'warn') return r.arrival.find((l) => /Health/.test(l)) ?? r.arrival.find((l) => !/^Time passes:/.test(l)) ?? r.arrival[0] ?? '';
   return r.resolve[0] !== undefined ? cardLine(r.resolve[0]) : r.arrival[0] ?? '';
 }
 
 /**
  * The result of the action you just took, laid over the scene as a short card: what happened in one line and
- * what it did to your meters. The whole report is in the Log. A quiet card fades by itself.
+ * what it did to your meters. The whole report is in the Log. From 1.15 only a moment that needs you gets one.
  */
 function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismiss: () => void; onDetails: () => void }) {
   const rep = p.run.report!;
@@ -1180,10 +1253,13 @@ function FastForwardSky(p: { turn: number; biome: string; season: string }) {
   );
 }
 
-/** The shortcut being played: the run before it, what it did, and how far the playback has got (-1 = not yet the first turn). */
-interface FastForward { from: RunState; res: WhileResult; label: string; i: number; done: boolean }
+/** The repeat being played: the run before it, what it did, and how far the playback has got (-1 = not yet the first turn). */
+interface FastForward { from: RunState; res: WhileResult; id: string; label: string; i: number; done: boolean }
 
-const FF_STEP_MS = 1500; // each skipped turn is one slow rise and set of the sun or moon
+const FF_STEP_MS = 850; // each turn going by is one rise and set of the sun or moon (2.0: quicker, was 1.5 s)
+const FF_SUMMARY_MS = 1800; // a shortcut that got there shows its summary this long, then goes on (1.15)
+/** Under this many lives, a shortcut stops once at each event never met before. */
+const NEW_PLAYER_LIVES = 3;
 
 /** "Energy 18 to 61, Food 70 to 52": the meters the shortcut moved, the one it was filling first. */
 function ffChanges(ff: FastForward): string {
@@ -1201,7 +1277,7 @@ function ffChanges(ff: FastForward): string {
 }
 
 /** Did the shortcut stop for something, rather than because it got there or the life ended? */
-const ffCutShort = (ff: FastForward) => !ff.res.run.ended && !['reached', 'limit', 'ended'].includes(ff.res.stop);
+const ffCutShort = (ff: FastForward) => !ff.res.run.ended && !['reached', 'limit', 'ended', 'paused'].includes(ff.res.stop);
 
 /** gold for a win, red for danger (a threat, a hurt, a loss, a death), amber for any other early stop, plain otherwise */
 function ffTone(ff: FastForward): 'gold' | 'bad' | 'warn' | 'plain' {
@@ -1221,14 +1297,15 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
   return (
     <div className={`flashcard ffcard ${tone} ${cut ? 'ffcut' : ''}`} role={cut ? 'alert' : 'status'} aria-live={cut ? 'assertive' : 'polite'}
       onClick={p.onDismiss} data-panel="result">
-      <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : `⏩ ${turns} passed`}</div>
+      <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : ff.res.stop === 'paused' ? `⏸ Paused after ${turns}` : `⏩ ${turns} passed`}</div>
       {cut && <div className={`ffwhy ${tone}`}>{ff.res.why.replace(/^Stopped early: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
       {!cut && <div className="ffwhy">{ff.res.why}</div>}
       <div className="cardfoot">
-        <span className="cardhint small dim">Tap or press Enter to continue</span>
+        <span className="cardhint small dim">{cut ? 'Tap or press Enter to continue' : null}</span>
         <button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); p.onDetails(); }}>Details</button>
       </div>
+      {!cut && <div className="cardtimer" style={{ animationDuration: `${FF_SUMMARY_MS}ms` }} />}
     </div>
   );
 }
@@ -1253,8 +1330,12 @@ const SHEET_TITLE: Record<SheetId, string> = { status: 'Status', log: 'Turn log'
 function Play(p: {
   account: Account; run: RunState; onRun: (r: RunState) => void; onFinish: () => void; onMenu: () => void;
   onTipSeen: (id: TipId) => void; onHideTips: () => void; onGuide: () => void;
+  /** Events met this turn (or in a shortcut), with their text, for the field guide and the short repeat lines. */
+  onEventsSeen: (met: Record<string, string>) => void;
+  onTourDone: (skipped: boolean, seen: number) => void;
 }) {
   const { run } = p;
+  const eventsSeen = p.account.tutorial.eventsSeen;
   const view = useMemo(() => getView(run), [run]);
   const [picking, setPicking] = useState<Action | null>(null);
   const rep = run.report;
@@ -1274,10 +1355,16 @@ function Play(p: {
   // sounds for the new turn, played once its result card has gone
   const nextSounds = useRef<ReturnType<typeof turnSounds>['next']>([]);
 
-  // the "a while" shortcut as it plays, turn by turn, then its summary card
+  // one tap that keeps going (2.0), as it plays, turn by turn, then its summary card
   const [ff, setFf] = useState<FastForward | null>(null);
   // how the shortcut's last turn sounds (the meal, a hurt, a death), played as its summary card lands
   const ffEnd = useRef<ReturnType<typeof turnSounds>['now']>([]);
+
+  // the turn feed (1.15): a line for each routine turn, under the scene. Starts from the turn you came back to.
+  const [feed, setFeed] = useState<FeedEntry[]>(() => feedFor(run, (id) => !!eventsSeen[id]));
+  const { onEventsSeen } = p;
+  // the event you were born into, or came back to, goes in the field guide
+  useEffect(() => { if (run.event && !eventsSeen[run.event.id]) onEventsSeen({ [run.event.id]: run.event.text }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cardPending = !ff && !!rep && rep.turn > 0 && acked < run.turnsTaken;
   const shown = ff ? (ff.i < 0 ? ff.from : ff.res.steps[ff.i]) : cardPending && held ? held : run;
@@ -1286,7 +1373,9 @@ function Play(p: {
   // first-time tips: the first triggered tip you have not seen, unless you turned tips off
   const tutorial = p.account.tutorial;
   const tipCtx = { run: shown, view: shownView, cardUp: cardPending };
-  const activeTip: TipId | null = tutorial.tipsOff || ff ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
+  // tips wait until the first-play tour is over, so the two never talk at once
+  const tourWaiting = !tutorial.tourSeen && !tourSwitchedOff();
+  const activeTip: TipId | null = tutorial.tipsOff || ff || tourWaiting ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
   const { onTipSeen } = p;
   // hurt, threat, death and victory cards wait for you, and so does the card that explains cards
   const hold = (!!rep && isNotable(rep, run.ended)) || activeTip === 'flashcard';
@@ -1296,36 +1385,88 @@ function Play(p: {
     setPicking(null);
     setSheet(null);
     setAbout(null);
-    setHeld(run);
     const after = act(run, id, target);
-    logTurn(p.account, run, after, id, target);
+    // a card only for a moment that needs you (1.15): a threat's outcome, a hurt, a birth, the end. A routine turn
+    // is a line in the feed, the bars move, and the next action is ready at once.
+    const card = !!after.report && isNotable(after.report, after.ended);
+    setHeld(card ? run : null);
+    if (!card) setAcked(after.turnsTaken);
+    logTurn(p.account, run, after, id, target, card ? 'Shown: card' : 'Shown: log line');
+    setFeed((f) => pushFeed(f, feedFor(after, (e) => !!eventsSeen[e])));
+    onEventsSeen(eventsMet([after]));
     const sounds = turnSounds(run, after);
     playSequence(sounds.now);
     nextSounds.current = sounds.next;
     p.onRun(after);
-  }, [run, p, activeTip, onTipSeen]);
+  }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen]);
 
-  /** Rest, forage, graze or hunt turn after turn. Every turn is played and saved at once; the screen then plays them back. */
+  // the turns of the repeat already put in the feed, and the events known as they went in
+  const ffFed = useRef<{ n: number; known: Record<string, string> }>({ n: 0, known: {} });
+
+  /**
+   * One tap of Rest, Forage, Graze, Hunt or Nurse until weaned keeps going turn after turn (2.0). Every turn is played and saved at
+   * once; the screen then plays them back, and Pause keeps only the turns already shown. When it would only be one
+   * turn, it is an ordinary turn.
+   */
   const startWhile = useCallback((a: Action) => {
     if (!a.repeat || a.disabled || run.ended) return;
+    // a new player's repeat also stops, once, at an event they have never met, so its text can be read
+    const res = actWhile(run, a.id, p.account.lives < NEW_PLAYER_LIVES ? (e) => !!eventsSeen[e] : undefined);
+    if (res.steps.length <= 1) { doAct(a.id); return; }
     if (activeTip) onTipSeen(activeTip);
     setPicking(null);
     setSheet(null);
     setAbout(null);
     setHeld(null);
-    const res = actWhile(run, a.id);
-    if (!res.steps.length) return;
-    logShortcut(p.account, run, a.id, a.repeat.label, res);
+    ffFed.current = { n: 0, known: { ...eventsSeen } };
     const instant = prefersReducedMotion();
-    setFf({ from: run, res, label: a.repeat.label, i: instant ? res.steps.length - 1 : -1, done: instant });
+    setFf({ from: run, res, id: a.id, label: a.repeat.label, i: instant ? res.steps.length - 1 : -1, done: instant });
     // what the last turn brought (a predator's cry, a windfall) sounds once the summary has gone
     const lastSounds = turnSounds(res.steps[res.steps.length - 2] ?? run, res.run);
     ffEnd.current = lastSounds.now;
     nextSounds.current = lastSounds.next;
     p.onRun(res.run);
-  }, [run, p, activeTip, onTipSeen]);
+  }, [run, p, activeTip, onTipSeen, eventsSeen, doAct]);
 
   const skipFf = useCallback(() => setFf((f) => (f && !f.done ? { ...f, i: f.res.steps.length - 1, done: true } : f)), []);
+
+  /** Pause: the turn going by now finishes, and the repeat stops there. The turns after it never happen. */
+  const pauseFf = useCallback(() => {
+    if (!ff || ff.done) return;
+    const all = ff.res.steps;
+    const keep = Math.min(all.length, ff.i + 2);
+    if (keep >= all.length) { skipFf(); return; }
+    const steps = all.slice(0, keep);
+    const last = steps[steps.length - 1];
+    const res: WhileResult = { ...ff.res, steps, run: last, stop: 'paused', why: 'You paused. Tap an action to carry on.' };
+    const sounds = turnSounds(steps[steps.length - 2] ?? ff.from, last);
+    ffEnd.current = sounds.now;
+    nextSounds.current = sounds.next;
+    setFf({ ...ff, res, i: steps.length - 1, done: true });
+    p.onRun(last);
+  }, [ff, p, skipFf]);
+
+  // the feed fills turn by turn as the repeat plays; when it is done, the turns played go in the log
+  useEffect(() => {
+    if (!ff) return;
+    const upto = ff.done ? ff.res.steps.length : ff.i + 1;
+    const fed = ffFed.current;
+    if (upto <= fed.n) return;
+    const add = ff.res.steps.slice(fed.n, upto);
+    setFeed((f) => {
+      let out = f;
+      for (const st of add) {
+        out = pushFeed(out, feedFor(st, (e) => !!fed.known[e]));
+        if (st.event) fed.known[st.event.id] = st.event.text;
+      }
+      return out;
+    });
+    fed.n = upto;
+    if (ff.done) {
+      logShortcut(p.account, ff.from, ff.id, ff.label, ff.res);
+      onEventsSeen(eventsMet(ff.res.steps));
+    }
+  }, [ff, p.account, onEventsSeen]);
 
   const dismissFf = useCallback(() => {
     setAcked(run.turnsTaken);
@@ -1356,11 +1497,21 @@ function Play(p: {
     return () => clearTimeout(t);
   }, [ff]);
 
+  // a shortcut that simply got there leaves its summary up for a moment, then goes on by itself (1.15);
+  // one that was cut short waits for you, because something needs you
+  const ffAuto = !!ff?.done && !ffCutShort(ff);
+  useEffect(() => {
+    if (!ffAuto || sheet) return;
+    const t = setTimeout(() => dismissFf(), FF_SUMMARY_MS);
+    return () => clearTimeout(t);
+  }, [ffAuto, sheet, dismissFf]);
+
   const choose = useCallback((a: Action) => {
     if (a.disabled) return;
     if (a.targets) setPicking(a);
+    else if (a.repeat) startWhile(a);
     else doAct(a.id);
-  }, [doAct]);
+  }, [doAct, startWhile]);
 
   /** Fade the card away. The scene and the bars show the new turn as the card leaves. */
   const dismiss = useCallback((instant = false) => {
@@ -1401,6 +1552,18 @@ function Play(p: {
     setSheet((s) => (s === id ? null : id));
   }, [dismiss]);
 
+  /** Close the open sheet: it slides down and fades (1.16), then goes. Opening another or acting closes it at once. */
+  const sheetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeSheet = useCallback(() => {
+    const el = mainRef.current?.querySelector<HTMLElement>(':scope > .sheet');
+    if (!el || prefersReducedMotion()) { setSheet(null); return; }
+    if (el.classList.contains('leaving')) return;
+    el.classList.add('leaving');
+    sheetTimer.current = setTimeout(() => setSheet(null), SHEET_LEAVE_MS);
+  }, []);
+  // anything else that changes the sheet cancels a close in progress
+  useEffect(() => () => { if (sheetTimer.current) { clearTimeout(sheetTimer.current); sheetTimer.current = null; } }, [sheet]);
+
   // While a sheet is open, everything behind it on the Play screen is out of reach (the top bar stays, for the Status button).
   useEffect(() => {
     const main = mainRef.current;
@@ -1414,9 +1577,10 @@ function Play(p: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (ff && !sheet) {
-        // while the shortcut plays, Enter, Space or Esc skips to its end; on the summary they go on
+        // while the repeat plays, Esc or P pauses it and Enter or Space skips to its end; on the summary they go on
         const onControl = e.target instanceof window.Element && !!e.target.closest('button, a, input, select, textarea');
         if ((e.key === 'Enter' || e.key === ' ') && onControl) return;
+        if (!ff.done && (e.key === 'Escape' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); pauseFf(); return; }
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
           e.preventDefault();
           if (ff.done) dismissFf(); else skipFf();
@@ -1425,7 +1589,7 @@ function Play(p: {
       }
       if (sheet) {
         // a sheet takes the keyboard: Esc closes it, and nothing behind it reacts
-        if (e.key === 'Escape') { e.preventDefault(); setSheet(null); }
+        if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
         return;
       }
       if (cardPending) {
@@ -1441,7 +1605,7 @@ function Play(p: {
           const calm = !hold && !run.ended && run.event?.kind !== 'threat';
           const a = view.actions[Number(e.key) - 1];
           dismiss(true);
-          if (calm && a && !a.disabled && !a.targets) setTimeout(() => doAct(a.id), 0);
+          if (calm && a && !a.disabled && !a.targets) setTimeout(() => choose(a), 0);
         }
         return;
       }
@@ -1459,7 +1623,21 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf]);
+  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf]);
+
+  // the first-play tour (1.16): once, on a calm screen with nothing else open
+  const [tour, setTour] = useState<TourStep[] | null>(null);
+  const tourReady = !tutorial.tourSeen && !run.ended && !cardPending && !ff && !sheet && !picking;
+  const { onTourDone } = p;
+  useEffect(() => {
+    if (!tourReady || tour || tourSwitchedOff()) return;
+    const t = setTimeout(() => {
+      const steps = tourSteps(run.name);
+      if (steps.length) setTour(steps); else onTourDone(true, 0);
+    }, prefersReducedMotion() ? 0 : TOUR_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [tourReady, tour, run.name, onTourDone]);
+  const endTour = useCallback((skipped: boolean, seen: number) => { setTour(null); onTourDone(skipped, seen); }, [onTourDone]);
 
   const mapAlert = shownView.neighbours.some((n) => n.danger === 'dangerous') ? 'dangerous'
     : shownView.neighbours.some((n) => n.danger === 'wary') ? 'wary' : null;
@@ -1471,8 +1649,13 @@ function Play(p: {
   let dockClass = 'actions';
   if (ff && !ff.done) {
     dockClass += ' hascard';
-    head = <span>⏩ {ff.label}…</span>;
-    body = <button className="btn center wide" onClick={skipFf}>Skip to the end</button>;
+    head = <span>⏩ {ff.label}, turn after turn…</span>;
+    body = (
+      <div className="ffctl">
+        <button className="btn center wide ffpause" onClick={pauseFf}>⏸ Pause</button>
+        <button type="button" className="linkbtn" onClick={skipFf}>Skip to the end</button>
+      </div>
+    );
   } else if (ff) {
     dockClass += ' hascard';
     body = <button className="btn center wide primary" autoFocus onClick={dismissFf}>Continue</button>;
@@ -1516,7 +1699,7 @@ function Play(p: {
   } else {
     if (!p.account.settings.actionList) dockClass += ' grid2';
     head = hintLine(view.actions, about, threat);
-    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} onRepeat={startWhile} />;
+    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} />;
   }
 
   return (
@@ -1531,6 +1714,7 @@ function Play(p: {
             : cardPending && (
               <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
             )} />
+        <TurnFeed entries={feed.filter((e) => e.step <= shown.turnsTaken)} />
         {activeTip && (
           <TipStrip text={tipText(activeTip, tipCtx)} onGotIt={() => onTipSeen(activeTip)} onHide={p.onHideTips} onGuide={p.onGuide} />
         )}
@@ -1538,9 +1722,9 @@ function Play(p: {
           {body}
         </Dock>
         {sheet && (
-          <Sheet key={sheet} title={SHEET_TITLE[sheet]} panel={sheet} opener={openerRef.current} onClose={() => setSheet(null)}>
+          <Sheet key={sheet} title={SHEET_TITLE[sheet]} panel={sheet} opener={openerRef.current} onClose={closeSheet}>
             {sheet === 'status' && <MetersPanel view={shownView} species={run.species} onGoal={() => toggleSheet('goal')} />}
-            {sheet === 'log' && <TurnLogPanel run={shown} />}
+            {sheet === 'log' && <><TurnLogPanel run={shown} /><FieldGuide seen={eventsSeen} /></>}
             {sheet === 'goal' && <GoalPanel run={shown} />}
             {sheet === 'map' && (
               <SurroundingsPanel view={shownView} emoji={SPECIES[run.species].emoji} canTravel={canTravel}
@@ -1549,6 +1733,7 @@ function Play(p: {
           </Sheet>
         )}
       </div>
+      {tour && <Tour steps={tour} onDone={endTour} />}
     </div>
   );
 }

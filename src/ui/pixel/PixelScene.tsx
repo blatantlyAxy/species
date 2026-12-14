@@ -13,6 +13,9 @@ export function canDrawPixels(): boolean {
 /** For tests: forget the cached answer. */
 export function resetCanvasCheck(): void { canvasOk = null; }
 
+/** How long the old picture takes to fade away when the scene changes (1.16). */
+export const SCENE_FADE_MS = 380;
+
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -44,6 +47,9 @@ export function PixelScene(p: {
   fill?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  // 1.16: the picture before a change (a new place, a predator arriving, a new season) is copied here and fades
+  // away over the new one, so the scene changes smoothly instead of jumping
+  const oldRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState(0);
   const [sky, setSky] = useState(0);
@@ -60,6 +66,32 @@ export function PixelScene(p: {
     return () => ro.disconnect();
   }, [p.fill]);
   const { biome, season, place, player, foe, companions, nest } = p.spec;
+  const sceneKey = `${biome}|${season}|${place}|${player}|${foe ?? ''}|${companions ?? 0}|${nest ? 1 : 0}`;
+  const lastKey = useRef(sceneKey);
+  const lastPlace = useRef(place);
+
+  // runs before the new picture is drawn (layout effects run before plain ones), so the canvas still holds the old one
+  useLayoutEffect(() => {
+    if (lastKey.current === sceneKey) return;
+    const moved = lastPlace.current !== place;
+    lastKey.current = sceneKey;
+    lastPlace.current = place;
+    const from = ref.current;
+    const to = oldRef.current;
+    if (!from || !to || reducedMotion() || typeof to.animate !== 'function') return;
+    const ctx = to.getContext('2d');
+    if (!ctx) return;
+    to.width = from.width;
+    to.height = from.height;
+    ctx.drawImage(from, 0, 0);
+    to.getAnimations?.().forEach((a) => a.cancel());
+    to.animate(
+      moved
+        ? [{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: 'translateX(-6%)' }]
+        : [{ opacity: 1 }, { opacity: 0 }],
+      { duration: moved ? SCENE_FADE_MS + 120 : SCENE_FADE_MS, easing: 'ease-out', fill: 'forwards' },
+    );
+  }, [sceneKey, place]);
 
   useEffect(() => {
     if (reducedMotion()) return;
@@ -85,8 +117,9 @@ export function PixelScene(p: {
     <div ref={wrapRef} className={`pixelwrap${p.fill ? ' fill' : ''}`} data-scene="pixel" data-sky={sky}>
       <canvas ref={ref} className="pixelscene" width={SCENE_W} height={SCENE_H + sky} role="img"
         aria-label={`${p.playerLabel}${p.foeTag ? `, facing ${p.foeTag}` : ''}`} />
+      <canvas ref={oldRef} className="pixelscene pixelold" width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
       <span className="ptag you" aria-hidden="true" style={{ left: `${((PLAYER_X + 16) / SCENE_W) * 100}%`, ...tagAboveStanding(sky) }}>{p.playerTag}</span>
-      {p.foeTag && foe && <span className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe, sky) }}>{p.foeTag}</span>}
+      {p.foeTag && foe && <span key={foe} className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe, sky) }}>{p.foeTag}</span>}
     </div>
   );
 }

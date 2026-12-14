@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { foodState, goalDetail, meterAlerts, SPECIES } from '../engine';
 import type { Action, MeterAlert, RunState, RunView } from '../engine';
@@ -75,14 +75,31 @@ export function SceneBars(p: { view: RunView }) {
 function SceneBar(p: { cls: string; label: string; value: number; max: number; text?: string }) {
   const pct = Math.max(0, Math.min(100, (p.value / p.max) * 100));
   const kind = p.cls.split(' ')[0];
+  // the change floats up beside the number for a moment each time the bar moves (1.15), so a turn without a card
+  // still shows what it did; since 1.16 the bar glides and a pale "ghost" shows what was lost before it drains
+  const prev = useRef(p.value);
+  const [bump, setBump] = useState<{ d: number; k: number } | null>(null);
+  useEffect(() => {
+    const d = Math.round(p.value - prev.current);
+    prev.current = p.value;
+    if (!d) return;
+    setBump((b) => ({ d, k: (b?.k ?? 0) + 1 }));
+    const t = setTimeout(() => setBump(null), 1400);
+    return () => clearTimeout(t);
+  }, [p.value]);
   return (
     <div className={`scenebar ${p.cls}`} role="meter" aria-label={p.label} aria-valuemin={0} aria-valuemax={p.max} aria-valuenow={p.value}
       aria-valuetext={`${p.value} of ${p.max}${p.text ? `, ${p.text}` : ''}`}>
       <span className="sblabel" aria-hidden="true">
         {(kind === 'hp' || kind === 'food') && <MeterIcon kind={kind} food={kind === 'food' ? foodState(p.value) : undefined} />}{p.label}
       </span>
-      <span className="sbtrack" aria-hidden="true"><span className="sbfill" style={{ width: `${pct}%` }} /></span>
-      <span className="sbnum" aria-hidden="true">{p.value}</span>
+      <span className="sbtrack" aria-hidden="true">
+        <span className="sbghost" style={{ width: `${pct}%` }} />
+        <span className={`sbfill ${bump ? (bump.d > 0 ? 'rise' : 'drop') : ''}`} style={{ width: `${pct}%` }} />
+      </span>
+      <span className="sbnum" aria-hidden="true">{p.value}
+        {bump && <span key={bump.k} className={`sbbump ${bump.d > 0 ? 'up' : 'down'}`}>{bump.d > 0 ? '+' : ''}{bump.d}</span>}
+      </span>
     </div>
   );
 }
@@ -125,7 +142,7 @@ export function hintLine(actions: Action[], about: string | null, threat: boolea
     return (
       <>
         <b>{a.label}:</b> {a.hint}{a.disabled ? <span className="why"> {a.hint ? '· ' : ''}{a.disabled}</span> : null}
-        {a.repeat && <> <b>⏩ {a.repeat.label}:</b> {a.repeat.hint}</>}
+        {a.repeat && <> {a.repeat.hint}</>}
       </>
     );
   }
@@ -139,7 +156,6 @@ export function hintLine(actions: Action[], about: string | null, threat: boolea
  */
 export function ActionButtons(p: {
   actions: Action[]; threat: boolean; about: string | null; onAbout: (id: string | null) => void; onChoose: (a: Action) => void;
-  onRepeat: (a: Action) => void;
 }) {
   return (
     <>
@@ -147,17 +163,13 @@ export function ActionButtons(p: {
         const showHint = p.threat && !!a.hint;
         const hasInfo = !p.threat && !!a.hint;
         return (
-          <div key={a.id} className={`dockcell ${hasInfo ? 'hasinfo' : ''} ${a.repeat ? 'hasrepeat' : ''}`}>
+          <div key={a.id} className={`dockcell ${hasInfo ? 'hasinfo' : ''}`}>
             <button className="btn" disabled={!!a.disabled} onClick={() => p.onChoose(a)}>
               <span className="key">{i + 1}</span>{a.label}
               {(showHint || a.disabled) && (
                 <span className="hint">{showHint ? a.hint : null}{a.disabled ? <span className="why"> {showHint ? '· ' : ''}{a.disabled}</span> : null}</span>
               )}
             </button>
-            {a.repeat && (
-              <button type="button" className="ffbtn" aria-label={a.repeat.label} title={`${a.repeat.label}: ${a.repeat.hint}`}
-                onClick={() => p.onRepeat(a)}>⏩</button>
-            )}
             {hasInfo && (
               <button type="button" className="infobtn" aria-label={`About ${a.label}`} aria-pressed={p.about === a.id}
                 onClick={() => p.onAbout(p.about === a.id ? null : a.id)}>ⓘ</button>

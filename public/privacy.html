@@ -18,19 +18,24 @@
   <body>
     <main>
       <h1>Mayfly: privacy policy</h1>
-      <p class="dim">Effective 12 December 2026</p>
+      <p class="dim">Effective 14 December 2026</p>
 
       <p>Mayfly is an independent game. This policy covers the Mayfly apps for iPhone and Android and the Mayfly website.</p>
 
       <h2>The short version</h2>
-      <p>Mayfly has no accounts, no ads, no analytics and no tracking. The only game data that ever goes to our server is a play log that you choose to send with Send log. Nothing is sent unless you press a button to send it.</p>
+      <p>Mayfly has no accounts and no ads. On the website, plays are counted anonymously with Google Analytics: which species is played, how long a life lasts, how it ends and where players stop, with no name and no account. You can turn this off in Settings. Apart from that, the only game data that ever leaves your device is a play log that you choose to send with Send log.</p>
 
       <h2>What stays on your device</h2>
       <p>The game saves your progress on your device: your account level, your codex, your current life and the names you give your animals. It also keeps a play log of your last 5 lives on your device, to help find bugs. None of this leaves your device unless you send it yourself.</p>
 
+      <h2>Anonymous play counts</h2>
+      <p>On the website (including the itch.io page), the game counts plays with Google Analytics, so we can see which species people play, how long lives last, how they end and where players stop, and decide what to fix next. It sends events such as "a life began", "a life ended" and "the player left during a life", each with the species, the turn, the place in the game world, how the life ended, the game version and the game's address without anything after it.</p>
+      <p>It does not send your name, the name you gave your animal, your email address or any account. Google Analytics does not store your network (IP) address, and it sets no cookies here: the game keeps a random number on your device so that returning plays from one device count as one player, and that number is not linked to you. Google signals and ad personalisation are turned off. Google processes this data for us under its own terms, as described in <a href="https://policies.google.com/technologies/partner-sites">How Google uses information from sites or apps that use its services</a>.</p>
+      <p>Turn it off in Settings &gt; Privacy &gt; Count my plays anonymously. The game also sends nothing if your browser asks sites not to track you (Global Privacy Control or Do Not Track). The iPhone and Android apps send no play counts.</p>
+
       <h2>Send log</h2>
       <p>On the Send feedback screen you can pick one of your last 5 lives and press Send log. Only then does the game send that life's log to the game's own server, together with anything you typed as feedback (we keep the first 140 characters of it with the log). The game shows you a short reference code, so you can quote it.</p>
-      <p>A play log holds what happened in that life, turn by turn: where your animal was, its meters, the events, the actions you could and could not take, your choices, the dice rolls, where the predators were, the buttons you tapped and how the life ended. It also holds the game version, your game settings, the name you gave your animal and your browser or phone's web view type. It does not hold your name, email address, contacts, location or any account.</p>
+      <p>A play log holds what happened in that life, turn by turn: where your animal was, its meters, the events, the actions you could and could not take, your choices, the dice rolls, where the predators were, the buttons you tapped and how the life ended. It also holds the game version, your game settings, the name you gave your animal, your browser or phone's web view type and, when the game runs inside another page such as itch.io, the size of the game's window and whether scrolling worked. It does not hold your name, email address, contacts, location or any account.</p>
       <p>Part of each log is sealed (encrypted) on your device so that only the developer can open it: the game's dice rolls and workings, and the buttons you tapped. To seal it, the game fetches the server's public sealing key now and then. That request carries no game data and nothing about you, and the game's server stores nothing from it.</p>
       <p>We use sent logs only to find and fix bugs in the game. We do not sell them, share them, or use them for advertising. Only the developer can read them, on a page protected by a secret key.</p>
       <p>The server deletes every log 90 days after it was sent. It does not store your network (IP) address. To stop one device sending too many logs, it keeps a scrambled, one-way form of the address for about an hour, then deletes it. The server runs on Cloudflare, which handles the request for us as our hosting provider.</p>

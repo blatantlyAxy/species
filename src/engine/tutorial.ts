@@ -7,7 +7,7 @@ import type { Coaching, RunState, RunView, SpeciesId, TipId } from './types';
 // voice (first person, short sentences); the language pass will finalise it.
 
 /** Tips in the order they are offered when more than one is eligible at once. */
-const ORDER: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'nest', 'travel', 'hurt', 'season', 'shortcut'];
+const ORDER: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'nest', 'feed', 'travel', 'hurt', 'season', 'shortcut'];
 
 export interface TipContext {
   /** The run as the panels show it (the previous turn while a flashcard is up). */
@@ -25,6 +25,8 @@ export function triggeredTips(c: TipContext): TipId[] {
   const out: TipId[] = [];
   const has = (t: TipId) => out.push(t);
   if (run.turnsTaken === 0 && !run.ended) has('first_turn');
+  // the first calm result, which shows as a line in the log under the scene instead of a card (1.15)
+  if (!run.ended && rep && rep.turn > 0 && !rep.threat && rep.afterArrival.hp >= rep.before.hp && !rep.young) has('feed');
   if (!run.ended && meterAlerts(view).some((a) => a.meter !== 'safety')) has('meter_low');
   if (!run.ended && run.event?.kind === 'threat' && run.event.pred) has('predator');
   if (!run.ended && rep && rep.turn > 0 && /^(Travel|Lead the herd|Follow the herd)/.test(rep.action)) has('travel');
@@ -45,6 +47,7 @@ const THREAT_OPTIONS: Record<SpeciesId, string> = {
   tiger: 'stand my ground, give way or slip away',
   mayfly: 'settle on a reed or lift away',
   dormouse: 'freeze, scurry up a tree, or keep eating and gamble',
+  hawk: 'take to the air, strike with my talons or give way',
 };
 
 export function tipText(id: TipId, c: TipContext): string {
@@ -58,6 +61,8 @@ export function tipText(id: TipId, c: TipContext): string {
       return `Something is watching me. I can ${THREAT_OPTIONS[run.species]}, ${run.showOdds ? 'and the odds are on each button' : 'and each button shows the stat it tests'}.`;
     case 'flashcard':
       return 'This is what just happened. Tap to go on.';
+    case 'feed':
+      return 'Small things go in the log under the scene. A card only stops me when I have to choose, or when I get hurt.';
     case 'travel':
       return view.tier >= 1
         ? 'Each place has its own food and cover. The marks show danger and food nearby.'
@@ -74,7 +79,15 @@ export function tipText(id: TipId, c: TipContext): string {
         (near.length ? `; ${near[0]} next door has cover.` : '. The nest marks on the map show where to go.');
     }
     case 'shortcut':
-      return 'The ⏩ button repeats a rest or a meal until I am back to about 60. It stops the moment anything happens.';
+    {
+      // the actions that repeat are the ones on screen, named as the buttons name them
+      const names = view.actions.filter((a) => a.repeat && a.id !== 'nurse_all').map((a) => a.label);
+      const all = view.actions.find((a) => a.id === 'nurse_all');
+      const which = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? 'Rest';
+      return `${which} keep${names.length > 1 ? '' : 's'} going turn after turn from one tap. ` +
+        (all ? `${all.label.replace(/ \(.*\)$/, '')} plays every turn of nursing that is left. ` : '') +
+        'They stop when something needs me: a predator, a mate, lost Health, or Food or Energy dropping into the red. Pause stops them any time.';
+    }
   }
 }
 

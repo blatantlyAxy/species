@@ -1,3 +1,4 @@
+import { frameNote } from './frame';
 import { LOCATIONS, PREDATORS, SPECIES, TRAITS, getView } from '../engine';
 import type { Account, RollNote, RunState, WhileResult } from '../engine';
 import { BUILD_DATE, VERSION } from './version';
@@ -200,6 +201,10 @@ function goalState(run: RunState): string {
     parts.push(run.mated ? 'mated' : 'not mated yet');
   } else if (run.species === 'dormouse') {
     parts.push(`fat ${run.fat ?? 0}`);
+  } else if (run.species === 'hawk') {
+    parts.push(`broods ${run.litters}/1`);
+    if (run.nest) parts.push(`nest at ${place(run.nest.loc)}: ${run.nest.pups} ${run.nest.pups === 1 ? 'chick' : 'chicks'}, ${run.nest.turnsLeft} ${run.nest.turnsLeft === 1 ? 'feed' : 'feeds'} to fledge`);
+    if (run.aloft) parts.push('soaring');
   } else {
     parts.push(`rank ${run.rank}`, `rank progress ${run.standing.toFixed(1)}`);
     if (run.species === 'deer') parts.push(`herd ${run.herd}`);
@@ -285,6 +290,7 @@ function plainHead(account: Account, run: RunState, note?: string): string[] {
     ...(run.mutation ? [run.mutation] : []),
     `Birth: ${run.birth.lines.join(' ')}`,
     `Device: ${typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'}`,
+    frameNote(),
   ];
   if (note) lines.push(note);
   return lines;
@@ -302,6 +308,7 @@ function headOf(account: Account, run: RunState, note?: string): string[] {
     ...(run.mutation ? [run.mutation] : []),
     `Birth: ${run.birth.lines.join(' ')} (luck ${run.birth.luck}, litter ${run.birth.litter}, neighbours ${run.birth.neighbours}, season start ${run.startOffset})`,
     `Device: ${typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'}`,
+    frameNote(),
   ];
   if (note) lines.push(note);
   return lines;
@@ -445,14 +452,15 @@ function push(life: LifeLog, entry: string, after: RunState) {
 }
 
 /** One turn was played (or tried). Never throws: the log must not break the game. */
-export function logTurn(account: Account, before: RunState, after: RunState, actionId: string, target?: string): void {
+export function logTurn(account: Account, before: RunState, after: RunState, actionId: string, target?: string, shown?: string): void {
   try {
     const s = readStore();
     const life = currentLife(s, account, before);
     push(life, turnStory(before, after, actionId, { target }), after);
     writeStore(s);
     const tapped = takeTaps();
-    queueDetail(life.id, [turnEntry(before, after, actionId, { target }), ...(tapped ? [tapped] : [])].join('\n'));
+    // shown: whether the turn came up as a card or as a line in the feed (1.15)
+    queueDetail(life.id, [turnEntry(before, after, actionId, { target }), ...(shown ? [shown] : []), ...(tapped ? [tapped] : [])].join('\n'));
   } catch { /* ignore */ }
 }
 

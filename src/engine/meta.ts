@@ -1,4 +1,4 @@
-import { LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SPECIES, TIER2_USES, TRAITS, levelForXp } from './data';
+import { EVENTS, LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SPECIES, TIER2_USES, TRAITS, levelForXp } from './data';
 import { GORGES_FOR_DORMOUSE, progressOf, stageOf } from './run';
 import { coachingFor } from './tutorial';
 import type {
@@ -14,18 +14,20 @@ export const CODEX_IDS: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
  * 1: up to v0.7.0. 2: v1.0.0 (youthDeaths, settings). 3: v1.1.0 (settings.classicScene).
  * 4: v1.6.0 (settings.sound, settings.music; both start on).
  * 5: v1.12.0 (five new species in unlocked, mastery, gp and wins; a found hidden species is playable).
+ * 6: v1.16.0 (tutorial.tourSeen: a save that has played a life skips the tour; settings.shareStats starts on).
+ * 7: v1.18.0 (the hawk in unlocked, mastery, gp and wins; a save whose Hawk codex entry is already full gets it).
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 7;
 
-const zeroes = () => ({ mouse: 0, deer: 0, wolf: 0, hare: 0, moose: 0, tiger: 0, mayfly: 0, dormouse: 0 });
+const zeroes = () => ({ mouse: 0, deer: 0, wolf: 0, hare: 0, moose: 0, tiger: 0, mayfly: 0, dormouse: 0, hawk: 0 });
 
 export function createAccount(): Account {
   return {
     version: SAVE_VERSION, xp: 0, level: 1, lives: 0,
-    unlocked: { mouse: true, deer: true, wolf: false, hare: false, moose: false, tiger: false, mayfly: false, dormouse: false },
+    unlocked: { mouse: true, deer: true, wolf: false, hare: false, moose: false, tiger: false, mayfly: false, dormouse: false, hawk: false },
     hiddenFound: { mayfly: false, dormouse: false },
     youthDeaths: 0,
-    settings: { actionList: false, classicScene: false, sound: true, music: true },
+    settings: { actionList: false, classicScene: false, sound: true, music: true, shareStats: true },
     codex: { mouse: 0, deer: 0, wolf: 0, hawk: 0, fox: 0 },
     mastery: zeroes(),
     gp: { ...zeroes(), mouse: SPECIES.mouse.startGp, deer: SPECIES.deer.startGp },
@@ -35,11 +37,11 @@ export function createAccount(): Account {
   };
 }
 
-export const TIP_IDS: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season', 'shortcut', 'nest'];
+export const TIP_IDS: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashcard', 'travel', 'hurt', 'season', 'shortcut', 'nest', 'feed'];
 
 export function createTutorial(): TutorialState {
   return {
-    introSeen: false, tipsOff: false, coached: false,
+    introSeen: false, tipsOff: false, coached: false, eventsSeen: {}, unlockHints: false, tourSeen: false,
     tipsSeen: Object.fromEntries(TIP_IDS.map((t) => [t, false])) as Record<TipId, boolean>,
   };
 }
@@ -94,6 +96,8 @@ export function normalizeAccount(raw: any): Account {
     ];
     for (const [id, ok] of early) if (ok && !unlocked[id]) { unlocked[id] = true; gp[id] = Math.max(gp[id], SPECIES[id].startGp); }
   }
+  // 1.18: the hawk opens when its codex entry is full, so a save that already filled it gets it straight away
+  if (num(raw.codex?.hawk, 0) >= 100 && !unlocked.hawk) { unlocked.hawk = true; gp.hawk = Math.max(gp.hawk, SPECIES.hawk.startGp); }
   return {
     version: SAVE_VERSION,
     xp, level: levelForXp(xp), lives,
@@ -111,8 +115,24 @@ export function normalizeAccount(raw: any): Account {
       tipsOff: typeof saved?.tipsOff === 'boolean' ? saved.tipsOff : t.tipsOff,
       coached: typeof saved?.coached === 'boolean' ? saved.coached : t.coached,
       tipsSeen: flags(t.tipsSeen, saved?.tipsSeen),
+      eventsSeen: seenEvents(saved?.eventsSeen),
+      unlockHints: saved?.unlockHints === true,
+      // a player who has already lived a life knows the Play screen; Settings can still show the tour
+      tourSeen: typeof saved?.tourSeen === 'boolean' ? saved.tourSeen : lives > 0,
     },
   };
+}
+
+const EVENT_IDS = new Set(EVENTS.map((e) => e.id));
+
+/** Keep only known event ids, each with a short string of text. */
+function seenEvents(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (EVENT_IDS.has(k) && typeof v === 'string') out[k] = v.slice(0, 400);
+  }
+  return out;
 }
 
 export function masteryLevel(xp: number): number {
@@ -223,6 +243,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   unlockNew('hare', acc.wins.mouse >= 1, 'Hare unlocked: a faster life in the open meadow.', 'You won a run as a mouse.');
   unlockNew('moose', acc.mastery.deer >= MASTERY_STEPS[2], 'Moose unlocked: the biggest browser in the forest.', 'You reached Deer mastery level 2.');
   unlockNew('tiger', acc.wins.wolf >= 1, 'Tiger unlocked: a hunter that lives alone.', 'You won a run as a wolf.');
+  unlockNew('hawk', acc.codex.hawk >= 100, 'Hawk unlocked: you have watched them long enough to fly.', 'You filled the Hawk entry in your codex.');
   // still counted, as a record of lives cut short
   if (end.type === 'death' && stageOf(run) === 'juvenile') acc.youthDeaths++;
   // the mayfly: a whole life, however it ends, without a single Rest turn
@@ -278,6 +299,7 @@ export function speciesUnlockStatus(a: Account, id: SpeciesId): string {
   if (id === 'hare') return `Win a run as a mouse (${a.wins.mouse}/1)`;
   if (id === 'moose') return `Reach Deer mastery level 2 (${Math.min(a.mastery.deer, MASTERY_STEPS[2])}/${MASTERY_STEPS[2]} mastery)`;
   if (id === 'tiger') return `Win a run as a wolf (${a.wins.wolf}/1)`;
+  if (id === 'hawk') return `Hawk familiarity ${a.codex.hawk}/100`;
   if (id === 'mayfly' || id === 'dormouse') return 'Hidden';
   return 'Locked';
 }

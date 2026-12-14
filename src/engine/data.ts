@@ -156,10 +156,22 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     spawn: { birch_edge: 3, deep_pines: 2, clover_field: 1, sheltered_glen: 1 },
     startGp: 2, unlockText: 'Hidden. Found by how you play.', starts: [0, 1], group: 'hidden',
   },
+  // ---- 1.18: the first species that flies ----
+  hawk: {
+    id: 'hawk', name: 'Hawk', emoji: '🦅', role: 'Hunter in the sky',
+    goal: 'Build a nest high in a tree or on a crag in spring or summer, and feed your chicks until they fledge.',
+    difficulty: 1.6,
+    baseStats: { mobility: 8, strength: 4, health: 4, stamina: 5, intelligence: 4, senses: 8 },
+    caps: { mobility: 10, strength: 6, health: 6, stamina: 7, intelligence: 6, senses: 10 },
+    maxAge: 30, adultAt: 5, elderAt: 24,
+    drain: { satiety: 6, energy: 4 }, turnsPerDay: 1,
+    spawn: { windy_ridge: 2, birch_edge: 2, deep_pines: 1, open_meadow: 1, sheltered_glen: 1 },
+    startGp: 3, unlockText: 'Fill the Hawk entry in your codex.', group: 'predator',
+  },
 };
 
 /** The species screen's order. */
-export const SPECIES_ORDER: SpeciesId[] = ['mouse', 'deer', 'hare', 'moose', 'wolf', 'tiger', 'mayfly', 'dormouse'];
+export const SPECIES_ORDER: SpeciesId[] = ['mouse', 'deer', 'hare', 'moose', 'wolf', 'tiger', 'hawk', 'mayfly', 'dormouse'];
 
 export const PREDATORS: Record<PredatorId, PredatorDef> = {
   hawk: { id: 'hawk', name: 'Hawk', senses: 6, mobility: 8, strength: 3, damage: 4 },
@@ -170,6 +182,9 @@ export const PREDATORS: Record<PredatorId, PredatorDef> = {
   rival_tiger: { id: 'rival_tiger', name: 'Rival tiger', senses: 7, mobility: 7, strength: 9, damage: 5 },
   swallow: { id: 'swallow', name: 'Swallow', senses: 6, mobility: 9, strength: 2, damage: 3 },
   trout: { id: 'trout', name: 'Trout', senses: 5, mobility: 6, strength: 3, damage: 3 },
+  // 1.18: what troubles a hawk. Neither roams the map: they come with their own events.
+  rival_hawk: { id: 'rival_hawk', name: 'Rival hawk', senses: 8, mobility: 8, strength: 5, damage: 3 },
+  crows: { id: 'crows', name: 'Crows', senses: 7, mobility: 6, strength: 4, damage: 2 },
 };
 
 export const TRAITS: Record<TraitId, { id: TraitId; name: string; stat: string; benefit: string; price: string; tier2: string; unit: string }> = {
@@ -302,6 +317,15 @@ export const EVENTS: EventDef[] = [
     maxCover: 3, text: 'Swallows are skimming low over {loc}, snapping up insects.' },
   { id: 'trout_rise', name: 'A Trout Rises', kind: 'threat', pred: 'trout', weight: 4, species: ['mayfly'], minAge: 2,
     biomes: ['river'], text: 'A trout rises under you at {loc}, mouth open.' },
+  // 1.18: a hawk is only in reach on the ground, over its kill, or in a fight in the air
+  { id: 'fox_hawk', name: 'Fox in the Grass', kind: 'threat', pred: 'fox', weight: 4, species: ['hawk'],
+    biomes: ['meadow', 'forest', 'river'],
+    text: 'You are down in the grass at {loc} when a fox breaks from cover, straight at you.' },
+  { id: 'rival_hawk', name: 'A Rival Hawk', kind: 'threat', pred: 'rival_hawk', weight: 3, species: ['hawk'], minAge: 4,
+    text: 'Another hawk drops out of the sun over {loc}, screaming. It wants your hunting ground.' },
+  { id: 'crows_mob', name: 'Crows Mobbing', kind: 'threat', pred: 'crows', weight: 2, species: ['hawk'],
+    biomes: ['meadow', 'forest', 'river'],
+    text: 'A gang of crows has found you at {loc}. They dive at you from every side, cawing.' },
   // Windfalls
   { id: 'seed_fall', name: 'Seed Fall', kind: 'windfall', weight: 3, species: ['mouse', 'dormouse'],
     biomes: ['meadow', 'forest'], seasons: [1, 2],
@@ -321,6 +345,9 @@ export const EVENTS: EventDef[] = [
   { id: 'hazelnuts', name: 'Hazelnuts', kind: 'windfall', weight: 3, species: ['dormouse'],
     biomes: ['forest'], seasons: [2],
     text: 'Hazelnuts are ripe and dropping all around {loc}.' },
+  { id: 'vole_boom', name: 'Voles Everywhere', kind: 'windfall', weight: 3, species: ['hawk'],
+    biomes: ['meadow', 'river'], seasons: [1, 2],
+    text: 'It is a good year for voles. They are running all over {loc}, out in the open.' },
   // Weather / hazards
   { id: 'cold_snap', name: 'Cold Snap', kind: 'weather', effect: 'cold', weight: 3, seasons: [2, 3],
     text: 'A hard cold sweeps across {loc}.' },
@@ -335,6 +362,9 @@ export const EVENTS: EventDef[] = [
   { id: 'hare_box', name: 'Boxing Hares', kind: 'social', effect: 'mate', weight: 3, species: ['hare'],
     seasons: [0, 1], minAge: 5,
     text: 'Hares are boxing in the grass at {loc}. It is the breeding season, and one of them is looking your way.' },
+  { id: 'sky_dance', name: 'A Sky Dance', kind: 'social', effect: 'mate', weight: 3, species: ['hawk'],
+    seasons: [0, 1], minAge: 5,
+    text: 'A hawk is wheeling and calling high over {loc}, then folding its wings and dropping. A sky dance: it is looking for a mate.' },
   { id: 'witness_hunt', name: 'A Distant Hunt', kind: 'sight', effect: 'witness', weight: 2.5, species: ['mouse', 'deer', 'hare', 'moose'],
     biomes: ['meadow', 'forest'],
     text: 'Far off across {loc} you watch a hunt play out.' },
@@ -351,6 +381,10 @@ export const EVENTS: EventDef[] = [
     seasons: [0, 1, 2], text: 'A patch of tender shoots grows at {loc}. You crop it on the spot.' },
   { id: 'find_vole', name: 'A Small Find', kind: 'windfall', effect: 'snack', weight: 2.5, species: ['wolf', 'tiger'],
     text: 'A vole bolts from under your paw at {loc}. You snap it up.' },
+  { id: 'find_beetle', name: 'A Small Find', kind: 'windfall', effect: 'snack', weight: 2.5, species: ['hawk'],
+    text: 'A fat beetle trundles across a bare stone at {loc}. You drop on it and swallow it.' },
+  { id: 'thermals', name: 'Rising Air', kind: 'quiet', effect: 'sun', weight: 3, species: ['hawk'], seasons: [0, 1],
+    text: 'Warm air is rising over {loc}. You could ride it all day without a wingbeat.' },
   { id: 'mist', name: 'Morning Mist', kind: 'weather', effect: 'mist', weight: 2.5, seasons: [0, 2],
     text: 'Mist rolls over {loc}. Harder to see, and harder to be seen.' },
   // Quiet

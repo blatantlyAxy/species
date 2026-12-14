@@ -42,7 +42,7 @@ const sw = find('open all species') ?? fail('test copy: no "open all species" on
 await click(sw);
 if (!document.body.textContent!.includes('Choose a species')) fail('test copy: the switch should go to the species screen');
 const picks = Array.from(document.querySelectorAll('.card.pick'));
-if (picks.length !== 8) fail(`test copy: ${picks.length} species open after the switch, want 8`);
+if (picks.length !== 9) fail(`test copy: ${picks.length} species open after the switch, want 9`);
 if (find('open all species')) fail('test copy: the switch should go away once everything is open');
 
 // back on the menu, Begin now goes to the species screen even though no life has been lived

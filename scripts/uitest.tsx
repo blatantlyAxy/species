@@ -7,6 +7,8 @@ g.HTMLElement = dom.window.HTMLElement; g.KeyboardEvent = dom.window.KeyboardEve
 g.IS_REACT_ACT_ENVIRONMENT = true;
 // Reduced motion is on for most of the run so cards dismiss instantly; one block below turns it off.
 g.__reduceMotion = true;
+// The first-play tour (1.16) would cover the Play screen of every fresh account, so it is off except in its own block.
+g.__MAYFLY_TOUR_OFF__ = true;
 dom.window.matchMedia = ((q: string) => ({
   matches: g.__reduceMotion === true && q.includes('reduced-motion'), media: q,
   addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
@@ -203,9 +205,15 @@ const exerciseMutations = async () => {
 
 await clickText('Send feedback');
 if (!document.body.textContent!.includes('Send feedback') || !document.querySelector('textarea')) throw new Error('feedback screen missing');
+// 1.14.4: Back and Send log sit in a bar at the top of the Feedback screen, and the main menu has Feedback at its top
+{
+  const bar = document.querySelector('[data-part="fbbar"]');
+  if (!bar || !bar.textContent!.includes('Back to the game') || !/Send log|No log yet/.test(bar.textContent!)) throw new Error('feedback top bar missing: ' + bar?.textContent);
+}
 await clickText('Bug');
 await clickText('Back to the game');
 if (!document.body.textContent!.includes('Live one life')) throw new Error('did not return to menu');
+if (!document.querySelector('.titlecard .feedbacktop')) throw new Error('the main menu should offer Feedback at its top');
 console.log('feedback ok');
 {
   const { CrashScreen, buildCrashReport } = await import('../src/ui/Support');
@@ -331,6 +339,10 @@ console.log('flash screens seen:', flashes);
 // flashcard: the result of each action is laid over the scene, the dock offers Continue, then it fades up into the Turn log
 {
   const live = liveActions;
+  // 2.0: Rest and Forage keep going from one tap, so a click can start a fast-forward instead of one turn. These
+  // checks are about single turns, so a fast-forward is played out (Enter skips, Enter again closes) and tried again.
+  const inFf = () => !!q1('.ffpause') || !!q1('.ffcard');
+  const endFf = async () => { for (let k = 0; k < 6 && inFf(); k++) { await key('Enter'); await wait(30); } };
 
   await clickText('Begin');
   await clickText('Field Mouse');
@@ -344,66 +356,82 @@ console.log('flash screens seen:', flashes);
     if (q1(`[data-panel="${panel}"]`)) throw new Error(`${panel} should live in a sheet, not on the Play screen`);
   }
   if (turnNo() !== 1) throw new Error('should start on turn 1');
-  await click(live()[0]);
-  const card = q1('.flashcard');
-  if (!card || card.getAttribute('data-panel') !== 'result') throw new Error('flashcard missing after an action');
-  if (!card.closest('[data-panel="environment"]') || card.closest('[data-panel="actions"]')) throw new Error('the card belongs over the scene, not in the actions');
-  if (!card.querySelector('.flashtitle')?.textContent || !card.querySelector('.resultline')?.textContent) throw new Error('the card needs a title and a result line');
-  if (!card.querySelector('.chips .chip')) throw new Error('the card needs its stat-change chips');
-  if (!Array.from(card.querySelectorAll('button')).some((b) => b.textContent === 'Details')) throw new Error('the card needs a Details link');
-  {
+  // 1.15: a calm turn has no card. Its result is a line in the feed under the scene, and the next turn is ready at once
+  let calm = false;
+  let card: HTMLElement | null = null;
+  for (let i = 0; i < 40 && !(calm && card); i++) {
+    if (has('Your legacy')) break;
+    if (q1('.flashcard')) { await click(q1('.flashcard')!); continue; }
+    const before = turnNo();
+    const lines = document.querySelectorAll('[data-panel="feed"] .feedline').length;
+    await click(live()[0]);
+    if (inFf()) { await endFf(); continue; }
+    const c = q1('.flashcard');
+    if (!c) {
+      if (turnNo() !== before + 1 && !has('Your legacy')) throw new Error('a calm turn should move on at once');
+      if (!q1('[data-panel="actions"] .dockcell')) throw new Error('after a calm turn the actions stay');
+      const feed = q1('[data-panel="feed"]');
+      if (!feed || !feed.closest('.playmain') || feed.closest('[data-panel="actions"]')) throw new Error('the feed sits under the scene');
+      const newest = Array.from(feed.querySelectorAll('.feedline')).pop()!;
+      if (!newest || (document.querySelectorAll('[data-panel="feed"] .feedline').length === lines && lines >= 3 && !newest.className.includes('age0')))
+        throw new Error('a calm turn should add a line to the feed');
+      if (!/T\d+/.test(feed.textContent!)) throw new Error('feed lines carry their turn');
+      if (feed.querySelectorAll('.feedline').length > 3) throw new Error('the feed shows three lines at most');
+      calm = true;
+    } else if (!card) card = c;
+  }
+  if (!calm) throw new Error('never saw a calm turn (test is random; re-run)');
+  console.log('feed ok');
+  if (card && q1('.flashcard') === card && !has('Your legacy')) {
+    if (card.getAttribute('data-panel') !== 'result') throw new Error('flashcard missing its panel');
+    if (!card.closest('[data-panel="environment"]') || card.closest('[data-panel="actions"]')) throw new Error('the card belongs over the scene, not in the actions');
+    if (!card.querySelector('.flashtitle')?.textContent || !card.querySelector('.resultline')?.textContent) throw new Error('the card needs a title and a result line');
+    if (!card.querySelector('.chips .chip')) throw new Error('the card needs its stat-change chips');
+    if (!Array.from(card.querySelectorAll('button')).some((b) => b.textContent === 'Details')) throw new Error('the card needs a Details link');
+    if (card.classList.contains('plain')) throw new Error('only a moment that needs you gets a card');
     const dock = q1('[data-panel="actions"]')!;
     const btns = Array.from(dock.querySelectorAll('button'));
-    if (dock.querySelector('.dockcell') || btns.length !== 1 || btns[0].textContent !== 'Continue to turn 2')
-      throw new Error('under the card the dock should offer only "Continue to turn 2": ' + dock.textContent);
-    // the dock holds only Continue, at its own height, so the room the actions took goes to the scene
+    if (dock.querySelector('.dockcell') || btns.length !== 1 || !/^Continue/.test(btns[0].textContent!))
+      throw new Error('under the card the dock should offer only Continue: ' + dock.textContent);
     if (dock.style.minHeight || dock.style.height) throw new Error('under the card the dock should shrink to its Continue button');
+    await wait(1400);
+    if (!q1('.flashcard')) throw new Error('a hurt, threat or ending card must wait for you');
+    const held = turnNo();
+    await key('Enter');
+    if (q1('.flashcard')) throw new Error('Enter should dismiss the card');
+    if (!has('Your legacy') && turnNo() !== held + 1) throw new Error('new turn should show once the card is gone');
   }
-  if (turnNo() !== 1) throw new Error('the top bar should hold the old turn while the card is up');
-  await key('Enter');
-  if (q1('.flashcard')) throw new Error('Enter should dismiss the card');
-  if (turnNo() !== 2) throw new Error('new turn should show once the card is gone');
-  if (!q1('[data-panel="actions"] .dockcell')) throw new Error('the actions should come back once the card is gone');
   {
     await openSheet('log');
     const log = q1('[data-sheet="log"] [data-panel="turn-log"]')!.textContent!;
-    const now = log.indexOf('Turn 2 begins');
-    const prev = log.indexOf('Turn 1:');
-    if (now < 0 || prev < 0 || now > prev) throw new Error('Turn log should list the newest turn first: ' + log.slice(0, 200));
+    if (!/Turn \d+ begins/.test(log) && !has('Your legacy')) throw new Error('Turn log should show the turn that began: ' + log.slice(0, 200));
+    if (!q1('[data-sheet="log"] [data-panel="field-guide"]')) throw new Error('the Turn log sheet holds the field guide');
+    if (!/Field guide: [1-9]\d* of \d+ events met/.test(q1('[data-panel="field-guide"]')!.textContent!)) throw new Error('the field guide counts the events met');
     await closeSheet('log');
   }
-  // Space and Esc dismiss a card as well, and so does the dock's Continue button
+  // the events met are kept on the account, with their text
+  {
+    const seen = savedAccount().tutorial?.eventsSeen ?? {};
+    if (!Object.keys(seen).length || Object.values(seen).some((t) => typeof t !== 'string' || !t)) throw new Error('events met should be saved with their text');
+  }
+  // Space, Esc and the dock's Continue button dismiss a card as well
   for (const how of [' ', 'Escape', 'button']) {
-    if (has('Your legacy')) break;
-    const before = turnNo();
-    await click(live()[0]);
-    if (!q1('.flashcard')) throw new Error('no card');
-    if (lifeOverCard()) { await click(q1('.flashcard')!); break; }
+    let c: HTMLElement | null = null;
+    let before = 0;
+    for (let i = 0; i < 60 && !c; i++) {
+      if (has('Your legacy')) break;
+      before = turnNo();
+      await click(live()[0]);
+      if (inFf()) { await endFf(); continue; }
+      c = q1('.flashcard');
+    }
+    if (!c || has('Your legacy')) break;
+    if (lifeOverCard()) { await click(c); break; }
     if (how === 'button') await clickText(`Continue to turn ${before + 1}`);
     else await key(how);
     if (q1('.flashcard') || turnNo() !== before + 1) throw new Error(`"${how === ' ' ? 'Space' : how}" should dismiss the card`);
   }
-
-  // a quiet card fades up by itself
-  let auto = false;
-  for (let i = 0; i < 40 && !auto; i++) {
-    if (has('Your legacy')) break;
-    await click(live()[0]);
-    const card = q1('.flashcard');
-    if (!card) throw new Error('no card');
-    if (card.classList.contains('plain')) {
-      await wait(1400);
-      if (q1('.flashcard')) throw new Error('quiet card should fade up by itself');
-      auto = true;
-    } else {
-      if (!card.textContent!.includes('Tap or press Enter')) throw new Error('held card needs a continue hint');
-      await wait(1400);
-      if (!q1('.flashcard')) throw new Error('a hurt, threat or ending card must wait for you');
-      await click(card);
-    }
-  }
-  if (!auto) throw new Error('never saw a quiet card (test is random; re-run)');
-  console.log('auto fade ok');
+  console.log('held cards ok');
 
   // a number key skips a card (and, after a calm turn, also picks that action), never more than one extra turn
   if (!has('Your legacy')) {
@@ -413,11 +441,14 @@ console.log('flash screens seen:', flashes);
       if (q1('.flashcard')) { await click(q1('.flashcard')!); continue; }
       before = turnNo();
       await click(live()[0]);
+      if (inFf()) { await endFf(); continue; }
       if (q1('.flashcard')) break;
     }
-    if (q1('.flashcard')) {
+    if (q1('.flashcard') && !inFf()) {
       await key('1');
       await wait(30);
+      // the picked action may keep going from one tap: that is a fast-forward, not a second turn behind the card
+      if (inFf()) { if (q1('.flashcard:not(.ffcard)')) throw new Error('the card should be gone'); await endFf(); before = turnNo() - 1; }
       // the card is gone and at most one more action was taken, whose own card (if any) still shows that turn
       if (!has('Your legacy') && turnNo() !== before + 1) throw new Error(`number key should skip the card and take at most one more turn: ${before} -> ${turnNo()}`);
       console.log('number key ok');
@@ -427,8 +458,8 @@ console.log('flash screens seen:', flashes);
 
   // with motion allowed the card fades up into the log before the buttons come back
   g.__reduceMotion = false;
-  if (!has('Your legacy')) {
-    await click(live()[0]);
+  for (let i = 0; i < 60 && !q1('.flashcard') && !has('Your legacy'); i++) await click(live()[0]);
+  if (!has('Your legacy') && q1('.flashcard') && !lifeOverCard()) {
     const card = q1('.flashcard')!;
     await click(card);
     if (!q1('.flashcard.leaving')) throw new Error('card should fade up when motion is allowed');
@@ -485,8 +516,11 @@ console.log('flash screens seen:', flashes);
   if (has('Food, Energy and Safety change as time passes')) throw new Error('Got it should clear the tip');
   if (savedAccount().tutorial?.tipsSeen?.first_turn !== true) throw new Error('seen flag not saved');
 
-  // the first card is held until you tap it, and explains itself
-  await click(liveActions()[0]);
+  // calm turns go in the feed with no card (1.15); the first card that does come is held until you tap it, and explains itself
+  // (2.0: a tap that keeps going ends on its own summary card, which is not that card; Enter goes on from it)
+  for (let i = 0; i < 60 && !q1('.flashcard:not(.ffcard)') && !has('Your legacy'); i++) {
+    if (q1('.ffcard')) await key('Enter'); else await click(liveActions()[0]);
+  }
   if (!q1('.flashcard') || !has('This is what just happened. Tap to go on.')) throw new Error('flashcard tip missing');
   await wait(1400);
   if (!q1('.flashcard')) throw new Error('the first card must wait for a tap');
@@ -530,6 +564,52 @@ console.log('flash screens seen:', flashes);
   await clickText('Begin');
   if (has('One life')) throw new Error('an experienced save must not see the intro');
   if (!has('Choose a species')) throw new Error('an experienced save keeps the species screen');
+  // 1.15: locked species keep their hints behind one reveal step (later a rewarded unlock); once shown they stay shown
+  if (q1('.hinttext')) throw new Error('unlock hints start hidden');
+  const reveal = q1('[data-action="unlock-hints"]');
+  if (!reveal) throw new Error('the species screen needs a Show unlock hints button while species are locked');
+  await click(reveal);
+  if (!document.querySelectorAll('.hinttext').length || !has('Win as a mouse') || q1('[data-action="unlock-hints"]')) throw new Error('Show unlock hints should show a hint on each locked species');
+  if (savedAccount().tutorial?.unlockHints !== true) throw new Error('revealed hints should be saved');
+
+  // 1.16: the first-play tour points at each area once, and Skip or Esc ends it for good
+  g.__MAYFLY_TOUR_OFF__ = false;
+  await remount({});
+  await clickText('Begin'); await clickText('Skip'); await intoTheWild();
+  await wait(50);
+  if (!q1('[data-panel="tour"]')) throw new Error('a first life should open the tour');
+  if (q1('[data-panel="tip"]')) throw new Error('no tip while the tour is open');
+  const tourCount = () => q1('[data-panel="tour"] .tourcount')!.textContent!;
+  if (!/^1 \/ \d+$/.test(tourCount()) || !has('This is Pip')) throw new Error('the tour should start on the scene and name the animal: ' + tourCount());
+  const total = Number(/\/ (\d+)/.exec(tourCount())![1]);
+  if (total < 8) throw new Error('the tour should cover the main areas, got ' + total);
+  await clickText('Next');
+  if (!tourCount().startsWith("2 /")) throw new Error('Next should move on');
+  await key('ArrowLeft');
+  if (!tourCount().startsWith("1 /")) throw new Error('the left arrow should go back');
+  await key('Enter');
+  if (!tourCount().startsWith("2 /")) throw new Error('Enter should go on, not act behind the tour');
+  if (savedAccount().tutorial?.tourSeen !== false) throw new Error('the tour is not seen until it ends');
+  await key('Escape');
+  if (q1('[data-panel="tour"]')) throw new Error('Esc should end the tour');
+  if (savedAccount().tutorial?.tourSeen !== true) throw new Error('ending the tour should save it as seen');
+  if (!q1('[data-panel="tip"]')) throw new Error('the first tip shows once the tour is over');
+  // all the way through with Next ends on Start playing
+  await remount({});
+  await clickText('Begin'); await clickText('Skip'); await intoTheWild();
+  await wait(50);
+  // the step count depends on what this turn shows (an event box, the log feed), so step until the last one
+  for (let i = 0; i < 15 && !has('Start playing'); i++) await clickText('Next');
+  if (!has('Start playing')) throw new Error('the last step should say Start playing');
+  await clickText('Start playing');
+  if (q1('[data-panel="tour"]') || savedAccount().tutorial?.tourSeen !== true) throw new Error('Start playing should end the tour');
+  // Settings can bring it back for the next visit to the Play screen
+  await clickLabel('Menu');
+  await clickText('Settings');
+  await clickText('Show the Play screen tour again');
+  if (savedAccount().tutorial?.tourSeen !== false || !has('The tour shows when you next play')) throw new Error('Settings should bring the tour back');
+  g.__MAYFLY_TOUR_OFF__ = true;
+  console.log('tour ok');
   console.log('tutorial flow ok');
 }
 
@@ -749,10 +829,10 @@ console.log('flash screens seen:', flashes);
     gp: { mouse: 6, deer: 5, wolf: 3 }, wins: { mouse: 1, deer: 1, wolf: 0 }, traitUses: { zigzag: 11, keen_nose: 2, thick_coat: 0 },
     tutorial: { introSeen: true, tipsOff: false, coached: true, tipsSeen: { first_turn: true } } }) });
   const up = savedAccount();
-  if (up.version !== 5 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
+  if (up.version !== 7 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
     || !up.unlocked.wolf || up.traitUses.zigzag !== 11 || up.tutorial.tipsSeen.first_turn !== true) throw new Error('v0.7.0 save did not migrate cleanly: ' + JSON.stringify(up));
   // 1.12: a mouse win already on the save opens the hare at once, with its Gene Points; Deer mastery 40 is short of the moose
-  if (!up.unlocked.hare || up.gp.hare !== 3 || up.unlocked.moose || up.unlocked.tiger || up.unlocked.mayfly) throw new Error('old save should open only the species it already earned: ' + JSON.stringify(up));
+  if (!up.unlocked.hare || up.gp.hare !== 3 || up.unlocked.moose || up.unlocked.tiger || up.unlocked.mayfly || up.unlocked.hawk) throw new Error('old save should open only the species it already earned: ' + JSON.stringify(up));
   console.log('v1.0 screens and saves ok');
 }
 // v1.1: pixel scene, Classic view switch, TierZoo credit
@@ -853,6 +933,8 @@ console.log('flash screens seen:', flashes);
   const mouse: Run = { ...startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
   // the same mouse with no hunters about, so its next turns stay calm (from 1.11.0 only a hunter at your place attacks)
   const calmMouse: Run = { ...mouse, world: { ...mouse.world, preds: [] } };
+  // the calm mouse with an empty belly: resting costs it Health, so the turn gets a card (1.15: only hurts, threats, young and the end do)
+  const starving: Run = { ...calmMouse, satiety: 0 };
   const resume = async (run: Run) => {
     await remount({ species_account_v1: JSON.stringify(played), species_run_v1: JSON.stringify(run) });
     await clickText('Continue your life');
@@ -991,20 +1073,15 @@ console.log('flash screens seen:', flashes);
     if (!sheetOpen(id) || q1('.flashcard') || turnNo() !== 1) throw new Error(`keys must do nothing while the ${id} sheet is open`);
     await key('Escape');
   }
-  // sheets always show the newest turn, so opening one takes the result card away first
+  // a calm rest is a feed line, not a card (1.15); sheets show the newest turn
   await resume(calmMouse);
   await click(actionBtn('Rest'));
-  if (!q1('.flashcard.plain')) throw new Error('resting on a calm turn should give a quiet card');
+  if (q1('.flashcard')) throw new Error('resting on a calm turn should not give a card');
+  if (!/Rest/.test(q1('[data-panel="feed"]')?.textContent ?? '')) throw new Error('resting on a calm turn should add a feed line');
   await openSheet('map');
-  if (q1('.flashcard') || turnNo() !== 2) throw new Error('opening a sheet should dismiss the card and show the new turn');
+  if (turnNo() !== 2) throw new Error('the sheet should show the new turn');
   await key('Escape');
   if (sheetOpen() || document.activeElement !== sheetOpener('map')) throw new Error('Esc should close the sheet and hand focus back to the map');
-  // Details on the card opens the log; the card goes away with it, so focus comes back to the Log button
-  await click(actionBtn('Rest'));
-  await press(Array.from(q1('.flashcard')!.querySelectorAll('button')).find((b) => b.textContent === 'Details')!);
-  if (!sheetOpen('log') || q1('.flashcard')) throw new Error('Details should open the log in place of the card');
-  await key('Escape');
-  if (document.activeElement !== q1('.logbtn')) throw new Error('closing the log opened from Details should hand focus to the Log button');
   console.log('sheets ok');
 
   // calm turn: hints sit behind ⓘ buttons and show in the line above the actions; a greyed-out action still says why
@@ -1023,7 +1100,7 @@ console.log('flash screens seen:', flashes);
     const forage = view.actions.find((a) => a.id === 'forage')!;
     const breed = view.actions.find((a) => a.id === 'breed')!;
     await click(info(rest.label));
-    if (info(rest.label).getAttribute('aria-pressed') !== 'true' || dockHint() !== `${rest.label}: ${rest.hint}`) throw new Error('ⓘ should show the hint above the actions: ' + dockHint());
+    if (info(rest.label).getAttribute('aria-pressed') !== 'true' || dockHint() !== `${rest.label}: ${rest.hint} ${rest.repeat!.hint}`) throw new Error('ⓘ should show the hint above the actions: ' + dockHint());
     await click(info(forage.label));
     if (info(rest.label).getAttribute('aria-pressed') !== 'false' || !dockHint().startsWith(`${forage.label}: ${forage.hint}`)) throw new Error('another ⓘ should swap the hint');
     await click(info(forage.label));
@@ -1052,56 +1129,66 @@ console.log('flash screens seen:', flashes);
   }
   console.log('action hints ok');
 
-  // 1.8: ⏩ rests (or eats) turn after turn until the meter is back to about 60, then one card says what happened
+  // 2.0: one tap of Rest keeps going turn after turn until Energy is back to about 60, then one card says what happened
   {
-    const tired: Run = { ...mouse, energy: 20, satiety: 90, safety: 90 };
+    // a start that plays at least two turns (a windfall or a threat on the first turn makes it an ordinary turn)
+    const energy = 15;
+    const rng = Array.from({ length: 40 }, (_, k) => mouse.rng + k).find((x) => actWhile({ ...mouse, rng: x, energy, satiety: 90, safety: 90 }, 'rest').steps.length >= 3) ?? mouse.rng;
+    const tired: Run = { ...mouse, rng, energy, satiety: 90, safety: 90 };
     const expect = actWhile(tired, 'rest');
     const n = expect.steps.length;
-    if (n < 1) throw new Error('a tired mouse should be able to rest a while');
+    if (n < 2) throw new Error('a tired mouse should rest for more than one turn from one tap: ' + expect.why);
     await resume(tired);
-    const ff = () => q1('[data-panel="actions"] button.ffbtn[aria-label="Rest a while"]') as HTMLButtonElement | null;
-    if (!ff()) throw new Error('Rest should have a ⏩ when Energy is low');
-    if (q1('[data-panel="actions"] button.ffbtn[aria-label="Forage a while"]')) throw new Error('no ⏩ on Forage when Food is already above 60');
+    if (q1('[data-panel="actions"] button.ffbtn')) throw new Error('there is no separate ⏩ button any more');
+    const rest = () => actionBtn('Rest') as HTMLButtonElement;
     // reduced motion: straight to the summary
-    await click(ff()!);
+    await click(rest());
     const card = () => q1('.flashcard.ffcard');
-    if (!card()) throw new Error('the shortcut should end on its summary card');
+    if (!card()) throw new Error('one tap of Rest should play on and end on its summary card');
     const cut = !['reached', 'limit', 'ended'].includes(expect.stop);
-    const title = cut ? `⚠ Interrupted after ${n} turn${n === 1 ? '' : 's'}` : `⏩ ${n} turn${n === 1 ? '' : 's'} passed`;
+    const title = cut ? `⚠ Interrupted after ${n} turns` : `⏩ ${n} turns passed`;
     if (!card()!.textContent!.includes(title)) throw new Error('the summary should count the turns: ' + card()!.textContent);
-    if (cut !== card()!.classList.contains('ffcut') || cut !== !!q1('.ffflash')) throw new Error('a cut-short shortcut should flash and say so loudly');
-    if (!card()!.textContent!.includes(`Energy 20 to ${Math.round(expect.run.energy)}`)) throw new Error('the summary should say how Energy changed: ' + card()!.textContent);
+    if (cut !== card()!.classList.contains('ffcut') || cut !== !!q1('.ffflash')) throw new Error('a cut-short repeat should flash and say so loudly');
+    if (!card()!.textContent!.includes(`Energy ${energy} to ${Math.round(expect.run.energy)}`)) throw new Error('the summary should say how Energy changed: ' + card()!.textContent);
     if (!card()!.textContent!.includes(expect.why.replace(/^Stopped early: /, ''))) throw new Error('the summary should say why it stopped: ' + expect.why);
-    if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.run.turnsTaken) throw new Error('the shortcut should save every turn it played');
+    if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.run.turnsTaken) throw new Error('the repeat should save every turn it played');
     await key('Enter');
     if (card() || turnNo() !== getView(expect.run).turn) throw new Error('Enter should close the summary on the new turn');
-    // with motion: a sun or moon crosses the sky and a badge counts the turns; Enter skips to the summary
+    // with motion: a sun or moon crosses the sky, a badge counts the turns, and Pause is on screen
     g.__reduceMotion = false;
     await resume(tired);
-    await click(ff()!);
+    await click(rest());
     if (!q1('.ffsky .fforb') || !q1('.ffsky .ffbit') || !q1('.ffbadge')!.textContent!.includes(`Turn 1 of ${n}`)) throw new Error('fast forward should show the sky sweep and a turn badge');
     if (turnNo() !== getView(tired).turn || card()) throw new Error('fast forward starts on the turn you were on, with no card yet');
-    if (!dockHint().includes('Rest a while')) throw new Error('the dock should say what is playing');
-    if (n > 1) {
-      await wait(1560);
-      if (!q1('.ffbadge')!.textContent!.includes(`Turn 2 of ${n}`) || turnNo() !== getView(tired).turn + 1) throw new Error('each turn should go by in turn');
-    }
+    if (!dockHint().includes('Resting')) throw new Error('the dock should say what is playing: ' + dockHint());
+    const pause = () => q1('[data-panel="actions"] .ffpause') as HTMLButtonElement | null;
+    if (!pause()) throw new Error('Pause should be on screen while it plays');
+    await wait(900);
+    if (!q1('.ffbadge')!.textContent!.includes(`Turn 2 of ${n}`) || turnNo() !== getView(tired).turn + 1) throw new Error('each turn should go by in turn');
     await key('Enter');
     if (!card() || q1('.ffsky')) throw new Error('Enter should skip to the summary');
     await key('Enter');
     if (card()) throw new Error('a second Enter closes the summary');
+    // Pause: the turn going by finishes, and the turns after it never happen
+    await resume(tired);
+    await click(rest());
+    await click(pause()!);
+    if (!card() || !card()!.textContent!.includes('⏸ Paused after 1 turn') || q1('.ffsky')) throw new Error('Pause should stop after the turn going by: ' + card()?.textContent);
+    if (JSON.parse(localStorage.getItem('species_run_v1')!).turnsTaken !== expect.steps[0].turnsTaken) throw new Error('a paused repeat keeps only the turns played');
+    await key('Enter');
+    if (card() || turnNo() !== getView(expect.steps[0]).turn || !actionBtn('Rest')) throw new Error('after a pause the next turn is ready to play');
     g.__reduceMotion = true;
   }
   console.log('fast forward ok');
 
   // Details on the card takes the card away and opens the Log on the turn that just began
-  await resume(mouse);
-  await click(actionBtn('Forage'));
+  await resume(starving);
+  await click(actionBtn('Rest'));
   {
     // the card's line has the words only; its chips carry the turn's sums, so the two never disagree
     const line = q1('.flashcard .resultline')!.textContent!;
-    if (/(Food|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums to the chips: ' + line);
-    if (!q1('.flashcard')!.textContent!.match(/Food [▲▼]/)) throw new Error('the card chips should still show the Food change');
+    if (/(Health|Food|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums to the chips: ' + line);
+    if (!q1('.flashcard')!.textContent!.match(/Health[^▲▼]*[▲▼]/)) throw new Error('the card chips should show the Health lost: ' + q1('.flashcard')!.textContent);
     const details = Array.from(q1('.flashcard')!.querySelectorAll('button')).find((b) => b.textContent === 'Details')!;
     await press(details);
     if (q1('.flashcard')) throw new Error('Details should dismiss the card');
@@ -1153,6 +1240,7 @@ console.log('flash screens seen:', flashes);
     // iOS keeps enlarged text after a turn to landscape unless the page opts out, and the buttons must grow with their text
     if (cascaded(document.documentElement, '-webkit-text-size-adjust') !== '100%') throw new Error('the page should stop iOS enlarging its text');
     // a held card hangs from the top of the stage, into the sky, so the picture and its Health and Hunger bars stay in view
+    await resume(starving);
     await click(actionBtn('Rest'));
     const card = q1('.scenestage > .flashcard')!;
     if (cascaded(card, 'top') !== '6px' || cascaded(card, 'bottom')) throw new Error(`the card should hang from the top of the stage, got top ${cascaded(card, 'top')} bottom ${cascaded(card, 'bottom')}`);
@@ -1212,6 +1300,79 @@ console.log('flash screens seen:', flashes);
       ];
       for (const [ua, want] of cases)
         if (isInAppBrowser(ua, 5) !== want) throw new Error(`isInAppBrowser should be ${want} for ${ua}`);
+    }
+    // 1.14.4: Back and Send log pinned to the top of the Feedback screen; the paging arrow fixed to the frame's edge
+    {
+      const fb = document.createElement('div');
+      fb.className = 'screen pad stack fbscreen';
+      const bar = document.createElement('div');
+      bar.className = 'stickytop';
+      fb.appendChild(bar);
+      const arrow = document.createElement('button');
+      arrow.className = 'btn scrollhelp';
+      document.body.append(fb, arrow);
+      if (cascaded(bar, 'position') !== 'sticky' || !['0', '0px'].includes(cascaded(bar, 'top')))
+        throw new Error(`the Feedback bar should stick to the top, got position ${cascaded(bar, 'position')} top ${cascaded(bar, 'top')}`);
+      if (cascaded(fb, 'overflow') === 'hidden') throw new Error('the Feedback screen hides its overflow, so its top bar cannot stick');
+      if (cascaded(arrow, 'position') !== 'fixed') throw new Error('the scroll arrow should be fixed to the frame, got ' + cascaded(arrow, 'position'));
+      fb.remove(); arrow.remove();
+    }
+    // 1.14.4: in a frame the game counts swipes that scrolled nothing, shows the arrow until a swipe has worked, and says so in the log line
+    {
+      const frame = await import('../src/ui/frame');
+      const { ScrollHelper } = await import('../src/ui/ScrollHelper');
+      if (frame.frameNote() !== 'Frame: own page') throw new Error('outside a frame the log should say own page, got ' + frame.frameNote());
+      document.documentElement.classList.add('framed');
+      const box = document.createElement('div');
+      box.id = 'root';
+      const real = document.getElementById('root')!;
+      real.id = 'root-real';
+      document.body.appendChild(box);
+      let top = 0;
+      Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 1500 });
+      Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 600 });
+      Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+      (box as any).scrollBy = ({ top: by }: { top: number }) => { top += by; };
+      frame.watchScrolling();
+      const holder = document.createElement('div');
+      document.body.appendChild(holder);
+      const r2 = createRoot(holder);
+      await act(async () => { r2.render(React.createElement(ScrollHelper)); });
+      const arrowBtn = () => holder.querySelector('[data-part="scrollhelp"]') as HTMLButtonElement | null;
+      if (!arrowBtn() || arrowBtn()!.getAttribute('aria-label') !== 'Scroll down') throw new Error('a long framed screen should show the down arrow');
+      await click(arrowBtn()!);
+      if (top !== 450 || frame.scrollWatch.helperUsed !== 1) throw new Error(`the arrow should page down by 3/4 of the box, got ${top}`);
+      // a scroll event the arrow caused is not a gesture, so the arrow stays
+      await act(async () => { box.dispatchEvent(new dom.window.Event('scroll')); });
+      if (frame.scrollWatch.gestureWorked || !arrowBtn()) throw new Error('the arrow\'s own scroll should not count as a working swipe');
+      top = 900;
+      await act(async () => { box.dispatchEvent(new dom.window.Event('scroll')); });
+      if (!arrowBtn() || arrowBtn()!.getAttribute('aria-label') !== 'Scroll up') throw new Error('at the bottom the arrow should point up');
+      // a swipe that moved nothing is counted and shows in the log line
+      top = 0;
+      const touch = (type: string, y: number) => {
+        const ev = new dom.window.Event(type) as any;
+        ev[type === 'touchend' ? 'changedTouches' : 'touches'] = [{ clientY: y }];
+        box.dispatchEvent(ev);
+      };
+      await act(async () => { await new Promise((r) => setTimeout(r, 950)); });
+      touch('touchstart', 500); touch('touchend', 300);
+      await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+      if (frame.scrollWatch.deadSwipes !== 1) throw new Error('a swipe that scrolled nothing should be counted, got ' + frame.scrollWatch.deadSwipes);
+      const note = frame.frameNote();
+      if (!note.includes('dead swipes 1') || !note.includes('box 600 of 1500') || !note.includes('arrow used 1')) throw new Error('frame note: ' + note);
+      // a real swipe hides the arrow, unless swipes have also failed (then it stays)
+      await act(async () => { box.dispatchEvent(new dom.window.Event('scroll')); });
+      if (!frame.scrollWatch.gestureWorked) throw new Error('a player scroll should count as a working gesture');
+      if (!arrowBtn()) throw new Error('after a dead swipe the arrow should stay even once a swipe works');
+      frame.scrollWatch.deadSwipes = 0;
+      await act(async () => { box.dispatchEvent(new dom.window.Event('scroll')); });
+      if (arrowBtn()) throw new Error('once swipes scroll the box the arrow should go');
+      await act(async () => { r2.unmount(); });
+      holder.remove(); box.remove();
+      real.id = 'root';
+      document.documentElement.classList.remove('framed');
+      Object.assign(frame.scrollWatch, { gestureWorked: false, deadSwipes: 0, deadWheels: 0, helperUsed: 0 });
     }
     css.remove();
   }

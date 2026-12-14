@@ -468,7 +468,16 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .stickybar { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: 1fr 2fr; gap: 8px; padding: 10px 0 6px; margin-top: 2px;
   margin-inline: -14px; padding-inline: 14px; padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
   background: linear-gradient(transparent, var(--panel) 12px); }
-}
+/* 1.14.4: the Feedback screen keeps Back and Send log pinned to the top of the view instead. */
+.screen.fbscreen { overflow: visible; overflow: clip; }
+.stickytop { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 14px 10px;
+  margin: -14px -14px 2px; background: var(--panel); border-bottom: 2px solid var(--bezel-hi); }
+.stickytop .stickystatus { grid-column: 1 / -1; }
+/* 1.14.4: in a frame, a small arrow on the right edge pages a long screen until a swipe has moved it (ScrollHelper.tsx).
+   Halfway down, where a browser's own bars are least likely to cover it. */
+.btn.scrollhelp { position: fixed; right: 6px; top: calc(50% - 20px); z-index: 20; width: 40px; height: 40px; min-height: 0;
+  padding: 0; border-radius: 50%; font-size: 15px; line-height: 1; display: grid; place-items: center; opacity: 0.92; }
+.titlecard .feedbacktop { position: absolute; top: 6px; left: 8px; }
 /* a greyed-out action that spans the row needs one line, not three */
 .playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled { padding-block: 5px; }
 .playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled .hint { -webkit-line-clamp: 1; }
@@ -600,14 +609,9 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .playshell .actions .dockcell.hasinfo > .btn { padding-right: 32px; }
 @media (max-width: 380px) { .playshell .actions.grid2 .btn { font-size: 12.5px; padding: 8px; } .playshell .actions .dockcell.hasinfo > .btn { padding-right: 30px; } }
 
-/* ---- the "a while" shortcut (1.8): a ⏩ beside the ⓘ, then turns going by in fast forward ---- */
-.ffbtn { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 28px; height: 28px; padding: 0;
-  border: 2px solid var(--bezel-hi); border-radius: 6px; background: #0f111a; color: var(--accent); font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
-.dockcell.hasinfo > .ffbtn { right: 32px; }
-.ffbtn:hover, .ffbtn:focus-visible { border-color: var(--accent); outline: none; }
-.playshell .actions .dockcell.hasrepeat > .btn { padding-right: 36px; }
-.playshell .actions .dockcell.hasrepeat.hasinfo > .btn { padding-right: 62px; }
-@media (max-width: 380px) { .playshell .actions .dockcell.hasrepeat.hasinfo > .btn { padding-right: 58px; } }
+/* ---- one tap keeps going (2.0; the "a while" shortcut since 1.8): turns go by in fast forward, with Pause ---- */
+.ffctl { display: flex; align-items: center; gap: 10px; }
+.ffctl .btn { flex: 1; }
 
 /* time going by: each turn the sun (or the moon) rises from behind the hills, climbs and sets, slowly, while the light
    warms at dawn and dusk; wind streaks past carrying snow, leaves, petals, seeds or dust */
@@ -794,3 +798,99 @@ h1.pxhead.logo .pixeltext { height: 34px; }
 .youngfamily > b { color: var(--good); }
 .younglist { margin: 0; padding-left: 16px; font-size: 12px; color: var(--dim); display: grid; gap: 2px; }
 @media (prefers-reduced-motion: reduce) { .youngpics .speciessprite.young { animation: none; } }
+
+/* ---- 1.15: the turn feed. Routine turns are lines here, newest at the bottom; cards are for choices ---- */
+.feed { display: grid; gap: 1px; padding: 4px 8px 3px; background: #0f111a; border-top: 2px solid #0c0e15;
+  font-size: 11.5px; line-height: 1.3; min-height: calc(3 * 1.3em + 10px); align-content: end; }
+.feedline { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: none;
+  padding: 1px 0; margin: 0; cursor: default; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+button.feedline { cursor: pointer; }
+button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.feedline.open { -webkit-line-clamp: 4; }
+.feedline.age0 { animation: feedin 0.3s ease-out both; }
+.feedline.age1 { opacity: 0.62; }
+.feedline.age2 { opacity: 0.38; }
+.feedturn { color: var(--dim); margin-right: 6px; }
+.feedline .newtag { font-size: 9px; }
+.feedline.event .feedtext { color: #c8ccdf; }
+.feedline.event b { color: var(--accent); }
+.feedline.tone-good .feedtext { color: var(--good); }
+.feedline.tone-warn .feedtext { color: var(--warn); }
+.feedline.tone-bad .feedtext { color: var(--bad); }
+.feeddelta { color: var(--dim); margin-left: 6px; white-space: nowrap; }
+@keyframes feedin { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: none; } }
+.sbnum { position: relative; }
+.sbbump { position: absolute; right: 0; bottom: 100%; font-size: 11px; font-weight: bold; text-shadow: 1px 1px 0 #0c0e15;
+  pointer-events: none; animation: sbbump 1.4s ease-out forwards; }
+.sbbump.up { color: var(--good); } .sbbump.down { color: var(--bad); }
+@keyframes sbbump { 0% { opacity: 0; transform: translateY(4px); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+.fieldguide { margin: 8px 12px 12px; font-size: 12px; line-height: 1.45; }
+.fieldguide summary { cursor: pointer; color: var(--accent); font-weight: bold; padding: 4px 0; }
+.fgrow { padding: 3px 0; border-bottom: 1px solid var(--bezel); }
+.fgrow b { color: var(--accent); }
+.hinttext { color: var(--warn); }
+@media (prefers-reduced-motion: reduce) { .feedline.age0, .sbbump { animation: none; } .sbbump { opacity: 1; } }
+/* ---------------- 1.16: smoother motion ---------------- */
+/* each screen eases in instead of snapping (the flash and reveal screens keep their own entrances) */
+.console > .screen:not(.flash):not(.reveal) { animation: screenin 0.22s ease-out backwards; }
+@keyframes screenin { 0% { opacity: 0; translate: 0 6px; } 100% { opacity: 1; translate: 0 0; } }
+/* the scene: the old picture fades (and slides, after travel) over the new one; see PixelScene */
+.pixelwrap > .pixelold { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; opacity: 0; pointer-events: none; }
+.ptag.foe { animation: tagin 0.3s ease-out 0.15s backwards; }
+@keyframes tagin { 0% { opacity: 0; translate: 0 4px; } 100% { opacity: 1; translate: 0 0; } }
+/* bars glide; a pale ghost of what was lost lingers, then drains (the change floating by the number is 1.15's .sbbump) */
+.sbtrack { position: relative; }
+.sbfill { position: relative; z-index: 1; transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sbghost { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255, 255, 255, 0.55); transition: width 0.55s ease-in 0.35s; }
+.sbfill.rise { animation: barglow 0.7s ease-out; }
+@keyframes barglow { 0% { filter: brightness(1.8); } 100% { filter: none; } }
+.scenestage:has(.ffsky) .sbghost { transition: width 1.1s ease-in-out; }
+.scenebar { position: relative; }
+.bar .fill { transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* the top bar: a new place name and turn number ease in; the goal counter bumps when it moves */
+.playbar .place { animation: placein 0.35s ease-out; }
+@keyframes placein { 0% { opacity: 0; translate: 6px 0; } 100% { opacity: 1; translate: 0 0; } }
+.turntick { display: inline-block; animation: turntick 0.25s ease-out; }
+@keyframes turntick { 0% { opacity: 0.2; translate: 0 -40%; } 100% { opacity: 1; translate: 0 0; } }
+.goalnow { display: contents; }
+.goalnow .gline { animation: goalbump 0.5s ease-out; }
+@keyframes goalbump { 0% { color: var(--accent); scale: 1.15; } 100% { scale: 1; } }
+.statusbtn { transition: background-color 0.3s, border-color 0.3s, color 0.3s; }
+/* a new event slides in under the scene */
+.scene > .eventbox { animation: eventin 0.3s ease-out; }
+@keyframes eventin { 0% { opacity: 0; translate: 0 -4px; } 100% { opacity: 1; translate: 0 0; } }
+/* the actions arrive one after another instead of all at once */
+.playshell .actions > * { animation: actin 0.22s ease-out backwards; }
+.playshell .actions > :nth-child(2) { animation-delay: 0.03s; }
+.playshell .actions > :nth-child(3) { animation-delay: 0.06s; }
+.playshell .actions > :nth-child(4) { animation-delay: 0.09s; }
+.playshell .actions > :nth-child(n+5) { animation-delay: 0.12s; }
+@keyframes actin { 0% { opacity: 0; translate: 0 6px; } 100% { opacity: 1; translate: 0 0; } }
+/* sheets slide up and fade in, and slide down as they close */
+.sheet { animation: sheetin2 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes sheetin2 { 0% { opacity: 0; translate: 0 14px; } 100% { opacity: 1; translate: 0 0; } }
+.sheet.leaving { animation: sheetout 0.14s ease-in both; pointer-events: none; }
+@keyframes sheetout { 0% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 14px; } }
+@media (prefers-reduced-motion: reduce) {
+  .console > .screen:not(.flash):not(.reveal), .ptag.foe, .sbfill.rise, .playbar .place, .turntick, .goalnow .gline,
+  .scene > .eventbox, .playshell .actions > *, .sheet, .sheet.leaving { animation: none; }
+  .sbfill, .sbghost, .bar .fill, .statusbtn { transition: none; }
+}
+
+/* ---------------- 1.16: the first-play tour ---------------- */
+.tour { position: fixed; inset: 0; z-index: 50; font-family: var(--mono); color: var(--ink); }
+.tourlight { position: fixed; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(6, 8, 14, 0.74), 0 0 0 3px var(--accent), 0 0 18px 4px rgba(255, 211, 78, 0.35);
+  transition: top 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), left 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none; animation: tourin 0.3s ease-out both; }
+.tourbubble { position: fixed; width: min(340px, calc(100vw - 16px)); padding: 12px 14px 10px; border: 3px solid var(--accent); border-radius: 10px;
+  background: var(--panel); box-shadow: 0 6px 0 #0c0e15, 0 10px 30px rgba(0, 0, 0, 0.5); animation: bubblein 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.tourcount { font-size: 11px; color: var(--dim); letter-spacing: 0.08em; }
+.tourtitle { margin: 2px 0 4px; font-size: 15px; color: var(--accent); }
+.tourtext { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
+.touracts { display: flex; align-items: center; gap: 8px; }
+.touracts .btn { padding: 7px 12px; font-size: 13px; }
+.tourspace { flex: 1; }
+.tourskip { font-size: 12px; }
+@keyframes tourin { 0% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes bubblein { 0% { opacity: 0; scale: 0.94; } 100% { opacity: 1; scale: 1; } }
+@media (prefers-reduced-motion: reduce) { .tourlight, .tourbubble { animation: none; transition: none; } }

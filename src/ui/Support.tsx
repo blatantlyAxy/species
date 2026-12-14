@@ -116,7 +116,8 @@ function downloadText(text: string, fileName: string): boolean {
 }
 
 /** The "Send a life's log" part of the feedback screen. Nothing leaves the device unless the player presses Send log. */
-function LogSender(p: { note: string; category: string }) {
+/** The log-sending state, shared by the Send log button in the Feedback screen's top bar and the log section below. */
+function useLogSender(p: { note: string; category: string }) {
   const [lives, setLives] = useState(() => loggedLives());
   const [pick, setPick] = useState(() => lives[0]?.id ?? '');
   const [status, setStatus] = useState<{ text: string; tone: 'good' | 'warn' } | null>(null);
@@ -171,12 +172,19 @@ function LogSender(p: { note: string; category: string }) {
     <div className="small" role="status" style={{ color: status.tone === 'good' ? 'var(--good)' : 'var(--warn)' }}>{status.text}</div>
   );
 
+  return { lives, setLives, life, pick, setPick, status, code, busy, mailHref, text, say, reset, send, shareInstead, statusLine };
+}
+
+type LogSenderState = ReturnType<typeof useLogSender>;
+
+function LogSender(p: { s: LogSenderState }) {
+  const { lives, setLives, life, setPick, code, busy, mailHref, text, say, reset, send, shareInstead, statusLine } = p.s;
   return (
     <div className="stack logsend" data-part="log">
       <div className="fbsub">Send a life's log</div>
       <p className="small dim">
         The game keeps a log of your last {LOG_LIVES} lives on this device: each turn's story (where you were, your meters,
-        what you faced and chose, what happened), the game version, your settings and your browser type, plus a sealed
+        what you faced and chose, what happened), the game version, your settings, your browser type and whether scrolling worked, plus a sealed
         record of the game's own workings and the buttons you tapped that only the developer can open. Nothing leaves this
         device unless you press a button below. Send log sends the life you pick, with your note above, to the game's server so the
         developer can read it. It is deleted after 90 days, and your network address is not stored with it.
@@ -224,8 +232,23 @@ export function Feedback(p: { context: string; onClose: () => void }) {
   const body = `[${cat}] ${text.trim()}\n\n--\nMayfly v${VERSION} (build ${BUILD_DATE}${STAGE_TAG})\n${p.context}`;
   const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(`${FEEDBACK_SUBJECT}${STAGE_TAG} [${cat}]`)}&body=${encodeURIComponent(body)}`;
   const empty = text.trim().length === 0;
+  const log = useLogSender({ note: text.trim(), category: cat });
   return (
-    <div className="screen pad stack">
+    <div className="screen pad stack fbscreen">
+      {/* 1.14.4: Back and Send log stay pinned to the top, in reach even where the screen cannot be scrolled */}
+      <div className="stickytop" data-part="fbbar">
+        <button className="btn center" onClick={p.onClose}>Back to the game</button>
+        <button className="btn primary center" onClick={log.send} disabled={log.busy || !log.life} aria-busy={log.busy}>
+          {log.busy ? 'Sending...' : log.life ? 'Send log' : 'No log yet'}
+        </button>
+        <div className="stickystatus">
+          {log.status ? log.statusLine : (
+            <span className="small dim">
+              {log.life ? "Send log sends your newest life's log with your note. What it holds is below." : 'Play a life and its log can be sent from here.'}
+            </span>
+          )}
+        </div>
+      </div>
       <PixelHeading text="Send feedback" />
       <p className="small dim">Tell us what you noticed. The version and where you are in the game are attached automatically.</p>
       <div className="row">
@@ -250,7 +273,7 @@ export function Feedback(p: { context: string; onClose: () => void }) {
         Copy feedback
       </button>
       {status && <div className="small" style={{ color: 'var(--good)' }}>{status}</div>}
-      <LogSender note={text.trim()} category={cat} />
+      <LogSender s={log} />
       <button className="btn center" onClick={p.onClose}>Back to the game</button>
     </div>
   );
