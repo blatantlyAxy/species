@@ -114,7 +114,7 @@ export function goalClock(run: RunState): { short: string; line: string } | unde
       const dist = atGlen ? 0 : pathStep(run.loc, GLEN).dist;
       const todo: string[] = [];
       if (!leader) todo.push('become the herd leader');
-      if (!atGlen) todo.push(`lead the herd to the Glen (${away(dist)})`);
+      if (!atGlen) todo.push(`${leader ? 'lead' : 'bring'} the herd to the Glen (${away(dist)})`);
       todo.push(leader && atGlen ? 'stay there with 6 or more of the herd' : 'keep 6 or more of the herd');
       const need = !leader ? `Rank ${run.rank}` : !atGlen ? `Glen ${dist} away` : `Herd ${run.herd}/8`;
       return winter
@@ -222,14 +222,14 @@ export function goalDetail(run: RunState): GoalDetail {
           if (run.energy < 15) blockers.push(tired(run.energy, 15));
           if (run.standing < need) {
             blockers.push(`The herd does not trust you enough yet to challenge for rank ${target}: rank progress ${run.standing.toFixed(1)} of ${need.toFixed(1)}. ` +
-              'It grows each grown turn you spend with 4 or more herd-mates, when you lead the herd toward the Glen, and when your warning saves the herd.');
+              'It grows each grown turn you spend with 4 or more herd-mates, when you follow or lead the herd toward the Glen, and when your warning saves the herd.');
           }
         }
         if (!blockers.length) {
           const a = Math.round((effStat(run, 'intelligence') + effStat(run, 'senses')) / 2) + Math.min(2, Math.floor(run.standing / 3));
           next = `Challenge for rank ${target}. It is a roll: your Wits and Senses (${a}) against the doe above you (${NPC_WIT[target] ?? 7}).`;
         }
-        if (!atGlen) notes.push(`On the way you can already move toward the Glen: ${run.rank <= 3 ? 'Lead' : 'Follow'} the herd, ${away(dist)}.`);
+        if (!atGlen) notes.push(`On the way you can already move toward the Glen: Follow the herd, ${away(dist)}. Only the leader can lead them.`);
       } else if (!atGlen) {
         if (run.energy < 8) blockers.push(tired(run.energy, 8, 'to move on'));
         if (!blockers.length) next = `Lead the herd toward the Glen, ${away(dist)}. Keep them fed and warn them of wolves so none are lost.`;

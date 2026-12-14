@@ -1399,7 +1399,8 @@ export function getActions(run: RunState): Action[] {
   }));
   if (run.species === 'deer') {
     const step = pathStep(run.loc, GLEN);
-    const leads = run.rank <= 3;
+    // 2.1.0: only the leader leads. Below rank 1 you follow, and the herd keeps its own pace (Akshay's call)
+    const leads = run.rank <= 1;
     if (step.next) {
       // 2.1.0: when you can see danger on the next step, the button flips to a warning and a way round (Adam's note)
       const round = leadRoute(run);
@@ -1412,11 +1413,11 @@ export function getActions(run: RunState): Action[] {
         disabled: tooTiredToMove ? 'Too tired' : undefined,
         targets: round ? [
           { id: step.next, label: `${leads ? 'Lead' : 'Follow'} on to ${LOCATIONS[step.next].name}`, note: `${round.foe} there` },
-          ...(round.alt ? [{ id: round.alt, label: `Lead them round by ${LOCATIONS[round.alt].name}`, note: `Safer${round.extra ? `, ${round.extra} step${round.extra === 1 ? '' : 's'} longer` : ''} · builds rank` }] : []),
+          ...(round.alt ? [{ id: round.alt, label: leads ? `Lead them round by ${LOCATIONS[round.alt].name}` : `Warn them and go round by ${LOCATIONS[round.alt].name}`, note: `Safer${round.extra ? `, ${round.extra} step${round.extra === 1 ? '' : 's'} longer` : ''} · builds rank` }] : []),
         ] : undefined,
-        menuNote: round ? `${round.foe} at ${LOCATIONS[step.next].name}, your next step to the Glen.${round.alt ? ` You can take the herd round by ${LOCATIONS[round.alt].name}.` : ' There is no safe way round from here.'}` : undefined,
+        menuNote: round ? `${round.foe} at ${LOCATIONS[step.next].name}, your next step to the Glen.${round.alt ? ` You can ${leads ? 'take the herd round' : 'warn them and go round'} by ${LOCATIONS[round.alt].name}.` : ' There is no safe way round from here.'}` : undefined,
       });
-    } else {
+    } else if (leads) {
       acts.push({ id: 'settle', label: 'Settle the herd', hint: run.herd >= 6 ? 'You are home' : 'Too few herd-mates', disabled: run.herd >= 6 ? undefined : 'Herd too small' });
     }
   }
@@ -1831,7 +1832,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
   return done('limit', `${steps.length} turns in a row. Tap again to keep going.`);
 }
 
-export const NPC_WIT: Record<number, number> = { 4: 3, 3: 4, 2: 5, 1: 7 };
+export const NPC_WIT: Record<number, number> = { 4: 3, 3: 4, 2: 5, 1: 6 };
 export function vieNeed(target: number): number {
   return Math.max(0, (5 - target) * 0.5);
 }
@@ -2186,8 +2187,9 @@ function perform(run: RunState, id: string, target?: string) {
         // 2.1.0: a target other than the next step is the way round danger, and leading the herd round it builds rank
         const round = !!target && target !== next && reachFrom(run.species, run.loc).includes(target);
         dest = round ? target : next;
-        if (id === 'lead' || round) { run.cohesion = true; run.standing += 0.5; }
-        if (round) say(run, 'You steer the herd round the danger. They follow your lead.');
+        // following with the herd earns a little trust too, so rising to leader is not only luck (2.1.0)
+        if (id === 'lead' || round) { run.cohesion = true; run.standing += 0.5; } else run.standing += 0.25;
+        if (round) say(run, id === 'lead' ? 'You steer the herd round the danger. They follow your lead.' : 'You warn the herd and turn aside. They follow you round the danger.');
       }
       if (!dest || !reachFrom(run.species, run.loc).includes(dest)) { say(run, 'There is no path that way.'); break; }
       if (run.nest && run.species === 'mouse') {
