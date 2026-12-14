@@ -9,15 +9,16 @@ import { VERSION } from './version';
 // Off unless all of these hold:
 // - GA_MEASUREMENT_ID below is a real "G-" id (empty: nothing loads, nothing is sent),
 // - this is the website, not the iPhone or Android app (the store listings say no data is collected),
-// - this is the live game or the test copy, not dev (test events carry stage "test" so they can be filtered out),
+// - on dev and test copies too, with stage "dev" or "test" on every event and debug mode on, so their plays show in
+//   GA4's DebugView and can be filtered out of the live numbers (stage is "live" on the real game),
 // - the player has not turned off "Count my plays anonymously" in Settings,
 // - the browser does not send Global Privacy Control or Do Not Track.
 //
 // Google Analytics keeps no cookies here (client_storage: none). A random id kept in this game's own save lets
 // returning plays on one device count as one player. Google signals and ad personalisation are off.
 
-/** The GA4 measurement id, "G-" and letters. Paste it here when the property exists. */
-export const GA_MEASUREMENT_ID = '';
+/** The GA4 measurement id of the Mayfly web stream (1.16). Empty would switch counting off everywhere. */
+export const GA_MEASUREMENT_ID = 'G-JT7MZKCQYH';
 
 const CLIENT_KEY = 'mayfly_stats_id';
 const VALID_ID = /^G-[A-Z0-9]{4,}$/;
@@ -32,7 +33,6 @@ let started = false;
 /** True when the game may count plays at all on this build, before the player's own switch. */
 export function statsAvailable(id: string = GA_MEASUREMENT_ID): boolean {
   if (!VALID_ID.test(id)) return false;
-  if (STAGE === 'dev') return false;
   if (isNativeApp()) return false;
   if (typeof navigator !== 'undefined') {
     const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
@@ -74,6 +74,7 @@ function start(): Gtag | null {
     page_referrer: '',
     app_version: VERSION,
     stage: STAGE || 'live',
+    ...(STAGE ? { debug_mode: true } : {}),
   });
   const s = document.createElement('script');
   s.async = true;
@@ -92,7 +93,7 @@ export function track(name: string, params: Params = {}, beacon = false): void {
   if (!shareStats || !statsAvailable()) return;
   try {
     const gtag = start();
-    gtag?.('event', name, { ...params, app_version: VERSION, stage: STAGE || 'live', ...(beacon ? { transport_type: 'beacon' } : {}) });
+    gtag?.('event', name, { ...params, app_version: VERSION, stage: STAGE || 'live', ...(STAGE ? { debug_mode: true } : {}), ...(beacon ? { transport_type: 'beacon' } : {}) });
   } catch { /* counting must never break the game */ }
 }
 
