@@ -339,6 +339,10 @@ console.log('flash screens seen:', flashes);
 // flashcard: the result of each action is laid over the scene, the dock offers Continue, then it fades up into the Turn log
 {
   const live = liveActions;
+  // 2.0: Rest and Forage keep going from one tap, so a click can start a fast-forward instead of one turn. These
+  // checks are about single turns, so a fast-forward is played out (Enter skips, Enter again closes) and tried again.
+  const inFf = () => !!q1('.ffpause') || !!q1('.ffcard');
+  const endFf = async () => { for (let k = 0; k < 6 && inFf(); k++) { await key('Enter'); await wait(30); } };
 
   await clickText('Begin');
   await clickText('Field Mouse');
@@ -361,6 +365,7 @@ console.log('flash screens seen:', flashes);
     const before = turnNo();
     const lines = document.querySelectorAll('[data-panel="feed"] .feedline').length;
     await click(live()[0]);
+    if (inFf()) { await endFf(); continue; }
     const c = q1('.flashcard');
     if (!c) {
       if (turnNo() !== before + 1 && !has('Your legacy')) throw new Error('a calm turn should move on at once');
@@ -417,6 +422,7 @@ console.log('flash screens seen:', flashes);
       if (has('Your legacy')) break;
       before = turnNo();
       await click(live()[0]);
+      if (inFf()) { await endFf(); continue; }
       c = q1('.flashcard');
     }
     if (!c || has('Your legacy')) break;
@@ -435,11 +441,14 @@ console.log('flash screens seen:', flashes);
       if (q1('.flashcard')) { await click(q1('.flashcard')!); continue; }
       before = turnNo();
       await click(live()[0]);
+      if (inFf()) { await endFf(); continue; }
       if (q1('.flashcard')) break;
     }
-    if (q1('.flashcard')) {
+    if (q1('.flashcard') && !inFf()) {
       await key('1');
       await wait(30);
+      // the picked action may keep going from one tap: that is a fast-forward, not a second turn behind the card
+      if (inFf()) { if (q1('.flashcard:not(.ffcard)')) throw new Error('the card should be gone'); await endFf(); before = turnNo() - 1; }
       // the card is gone and at most one more action was taken, whose own card (if any) still shows that turn
       if (!has('Your legacy') && turnNo() !== before + 1) throw new Error(`number key should skip the card and take at most one more turn: ${before} -> ${turnNo()}`);
       console.log('number key ok');
