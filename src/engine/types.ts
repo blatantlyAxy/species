@@ -260,7 +260,7 @@ export interface Perk {
   text: string;
 }
 
-export type TipId = 'first_turn' | 'meter_low' | 'predator' | 'flashcard' | 'travel' | 'hurt' | 'season' | 'shortcut' | 'nest';
+export type TipId = 'first_turn' | 'meter_low' | 'predator' | 'flashcard' | 'travel' | 'hurt' | 'season' | 'shortcut' | 'nest' | 'feed';
 
 /** Everything the tutorial remembers. Lives on the account, so it carries across lives and species. */
 export interface TutorialState {
@@ -268,6 +268,13 @@ export interface TutorialState {
   tipsOff: boolean;
   tipsSeen: Record<TipId, boolean>;
   coached: boolean;
+  /**
+   * Events met at least once, by event id, each with its text as it first read. The first time an event happens its
+   * whole text shows; after that it is one line, and the field guide keeps the text to reread. Since 1.15.
+   */
+  eventsSeen: Record<string, string>;
+  /** The unlock hints on the species screen are open. One step to reveal them all, meant to be a rewarded unlock later. Since 1.15. */
+  unlockHints: boolean;
 }
 
 export interface Settings {

@@ -350,66 +350,80 @@ console.log('flash screens seen:', flashes);
     if (q1(`[data-panel="${panel}"]`)) throw new Error(`${panel} should live in a sheet, not on the Play screen`);
   }
   if (turnNo() !== 1) throw new Error('should start on turn 1');
-  await click(live()[0]);
-  const card = q1('.flashcard');
-  if (!card || card.getAttribute('data-panel') !== 'result') throw new Error('flashcard missing after an action');
-  if (!card.closest('[data-panel="environment"]') || card.closest('[data-panel="actions"]')) throw new Error('the card belongs over the scene, not in the actions');
-  if (!card.querySelector('.flashtitle')?.textContent || !card.querySelector('.resultline')?.textContent) throw new Error('the card needs a title and a result line');
-  if (!card.querySelector('.chips .chip')) throw new Error('the card needs its stat-change chips');
-  if (!Array.from(card.querySelectorAll('button')).some((b) => b.textContent === 'Details')) throw new Error('the card needs a Details link');
-  {
+  // 1.15: a calm turn has no card. Its result is a line in the feed under the scene, and the next turn is ready at once
+  let calm = false;
+  let card: HTMLElement | null = null;
+  for (let i = 0; i < 40 && !(calm && card); i++) {
+    if (has('Your legacy')) break;
+    if (q1('.flashcard')) { await click(q1('.flashcard')!); continue; }
+    const before = turnNo();
+    const lines = document.querySelectorAll('[data-panel="feed"] .feedline').length;
+    await click(live()[0]);
+    const c = q1('.flashcard');
+    if (!c) {
+      if (turnNo() !== before + 1 && !has('Your legacy')) throw new Error('a calm turn should move on at once');
+      if (!q1('[data-panel="actions"] .dockcell')) throw new Error('after a calm turn the actions stay');
+      const feed = q1('[data-panel="feed"]');
+      if (!feed || !feed.closest('.playmain') || feed.closest('[data-panel="actions"]')) throw new Error('the feed sits under the scene');
+      const newest = Array.from(feed.querySelectorAll('.feedline')).pop()!;
+      if (!newest || (document.querySelectorAll('[data-panel="feed"] .feedline').length === lines && lines >= 3 && !newest.className.includes('age0')))
+        throw new Error('a calm turn should add a line to the feed');
+      if (!/T\d+/.test(feed.textContent!)) throw new Error('feed lines carry their turn');
+      if (feed.querySelectorAll('.feedline').length > 3) throw new Error('the feed shows three lines at most');
+      calm = true;
+    } else if (!card) card = c;
+  }
+  if (!calm) throw new Error('never saw a calm turn (test is random; re-run)');
+  console.log('feed ok');
+  if (card && q1('.flashcard') === card && !has('Your legacy')) {
+    if (card.getAttribute('data-panel') !== 'result') throw new Error('flashcard missing its panel');
+    if (!card.closest('[data-panel="environment"]') || card.closest('[data-panel="actions"]')) throw new Error('the card belongs over the scene, not in the actions');
+    if (!card.querySelector('.flashtitle')?.textContent || !card.querySelector('.resultline')?.textContent) throw new Error('the card needs a title and a result line');
+    if (!card.querySelector('.chips .chip')) throw new Error('the card needs its stat-change chips');
+    if (!Array.from(card.querySelectorAll('button')).some((b) => b.textContent === 'Details')) throw new Error('the card needs a Details link');
+    if (card.classList.contains('plain')) throw new Error('only a moment that needs you gets a card');
     const dock = q1('[data-panel="actions"]')!;
     const btns = Array.from(dock.querySelectorAll('button'));
-    if (dock.querySelector('.dockcell') || btns.length !== 1 || btns[0].textContent !== 'Continue to turn 2')
-      throw new Error('under the card the dock should offer only "Continue to turn 2": ' + dock.textContent);
-    // the dock holds only Continue, at its own height, so the room the actions took goes to the scene
+    if (dock.querySelector('.dockcell') || btns.length !== 1 || !/^Continue/.test(btns[0].textContent!))
+      throw new Error('under the card the dock should offer only Continue: ' + dock.textContent);
     if (dock.style.minHeight || dock.style.height) throw new Error('under the card the dock should shrink to its Continue button');
+    await wait(1400);
+    if (!q1('.flashcard')) throw new Error('a hurt, threat or ending card must wait for you');
+    const held = turnNo();
+    await key('Enter');
+    if (q1('.flashcard')) throw new Error('Enter should dismiss the card');
+    if (!has('Your legacy') && turnNo() !== held + 1) throw new Error('new turn should show once the card is gone');
   }
-  if (turnNo() !== 1) throw new Error('the top bar should hold the old turn while the card is up');
-  await key('Enter');
-  if (q1('.flashcard')) throw new Error('Enter should dismiss the card');
-  if (turnNo() !== 2) throw new Error('new turn should show once the card is gone');
-  if (!q1('[data-panel="actions"] .dockcell')) throw new Error('the actions should come back once the card is gone');
   {
     await openSheet('log');
     const log = q1('[data-sheet="log"] [data-panel="turn-log"]')!.textContent!;
-    const now = log.indexOf('Turn 2 begins');
-    const prev = log.indexOf('Turn 1:');
-    if (now < 0 || prev < 0 || now > prev) throw new Error('Turn log should list the newest turn first: ' + log.slice(0, 200));
+    if (!/Turn \d+ begins/.test(log) && !has('Your legacy')) throw new Error('Turn log should show the turn that began: ' + log.slice(0, 200));
+    if (!q1('[data-sheet="log"] [data-panel="field-guide"]')) throw new Error('the Turn log sheet holds the field guide');
+    if (!/Field guide: [1-9]\d* of \d+ events met/.test(q1('[data-panel="field-guide"]')!.textContent!)) throw new Error('the field guide counts the events met');
     await closeSheet('log');
   }
-  // Space and Esc dismiss a card as well, and so does the dock's Continue button
+  // the events met are kept on the account, with their text
+  {
+    const seen = savedAccount().tutorial?.eventsSeen ?? {};
+    if (!Object.keys(seen).length || Object.values(seen).some((t) => typeof t !== 'string' || !t)) throw new Error('events met should be saved with their text');
+  }
+  // Space, Esc and the dock's Continue button dismiss a card as well
   for (const how of [' ', 'Escape', 'button']) {
-    if (has('Your legacy')) break;
-    const before = turnNo();
-    await click(live()[0]);
-    if (!q1('.flashcard')) throw new Error('no card');
-    if (lifeOverCard()) { await click(q1('.flashcard')!); break; }
+    let c: HTMLElement | null = null;
+    let before = 0;
+    for (let i = 0; i < 60 && !c; i++) {
+      if (has('Your legacy')) break;
+      before = turnNo();
+      await click(live()[0]);
+      c = q1('.flashcard');
+    }
+    if (!c || has('Your legacy')) break;
+    if (lifeOverCard()) { await click(c); break; }
     if (how === 'button') await clickText(`Continue to turn ${before + 1}`);
     else await key(how);
     if (q1('.flashcard') || turnNo() !== before + 1) throw new Error(`"${how === ' ' ? 'Space' : how}" should dismiss the card`);
   }
-
-  // a quiet card fades up by itself
-  let auto = false;
-  for (let i = 0; i < 40 && !auto; i++) {
-    if (has('Your legacy')) break;
-    await click(live()[0]);
-    const card = q1('.flashcard');
-    if (!card) throw new Error('no card');
-    if (card.classList.contains('plain')) {
-      await wait(1400);
-      if (q1('.flashcard')) throw new Error('quiet card should fade up by itself');
-      auto = true;
-    } else {
-      if (!card.textContent!.includes('Tap or press Enter')) throw new Error('held card needs a continue hint');
-      await wait(1400);
-      if (!q1('.flashcard')) throw new Error('a hurt, threat or ending card must wait for you');
-      await click(card);
-    }
-  }
-  if (!auto) throw new Error('never saw a quiet card (test is random; re-run)');
-  console.log('auto fade ok');
+  console.log('held cards ok');
 
   // a number key skips a card (and, after a calm turn, also picks that action), never more than one extra turn
   if (!has('Your legacy')) {
@@ -433,8 +447,8 @@ console.log('flash screens seen:', flashes);
 
   // with motion allowed the card fades up into the log before the buttons come back
   g.__reduceMotion = false;
-  if (!has('Your legacy')) {
-    await click(live()[0]);
+  for (let i = 0; i < 60 && !q1('.flashcard') && !has('Your legacy'); i++) await click(live()[0]);
+  if (!has('Your legacy') && q1('.flashcard') && !lifeOverCard()) {
     const card = q1('.flashcard')!;
     await click(card);
     if (!q1('.flashcard.leaving')) throw new Error('card should fade up when motion is allowed');
@@ -491,8 +505,8 @@ console.log('flash screens seen:', flashes);
   if (has('Food, Energy and Safety change as time passes')) throw new Error('Got it should clear the tip');
   if (savedAccount().tutorial?.tipsSeen?.first_turn !== true) throw new Error('seen flag not saved');
 
-  // the first card is held until you tap it, and explains itself
-  await click(liveActions()[0]);
+  // calm turns go in the feed with no card (1.15); the first card that does come is held until you tap it, and explains itself
+  for (let i = 0; i < 60 && !q1('.flashcard') && !has('Your legacy'); i++) await click(liveActions()[0]);
   if (!q1('.flashcard') || !has('This is what just happened. Tap to go on.')) throw new Error('flashcard tip missing');
   await wait(1400);
   if (!q1('.flashcard')) throw new Error('the first card must wait for a tap');
@@ -536,6 +550,13 @@ console.log('flash screens seen:', flashes);
   await clickText('Begin');
   if (has('One life')) throw new Error('an experienced save must not see the intro');
   if (!has('Choose a species')) throw new Error('an experienced save keeps the species screen');
+  // 1.15: locked species keep their hints behind one reveal step (later a rewarded unlock); once shown they stay shown
+  if (q1('.hinttext')) throw new Error('unlock hints start hidden');
+  const reveal = q1('[data-action="unlock-hints"]');
+  if (!reveal) throw new Error('the species screen needs a Show unlock hints button while species are locked');
+  await click(reveal);
+  if (!document.querySelectorAll('.hinttext').length || !has('Win as a mouse') || q1('[data-action="unlock-hints"]')) throw new Error('Show unlock hints should show a hint on each locked species');
+  if (savedAccount().tutorial?.unlockHints !== true) throw new Error('revealed hints should be saved');
   console.log('tutorial flow ok');
 }
 
@@ -859,6 +880,8 @@ console.log('flash screens seen:', flashes);
   const mouse: Run = { ...startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
   // the same mouse with no hunters about, so its next turns stay calm (from 1.11.0 only a hunter at your place attacks)
   const calmMouse: Run = { ...mouse, world: { ...mouse.world, preds: [] } };
+  // the calm mouse with an empty belly: resting costs it Health, so the turn gets a card (1.15: only hurts, threats, young and the end do)
+  const starving: Run = { ...calmMouse, satiety: 0 };
   const resume = async (run: Run) => {
     await remount({ species_account_v1: JSON.stringify(played), species_run_v1: JSON.stringify(run) });
     await clickText('Continue your life');
@@ -997,20 +1020,15 @@ console.log('flash screens seen:', flashes);
     if (!sheetOpen(id) || q1('.flashcard') || turnNo() !== 1) throw new Error(`keys must do nothing while the ${id} sheet is open`);
     await key('Escape');
   }
-  // sheets always show the newest turn, so opening one takes the result card away first
+  // a calm rest is a feed line, not a card (1.15); sheets show the newest turn
   await resume(calmMouse);
   await click(actionBtn('Rest'));
-  if (!q1('.flashcard.plain')) throw new Error('resting on a calm turn should give a quiet card');
+  if (q1('.flashcard')) throw new Error('resting on a calm turn should not give a card');
+  if (!/Rest/.test(q1('[data-panel="feed"]')?.textContent ?? '')) throw new Error('resting on a calm turn should add a feed line');
   await openSheet('map');
-  if (q1('.flashcard') || turnNo() !== 2) throw new Error('opening a sheet should dismiss the card and show the new turn');
+  if (turnNo() !== 2) throw new Error('the sheet should show the new turn');
   await key('Escape');
   if (sheetOpen() || document.activeElement !== sheetOpener('map')) throw new Error('Esc should close the sheet and hand focus back to the map');
-  // Details on the card opens the log; the card goes away with it, so focus comes back to the Log button
-  await click(actionBtn('Rest'));
-  await press(Array.from(q1('.flashcard')!.querySelectorAll('button')).find((b) => b.textContent === 'Details')!);
-  if (!sheetOpen('log') || q1('.flashcard')) throw new Error('Details should open the log in place of the card');
-  await key('Escape');
-  if (document.activeElement !== q1('.logbtn')) throw new Error('closing the log opened from Details should hand focus to the Log button');
   console.log('sheets ok');
 
   // calm turn: hints sit behind ⓘ buttons and show in the line above the actions; a greyed-out action still says why
@@ -1101,13 +1119,13 @@ console.log('flash screens seen:', flashes);
   console.log('fast forward ok');
 
   // Details on the card takes the card away and opens the Log on the turn that just began
-  await resume(mouse);
-  await click(actionBtn('Forage'));
+  await resume(starving);
+  await click(actionBtn('Rest'));
   {
     // the card's line has the words only; its chips carry the turn's sums, so the two never disagree
     const line = q1('.flashcard .resultline')!.textContent!;
-    if (/(Food|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums to the chips: ' + line);
-    if (!q1('.flashcard')!.textContent!.match(/Food [▲▼]/)) throw new Error('the card chips should still show the Food change');
+    if (/(Health|Food|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums to the chips: ' + line);
+    if (!q1('.flashcard')!.textContent!.match(/Health[^▲▼]*[▲▼]/)) throw new Error('the card chips should show the Health lost: ' + q1('.flashcard')!.textContent);
     const details = Array.from(q1('.flashcard')!.querySelectorAll('button')).find((b) => b.textContent === 'Details')!;
     await press(details);
     if (q1('.flashcard')) throw new Error('Details should dismiss the card');
@@ -1159,6 +1177,7 @@ console.log('flash screens seen:', flashes);
     // iOS keeps enlarged text after a turn to landscape unless the page opts out, and the buttons must grow with their text
     if (cascaded(document.documentElement, '-webkit-text-size-adjust') !== '100%') throw new Error('the page should stop iOS enlarging its text');
     // a held card hangs from the top of the stage, into the sky, so the picture and its Health and Hunger bars stay in view
+    await resume(starving);
     await click(actionBtn('Rest'));
     const card = q1('.scenestage > .flashcard')!;
     if (cascaded(card, 'top') !== '6px' || cascaded(card, 'bottom')) throw new Error(`the card should hang from the top of the stage, got top ${cascaded(card, 'top')} bottom ${cascaded(card, 'bottom')}`);

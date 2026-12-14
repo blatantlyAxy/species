@@ -3,6 +3,7 @@ import { clearLogs, flushDetails, logLifeDone, logLifeStart, logShortcut, logTur
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
 import { ActionButtons, CornerMap, Dock, GoalPanel, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
+import { FieldGuide, TurnFeed, eventsMet, feedFor, pushFeed, type FeedEntry } from './Feed';
 import { YoungFamily, YoungMoment } from './Young';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
 import { skyTop } from './pixel/art';
@@ -22,7 +23,7 @@ import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  actWhile, exhaustionLoss, foodState, meterAlerts, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  actWhile, exhaustionLoss, foodState, meterAlerts, needsPlayer, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, MeterAlert, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -219,6 +220,8 @@ export function App() {
         ? <Intro onDone={() => { setIntroReplay(false); setScreen('settings'); }} lastLabel="Done" />
         : <Intro onDone={finishIntro} lastLabel="Begin my first life" />)}
       {screen === 'select' && <Select account={account} onPick={choose} onBack={() => setScreen('menu')}
+        // one step opens every hint; free for now, and the place a rewarded unlock would go (2.0)
+        onRevealHints={() => setTutorial((t) => ({ ...t, unlockHints: true }))}
         onOpenAll={TEST_OPEN_ALL ? () => setAccount((a) => openAllSpecies(a)) : undefined} />}
       {screen === 'prep' && (
         <Prep account={account} species={species} invest={invest} setInvest={setInvest}
@@ -235,6 +238,10 @@ export function App() {
       {screen === 'play' && run && (
         <Play account={account} run={run} onRun={setRun} onFinish={finish} onMenu={() => setScreen('menu')}
           onTipSeen={(id) => setTutorial((t) => (t.tipsSeen[id] ? t : { ...t, tipsSeen: { ...t.tipsSeen, [id]: true } }))}
+          onEventsSeen={(met) => setTutorial((t) => {
+            const fresh = Object.entries(met).filter(([id]) => !t.eventsSeen[id]);
+            return fresh.length ? { ...t, eventsSeen: { ...t.eventsSeen, ...Object.fromEntries(fresh) } } : t;
+          })}
           onHideTips={() => setTutorial((t) => ({ ...t, tipsOff: true }))} onGuide={openGuide} />
       )}
       {screen === 'hidden' && report?.hiddenSpecies?.length ? (
@@ -419,8 +426,23 @@ function SettingsScreen(p: {
 
 // ---------------- species select ----------------
 
-function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: () => void; onOpenAll?: () => void }) {
+/**
+ * How to unlock each species, said plainly (1.15). Shown once the player opens the hints on the species screen.
+ * A Reddit player could not work out how to find the hidden ones.
+ */
+const UNLOCK_HINT: Partial<Record<SpeciesId, string>> = {
+  wolf: 'Watching a hunt, hearing wolves howl and escaping a pack all fill the Wolf entry. A deer that wins unlocks it at once.',
+  hare: `Win as a mouse: ${SPECIES.mouse.goal}`,
+  moose: 'Every turn a deer lives adds Deer mastery, and a deer win adds 15 more.',
+  tiger: `Win as a wolf: ${SPECIES.wolf.goal}`,
+  mayfly: 'A mayfly never sleeps. Live one whole life, as any species, without resting once.',
+  dormouse: 'A dormouse eats far past full. In one life, keep eating when you are already full, three times.',
+};
+
+function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: () => void; onOpenAll?: () => void; onRevealHints: () => void }) {
   const a = p.account;
+  const hints = a.tutorial.unlockHints;
+  const anyLocked = SPECIES_ORDER.some((id) => !a.unlocked[id]);
   // how far along each lock is, for its meter (0 to 100)
   const lockMeter = (id: SpeciesId): { text: string; pct: number } | null => {
     switch (id) {
@@ -467,11 +489,15 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
                     <div className="small dim">Mastery {masteryLevel(a.mastery[id])} &middot; {a.wins[id]} wins</div>
                   </>
                 ) : hidden ? (
-                  <div className="small dim">A hidden species. Live a life in an unusual way to find it.</div>
+                  <div className="small dim">
+                    A hidden species. Live a life in an unusual way to find it.
+                    {hints && UNLOCK_HINT[id] && <div className="hinttext">Hint: {UNLOCK_HINT[id]}</div>}
+                  </div>
                 ) : (
                   <div className="small dim">
                     {d.unlockText}{lock ? ` (${lock.text})` : ''}
                     {lock && <div className="meter"><div style={{ width: `${lock.pct}%` }} /></div>}
+                    {hints && UNLOCK_HINT[id] && <div className="hinttext">Hint: {UNLOCK_HINT[id]}</div>}
                   </div>
                 )}
               </div>
@@ -479,6 +505,9 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
           })}
         </div>
       ))}
+      {anyLocked && !hints && (
+        <button className="btn center" data-action="unlock-hints" onClick={p.onRevealHints}>Show unlock hints</button>
+      )}
       {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !a.unlocked[id]) && (
         <button className="btn center testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
       )}
@@ -979,7 +1008,7 @@ function EnvironmentPanel(p: {
         <SceneBars view={view} />
         {p.result}
       </div>
-      {ev && (
+      {ev && needsPlayer(ev) && (
         <div className={`eventbox ${ev.kind}`}>
           {rep?.newEvent === ev.name && <span className="newtag">NEW THIS TURN</span>}
           <b>{ev.name}.</b> {ev.text}
@@ -1102,13 +1131,14 @@ function resultLine(r: TurnReport, ended: RunState['ended'], tone: ReturnType<ty
     const verdict = r.threat.outcome === 'safe' ? 'you came through unharmed' : r.threat.outcome === 'hurt' ? 'you were hurt' : 'you did not survive';
     return `${r.threat.name}: ${verdict}.`;
   }
-  if (tone === 'warn') return r.arrival[0] ?? '';
+  // the line that cost Health, not the routine 'Time passes' line ahead of it (1.15)
+  if (tone === 'warn') return r.arrival.find((l) => /Health/.test(l)) ?? r.arrival.find((l) => !/^Time passes:/.test(l)) ?? r.arrival[0] ?? '';
   return r.resolve[0] !== undefined ? cardLine(r.resolve[0]) : r.arrival[0] ?? '';
 }
 
 /**
  * The result of the action you just took, laid over the scene as a short card: what happened in one line and
- * what it did to your meters. The whole report is in the Log. A quiet card fades by itself.
+ * what it did to your meters. The whole report is in the Log. From 1.15 only a moment that needs you gets one.
  */
 function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismiss: () => void; onDetails: () => void }) {
   const rep = p.run.report!;
@@ -1190,6 +1220,9 @@ function FastForwardSky(p: { turn: number; biome: string; season: string }) {
 interface FastForward { from: RunState; res: WhileResult; label: string; i: number; done: boolean }
 
 const FF_STEP_MS = 1500; // each skipped turn is one slow rise and set of the sun or moon
+const FF_SUMMARY_MS = 1800; // a shortcut that got there shows its summary this long, then goes on (1.15)
+/** Under this many lives, a shortcut stops once at each event never met before. */
+const NEW_PLAYER_LIVES = 3;
 
 /** "Energy 18 to 61, Food 70 to 52": the meters the shortcut moved, the one it was filling first. */
 function ffChanges(ff: FastForward): string {
@@ -1232,9 +1265,10 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
       <div className="resultline">{ffChanges(ff)}</div>
       {!cut && <div className="ffwhy">{ff.res.why}</div>}
       <div className="cardfoot">
-        <span className="cardhint small dim">Tap or press Enter to continue</span>
+        <span className="cardhint small dim">{cut ? 'Tap or press Enter to continue' : null}</span>
         <button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); p.onDetails(); }}>Details</button>
       </div>
+      {!cut && <div className="cardtimer" style={{ animationDuration: `${FF_SUMMARY_MS}ms` }} />}
     </div>
   );
 }
@@ -1259,8 +1293,11 @@ const SHEET_TITLE: Record<SheetId, string> = { status: 'Status', log: 'Turn log'
 function Play(p: {
   account: Account; run: RunState; onRun: (r: RunState) => void; onFinish: () => void; onMenu: () => void;
   onTipSeen: (id: TipId) => void; onHideTips: () => void; onGuide: () => void;
+  /** Events met this turn (or in a shortcut), with their text, for the field guide and the short repeat lines. */
+  onEventsSeen: (met: Record<string, string>) => void;
 }) {
   const { run } = p;
+  const eventsSeen = p.account.tutorial.eventsSeen;
   const view = useMemo(() => getView(run), [run]);
   const [picking, setPicking] = useState<Action | null>(null);
   const rep = run.report;
@@ -1285,6 +1322,12 @@ function Play(p: {
   // how the shortcut's last turn sounds (the meal, a hurt, a death), played as its summary card lands
   const ffEnd = useRef<ReturnType<typeof turnSounds>['now']>([]);
 
+  // the turn feed (1.15): a line for each routine turn, under the scene. Starts from the turn you came back to.
+  const [feed, setFeed] = useState<FeedEntry[]>(() => feedFor(run, (id) => !!eventsSeen[id]));
+  const { onEventsSeen } = p;
+  // the event you were born into, or came back to, goes in the field guide
+  useEffect(() => { if (run.event && !eventsSeen[run.event.id]) onEventsSeen({ [run.event.id]: run.event.text }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const cardPending = !ff && !!rep && rep.turn > 0 && acked < run.turnsTaken;
   const shown = ff ? (ff.i < 0 ? ff.from : ff.res.steps[ff.i]) : cardPending && held ? held : run;
   const shownView = useMemo(() => getView(shown), [shown]);
@@ -1302,14 +1345,20 @@ function Play(p: {
     setPicking(null);
     setSheet(null);
     setAbout(null);
-    setHeld(run);
     const after = act(run, id, target);
-    logTurn(p.account, run, after, id, target);
+    // a card only for a moment that needs you (1.15): a threat's outcome, a hurt, a birth, the end. A routine turn
+    // is a line in the feed, the bars move, and the next action is ready at once.
+    const card = !!after.report && isNotable(after.report, after.ended);
+    setHeld(card ? run : null);
+    if (!card) setAcked(after.turnsTaken);
+    logTurn(p.account, run, after, id, target, card ? 'Shown: card' : 'Shown: log line');
+    setFeed((f) => pushFeed(f, feedFor(after, (e) => !!eventsSeen[e])));
+    onEventsSeen(eventsMet([after]));
     const sounds = turnSounds(run, after);
     playSequence(sounds.now);
     nextSounds.current = sounds.next;
     p.onRun(after);
-  }, [run, p, activeTip, onTipSeen]);
+  }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen]);
 
   /** Rest, forage, graze or hunt turn after turn. Every turn is played and saved at once; the screen then plays them back. */
   const startWhile = useCallback((a: Action) => {
@@ -1319,9 +1368,20 @@ function Play(p: {
     setSheet(null);
     setAbout(null);
     setHeld(null);
-    const res = actWhile(run, a.id);
+    // a new player's shortcut also stops, once, at an event they have never met, so its text can be read
+    const res = actWhile(run, a.id, p.account.lives < NEW_PLAYER_LIVES ? (e) => !!eventsSeen[e] : undefined);
     if (!res.steps.length) return;
     logShortcut(p.account, run, a.id, a.repeat.label, res);
+    setFeed((f) => {
+      const known = { ...eventsSeen };
+      let out = f;
+      for (const st of res.steps) {
+        out = pushFeed(out, feedFor(st, (e) => !!known[e]));
+        if (st.event) known[st.event.id] = st.event.text;
+      }
+      return out;
+    });
+    onEventsSeen(eventsMet(res.steps));
     const instant = prefersReducedMotion();
     setFf({ from: run, res, label: a.repeat.label, i: instant ? res.steps.length - 1 : -1, done: instant });
     // what the last turn brought (a predator's cry, a windfall) sounds once the summary has gone
@@ -1329,7 +1389,7 @@ function Play(p: {
     ffEnd.current = lastSounds.now;
     nextSounds.current = lastSounds.next;
     p.onRun(res.run);
-  }, [run, p, activeTip, onTipSeen]);
+  }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen]);
 
   const skipFf = useCallback(() => setFf((f) => (f && !f.done ? { ...f, i: f.res.steps.length - 1, done: true } : f)), []);
 
@@ -1361,6 +1421,15 @@ function Play(p: {
     }), FF_STEP_MS);
     return () => clearTimeout(t);
   }, [ff]);
+
+  // a shortcut that simply got there leaves its summary up for a moment, then goes on by itself (1.15);
+  // one that was cut short waits for you, because something needs you
+  const ffAuto = !!ff?.done && !ffCutShort(ff);
+  useEffect(() => {
+    if (!ffAuto || sheet) return;
+    const t = setTimeout(() => dismissFf(), FF_SUMMARY_MS);
+    return () => clearTimeout(t);
+  }, [ffAuto, sheet, dismissFf]);
 
   const choose = useCallback((a: Action) => {
     if (a.disabled) return;
@@ -1537,6 +1606,7 @@ function Play(p: {
             : cardPending && (
               <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
             )} />
+        <TurnFeed entries={feed.filter((e) => e.step <= shown.turnsTaken)} />
         {activeTip && (
           <TipStrip text={tipText(activeTip, tipCtx)} onGotIt={() => onTipSeen(activeTip)} onHide={p.onHideTips} onGuide={p.onGuide} />
         )}
@@ -1546,7 +1616,7 @@ function Play(p: {
         {sheet && (
           <Sheet key={sheet} title={SHEET_TITLE[sheet]} panel={sheet} opener={openerRef.current} onClose={() => setSheet(null)}>
             {sheet === 'status' && <MetersPanel view={shownView} species={run.species} onGoal={() => toggleSheet('goal')} />}
-            {sheet === 'log' && <TurnLogPanel run={shown} />}
+            {sheet === 'log' && <><TurnLogPanel run={shown} /><FieldGuide seen={eventsSeen} /></>}
             {sheet === 'goal' && <GoalPanel run={shown} />}
             {sheet === 'map' && (
               <SurroundingsPanel view={shownView} emoji={SPECIES[run.species].emoji} canTravel={canTravel}

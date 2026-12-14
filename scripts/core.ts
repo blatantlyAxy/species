@@ -6,6 +6,7 @@ import {
   CAUGHT_PENALTY, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
+import { EVENTS, needsPlayer } from '../src/engine';
 
 const fail = (m: string): never => { throw new Error(m); };
 const eq = (a: unknown, b: unknown, m: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`${m}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
@@ -443,9 +444,10 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     if (CAUGHT_PENALTY <= 0) fail('being caught should cost something');
   }
 
-  // the shortcut: ordinary turns, played until the meter is back to about 60 or anything happens; a threat is never answered
+  // the shortcut: ordinary turns, played until the meter is back to about 60 or something needs you; a threat is never answered
   {
     const stops = new Set<string>();
+    let throughRoutine = 0;
     for (let seed = 1; seed <= 200; seed++) {
       for (const [id, start] of [['rest', { energy: 15, satiety: 90 }], ['forage', { satiety: 25, energy: 90 }]] as const) {
         const r0 = { ...life(seed % 3 ? 'mouse' : 'deer', seed), safety: 90, ...start };
@@ -458,7 +460,9 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
           if (s.turnsTaken !== r0.turnsTaken + i + 1) fail('one turn per step');
           if (s.report?.actionId !== id) fail(`every step is a ${id}: ${s.report?.actionId}`);
           if (s.report?.threat) fail('the shortcut never answers a threat');
-          if (i < res.steps.length - 1 && s.event && s.event.kind !== 'quiet') fail('it stops on the first event');
+          // 1.15: routine events play through; only one that needs you stops it
+          if (i < res.steps.length - 1 && needsPlayer(s.event, id)) fail('it stops on the first event that needs you');
+          if (i < res.steps.length - 1 && s.event && s.event.kind !== 'quiet') throughRoutine++;
         });
         const meter = id === 'rest' ? 'energy' : 'satiety';
         if (res.stop === 'reached' && res.run[meter] < WHILE_TARGET) fail('reached means back to the target');
@@ -471,6 +475,30 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
       }
     }
     for (const s of ['reached', 'threat', 'event']) if (!stops.has(s)) fail(`the shortcut should sometimes stop with ${s}`);
+    if (throughRoutine < 20) fail(`routine events should play through the shortcut (${throughRoutine} did)`);
+    // 1.15: what needs you, and what does not
+    const ev = (id: string) => { const d = EVENTS.find((e) => e.id === id)!; return { id: d.id, name: d.name, kind: d.kind, pred: d.pred, text: d.text }; };
+    for (const id of ['hawk_shadow', 'mate_call', 'carcass']) if (!needsPlayer(ev(id), 'rest') || !needsPlayer(ev(id), 'forage')) fail(`${id} needs you`);
+    for (const id of ['scent', 'mist', 'rain_storm', 'cold_snap', 'find_seeds', 'quiet_day', 'distant_howl', 'witness_hunt', 'fresh_tracks']) {
+      if (needsPlayer(ev(id), 'rest')) fail(`${id} is routine`);
+    }
+    if (!needsPlayer(ev('berries'), 'rest') || needsPlayer(ev('berries'), 'forage')) fail('a windfall stops a rest, not a forage that eats it');
+    // a new player's shortcut stops once at an event never met, and never at one already met
+    {
+      let news = 0;
+      for (let seed = 1; seed <= 80; seed++) {
+        const r0 = { ...life('mouse', seed), safety: 90, energy: 15, satiety: 90 };
+        const res = actWhile(r0, 'rest', () => false);
+        if (res.stop === 'new') {
+          news++;
+          if (!res.why.includes(res.run.event!.name)) fail('a new-event stop names the event');
+        }
+        const known = actWhile(r0, 'rest', () => true);
+        if (known.stop === 'new') fail('nothing is new when every event is known');
+        if (known.steps.length < res.steps.length) fail('knowing the events never cuts a shortcut shorter');
+      }
+      if (!news) fail('a shortcut should sometimes stop at a new event');
+    }
     // no ⏩ when one turn would do, or when another meter is already low or the action itself would push it into a warning
     for (let seed = 1; seed <= 60; seed++) {
       for (const e of [20, 35, 45, 55]) {
