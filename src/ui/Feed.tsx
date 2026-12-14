@@ -87,7 +87,7 @@ export function feedFor(after: RunState, seen: (id: string) => boolean): FeedEnt
     });
   });
   const ev = after.event;
-  if (ev && !needsPlayer(ev)) {
+  if (ev && ev.kind !== 'quiet' && !needsPlayer(ev)) { // a quiet turn adds nothing to read
     const isNew = !seen(ev.id);
     out.push({
       key: k(99), step, turn: nextTurn, kind: 'event',
