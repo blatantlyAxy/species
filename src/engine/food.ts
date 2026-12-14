@@ -100,7 +100,12 @@ export const FOODS: FoodDef[] = [
     note: 'Winter fare.', sprite: 'twigs', biomes: ['forest', 'highlands'], seasons: [3], repeat: true },
   // ---- hare ----
   { id: 'graze_dusk', species: ['hare'], label: 'Graze at dusk', short: 'Grazing', kind: 'staple', cls: 'grass', food: 22, energy: 4, exposure: 'normal',
-    note: 'Fewer hawks at dusk, more foxes.', sprite: 'grass', biomes: ['meadow', 'river'], notIn: ['snow'], repeat: true, stock: true },
+    note: 'Fewer hawks at dusk, more foxes.', sprite: 'grass', biomes: ['meadow', 'river', 'highlands'], notIn: ['snow'], repeat: true, stock: true },
+  // 2.1.0: a hare in the woods outside winter, or on snowy grass, had only scraps and droppings (his test note)
+  { id: 'leaves_h', species: ['hare'], label: 'Leaves and shoots', act: 'Nibble leaves and shoots', short: 'Shoots', kind: 'safe', cls: 'browse', food: 16, energy: 3, exposure: 'low',
+    note: 'Less food, but the trees hide you.', sprite: 'clover', biomes: ['forest'], seasons: [0, 1, 2], repeat: true, stock: true },
+  { id: 'dig_snow_h', species: ['hare'], label: 'Dig for grass under the snow', short: 'Digging', kind: 'special', cls: 'grass', food: 14, energy: 7, exposure: 'normal',
+    note: 'Hard work, but the grass is under there.', sprite: 'grass', biomes: ['meadow', 'river'], weathers: ['snow'], repeat: true },
   { id: 'clover_h', species: ['hare'], label: 'Clover and herbs', act: 'Nibble clover and herbs', short: 'Clover', kind: 'rich', cls: 'grass', food: 30, energy: 4, exposure: 'high',
     note: 'Hawks see you out there.', sprite: 'clover', biomes: ['meadow'], seasons: [0, 1], big: true, repeat: true, stock: true },
   { id: 'reeat', species: ['hare'], label: 'Eat your droppings', short: 'Droppings', kind: 'poor', cls: 'browse', food: 10, energy: 1, exposure: 'low',

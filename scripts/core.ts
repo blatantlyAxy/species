@@ -1267,6 +1267,19 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     }
     for (const sp of ['mouse', 'hare', 'wolf', 'hawk', 'tiger', 'moose', 'dormouse'] as const) if (!fired.has(sp)) fail(`${sp}: some goal stage pops up during a one-tap run`);
   }
+  // his test note: a hare had only scraps and droppings; now it has a food of its own at every place, season and in snow
+  {
+    const acc = openAllSpecies(createAccount());
+    const base = startRun(acc, 'hare', {}, [], rollBirth('hare', 3), 3).run;
+    for (const loc of ['open_meadow', 'clover_field', 'birch_edge', 'deep_pines', 'shallow_ford', 'reed_bank', 'windy_ridge', 'sheltered_glen']) {
+      for (const season of [0, 1, 2, 3]) for (const snow of season === 3 ? [false, true] : [false]) {
+        const r = { ...base, loc, age: 8, startOffset: season * 6 - 8 + 48, satiety: 60, energy: 60, event: null,
+          ...(snow ? { weather: { kind: 'snow', turns: 3 } } : {}) } as RunState;
+        const own = foodMenu(r).filter((o) => !o.disabled && !['pick_at', 'reeat'].includes(o.id));
+        if (!own.length) fail(`a hare at ${loc} in season ${season}${snow ? ' in snow' : ''} has a food of its own (got ${foodMenu(r).map((o) => o.label).join(', ')})`);
+      }
+    }
+  }
   // his call: only the leader leads or settles the herd; below rank 1 you follow, and following builds a little trust
   {
     const acc = openAllSpecies(createAccount());
@@ -1286,7 +1299,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (!f.ended && f.standing < 0.25 - 1e-9) fail(`following the herd builds rank progress (got ${f.standing})`);
     if (NPC_WIT[1] !== 6) fail('the lead doe has wits 6');
   }
-  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, scraps only where food is scarce, food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments, only the leader leads and settles, following builds rank progress');
+  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, scraps only where food is scarce, food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments, only the leader leads and settles, following builds rank progress, a hare always has a food of its own');
 }
 function life0(sp: 'mouse'): RunState {
   const a = createAccount();

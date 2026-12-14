@@ -18,10 +18,10 @@ WOLF  (300 lives)
   killers: {"You starved.":1}
 
 HARE  (300 lives)
-  win 47%  death 8%  old age 44%
-  first-life win rate (fresh account): 47%
-  avg turns 26.9  avg xp 181
-  killers: {"hawk":8,"You collapsed from exhaustion.":4,"wolf":2,"fox":2,"You froze on the ridge.":4,"You succumbed to sickness.":1,"You froze.":3,"You starved.":1}
+  win 51%  death 6%  old age 43%
+  first-life win rate (fresh account): 48%
+  avg turns 26.9  avg xp 187
+  killers: {"hawk":6,"You collapsed from exhaustion.":4,"wolf":2,"fox":2,"You froze.":2,"You succumbed to sickness.":1,"You froze on the ridge.":1,"You starved.":1}
 
 MOOSE  (300 lives)
   win 40%  death 16%  old age 43%
