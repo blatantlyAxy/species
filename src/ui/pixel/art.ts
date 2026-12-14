@@ -26,7 +26,7 @@ export const PAL: Record<string, string> = {
 };
 
 export type SpriteId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox' | 'nest' | 'mayfly' | 'dormouse'
-  | 'hare' | 'moose' | 'tiger' | 'swallow' | 'trout';
+  | 'hare' | 'moose' | 'tiger' | 'swallow' | 'trout' | 'crow';
 
 /** All sprites face right. Foes are mirrored when drawn. */
 export const SPRITES: Record<SpriteId, string[]> = {
@@ -212,6 +212,24 @@ export const SPRITES: Record<SpriteId, string[]> = {
     '..kOk.....kOk...',
     '..kkk.....kkk...',
   ],
+  crow: [
+    '................',
+    '................',
+    '................',
+    '..kk.......kk...',
+    '..kDk.....kDk...',
+    '...kDk...kDk....',
+    '....kDkkkDkkkk..',
+    '....kDDDDDkwkkk.',
+    '...kDDDDDDDkkD..',
+    '..kDDkkDDDk.....',
+    '.kkk...kDk......',
+    '.......k.k......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
   swallow: [
     '................',
     '................',
@@ -344,7 +362,9 @@ const LOOKS: Record<Biome, Look[]> = {
 };
 
 /** A flying foe is drawn high in the sky instead of standing on the ground. */
-export const isFlying = (foe: SpriteId): boolean => foe === 'hawk' || foe === 'swallow';
+export const isFlying = (foe: SpriteId): boolean => foe === 'hawk' || foe === 'swallow' || foe === 'crow';
+/** How high a flying player animal hangs above its shadow (1.18: the hawk). */
+export const PLAYER_LIFT = 12;
 /** Top edge of the foe sprite, before the idle bob. Sprites are 32 px tall at scale 2. */
 export const foeTop = (foe: SpriteId): number => (isFlying(foe) ? GROUND_Y - 50 : GROUND_Y - SPRITE_PX);
 
@@ -559,9 +579,9 @@ function drawPicture(spec: SceneSpec): Frame {
     c.sprite(spec.player, mx, my + ((i + bob) % 2), 1, i % 2 === 1);
   }
   if (spec.nest) c.sprite('nest', PLAYER_X + 30, GROUND_Y - 16, 1);
-  // the player, two scene pixels per sprite pixel
+  // the player, two scene pixels per sprite pixel; a flyer hangs in the air over its shadow
   c.rect(PLAYER_X + 4, GROUND_Y - 1, 24, 2, shadow);
-  c.sprite(spec.player, PLAYER_X, GROUND_Y - SPRITE_PX - bob, 2);
+  c.sprite(spec.player, PLAYER_X, GROUND_Y - SPRITE_PX - bob - (isFlying(spec.player) ? PLAYER_LIFT : 0), 2);
   if (spec.foe) {
     const flying = isFlying(spec.foe);
     const rival = spec.foe === spec.player;

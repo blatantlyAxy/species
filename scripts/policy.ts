@@ -12,6 +12,7 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
     if (run.species === 'deer') return has('warn') ? { id: 'warn' } : { id: acts[0].id };
     if (run.species === 'hare' || run.species === 'dormouse' || run.species === 'mayfly') return has('hide') ? { id: 'hide' } : { id: acts[0].id };
     if (run.species === 'moose') return has('swim') ? { id: 'swim' } : has('fight') ? { id: 'fight' } : { id: acts[0].id };
+    if (run.species === 'hawk') return has('bolt') ? { id: 'bolt' } : has('fight') && run.hp > 4 ? { id: 'fight' } : { id: acts[0].id };
     return has('fight') && run.hp > 6 ? { id: 'fight' } : { id: 'submit' };
   }
   if (view.energy < 25 && has('rest')) return { id: 'rest' };
@@ -63,6 +64,22 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
     if (has('lay')) return { id: 'lay' };
     if (has('swarm')) return { id: 'swarm' };
     if (view.biome !== 'river') return travelTo((id) => id === 'shallow_ford' || id === 'reed_bank') ?? { id: 'rest' };
+    return { id: 'rest' };
+  }
+  if (run.species === 'hawk') {
+    const feed = () => (has('stoop') ? { id: 'stoop' } : has('hunt_small') ? { id: 'hunt_small' } : null);
+    if (run.nest) {
+      if (run.nest.loc !== run.loc) return travelTo((id) => id === run.nest!.loc) ?? { id: 'rest' };
+      if (view.satiety < 25) return feed() ?? { id: 'rest' };
+      if (has('nurse')) return { id: 'nurse' };
+    }
+    if (has('breed')) return { id: 'breed' };
+    if (view.satiety < 55) return feed() ?? travelTo((id) => id === 'open_meadow' || id === 'windy_ridge') ?? { id: 'rest' };
+    const spring = view.seasonName === 'Spring' || view.seasonName === 'Summer';
+    if (spring && run.age >= 6 && view.biome !== 'forest' && view.biome !== 'highlands') {
+      return travelTo((id) => id === 'deep_pines' || id === 'windy_ridge' || id === 'birch_edge') ?? { id: 'rest' };
+    }
+    if (view.satiety < 80) return feed() ?? { id: 'rest' };
     return { id: 'rest' };
   }
   if (run.species === 'dormouse') {

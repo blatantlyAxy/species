@@ -40,7 +40,7 @@ export function initWorld(rand: () => number, birth: BirthRoll, species: Species
   } else if (birth.neighbours === 'predator') {
     if (species === 'mouse' || species === 'hare') preds.push({ id: rand() < 0.5 ? 'hawk' : 'fox', loc: here });
     else if (species === 'deer' || species === 'moose' || species === 'tiger') preds.push({ id: 'wolf', loc: here });
-    else if (species === 'dormouse') preds.push({ id: 'fox', loc: here });
+    else if (species === 'dormouse' || species === 'hawk') preds.push({ id: 'fox', loc: here });
   }
   return { food, mouse, deer, preds };
 }
@@ -54,6 +54,8 @@ export function threatsAt(world: World, loc: string, species: SpeciesId): Predat
   const ids = predsAt(world, loc).map((p) => p.id);
   if (species === 'mouse' || species === 'hare') return ids.filter((i) => i === 'hawk' || i === 'fox' || i === 'wolf');
   if (species === 'dormouse') return ids.filter((i) => i === 'hawk' || i === 'fox');
+  // a hawk on the ground meets the fox; the other hawks and crows come as events (1.18)
+  if (species === 'hawk') return ids.filter((i) => i === 'fox');
   if (species === 'deer' || species === 'moose' || species === 'tiger') return ids.filter((i) => i === 'wolf');
   return [];
 }

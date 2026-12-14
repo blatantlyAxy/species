@@ -731,14 +731,14 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   const E = await import('../src/engine/run');
   const { SPECIES_ORDER } = await import('../src/engine/data');
   const M = await import('../src/engine/meta');
-  eq(SPECIES_ORDER.length, 8, 'eight species');
+  eq(SPECIES_ORDER.length, 9, 'nine species (the hawk since 1.18)');
   for (const sp of SPECIES_ORDER) {
     const d = SPECIES[sp];
     if (!(d.adultAt < d.elderAt && d.elderAt < d.maxAge)) fail(`${sp}: life stages out of order`);
     if (!d.group) fail(`${sp}: no group`);
   }
   eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'regular').length, 4, 'four wild animals');
-  eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'predator').length, 2, 'two predators');
+  eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'predator').length, 3, 'three predators');
   eq(SPECIES_ORDER.filter((s) => SPECIES[s].group === 'hidden').length, 2, 'two hidden species');
   const fresh = createAccount();
   eq(SPECIES_ORDER.filter((s) => fresh.unlocked[s]), ['mouse', 'deer'], 'only mouse and deer open at the start');
@@ -885,6 +885,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     switch (r.species) {
       case 'mouse': return r.litters >= 2 ? null : r.nest ? 'nurse' : 'breed';
       case 'hare': return r.litters >= 1 ? null : r.nest ? 'nurse' : 'breed';
+      case 'hawk': return r.litters >= 1 ? null : r.nest ? 'nurse' : 'breed';
       case 'tiger': return (r.territory ?? []).length ? 'mate' : 'mark';
       case 'moose': return 'rut';
       case 'mayfly': return r.mated ? 'lay' : 'swarm';
@@ -965,4 +966,108 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (born !== (t.young?.length ?? 0) || born !== t.litters) fail('each mating records one litter of cubs');
   }
   console.log(`1.14.0 checks ok: Goal sheet agrees with the actions (${checked} turns), young on the card and the end screen, saves`);
+}
+
+// ---- 1.18.0: the hawk, the first animal that flies ----
+{
+  const E = await import('../src/engine/run');
+  const M = await import('../src/engine/meta');
+  const { goalDetail } = await import('../src/engine/goal');
+  const { threatsAt } = await import('../src/engine/world');
+  const hawk = (seed: number, over: Partial<RunState> = {}): RunState => {
+    const a = createAccount(); a.unlocked.hawk = true;
+    const r = startRun(a, 'hawk', {}, [], rollBirth('hawk', seed), seed).run;
+    return { ...r, event: null, world: { ...r.world, preds: [] }, satiety: 90, energy: 90, ...over } as RunState;
+  };
+  const { seasonAt } = await import('../src/engine/world');
+  const springAge = (r: RunState) => { for (let k = 6; k < 60; k++) if (seasonAt(r.startOffset, k) === 0) return k; return 6; };
+  // flight: one move reaches every place within two paths, and costs less than walking next door
+  {
+    const r = hawk(1, { loc: 'open_meadow' });
+    const t = getActions(r).find((a) => a.id === 'travel')!;
+    if (t.label !== 'Fly') fail('a hawk flies');
+    const far = (t.targets ?? []).map((x) => x.id).filter((id) => !LOCATIONS.open_meadow.adj.includes(id));
+    if (!far.length) fail('a hawk reaches places two paths away');
+    const went = act(r, 'travel', far[0]);
+    if (went.loc !== far[0]) fail('a hawk lands two paths away in one move');
+    const mouseT = getActions({ ...r, species: 'mouse' } as RunState).find((a) => a.id === 'travel')!;
+    if ((mouseT.targets ?? []).some((x) => far.includes(x.id))) fail('a mouse still walks next door only');
+    if (!getView(r).map.nodes.some((n) => n.id === far[0] && n.adjacent)) fail('the map lets a hawk tap a place two paths away');
+  }
+  // soaring: no ground hunter can reach it, it sees everything, and the next dive is better aimed
+  {
+    const r = act(hawk(2, { loc: 'open_meadow' }), 'soar');
+    if (!r.aloft || !r.trackBonus) fail('soaring keeps the hawk aloft and aims its next dive');
+    if (r.event?.kind !== 'threat' && getView(r).safety < 95) fail('a soaring hawk is safe from the ground');
+    for (let seed = 1; seed <= 60; seed++) {
+      const fox = { ...hawk(seed, { loc: 'open_meadow', age: 10 }) };
+      const up = act({ ...fox, world: { ...fox.world, preds: [{ id: 'fox' as const, loc: 'open_meadow' }] } }, 'soar');
+      if (up.event?.kind === 'threat' && up.event.pred === 'fox') fail('no fox reaches a soaring hawk');
+    }
+    const after = act({ ...r, event: null }, 'rest');
+    if (after.aloft) fail('landing ends the soar');
+    if (E.normalizeRun(JSON.parse(JSON.stringify({ ...life0('mouse'), aloft: true })))?.aloft) fail('only a hawk can be aloft');
+  }
+  // threats: only the fox on the map; the rival hawk and the crows come as events; taking to the air is the escape
+  {
+    const w = hawk(3).world;
+    const world = { ...w, preds: [{ id: 'fox' as const, loc: 'open_meadow' }, { id: 'hawk' as const, loc: 'open_meadow' }, { id: 'wolf' as const, loc: 'open_meadow' }] };
+    eq(threatsAt(world, 'open_meadow', 'hawk'), ['fox'], 'a hawk fears only the fox on the map');
+    const ev = EVENTS.find((e) => e.id === 'rival_hawk')!;
+    const r = hawk(3, { age: 10, event: { id: ev.id, name: ev.name, text: ev.text, kind: 'threat', pred: 'rival_hawk' } as any });
+    const ids = getActions(r).map((a) => a.id);
+    for (const id of ['bolt', 'fight', 'submit']) if (!ids.includes(id)) fail(`a hawk facing a rival can ${id}`);
+    if (!getActions(r).find((a) => a.id === 'bolt')?.label) fail('the escape has a label');
+    for (const e of EVENTS.filter((x) => x.species?.includes('hawk'))) if (e.species!.length !== 1) fail(`${e.id} is the hawk's alone`);
+  }
+  // the goal: a nest high up in spring or summer, then feeds until the chicks fledge, then the win
+  {
+    const base = hawk(4);
+    const age = springAge(base);
+    let r = { ...base, age, loc: 'open_meadow' } as RunState;
+    const low = getActions(r).find((a) => a.id === 'breed');
+    if (!low?.disabled?.startsWith('Needs a tall tree')) fail('a hawk cannot nest on open ground: ' + low?.disabled);
+    if (!goalDetail(r).blockers.some((b) => b.includes('no tall trees'))) fail('the Goal sheet says why');
+    r = act({ ...r, loc: 'deep_pines' }, 'breed');
+    if (!r.nest || r.report?.young?.kind !== 'chicks') fail('a hawk nests high and its chicks hatch');
+    const all = getActions({ ...r, event: null }).find((a) => a.id === NURSE_ALL);
+    if (!all?.repeat || !/^Feed the chicks until they fledge/.test(all.label)) fail('a hawk can feed until they fledge: ' + all?.label);
+    const feeds = r.nest!.turnsLeft;
+    for (let i = 0; i < feeds && r.nest && !r.ended; i++) {
+      const before = r.satiety;
+      r = act({ ...r, event: null, energy: 90, satiety: Math.max(r.satiety, 60), world: { ...r.world, preds: [] } }, 'nurse');
+      if (r.nest && r.satiety >= Math.max(before, 60)) fail('feeding the chicks shares your food');
+    }
+    if (r.litters !== 1 || r.report?.young?.moment !== 'weaned') fail('the chicks fledge after their feeds');
+    if (r.ended?.type !== 'win') fail('fledged chicks win the hawk its life');
+  }
+  // the unlock: a full Hawk entry in the codex; an old save already full gets the hawk on load
+  {
+    const base = createAccount();
+    if (base.unlocked.hawk) fail('the hawk starts locked');
+    const full = { ...base, codex: { ...base.codex, hawk: 100 } };
+    const a = M.finishRun(full, { ...life0('mouse'), ended: { type: 'death', cause: 'test' } }).account;
+    if (!a.unlocked.hawk || a.gp.hawk !== SPECIES.hawk.startGp) fail('a full Hawk entry opens the hawk');
+    const old = normalizeAccount({ version: 6, codex: { hawk: 100 }, unlocked: { mouse: true, deer: true } });
+    if (!old.unlocked.hawk || old.gp.hawk !== SPECIES.hawk.startGp) fail('an old save with the Hawk entry full can fly');
+    const notYet = normalizeAccount({ version: 6, codex: { hawk: 99 } });
+    if (notYet.unlocked.hawk) fail('99 is not full');
+    if (M.speciesUnlockStatus(base, 'hawk') !== 'Hawk familiarity 0/100') fail('the lock says what it needs');
+  }
+  // a hawk plays whole lives without throwing
+  for (let seed = 1; seed <= 40; seed++) {
+    let r = hawk(seed, { satiety: 70, energy: 80 });
+    r = { ...r, world: hawk(seed).world };
+    for (let t = 0; t < 40 && !r.ended; t++) {
+      const acts = getActions(r).filter((a) => !a.disabled);
+      const a = acts[(seed + t) % acts.length];
+      r = act(r, a.id, a.targets?.[(seed + t) % (a.targets.length || 1)]?.id);
+      if (!getView(r).goalLine && !r.ended) fail('hawk: no goal line');
+    }
+  }
+  console.log('1.18.0 checks ok: the hawk flies two paths, soars, fears the fox on the map and rivals in the air, nests high, feeds its chicks to fledging, unlocks from the codex');
+}
+function life0(sp: 'mouse'): RunState {
+  const a = createAccount();
+  return startRun(a, sp, {}, [], rollBirth(sp, 2), 2).run;
 }

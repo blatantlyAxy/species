@@ -44,12 +44,42 @@ export const DUSK = 5;
 export const FAT_PER_SLEEP = 5;
 export const FAT_TO_SLEEP = 20;
 export const SLEEP_COVER = 3;
+// ---- 1.18: the hawk, the first species that flies ----
+/** Hawk: feeds it takes for the chicks to fledge, and the Food each feed takes from you (you share your catch). */
+export const HAWK_NURSE_TURNS = 5;
+export const HAWK_FEED_FOOD = 6;
+/** Hawk: how many paths one flight can cross. Every other animal walks one. */
+export const FLY_RANGE = 2;
+/** Hawk: what it needs to build a nest, and the seasons it nests in (spring and summer). */
+export const HAWK_NEST_FOOD = 40;
+export const HAWK_NEST_ENERGY = 20;
+export const HAWK_NEST_SEASONS = [0, 1];
+/** Hawk: Energy for soaring, and for a stoop on a hare. */
+export const SOAR_ENERGY = 3;
+export const STOOP_ENERGY = 12;
+/** A dive on a vole or mouse. */
+export const DIVE_ENERGY = 6;
 /** Hunters and rivals that are not on the map: their events are not weighted by how many are present. */
-const AMBIENT = new Set(['rival', 'rival_tiger', 'swallow', 'trout']);
+const AMBIENT = new Set(['rival', 'rival_tiger', 'swallow', 'trout', 'rival_hawk', 'crows']);
 /** Species that raise young in a nest or den, and how many litters the goal needs. */
-const LITTER_GOAL: Partial<Record<SpeciesId, number>> = { mouse: 2, hare: 1 };
+const LITTER_GOAL: Partial<Record<SpeciesId, number>> = { mouse: 2, hare: 1, hawk: 1 };
 /** Is this a hunter (no grazing, threats answered by standing ground)? */
 const isHunter = (sp: SpeciesId) => sp === 'wolf' || sp === 'tiger';
+/** Does this species fly? Only the hawk, so far (1.18). */
+export const isFlyer = (sp: SpeciesId) => sp === 'hawk';
+/** A hawk nests high: in a tall tree (forest) or on a crag (highlands). */
+export const highPlace = (id: string) => LOCATIONS[id].biome === 'forest' || LOCATIONS[id].biome === 'highlands';
+
+/**
+ * Where one move can take this animal from `from`: the places next door, and for a flyer every place within
+ * FLY_RANGE paths, nearest first. The order is fixed (next door in path order, then the rest in map order).
+ */
+export function reachFrom(species: SpeciesId, from: string): string[] {
+  const near = LOCATIONS[from].adj;
+  if (!isFlyer(species)) return near;
+  const far = Object.keys(LOCATIONS).filter((id) => id !== from && !near.includes(id) && pathStep(from, id).dist <= FLY_RANGE);
+  return [...near, ...far];
+}
 /** Turns until the next spring begins. */
 export function turnsToSpring(run: RunState): number {
   const pos = (run.startOffset + run.age) % YEAR_LEN;
@@ -121,8 +151,9 @@ function quietCount(run: RunState, salt: number, lo: number, hi: number): number
 
 function youngBorn(run: RunState, kind: YoungKind, count: number) {
   const place = LOCATIONS[run.loc].name;
-  // pups and leverets count as raised once weaned; cubs (their mother raises them), eggs and calves once born
-  const nursed = kind === 'pups' || kind === 'leverets';
+  // pups and leverets count as raised once weaned, chicks once fledged; cubs (their mother raises them), eggs and
+  // calves once born
+  const nursed = kind === 'pups' || kind === 'leverets' || kind === 'chicks';
   (run.young ??= []).push({ kind, born: count, ...(nursed ? {} : { raised: count }), place, turn: run.age + 1 });
   run.youngNote = { kind, count, place, moment: kind === 'eggs' ? 'laid' : 'born' };
 }
@@ -130,7 +161,7 @@ function youngBorn(run: RunState, kind: YoungKind, count: number) {
 function youngWeaned(run: RunState, count: number) {
   const rec = run.young?.[run.young.length - 1];
   if (rec && rec.raised === undefined) rec.raised = count;
-  run.youngNote = { kind: rec?.kind ?? (run.species === 'hare' ? 'leverets' : 'pups'), count, place: LOCATIONS[run.loc].name, moment: 'weaned' };
+  run.youngNote = { kind: rec?.kind ?? (run.species === 'hare' ? 'leverets' : run.species === 'hawk' ? 'chicks' : 'pups'), count, place: LOCATIONS[run.loc].name, moment: 'weaned' };
 }
 
 export function stageOf(run: RunState): Stage {
@@ -549,9 +580,18 @@ function beginTurn(run: RunState, first = false, rested = false) {
         if (run.nest.pups <= 0) { run.nest = null; say(run, 'No leverets are left.'); }
       }
     }
+    // a hawk's nest is out of reach of anything on the ground, but another hawk may raid it while you are away (1.18)
+    if (run.species === 'hawk' && run.nest && run.nest.loc !== run.loc) {
+      const hawks = countPred(run.world, run.nest.loc, 'hawk');
+      if (hawks > 0 && chanceRoll(run, Math.min(0.6, 0.3 * hawks), 'Another hawk raids the nest')) {
+        run.nest.pups--;
+        say(run, `Back at ${LOCATIONS[run.nest.loc].name}, another hawk raids your nest and takes a chick.`);
+        if (run.nest.pups <= 0) { run.nest = null; say(run, 'The nest is empty.'); }
+      }
+    }
     if (run.nest && run.satiety < 15) {
       run.nest.pups--;
-      say(run, 'A pup weakens from hunger.');
+      say(run, run.species === 'hawk' ? 'You have too little to share. A chick weakens from hunger.' : 'A pup weakens from hunger.');
       if (run.nest.pups <= 0) { run.nest = null; say(run, 'The nest is empty.'); }
     }
     // the rut is one autumn's contest: outside autumn a moose's rut wins count for nothing (1.12)
@@ -569,10 +609,14 @@ function beginTurn(run: RunState, first = false, rested = false) {
 
   // safety meter
   const threatCount = threatsAt(run.world, run.loc, run.species).length;
+  // a hawk is a hunter too, and cover hides nothing in the sky (1.18)
+  const apex = isHunter(run.species) || isFlyer(run.species);
   run.safety = clamp(
-    (isHunter(run.species) ? 85 : 90) - 16 * threatCount + 4 * (isHunter(run.species) ? 0 : loc.cover),
+    (apex ? 85 : 90) - 16 * threatCount + 4 * (apex ? 0 : loc.cover),
     0, 100,
   );
+  // soaring high, nothing on the ground can reach you
+  if (run.aloft) run.safety = clamp(run.safety + 15, 0, 100);
 
   drawEvent(run, rested);
 }
@@ -603,6 +647,8 @@ function eligibleEvents(run: RunState): { w: number; v: EventDef }[] {
     if (e.minAge !== undefined && run.age < e.minAge) continue;
     if (e.effect === 'mate' && (stageOf(run) === 'juvenile' || run.nest || run.mateCall)) continue;
     if (e.pred === 'rival_tiger' && !(run.territory ?? []).length) continue;
+    // a soaring hawk is out of reach of anything on the ground (1.18)
+    if (run.aloft && e.kind === 'threat' && e.pred && !AMBIENT.has(e.pred)) continue;
     let w = e.weight;
     if (e.kind === 'threat' && e.pred && !AMBIENT.has(e.pred)) {
       // the hunters that are here are the ones that attack: each one present adds to its kind's chance, and a kind
@@ -781,7 +827,10 @@ function threatParamsBase(run: RunState, resp: string, pred: PredatorDef, warned
   switch (resp) {
     case 'hide': return { a: effStat(run, 'senses') + Math.floor(cover / 2) + nose + coat, d: pred.senses, label: 'Senses' };
     case 'swim': return { a: effStat(run, 'stamina') + 2, d: pred.mobility, label: 'Stamina' };
-    case 'bolt': return { a: effStat(run, 'mobility') + Math.floor(cover / 2) + zig, d: pred.mobility, label: 'Mobility' };
+    // a hawk takes to the air: nothing on the ground can follow, and cover does nothing for it (1.18)
+    case 'bolt': return isFlyer(run.species)
+      ? { a: effStat(run, 'mobility') + (AMBIENT.has(pred.id) ? 0 : 2) + zig, d: pred.mobility, label: 'Mobility' }
+      : { a: effStat(run, 'mobility') + Math.floor(cover / 2) + zig, d: pred.mobility, label: 'Mobility' };
     case 'fight': return { a: effStat(run, 'strength') + Math.floor(run.standing / 3), d: pred.strength, label: 'Strength' };
     case 'warn': return { a: effStat(run, 'senses') + nose, d: pred.senses, label: 'Senses' };
     case 'risky': return { a: effStat(run, 'senses') + nose, d: pred.senses + 2, label: 'Senses' };
@@ -808,6 +857,15 @@ export function getActions(run: RunState): Action[] {
     const tired = run.energy < 10;
     // caught resting: there is no time to run
     const canRun = !ev.caught;
+    if (isFlyer(run.species)) {
+      const rival = pred.id === 'rival_hawk';
+      const BOLT = rival ? 'Break away' : pred.id === 'crows' ? 'Outfly them' : 'Take to the air';
+      const FIGHT = rival ? 'Lock talons in the air' : pred.id === 'crows' ? 'Turn on them' : 'Strike with your talons';
+      if (canRun) acts.push({ id: 'bolt', label: BOLT, hint: odds('bolt', pred), disabled: tired ? 'Too tired' : undefined });
+      acts.push({ id: 'fight', label: FIGHT, hint: odds('fight', pred) });
+      if (rival) acts.push({ id: 'submit', label: 'Give way', hint: 'Drop your catch and leave it the sky. Food -10.' });
+      return acts;
+    }
     if (isHunter(run.species)) {
       const tiger = run.species === 'tiger';
       const submitHint = !tiger ? 'Costs a little rank.'
@@ -859,6 +917,25 @@ export function getActions(run: RunState): Action[] {
       disabled: exhausted || run.energy < 15 ? 'Too tired' : deerHere < 1 ? 'No deer here' : undefined,
     });
     acts.push({ id: 'hunt_small', label: 'Hunt small prey', hint: `Easy, small meal.${onEmpty}`, disabled: mouseHere < 0.8 ? 'Nothing here' : undefined });
+  } else if (isFlyer(run.species)) {
+    // 1.18: a hawk hunts from above. Open ground helps, thick cover hides the prey.
+    const mouseHere = run.world.mouse[run.loc];
+    const open = loc.cover <= 2;
+    acts.push({
+      id: 'hunt_small', label: 'Dive on small prey',
+      hint: `Prey here: ${preyLabel(mouseHere)}. Senses and Mobility, ${open ? 'and open ground helps' : loc.cover >= 4 ? 'but the cover here hides them' : 'and some cover'}. About ${DIVE_ENERGY} Energy.${onEmpty}`,
+      disabled: exhausted || run.energy < DIVE_ENERGY ? 'Too tired' : mouseHere < 0.8 ? 'Nothing here' : undefined,
+    });
+    acts.push({
+      id: 'stoop', label: 'Stoop on a hare',
+      hint: `Fold your wings and drop from high up. A big meal if it lands: Mobility and Strength. Only on open ground. Costs ${STOOP_ENERGY} Energy.`,
+      disabled: !open || (loc.biome !== 'meadow' && loc.biome !== 'highlands') ? 'Needs open ground' : exhausted || run.energy < STOOP_ENERGY ? 'Too tired' : undefined,
+    });
+    acts.push({
+      id: 'soar', label: run.aloft ? 'Keep soaring' : 'Soar on rising air',
+      hint: `Climb high and look. Next turn you see every hunter around, nothing on the ground can reach you, and your next dive or stoop is better aimed. Costs ${SOAR_ENERGY} Energy.`,
+      disabled: run.energy < SOAR_ENERGY + 3 ? 'Too tired' : undefined,
+    });
   } else if (run.species !== 'mayfly') {
     const FORAGE: Partial<Record<SpeciesId, string>> = {
       mouse: 'Forage for seeds', dormouse: 'Forage for nuts and berries', moose: 'Browse', hare: 'Graze',
@@ -876,7 +953,13 @@ export function getActions(run: RunState): Action[] {
     ? (LOCATIONS[id].cover >= NEST_COVER ? 'Cover: can nest' : 'Open: no nest')
     : run.species === 'tiger' && (run.territory ?? []).includes(id) ? 'Your territory'
     : run.species === 'mayfly' && LOCATIONS[id].biome === 'river' ? 'River: the swarm' : undefined);
-  const moves = loc.adj.map((id) => ({ id, label: LOCATIONS[id].name, note: nestNote(id) }));
+  const moves = reachFrom(run.species, run.loc).map((id) => ({
+    id, label: LOCATIONS[id].name,
+    // a hawk sees which places are high enough to nest in, and which are two paths off in one flight
+    note: isFlyer(run.species)
+      ? [loc.adj.includes(id) ? '' : '2 paths, one flight', run.litters < 1 && !run.nest && highPlace(id) ? 'High: can nest' : ''].filter(Boolean).join(' · ') || undefined
+      : nestNote(id),
+  }));
   if (run.species === 'deer') {
     const step = pathStep(run.loc, GLEN);
     const leads = run.rank <= 3;
@@ -892,9 +975,12 @@ export function getActions(run: RunState): Action[] {
     }
   }
   acts.push({
-    id: 'travel', label: 'Travel',
-    hint: run.nest ? (run.species === 'mouse' ? 'Leaving abandons the nest' : 'Your young stay hidden here. Come back to feed them.')
-      : run.species === 'moose' ? 'Move to a neighbouring place. Your size costs 2 more Energy.' : 'Move to a neighbouring place',
+    id: 'travel', label: isFlyer(run.species) ? 'Fly' : 'Travel',
+    hint: run.nest ? (run.species === 'mouse' ? 'Leaving abandons the nest'
+      : run.species === 'hawk' ? 'Your chicks wait in the nest. Another hawk may raid it while you are gone. Come back to feed them.'
+      : 'Your young stay hidden here. Come back to feed them.')
+      : run.species === 'moose' ? 'Move to a neighbouring place. Your size costs 2 more Energy.'
+      : isFlyer(run.species) ? `Fly next door, or up to ${FLY_RANGE} paths away in one flight (more Energy).` : 'Move to a neighbouring place',
     targets: moves, disabled: tooTiredToMove ? 'Too tired' : undefined,
   });
 
@@ -956,6 +1042,32 @@ export function getActions(run: RunState): Action[] {
       acts.push({
         id: 'breed', label: run.mateCall ? 'Join the boxing jack and mate' : 'Find a mate',
         hint: `Hares have their young in the open, anywhere. The leverets hide while you are away, but a hawk or fox nearby may find one. Feed them ${HARE_NURSE_TURNS} times to wean them. Needs Food 50 and Energy 15.`,
+        disabled: why,
+      });
+    }
+  }
+  if (run.species === 'hawk' && run.litters < 1) {
+    if (run.nest) {
+      const n = run.nest;
+      acts.push({
+        id: 'nurse', label: `Feed the chicks (${n.turnsLeft} turn${n.turnsLeft === 1 ? '' : 's'} to fledge)`,
+        hint: `${n.pups} chick${n.pups === 1 ? '' : 's'}. You share your catch: Food -${HAWK_FEED_FOOD}, Energy -${NURSE_ENERGY}.`,
+        disabled: n.loc !== run.loc ? `Not at the nest · it is at ${LOCATIONS[n.loc].name}`
+          : run.satiety < HAWK_FEED_FOOD + 4 ? 'Too hungry to share · hunt first' : undefined,
+      });
+      nurseAll('Feed the chicks until they fledge', 'the chicks fledge',
+        n.loc !== run.loc ? 'Not at the nest' : run.satiety < HAWK_FEED_FOOD + 4 ? 'Too hungry to share · hunt first' : undefined);
+    } else {
+      let why: string | undefined;
+      const highNear = reachFrom(run.species, run.loc).filter(highPlace).map((id) => LOCATIONS[id].name);
+      if (stage === 'juvenile') why = 'Not grown yet';
+      else if (!HAWK_NEST_SEASONS.includes(season)) why = 'Only in spring or summer';
+      else if (!highPlace(run.loc)) why = highNear.length ? `Needs a tall tree or crag · ${highNear[0]}` : 'Needs a tall tree or crag';
+      else if (run.satiety < HAWK_NEST_FOOD) why = 'Too hungry';
+      else if (run.energy < HAWK_NEST_ENERGY) why = 'Too tired';
+      acts.push({
+        id: 'breed', label: run.mateCall ? 'Join the dancing hawk and nest' : 'Find a mate and build a nest',
+        hint: `Hawks nest high, in the forest or the highlands, in spring or summer. Needs Food ${HAWK_NEST_FOOD} and Energy ${HAWK_NEST_ENERGY}; building costs ${NEST_ENERGY} Energy. Then feed the chicks ${HAWK_NURSE_TURNS} times until they fledge.`,
         disabled: why,
       });
     }
@@ -1090,7 +1202,7 @@ const METER_NAME = { energy: 'Energy', satiety: 'Food' } as const;
 function repeatLabel(run: RunState, id: string): string {
   if (id === 'rest') return 'Resting';
   if (id === 'hunt_small') return 'Hunting';
-  if (id === NURSE_ALL) return run.species === 'mouse' ? 'Nursing' : 'Feeding the young';
+  if (id === NURSE_ALL) return run.species === 'mouse' ? 'Nursing' : run.species === 'hawk' ? 'Feeding the chicks' : 'Feeding the young';
   return run.species === 'deer' ? 'Grazing' : 'Foraging';
 }
 
@@ -1101,7 +1213,7 @@ function repeatLabel(run: RunState, id: string): string {
 function repeatOf(run: RunState, a: Action): Action['repeat'] | undefined {
   if (!(a.id in REPEAT_METER) || a.disabled || run.event?.kind === 'threat') return undefined;
   const until = a.id === 'rest' ? `Energy is back to about ${WHILE_TARGET}`
-    : a.id === NURSE_ALL ? 'the young are weaned'
+    : a.id === NURSE_ALL ? (run.species === 'hawk' ? 'the chicks fledge' : 'the young are weaned')
     : 'Food is full';
   return {
     label: repeatLabel(run, a.id),
@@ -1120,7 +1232,8 @@ export function needsPlayer(ev: ActiveEvent | null | undefined, actionId?: strin
   if (!ev) return false;
   if (ev.kind === 'threat' || ev.kind === 'social') return true;
   if (ev.id === 'carcass') return true;
-  if (ev.kind === 'windfall' && !ev.id.startsWith('find_')) return actionId !== 'forage';
+  // a forage or a hunt already eats the windfall, so it carries on through it
+  if (ev.kind === 'windfall' && !ev.id.startsWith('find_')) return actionId !== 'forage' && actionId !== 'hunt_small';
   return false;
 }
 
@@ -1175,9 +1288,9 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
       return done('hurt', `Stopped early: you lost Health${cause ? ` (${cause})` : ''}.`);
     }
     if (run.herd < prev.herd) return done('loss', 'Stopped early: a herd-mate was lost.');
-    if (prev.nest && run.nest && run.nest.pups < prev.nest.pups) return done('loss', 'Stopped early: a pup was lost.');
+    if (prev.nest && run.nest && run.nest.pups < prev.nest.pups) return done('loss', `Stopped early: a ${run.species === 'hawk' ? 'chick' : 'pup'} was lost.`);
     if (prev.nest && !run.nest) {
-      if (id === 'nurse') return done('reached', run.species === 'mouse' ? 'The litter is weaned.' : 'The young are weaned.');
+      if (id === 'nurse') return done('reached', run.species === 'mouse' ? 'The litter is weaned.' : run.species === 'hawk' ? 'The chicks have fledged.' : 'The young are weaned.');
       return done('loss', 'Stopped early: the nest is lost.');
     }
     if (ev && ev.kind !== 'quiet' && seen && !seen(ev.id)) return done('new', `Stopped early: something new, ${ev.name}.`);
@@ -1208,14 +1321,17 @@ export function vieNeed(target: number): number {
 
 const CODEX_PREDS = new Set(['hawk', 'fox', 'wolf']);
 function codexOf(pred: PredatorDef): CodexId | null {
+  // a fight with another hawk teaches you hawks (1.18)
+  if (pred.id === 'rival_hawk') return 'hawk';
   return CODEX_PREDS.has(pred.id) ? (pred.id as CodexId) : null;
 }
 
 function takeHit(run: RunState, pred: PredatorDef) {
   run.hp -= pred.damage;
   say(run, `The ${pred.name.toLowerCase()} strikes. -${pred.damage} Health.`);
-  // young hidden elsewhere are safe; only a nest you are standing at is caught up in the attack
-  if (run.nest && run.nest.loc === run.loc) {
+  // young hidden elsewhere are safe; only a nest you are standing at is caught up in the attack. A hawk's nest is
+  // high up, out of the fight.
+  if (run.nest && run.nest.loc === run.loc && run.species !== 'hawk') {
     run.nest.pups--;
     say(run, 'A pup is lost in the chaos.');
     if (run.nest.pups <= 0) { run.nest = null; say(run, 'The nest is empty.'); }
@@ -1223,6 +1339,8 @@ function takeHit(run: RunState, pred: PredatorDef) {
   if (run.hp <= 0) {
     if (pred.id === 'rival') die(run, 'A pack-mate killed you in a challenge.');
     else if (pred.id === 'rival_tiger') die(run, 'A rival tiger killed you.');
+    else if (pred.id === 'rival_hawk') die(run, 'A rival hawk killed you in the air.', 'hawk');
+    else if (pred.id === 'crows') die(run, 'The crows mobbed you until you fell.');
     else die(run, `A ${pred.name.toLowerCase()} killed you.`, codexOf(pred) ?? undefined);
   }
 }
@@ -1274,7 +1392,9 @@ function resolveThreat(run: RunState, resp: string) {
       const c = clash(run, p.a, p.d, 'Flee');
       energyCost(run, 10 + moveExtra(run) + (zig ? 4 : 0));
       if (c.ok) {
-        say(run, `You break away from the ${pred.name.toLowerCase()}.`);
+        say(run, isFlyer(run.species) && !AMBIENT.has(pred.id)
+          ? `You beat your wings and lift out of the ${pred.name.toLowerCase()}'s reach.`
+          : `You break away from the ${pred.name.toLowerCase()}.`);
         if (codex) addFam(run, codex, 15, 'escaped it');
         herdP = 0.25;
       } else {
@@ -1288,7 +1408,7 @@ function resolveThreat(run: RunState, resp: string) {
       const c = clash(run, p.a, p.d, 'Fight');
       energyCost(run, 12);
       if (c.ok) {
-        say(run, `You drive off the ${pred.name.toLowerCase()}.`);
+        say(run, pred.id === 'crows' ? 'You turn on the crows and scatter them.' : `You drive off the ${pred.name.toLowerCase()}.`);
         if (codex) addFam(run, codex, 20, 'beat it');
         if (pred.id === 'rival') {
           run.standing += 1;
@@ -1348,6 +1468,11 @@ function resolveThreat(run: RunState, resp: string) {
       break;
     }
     case 'submit': {
+      if (run.species === 'hawk') {
+        gainSatiety(run, -10);
+        say(run, `You drop your catch and slide away low over the trees. The other hawk takes ${LOCATIONS[run.loc].name}'s sky for now. Food -10.`);
+        break;
+      }
       if (run.species === 'tiger') {
         if (pred.id === 'rival_tiger') {
           const terr = run.territory ?? [];
@@ -1458,6 +1583,48 @@ function stalkDeer(run: RunState) {
   }
 }
 
+/**
+ * A hawk's dive on a vole or mouse (1.18): Senses to spot it and Mobility to reach it, against the prey. Open ground
+ * helps, thick cover hides the prey, and snow hides it a little more. Soaring first aims it (the track bonus).
+ */
+function hawkDive(run: RunState) {
+  const cover = LOCATIONS[run.loc].cover;
+  const open = cover <= 2 ? 1 : cover >= 4 ? -1 : 0;
+  const a = Math.floor((effStat(run, 'senses') + effStat(run, 'mobility')) / 2) + open + (run.trackBonus ? 1 : 0);
+  const d = 4 + (seasonOf(run) === 3 ? 1 : 0);
+  const c = clash(run, a, d, 'Dive');
+  energyCost(run, DIVE_ENERGY);
+  run.trackBonus = false;
+  if (c.ok) {
+    const ev = run.event;
+    const boom = !!ev && ev.kind === 'windfall' && !ev.id.startsWith('find_');
+    const ate = eat(run, boom ? 34 : 20);
+    run.world.mouse[run.loc] = Math.max(0.3, run.world.mouse[run.loc] - 0.5);
+    sayMeal(run, `You drop out of the sky and come up with a vole${boom ? ', and another, and another' : ''}. ${ate.sum}, Energy -${DIVE_ENERGY}.`, ate);
+    addFam(run, 'mouse', 20, 'ate it');
+  } else say(run, `You drop, but it is under a tussock before your talons close. Energy -${DIVE_ENERGY}.`);
+}
+
+/** A hawk's stoop on a hare (1.18): a long, fast drop on open ground. A big meal, or a hard landing. */
+function hawkStoop(run: RunState) {
+  const a = Math.floor((effStat(run, 'mobility') + effStat(run, 'strength')) / 2) + (run.trackBonus ? 1 : 0);
+  const c = clash(run, a, 7, 'Stoop');
+  energyCost(run, STOOP_ENERGY);
+  run.trackBonus = false;
+  if (c.ok) {
+    const ate = eat(run, 40);
+    sayMeal(run, `You fold your wings and fall like a stone. The hare never sees you. ${ate.sum}, Energy -${STOOP_ENERGY}.`, ate);
+  } else {
+    say(run, `The hare jinks at the last moment. Energy -${STOOP_ENERGY}.`);
+    if (chanceRoll(run, 0.3, 'Hard landing')) {
+      run.hp -= 1;
+      envHit(run, 'Hard landing', 'landing', 1);
+      say(run, 'You hit the ground hard. -1 Health.');
+      if (run.hp <= 0) die(run, 'You hit the ground too hard.');
+    }
+  }
+}
+
 /** A dormouse sleeps from now to spring on its fat. A shallow sleeping place may be dug out by a fox. */
 function hibernate(run: RunState) {
   const turns = turnsToSpring(run);
@@ -1482,6 +1649,9 @@ function hibernate(run: RunState) {
 
 function perform(run: RunState, id: string, target?: string) {
   const loc = LOCATIONS[run.loc];
+  // a hawk comes down from a soar for anything but more soaring (1.18)
+  const wasAloft = !!run.aloft;
+  if (run.aloft && id !== 'soar') delete run.aloft;
   switch (id) {
     case 'hide': case 'bolt': case 'fight': case 'warn': case 'risky': case 'submit': case 'swim':
       resolveThreat(run, id);
@@ -1544,7 +1714,18 @@ function perform(run: RunState, id: string, target?: string) {
       run.ended = { type: 'win', cause: 'Your eggs are on the river.' };
       break;
     case 'hibernate': hibernate(run); break;
+    case 'stoop': hawkStoop(run); break;
+    case 'soar': {
+      energyCost(run, SOAR_ENERGY);
+      run.aloft = true;
+      run.trackBonus = true;
+      say(run, wasAloft
+        ? `You stay up, circling over ${loc.name} without a wingbeat. Energy -${SOAR_ENERGY}.`
+        : `You climb on rising air until ${loc.name} is small below you. From up here you can see everything that moves. Energy -${SOAR_ENERGY}.`);
+      break;
+    }
     case 'hunt_small': {
+      if (isFlyer(run.species)) { hawkDive(run); break; }
       const a = effStat(run, 'mobility') + 1;
       const c = clash(run, a, 3, 'Hunt');
       energyCost(run, 8);
@@ -1595,12 +1776,26 @@ function perform(run: RunState, id: string, target?: string) {
         dest = pathStep(run.loc, GLEN).next ?? undefined;
         if (id === 'lead') { run.cohesion = true; run.standing += 0.5; }
       }
-      if (!dest || !loc.adj.includes(dest)) { say(run, 'There is no path that way.'); break; }
+      if (!dest || !reachFrom(run.species, run.loc).includes(dest)) { say(run, 'There is no path that way.'); break; }
       if (run.nest && run.species === 'mouse') {
         say(run, 'You leave the nest behind. The pups are lost.');
         run.nest = null;
       } else if (run.nest && run.nest.loc === run.loc) {
-        say(run, 'You leave the leverets lying still in the grass.');
+        say(run, run.species === 'hawk' ? 'You leave the chicks calling in the nest.' : 'You leave the leverets lying still in the grass.');
+      }
+      if (isFlyer(run.species)) {
+        // one flight: cheaper than walking next door, a little more for two paths at once (1.18)
+        const far = !loc.adj.includes(dest);
+        const cost = (far ? 8 : 5) + moveExtra(run);
+        energyCost(run, cost);
+        run.loc = dest;
+        if (!(run.visited ??= []).includes(dest)) run.visited.push(dest);
+        say(run, far ? `You fly high over ${LOCATIONS[pathStep(loc.id, dest).next!].name} and on to ${LOCATIONS[dest].name}. Energy -${cost}.`
+          : `You fly on to ${LOCATIONS[dest].name}. Energy -${cost}.`);
+        if (stageOf(run) !== 'juvenile' && run.litters < 1 && !run.nest && highPlace(dest) && HAWK_NEST_SEASONS.includes(seasonOf(run))) {
+          say(run, 'There are tall trees or crags here, high enough for a nest.');
+        }
+        break;
       }
       energyCost(run, 6 + moveExtra(run) + (run.species === 'moose' ? 2 : 0));
       run.loc = dest;
@@ -1616,6 +1811,15 @@ function perform(run: RunState, id: string, target?: string) {
       say(run, 'The herd settles in the glen.');
       break;
     case 'breed': {
+      if (run.species === 'hawk') {
+        const chicks = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0), 1, 4);
+        run.nest = { pups: chicks, turnsLeft: HAWK_NURSE_TURNS, loc: run.loc };
+        run.mateCall = false;
+        youngBorn(run, 'chicks', chicks);
+        energyCost(run, NEST_ENERGY);
+        say(run, `You and your mate build a nest of sticks high up at ${loc.name}. ${chicks} chicks hatch, white and fluffy and always hungry. Energy -${NEST_ENERGY}.`);
+        break;
+      }
       if (run.species === 'hare') {
         const lev = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0), 1, 5);
         run.nest = { pups: lev, turnsLeft: HARE_NURSE_TURNS, loc: run.loc };
@@ -1637,6 +1841,16 @@ function perform(run: RunState, id: string, target?: string) {
       if (!run.nest) break;
       run.nest.turnsLeft--;
       energyCost(run, NURSE_ENERGY);
+      if (run.species === 'hawk') {
+        gainSatiety(run, -HAWK_FEED_FOOD);
+        if (run.nest.turnsLeft <= 0) {
+          run.litters++;
+          youngWeaned(run, run.nest.pups);
+          say(run, `The chicks have fledged. ${run.nest.pups} young hawk${run.nest.pups === 1 ? '' : 's'} step off the nest and fly. Food -${HAWK_FEED_FOOD}, Energy -${NURSE_ENERGY}.`);
+          run.nest = null;
+        } else say(run, `You tear your catch into strips for the chicks. Food -${HAWK_FEED_FOOD}, Energy -${NURSE_ENERGY}.`);
+        break;
+      }
       if (run.nest.turnsLeft <= 0 && run.species !== 'mouse') {
         run.litters++;
         youngWeaned(run, run.nest.pups);
@@ -1691,6 +1905,8 @@ function checkWin(run: RunState) {
     run.ended = { type: 'win', cause: 'You are the pack alpha.' };
   } else if (run.species === 'hare' && run.litters >= 1 && run.age + 1 >= HARE_YEAR) {
     run.ended = { type: 'win', cause: 'A litter raised, and a full year lived.' };
+  } else if (run.species === 'hawk' && run.litters >= 1) {
+    run.ended = { type: 'win', cause: 'Your chicks have fledged.' };
   } else if (run.species === 'tiger' && run.litters >= MATE_NEED) {
     run.ended = { type: 'win', cause: `You held a territory and mated ${MATE_NEED} times in it.` };
   } else if (run.species === 'moose' && run.standing >= RUT_NEED) {
@@ -1718,6 +1934,11 @@ export function progressOf(run: RunState): number {
     return clamp(0.4 * Math.min(1, (run.territory ?? []).length / TERRITORY_NEED) + 0.6 * Math.min(1, run.litters / MATE_NEED), 0, 0.95);
   }
   if (run.species === 'moose') return clamp(run.standing / RUT_NEED, 0, 0.95);
+  if (run.species === 'hawk') {
+    const grown = stageOf(run) === 'juvenile' ? 0 : 0.2;
+    const nestPart = run.nest ? 0.25 + 0.5 * (1 - run.nest.turnsLeft / HAWK_NURSE_TURNS) : 0;
+    return clamp(grown + nestPart, 0, 0.95);
+  }
   if (run.species === 'mayfly') {
     const river = LOCATIONS[run.loc].biome === 'river' ? 0.1 : 0;
     return clamp(run.mated ? 0.75 : 0.5 * Math.min(1, run.age / DUSK) + river, 0, 0.95);
@@ -1794,6 +2015,11 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
       if (!run.ended && run.species === 'dormouse' && seasonOf(run) === 2 && (run.age === 0 || seasonOf({ ...run, age: run.age - 1 }) !== 2)) {
         say(run, `Autumn. Eat past full to store Fat, then hibernate somewhere with thick cover. You need ${turnsToSpring(run) * FAT_PER_SLEEP} Fat to sleep through to spring from now.`);
       }
+      if (!run.ended && run.species === 'hawk' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
+        say(run, HAWK_NEST_SEASONS.includes(seasonOf(run))
+          ? 'You are grown. Find a tall tree or a crag, in the forest or the highlands, and build a nest.'
+          : 'You are grown. Hawks nest in spring and summer, high in a tree or on a crag.');
+      }
       if (!run.ended && run.species === 'mouse' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
         say(run, `You are grown, so you can find a mate and nest. Mice nest only where there is cover to hide the pups. ${nestAdvice(run)}`);
       }
@@ -1825,7 +2051,8 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
 export function getView(run: RunState): RunView {
   const loc = LOCATIONS[run.loc];
   const def = SPECIES[run.species];
-  const tier = run.visibilityTier;
+  // soaring, a hawk sees everything around it (1.18)
+  const tier = run.aloft ? 3 : run.visibilityTier;
   const neighbours: Neighbour[] = loc.adj.map((id) => {
     const l = LOCATIONS[id];
     const n: Neighbour = { id, name: l.name };
@@ -1877,6 +2104,12 @@ export function getView(run: RunState): RunView {
     goalLine = `Fat stored: ${run.fat ?? 0}. Hibernate in autumn or winter under thick cover.`;
     goalShort = `Fat ${run.fat ?? 0}`;
   }
+  if (run.species === 'hawk') {
+    goalLine = run.nest
+      ? `${run.nest.pups} chick${run.nest.pups === 1 ? '' : 's'} in the nest: ${run.nest.turnsLeft} more feed${run.nest.turnsLeft === 1 ? '' : 's'} until they fledge.`
+      : 'Nest high, in the forest or the highlands, in spring or summer. Then feed the chicks until they fledge.';
+    goalShort = run.nest ? `Chicks · ${HAWK_NURSE_TURNS - run.nest.turnsLeft}/${HAWK_NURSE_TURNS} fed` : 'Brood 0/1';
+  }
   return {
     locName: loc.name, biome: loc.biome, blurb: loc.blurb,
     seasonName: run.species === 'mayfly' ? mayflyTime(run.age) : SEASON_NAMES[seasonOf(run)], turn: run.age + 1, maxTurns: def.maxAge,
@@ -1892,6 +2125,7 @@ export function getView(run: RunState): RunView {
     foodHere: isHunter(run.species)
       ? `Deer here: ${preyLabel(run.world.deer[run.loc])}`
       : run.species === 'mayfly' ? 'Mayflies do not eat.'
+      : isFlyer(run.species) ? `Prey here: ${preyLabel(run.world.mouse[run.loc])}`
       : `Food here: ${foodLabel(run.world.food[run.loc], loc.food * 2)}`,
     fat: run.species === 'dormouse' ? run.fat ?? 0 : undefined,
     territory: run.species === 'tiger' ? (run.territory ?? []).length : undefined,
@@ -1904,12 +2138,14 @@ export function getView(run: RunState): RunView {
 /** The minimap: every place, with fog for what this animal has not visited and cannot see. */
 function mapOf(run: RunState): RunView['map'] {
   const here = LOCATIONS[run.loc];
-  const tier = run.visibilityTier;
+  const tier = run.aloft ? 3 : run.visibilityTier;
+  // where one move reaches: next door, or for a hawk two paths off (1.18)
+  const reach = reachFrom(run.species, run.loc);
   const visited = new Set(run.visited ?? [run.loc]);
   const winter = seasonOf(run) === 3;
   const nodes: MapNode[] = Object.values(LOCATIONS).map((l) => {
     const isHere = l.id === run.loc;
-    const adjacent = here.adj.includes(l.id);
+    const adjacent = reach.includes(l.id);
     const goal = (run.species === 'deer' && l.id === GLEN)
       || (run.species === 'tiger' && (run.territory ?? []).includes(l.id))
       || (run.species === 'mayfly' && l.biome === 'river');
@@ -1920,6 +2156,7 @@ function mapOf(run: RunState): RunView['map'] {
       exposed: known && winter && !!l.harsh,
     };
     if (run.species === 'mouse' && run.litters < 2 && known && l.cover >= NEST_COVER) n.nest = true;
+    if (run.species === 'hawk' && run.litters < 1 && !run.nest && known && highPlace(l.id)) n.nest = true;
     if (adjacent && tier >= 1) {
       const t = threatsAt(run.world, l.id, run.species).length;
       n.danger = t === 0 ? 'calm' : t === 1 ? 'wary' : 'dangerous';
@@ -1969,6 +2206,8 @@ export function normalizeRun(raw: any): RunState | null {
   delete run.youngNote;
   if (run.species === 'mayfly') run.mated = run.mated === true;
   else delete run.mated;
+  if (run.species === 'hawk' && run.aloft === true) run.aloft = true;
+  else delete run.aloft;
   if (run.rules !== RULES_VERSION) migrateRules(run);
   return run;
 }

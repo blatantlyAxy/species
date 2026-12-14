@@ -35,7 +35,7 @@ import type {
 type Screen =
   | 'feedback' | 'guide' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
 
-const PRED_EMOJI: Record<string, string> = { hawk: '🦅', fox: '🦊', wolf: '🐺', rival: '🐺' };
+const PRED_EMOJI: Record<string, string> = { hawk: '🦅', fox: '🦊', wolf: '🐺', rival: '🐺', rival_hawk: '🦅', crows: '🐦' };
 
 const LOAD_NOTICE: Record<string, string> = {
   backup: 'Your save could not be read, so the backup from the end of your last life was restored.',
@@ -464,6 +464,7 @@ const UNLOCK_HINT: Partial<Record<SpeciesId, string>> = {
   hare: `Win as a mouse: ${SPECIES.mouse.goal}`,
   moose: 'Every turn a deer lives adds Deer mastery, and a deer win adds 15 more.',
   tiger: `Win as a wolf: ${SPECIES.wolf.goal}`,
+  hawk: 'Spotting a hawk, hiding from one and escaping one all fill the Hawk entry. Mice, hares and dormice meet the most hawks.',
   mayfly: 'A mayfly never sleeps. Live one whole life, as any species, without resting once.',
   dormouse: 'A dormouse eats far past full. In one life, keep eating when you are already full, three times.',
 };
@@ -482,6 +483,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
         return { text: `Deer mastery ${Math.min(a.mastery.deer, need)}/${need}`, pct: Math.min(100, (a.mastery.deer / need) * 100) };
       }
       case 'tiger': return { text: `Wolf wins ${a.wins.wolf}/1`, pct: Math.min(1, a.wins.wolf) * 100 };
+      case 'hawk': return { text: `Hawk familiarity ${a.codex.hawk}/100`, pct: a.codex.hawk };
       default: return null;
     }
   };
@@ -964,13 +966,15 @@ function earlierTurns(history: string[], max = 3): { label: string; lines: strin
 }
 
 const SEASON_INDEX: Record<string, number> = { Spring: 0, Summer: 1, Autumn: 2, Winter: 3 };
-const NEST_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'Nest', hare: 'Leverets', tiger: 'Den' };
-const YOUNG_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'pups', hare: 'leverets', tiger: 'cubs' };
+const NEST_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'Nest', hare: 'Leverets', tiger: 'Den', hawk: 'Nest' };
+const YOUNG_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'pups', hare: 'leverets', tiger: 'cubs', hawk: 'chicks' };
 const FOE_SPRITE: Record<string, SpriteId> = {
   hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf', rival_tiger: 'tiger', swallow: 'swallow', trout: 'trout',
+  rival_hawk: 'hawk', crows: 'crow',
 };
 const FOE_TAG: Record<string, string> = {
   hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival', rival_tiger: 'Rival tiger', swallow: 'Swallow', trout: 'Trout',
+  rival_hawk: 'Rival hawk', crows: 'Crows',
 };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
@@ -1100,7 +1104,7 @@ function MetersPanel(p: { view: RunView; species: SpeciesId; onGoal?: () => void
         <span className="stage">{view.name ? `${view.name}, ${view.stage}` : view.stage}</span>
         {STATS.map((s) => <span key={s}>{STAT_LABEL[s]} <b>{view.stats[s]}</b></span>)}
       </div>
-      <div className="goal">Goal: {view.goalLine}{view.nest ? ` ${NEST_WORD[run.species] ?? 'Nest'}: ${view.nest.pups} ${YOUNG_WORD[run.species] ?? 'pups'}, ${view.nest.turnsLeft} turn${view.nest.turnsLeft === 1 ? '' : 's'} to wean.` : ''}
+      <div className="goal">Goal: {view.goalLine}{view.nest && run.species !== 'hawk' ? ` ${NEST_WORD[run.species] ?? 'Nest'}: ${view.nest.pups} ${YOUNG_WORD[run.species] ?? 'pups'}, ${view.nest.turnsLeft} turn${view.nest.turnsLeft === 1 ? '' : 's'} to wean.` : ''}
         {p.onGoal && <> <button type="button" className="linkbtn goallink" onClick={p.onGoal}>Goal details</button></>}
       </div>
     </div>

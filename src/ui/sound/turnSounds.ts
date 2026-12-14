@@ -8,7 +8,7 @@ import type { SfxId } from './recipes';
 
 const ACTION_SFX: Record<string, SfxId> = {
   forage: 'eat', scavenge: 'eat', risky: 'eat',
-  hunt_small: 'hunt', hunt_deer: 'hunt',
+  hunt_small: 'hunt', hunt_deer: 'hunt', stoop: 'hunt', soar: 'step',
   rest: 'rest', travel: 'step', nurse: 'nurse', breed: 'nest', howl: 'howl', settle: 'nest',
   challenge: 'clash', vie: 'clash', fight: 'clash',
   hide: 'hide', bolt: 'dash', warn: 'call', submit: 'yield',
@@ -18,6 +18,8 @@ const ACTION_SFX: Record<string, SfxId> = {
 export const THREAT_SFX: Record<PredatorId, SfxId> = {
   hawk: 'threat_hawk', fox: 'threat_fox', wolf: 'threat_wolf', rival: 'threat_rival',
   rival_tiger: 'threat_rival_tiger', swallow: 'threat_swallow', trout: 'threat_trout',
+  // 1.18: the hawk's own threats, on sounds the game already has
+  rival_hawk: 'threat_hawk', crows: 'threat_rival',
 };
 
 export interface TurnSounds { now: SfxId[]; next: SfxId[] }

@@ -47,6 +47,7 @@ const THREAT_OPTIONS: Record<SpeciesId, string> = {
   tiger: 'stand my ground, give way or slip away',
   mayfly: 'settle on a reed or lift away',
   dormouse: 'freeze, scurry up a tree, or keep eating and gamble',
+  hawk: 'take to the air, strike with my talons or give way',
 };
 
 export function tipText(id: TipId, c: TipContext): string {
