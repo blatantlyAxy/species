@@ -2,7 +2,7 @@
 // it with what is done, and what stands between you and the next stage right now, read from the live game state.
 // It only reads the run: nothing here changes a life or draws a random number.
 
-import { LOCATIONS, PREDATORS, SPECIES, YEAR_LEN } from './data';
+import { LOCATIONS, PREDATORS, SEASON_LEN, SPECIES, YEAR_LEN } from './data';
 import {
   coverNear, DUSK, effStat, FAT_PER_SLEEP, FAT_TO_SLEEP, GLEN, HARE_NURSE_TURNS, HARE_YEAR, HAWK_NEST_ENERGY,
   HAWK_NEST_FOOD, HAWK_NEST_SEASONS, HAWK_NURSE_TURNS, highPlace, MATE_CHANCE, MATE_NEED,
@@ -42,6 +42,13 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 function turnsUntilSeason(run: RunState, s: number): number {
   for (let k = 0; k < YEAR_LEN; k++) if (seasonAt(run.startOffset, run.age + k) === s) return k;
   return YEAR_LEN;
+}
+
+/** Turns of a season still to play while it is that season now, counting this one. */
+function seasonLeft(run: RunState, s: number): number {
+  let k = 0;
+  while (k < YEAR_LEN && seasonAt(run.startOffset, run.age + k) === s) k++;
+  return k;
 }
 
 /** Turns of life left, counting this one. */
@@ -84,6 +91,58 @@ function markNow(steps: { label: string; done: boolean; note?: string }[]): Goal
     found = true;
     return { label: s.label, state, note: s.note };
   });
+}
+
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/**
+ * When a goal hangs on a season and time is short (2.1.0, after his deer life missed winter without a word): a short
+ * line for the goal chip, which turns amber, and a sentence for the Goal sheet. Nothing when time is not short.
+ */
+export function goalClock(run: RunState): { short: string; line: string } | undefined {
+  if (run.ended || stageOf(run) === 'juvenile') return undefined;
+  const season = seasonOf(run);
+  const left = turnsLeft(run);
+  switch (run.species) {
+    case 'deer': {
+      if (run.herd < 6) return undefined;
+      const winter = season === 3;
+      const n = winter ? Math.min(seasonLeft(run, 3), left) : turnsUntilSeason(run, 3);
+      if (!winter && (n > SEASON_LEN || n >= left)) return undefined;
+      const leader = run.rank <= 1;
+      const atGlen = run.loc === GLEN;
+      const dist = atGlen ? 0 : pathStep(run.loc, GLEN).dist;
+      const todo: string[] = [];
+      if (!leader) todo.push('become the herd leader');
+      if (!atGlen) todo.push(`lead the herd to the Glen (${away(dist)})`);
+      todo.push(leader && atGlen ? 'stay there with 6 or more of the herd' : 'keep 6 or more of the herd');
+      const need = !leader ? `Rank ${run.rank}` : !atGlen ? `Glen ${dist} away` : `Herd ${run.herd}/8`;
+      return winter
+        ? { short: `${need} · Winter: ${n} left`, line: `Winter ends in ${plural(n, 'turn')}. Before it does, ${andList(todo)}.` }
+        : { short: `${need} · Winter in ${n}`, line: `Winter starts in ${plural(n, 'turn')}, and the goal counts at any point in it. By the end of winter, ${andList(todo)}.` };
+    }
+    case 'moose': {
+      if (run.standing >= RUT_NEED) return undefined;
+      const autumn = season === 2;
+      const n = autumn ? Math.min(seasonLeft(run, 2), left) : turnsUntilSeason(run, 2);
+      if (!autumn && (n > 3 || n >= left)) return undefined;
+      const more = RUT_NEED - run.standing;
+      return autumn
+        ? { short: `Rut ${run.standing}/${RUT_NEED} · Autumn: ${n} left`, line: `The rut ends with autumn, in ${plural(n, 'turn')}. Win ${plural(more, 'more clash', 'more clashes')} before then.` }
+        : { short: `Rut ${run.standing}/${RUT_NEED} · Autumn in ${n}`, line: `The rut starts in ${plural(n, 'turn')}. Eat and rest so you meet it strong.` };
+    }
+    case 'hawk': {
+      if (run.litters >= 1 || run.nest || season !== 1) return undefined;
+      const n = Math.min(seasonLeft(run, 1), left);
+      return { short: `Brood 0/1 · Summer: ${n} left`, line: `Hawks nest only in spring and summer, and summer ends in ${plural(n, 'turn')}. Build your nest before then.` };
+    }
+    case 'dormouse': {
+      if (season !== 3) return undefined;
+      const n = Math.min(seasonLeft(run, 3), left);
+      return { short: `Fat ${run.fat ?? 0} · Winter: ${n} left`, line: `You can hibernate only in autumn or winter, and winter ends in ${plural(n, 'turn')}. Hibernate before then.` };
+    }
+    default: return undefined;
+  }
 }
 
 export function goalDetail(run: RunState): GoalDetail {
@@ -180,7 +239,7 @@ export function goalDetail(run: RunState): GoalDetail {
       if (!winter && toWinter >= left) {
         outOfReach = true;
         blockers.push(`Winter is ${plural(toWinter, 'turn')} away and you have ${plural(left, 'turn')} left, so it will not come again in this life.`);
-      } else notes.push(winter ? `It is winter now. ${plural(left, 'turn')} of life left.` : `Winter starts in ${plural(toWinter, 'turn')}. ${plural(left, 'turn')} of life left.`);
+      } else if (!goalClock(run)) notes.push(winter ? `It is winter now. ${plural(left, 'turn')} of life left.` : `Winter starts in ${plural(toWinter, 'turn')}. ${plural(left, 'turn')} of life left.`);
       break;
     }
 
@@ -406,6 +465,9 @@ export function goalDetail(run: RunState): GoalDetail {
     next = undefined;
   }
   if (outOfReach && !blockers.length) next = undefined;
+  // time is short: say so first, so a season-timed goal is never missed without a word
+  const clock = outOfReach ? undefined : goalClock(run);
+  if (clock) notes.unshift(clock.line);
 
   return { goal: def.goal, steps, blockers, next, notes, outOfReach: outOfReach || undefined };
 }

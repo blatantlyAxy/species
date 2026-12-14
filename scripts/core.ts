@@ -8,6 +8,7 @@ import {
 import type { Account, RunState } from '../src/engine';
 import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP } from '../src/engine';
 import { leadRoute } from '../src/engine/run';
+import { goalDetail } from '../src/engine/goal';
 
 const fail = (m: string): never => { throw new Error(m); };
 const eq = (a: unknown, b: unknown, m: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`${m}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
@@ -1188,7 +1189,85 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if ((n as any).weather || (n as any).lastFood || (n as any).groggy) fail('odd 2.1.0 fields are dropped');
     if (!weatherOf(n)) fail('a save with no weather spell gets the season default');
   }
-  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load');
+  // his test notes: a fallback called scraps only where food is scarce, food buttons that start with a verb
+  {
+    const acc = openAllSpecies(createAccount());
+    const deer = startRun(acc, 'deer', {}, [], { ...rollBirth('deer', 2), loc: 'clover_field' }, 2).run;
+    const menu = foodMenu(deer).map((o) => o.label);
+    if (menu.includes('Make do with scraps')) fail('Clover Field is full of food, so its fallback is not called scraps');
+    if (!menu.includes('Take a quick bite')) fail('a deer with one food open still gets a cheap second pick');
+    const bite = act(deer, 'eat', 'pick_at');
+    if (!bite.report?.action || !JSON.stringify(bite.report).includes('You take a quick bite')) fail('the quick bite says so in its meal line');
+    if (JSON.stringify(bite.report).includes('you eat well')) fail('a quick bite is not called eating well');
+    const river = { ...deer, loc: 'shallow_ford' };
+    if (!foodMenu(river).some((o) => o.label === 'Make do with scraps')) fail('where none of its food grows, a deer makes do with scraps');
+    const bare = { ...deer, world: { ...deer.world, food: { ...deer.world.food, clover_field: 0.5 } } };
+    if (!foodMenu(bare).some((o) => o.label === 'Make do with scraps')) fail('a picked-bare place offers scraps');
+    const nouns = /^(Seeds|Grubs|Berries|Acorns|Twigs|Clover|Fresh|Flowers|Caterpillars|Hazelnuts|Worms|A burst|A flush|Bushes|Thick|Voles)\b/;
+    for (const sp of SPECIES_ORDER) for (let seed = 1; seed <= 30; seed++) {
+      let r: RunState = startRun(acc, sp, {}, [], rollBirth(sp, seed), seed).run;
+      for (let t = 0; t < 30 && !r.ended; t++) {
+        for (const o of foodMenu(r)) if (nouns.test(o.label)) fail(`${sp}: "${o.label}" starts with what you do`);
+        const acts = getActions(r).filter((a) => !a.disabled);
+        const a = acts[(seed * 7 + t) % acts.length];
+        r = act(r, a.id, a.foods?.find((o) => !o.disabled)?.id ?? a.rests?.[0]?.id ?? a.targets?.[0]?.id);
+      }
+    }
+  }
+  // his deer life: a season-timed goal counts any time in that season, and the chip warns when time is short
+  {
+    const acc = openAllSpecies(createAccount());
+    const base = startRun(acc, 'deer', {}, [], rollBirth('deer', 5), 5).run;
+    // the last turn of winter: in the Glen, leader, herd of 6
+    const last = { ...base, startOffset: 3, age: 20, loc: 'sheltered_glen', rank: 1, herd: 6, event: null, cooldown: 0 } as RunState;
+    if (getView(last).seasonName !== 'Winter') fail('the test deer stands in winter');
+    const a = getActions(last).find((x) => x.id === 'settle') ?? getActions(last).find((x) => x.id === 'rest')!;
+    const won = act(last, a.id, a.rests?.[0]?.id);
+    if (won.ended?.type !== 'win') fail(`a deer that has it all on the last turn of winter wins (got ${won.ended?.cause ?? 'no end'})`);
+    // early in winter, not yet leader: the chip shows winter's turns left, in amber, and the sheet says what is missing
+    const early = { ...base, startOffset: 3, age: 16, loc: 'sheltered_glen', rank: 3, herd: 7, event: null } as RunState;
+    const v = getView(early);
+    if (!v.goalTight || !/Winter: \d+ left/.test(v.goalShort) || !v.goalShort.startsWith('Rank 3')) fail(`a deer in winter without the lead sees the time left on the chip (got ${v.goalShort})`);
+    const g = goalDetail(early);
+    if (!g.notes[0]?.startsWith('Winter ends in') || !g.notes[0].includes('become the herd leader')) fail(`the Goal sheet says winter is ending and what is missing (got ${g.notes[0]})`);
+    // autumn, five turns to winter, two steps from the Glen: warned before winter
+    const before = { ...base, startOffset: 3, age: 10, rank: 1, herd: 7, loc: 'birch_edge', event: null } as RunState;
+    const vb = getView(before);
+    if (!vb.goalTight || !/Winter in \d+/.test(vb.goalShort)) fail(`a deer close to winter sees it coming on the chip (got ${vb.goalShort})`);
+    // spring, far from winter: no warning
+    const calm = { ...base, startOffset: 0, age: 7, event: null } as RunState;
+    if (getView(calm).goalTight) fail('no warning while winter is far off');
+    // the moose's rut, the hawk's summer and the dormouse's winter warn the same way
+    const moose = { ...startRun(acc, 'moose', {}, [], rollBirth('moose', 5), 5).run, startOffset: 0, age: 14, event: null } as RunState;
+    if (stageOf(moose) !== 'juvenile' && !/Autumn: \d+ left/.test(getView(moose).goalShort)) fail(`a moose in autumn sees the rut's turns left (got ${getView(moose).goalShort})`);
+    const hawk = { ...startRun(acc, 'hawk', {}, [], rollBirth('hawk', 5), 5).run, startOffset: 0, age: 8, event: null, nest: null, litters: 0 } as RunState;
+    if (stageOf(hawk) !== 'juvenile' && !/Summer: \d+ left/.test(getView(hawk).goalShort)) fail(`a hawk with no nest in summer sees summer's turns left (got ${getView(hawk).goalShort})`);
+  }
+  // goal moments in a one-tap run are on the turn it stops on, so the summary card can pop them up for every species
+  {
+    const fired = new Set<string>();
+    for (const sp of SPECIES_ORDER) for (let seed = 1; seed <= 20; seed++) {
+      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      for (let t = 0; t < 80 && !r.ended; t++) {
+        const acts = getActions(r).filter((a) => !a.disabled);
+        const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle', 'mark', 'mate', 'rut', 'hibernate', 'lay', 'swarm'].includes(x.id))
+          ?? acts.find((x) => x.repeat) ?? acts[(seed + t) % acts.length];
+        if (a.repeat) {
+          const res = actWhile(r, a.id, undefined, a.target);
+          res.steps.forEach((st, i) => {
+            if (st.report?.goal?.length && !st.ended) {
+              if (i !== res.steps.length - 1) fail(`${sp}: a one-tap run stops on a goal moment (it went on ${res.steps.length - 1 - i} more)`);
+              if (!st.report.goalSteps?.length) fail(`${sp}: a one-tap goal moment has its checklist`);
+              fired.add(sp);
+            }
+          });
+          r = res.run;
+        } else r = act(r, a.id, a.foods?.find((o) => !o.disabled)?.id ?? a.rests?.[0]?.id ?? a.targets?.[0]?.id);
+      }
+    }
+    for (const sp of ['mouse', 'hare', 'wolf', 'hawk', 'tiger', 'moose', 'dormouse'] as const) if (!fired.has(sp)) fail(`${sp}: some goal stage pops up during a one-tap run`);
+  }
+  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, scraps only where food is scarce, food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments');
 }
 function life0(sp: 'mouse'): RunState {
   const a = createAccount();

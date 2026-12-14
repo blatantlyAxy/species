@@ -1011,7 +1011,7 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
         </div>
       </div>
       {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
-      <button type="button" key={p.goalPulse ?? 'goal'} className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''} ${p.goalPulse ? (p.goalPulse.endsWith('up') ? 'goalpulse up' : 'goalpulse down') : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
+      <button type="button" key={p.goalPulse ?? 'goal'} className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''} ${view.goalTight ? 'tight' : ''} ${p.goalPulse ? (p.goalPulse.endsWith('up') ? 'goalpulse up' : 'goalpulse down') : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
         <span key={view.goalShort} className="goalnow" aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
         <span className="srhead">Goal: {view.goalLine}</span>
       </button>
@@ -1203,6 +1203,31 @@ function resultLine(r: TurnReport, ended: RunState['ended'], tone: ReturnType<ty
 }
 
 /**
+ * 2.1.0: a rank won or lost, a herd-mate lost or a stage of the goal done stands out on the card, with the whole goal
+ * as a checklist and the stage just done highlighted (Adam's note). The same block shows on the one-tap summary card.
+ */
+function GoalMoment(p: { rep: TurnReport }) {
+  const { rep } = p;
+  if (!rep.goal) return null;
+  return (
+    <>
+      <div className="goalmoment">{rep.goal.map((g) => <div key={g.line} className={`gm ${g.good ? 'up' : 'down'}`}>{g.good ? '▲' : '▼'} {g.line}</div>)}</div>
+      {rep.goalSteps && rep.goalSteps.length > 0 && (
+        <ul className="goalcheck" aria-label="Your goal">
+          {rep.goalSteps.map((s) => (
+            <li key={s.label} className={`${s.done ? 'done' : ''} ${s.fresh ? 'fresh' : ''}`}>
+              <span className="box" aria-hidden="true">{s.done ? '☑' : '☐'}</span>
+              <span>{s.label}</span>
+              <span className="sr">{s.done ? ' (done)' : ' (not yet)'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/**
  * The result of the action you just took, laid over the scene as a short card: what happened in one line and
  * what it did to your meters. The whole report is in the Log. From 1.15 only a moment that needs you gets one.
  */
@@ -1225,20 +1250,7 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
       <div className="flashtitle">{title}</div>
       <div className="resultline">{resultLine(rep, p.run.ended, tone)}</div>
       {rep.young && <YoungMoment young={rep.young} />}
-      {/* 2.1.0: a rank won or lost, or a herd-mate lost, stands out on the card */}
-      {rep.goal && <div className="goalmoment">{rep.goal.map((g) => <div key={g.line} className={`gm ${g.good ? 'up' : 'down'}`}>{g.good ? '▲' : '▼'} {g.line}</div>)}</div>}
-      {/* 2.1.0: the goal as a checklist, the stage just done highlighted (Adam's note) */}
-      {rep.goal && rep.goalSteps && rep.goalSteps.length > 0 && (
-        <ul className="goalcheck" aria-label="Your goal">
-          {rep.goalSteps.map((s) => (
-            <li key={s.label} className={`${s.done ? 'done' : ''} ${s.fresh ? 'fresh' : ''}`}>
-              <span className="box" aria-hidden="true">{s.done ? '☑' : '☐'}</span>
-              <span>{s.label}</span>
-              <span className="sr">{s.done ? ' (done)' : ' (not yet)'}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <GoalMoment rep={rep} />
       <Chips a={rep.before} b={rep.afterArrival} hpCause={hpCause} />
       <div className="cardfoot">
         <span className="cardhint small dim">
@@ -1320,6 +1332,15 @@ function ffChanges(ff: FastForward): string {
   return `${parts.join(', ')}.`;
 }
 
+/** A goal moment among the turns the shortcut played (the last one), so the summary card pops it up too (2.1.0). */
+function ffGoal(ff: FastForward): TurnReport | undefined {
+  for (let i = ff.res.steps.length - 1; i >= 0; i--) {
+    const r = ff.res.steps[i].report;
+    if (r?.goal?.length && !ff.res.steps[i].ended) return r;
+  }
+  return undefined;
+}
+
 /** Did the shortcut stop for something, rather than because it got there or the life ended? */
 const ffCutShort = (ff: FastForward) => !ff.res.run.ended && !['reached', 'limit', 'ended', 'paused'].includes(ff.res.stop);
 
@@ -1338,18 +1359,22 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
   const tone = ffTone(ff);
   const cut = ffCutShort(ff);
   const turns = `${n} turn${n === 1 ? '' : 's'}`;
+  const goal = ffGoal(ff);
+  // a goal moment is the reason it stopped: the block says it, so the line above it does not repeat it
+  const why = ff.res.stop === 'goal' && goal ? '' : ff.res.why;
   return (
     <div className={`flashcard ffcard ${tone} ${cut ? 'ffcut' : ''}`} role={cut ? 'alert' : 'status'} aria-live={cut ? 'assertive' : 'polite'}
       onClick={p.onDismiss} data-panel="result">
       <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : ff.res.stop === 'paused' ? `⏸ Paused after ${turns}` : `⏩ ${turns} passed`}</div>
-      {cut && <div className={`ffwhy ${tone}`}>{ff.res.why.replace(/^Stopped( early)?: /, '')}</div>}
+      {cut && why && <div className={`ffwhy ${tone}`}>{why.replace(/^Stopped( early)?: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
-      {!cut && <div className="ffwhy">{ff.res.why}</div>}
+      {!cut && <div className="ffwhy">{why}</div>}
+      {goal && <GoalMoment rep={goal} />}
       <div className="cardfoot">
-        <span className="cardhint small dim">{cut ? 'Tap or press Enter to continue' : null}</span>
+        <span className="cardhint small dim">{cut || goal ? 'Tap or press Enter to continue' : null}</span>
         <button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); p.onDetails(); }}>Details</button>
       </div>
-      {!cut && <div className="cardtimer" style={{ animationDuration: `${FF_SUMMARY_MS}ms` }} />}
+      {!cut && !goal && <div className="cardtimer" style={{ animationDuration: `${FF_SUMMARY_MS}ms` }} />}
     </div>
   );
 }
@@ -1572,7 +1597,8 @@ function Play(p: {
 
   // a shortcut that simply got there leaves its summary up for a moment, then goes on by itself (1.15);
   // one that was cut short waits for you, because something needs you
-  const ffAuto = !!ff?.done && !ffCutShort(ff);
+  // a goal moment among the turns waits too, so the checklist can be read (2.1.0)
+  const ffAuto = !!ff?.done && !ffCutShort(ff) && !ffGoal(ff);
   useEffect(() => {
     if (!ffAuto || sheet) return;
     const t = setTimeout(() => dismissFf(), FF_SUMMARY_MS);

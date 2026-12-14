@@ -969,7 +969,7 @@ console.log('flash screens seen:', flashes);
 // v1.3: one screen per turn. The Status button, the goal pill, the sheets and their focus, the ⓘ hints, threat hints, Details.
 // These lives are seeded, so their dice are fixed and every check is the same on every run.
 {
-  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun, SPECIES } = await import('../src/engine');
+  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun, SPECIES, act: playAct, getActions, NURSE_ALL } = await import('../src/engine');
   type Run = ReturnType<typeof startRun>['run'];
   const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
   // a young mouse in a calm turn: Forage, Rest and Travel are open, and the nest is greyed out until it is grown
@@ -1230,6 +1230,26 @@ console.log('flash screens seen:', flashes);
     await key('Enter');
     if (card() || turnNo() !== getView(expect.steps[0]).turn || !restBtn()) throw new Error('after a pause the next turn is ready to play');
     g.__reduceMotion = true;
+    // his test note: a goal stage done in a one-tap run (a mouse's litter weaned) pops up on the summary with the
+    // checklist, and waits for you rather than going on by itself
+    let nursing: Run | undefined;
+    for (let seed = 1; seed <= 80 && !nursing; seed++) {
+      const r0 = startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', seed), seed).run;
+      const r: Run = { ...r0, age: 12, satiety: 90, energy: 90, hp: r0.hp, event: null, litters: 0,
+        nest: { pups: 4, turnsLeft: 3, loc: r0.loc }, world: { ...r0.world, preds: [] } };
+      if (!getActions(r).some((x) => x.id === NURSE_ALL && !x.disabled)) continue;
+      const res = actWhile(r, NURSE_ALL);
+      if (res.stop === 'reached' && res.run.report?.goalSteps?.some((x) => x.fresh)) nursing = r;
+    }
+    if (!nursing) throw new Error('found no mouse that weans a litter in one tap');
+    await resume(nursing);
+    await click(Array.from(document.querySelectorAll('[data-panel="actions"] .dockcell > button.btn')).find((b) => /\(\d+ turns\)/.test(b.textContent!)) as HTMLButtonElement);
+    if (!card()?.querySelector('.goalcheck li.fresh') || !card()!.textContent!.includes('Done: Raise a first litter')) throw new Error('a litter weaned in one tap pops up the goal checklist: ' + card()?.textContent);
+    if (card()!.querySelector('.cardtimer')) throw new Error('the goal moment waits for you');
+    await wait(2200);
+    if (!card()) throw new Error('the goal moment stays up until you go on');
+    await key('Enter');
+    if (card()) throw new Error('Enter closes the goal moment');
   }
   console.log('fast forward ok');
 
