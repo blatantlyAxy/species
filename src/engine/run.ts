@@ -1,5 +1,5 @@
 import { cleanName } from './names';
-import { goalDetail } from './goal';
+import { goalClock, goalDetail } from './goal';
 import {
   CODEX_NOTES, EVENTS, LOCATIONS, PATHS, PREDATORS, RULES_VERSION, SEASON_NAMES, SPECIES, START_OFFSETS, TIER2_USES,
   TRAITS, MASTERY_STEPS, YEAR_LEN,
@@ -15,7 +15,7 @@ import type {
 import { STATS, STAT_LABEL } from './types';
 import type { FoodOption, RestOption } from './types';
 import {
-  DEEP_ENERGY, DEEP_HEAL, DEEP_SLEEP, DEEP_WAKE_PENALTY, DOZE_FAT, EAT_ANYTHING, EAT_LABEL, FOODS, FOOD_BY_ID, OLD_EAT, PICK_AT,
+  DEEP_ENERGY, DEEP_HEAL, DEEP_SLEEP, DEEP_WAKE_PENALTY, DOZE_FAT, EAT_ANYTHING, EAT_LABEL, FOODS, FOOD_BY_ID, OLD_EAT, PICK_AT, QUICK_BITE,
   REST_TURNS, SPELL_TURNS, WEATHER, defaultWeather,
 } from './food';
 import type { Exposure, FoodDef, RestKind, WeatherId } from './food';
@@ -993,7 +993,7 @@ function foodOption(run: RunState, f: FoodDef, why?: string): FoodOption {
   const c = huntContest(run, f);
   const energy = foodEnergy(run, f);
   const o: FoodOption = {
-    id: f.id, label: f.label, food: foodYield(run, f), energy, exposure: foodExposure(run, f), note: f.note,
+    id: f.id, label: f.act ?? f.label, food: foodYield(run, f), energy, exposure: foodExposure(run, f), note: f.note,
     repeat: f.repeat, sprite: f.sprite, kind: f.kind,
   };
   if (c && run.showOdds) o.odds = clamp(50 + 8 * (c.a - c.d), 5, 95);
@@ -1007,8 +1007,17 @@ function foodOption(run: RunState, f: FoodDef, why?: string): FoodOption {
 }
 
 /**
+ * The fallback food: "Make do with scraps" only where food really is scarce (the place is picked bare, or none of
+ * this animal's own food is here), otherwise "Take a quick bite" (2.1.0, his test note: scraps in Clover Field).
+ */
+export function pickAtFor(run: RunState): FoodDef {
+  const ownFood = FOODS.some((f) => { const a = foodAvail(run, f); return !!a && !a.why; });
+  return run.world.food[run.loc] < 1 || !ownFood ? PICK_AT : QUICK_BITE;
+}
+
+/**
  * Every food this animal could eat right now, as menu lines: at most MENU_MAX, your last pick first, then by Food.
- * Starving puts "Eat anything" on top; a list with nothing on it gets "Make do with scraps"; low on Energy, one
+ * Starving puts "Eat anything" on top; a list with fewer than two gets the fallback (a quick bite, or scraps where food is scarce); low on Energy, one
  * food of 3 Energy or less is always there.
  */
 export function foodMenu(run: RunState): FoodOption[] {
@@ -1016,7 +1025,7 @@ export function foodMenu(run: RunState): FoodOption[] {
   let all = FOODS.map((f) => ({ f, a: foodAvail(run, f) })).filter((x) => x.a).map((x) => foodOption(run, x.f, x.a!.why));
   const plantEater = !isHunter(run.species) && !isFlyer(run.species);
   // a plant eater always has a second, poorer choice: pick at what is here
-  if (plantEater && all.filter((o) => !o.disabled).length < 2) all.push(foodOption(run, PICK_AT));
+  if (plantEater && all.filter((o) => !o.disabled).length < 2) all.push(foodOption(run, pickAtFor(run)));
   all.sort((x, y) => (x.disabled ? 1 : 0) - (y.disabled ? 1 : 0) || y.food - x.food);
   const last = all.findIndex((o) => o.id === run.lastFood);
   if (last > 0) all.unshift(...all.splice(last, 1));
@@ -1025,7 +1034,7 @@ export function foodMenu(run: RunState): FoodOption[] {
   let shown = all.slice(0, MENU_MAX);
   // always something cheap to eat when Energy is low
   if (run.energy < LOW_ENERGY && !shown.some((o) => !o.disabled && o.energy <= 3)) {
-    const cheap = all.find((o) => !o.disabled && o.energy <= 3) ?? (plantEater ? foodOption(run, PICK_AT) : undefined);
+    const cheap = all.find((o) => !o.disabled && o.energy <= 3) ?? (plantEater ? foodOption(run, pickAtFor(run)) : undefined);
     if (cheap) shown = [...shown.filter((o) => o.id !== cheap.id).slice(0, MENU_MAX - 1), cheap];
   }
   return shown;
@@ -1044,7 +1053,7 @@ function mealWords(got: number, f: FoodDef): string {
 
 /** Eat one food from the menu (2.1.0). */
 function eatFood(run: RunState, id: string) {
-  const f = foodDef(id)!;
+  const f = id === PICK_AT.id ? pickAtFor(run) : foodDef(id)!;
   const energy = foodEnergy(run, f);
   const exp = foodExposure(run, f);
   if (f.id !== EAT_ANYTHING.id) run.lastFood = f.id;
@@ -1065,7 +1074,9 @@ function eatFood(run: RunState, id: string) {
     if (f.id === 'reeat') run.reeat = run.age;
     const words = f.id === 'anything' ? 'You eat whatever you can find'
       : f.id === 'reeat' ? 'You curl up in your hollow and eat your soft droppings, to get the last goodness out of your food'
-      : `${f.label}: ${mealWords(gain, f).toLowerCase()}`;
+      : f === PICK_AT ? 'You make do with scraps'
+      : f === QUICK_BITE ? 'You take a quick bite'
+      : `${f.act ?? f.label}: ${mealWords(gain, f).toLowerCase()}`;
     sayMeal(run, `${words}${f.windfall ? ' (a windfall!)' : ''}. ${ate.sum}${extra}, Energy -${energy}.`, ate);
     if (f.id === 'anything' && chanceRoll(run, 0.1, 'Sick from bad food')) {
       run.hp -= 2;
@@ -1707,7 +1718,7 @@ const lockSig = (foods: FoodOption[]) => foods.filter((o) => o.disabled === 'Too
 
 /** Why a food left the list, in one line, from what changed. */
 function goneWhy(prev: RunState, run: RunState, food: string): string {
-  const f = foodDef(food);
+  const f = food === PICK_AT.id ? pickAtFor(prev) : foodDef(food);
   const name = f?.short ?? 'That food';
   const w0 = weatherOf(prev);
   const w1 = weatherOf(run);
@@ -1808,7 +1819,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
       if (!mine || mine.disabled) return done('gone', `Stopped: ${goneWhy(prev, run, target!)}`);
       if (lockSig(menu0) !== lockSig(menu1)) return done('menu', 'Stopped: your condition changed what you can eat.');
       const richer = menu1.find((o) => !o.disabled && o.id !== target && !menu0.some((p) => p.id === o.id) && o.food > mine.food);
-      if (richer && !better) { better = true; return done('better', `Stopped: something better to eat, ${richer.label.toLowerCase()}.`); }
+      if (richer && !better) { better = true; return done('better', `Stopped: something better to eat, ${(foodDef(richer.id)?.label ?? richer.label).toLowerCase()}.`); }
       stalled = run.satiety > prev.satiety + 2 ? 0 : stalled + 1;
       if (stalled >= 2) {
         return done('stalled', foodDef(target!)?.cls === 'hunt' ? 'Stopped early: the hunting is poor here.' : 'Stopped early: there is little left to eat here.');
@@ -2540,7 +2551,7 @@ export function getView(run: RunState): RunView {
     goalShort = `Litters ${run.litters}/2`;
   }
   if (run.species === 'deer') {
-    goalLine = `Rank ${run.rank} in the herd (1 = leader). Herd ${run.herd}/8. Lead at least 6 of them to the Glen by winter.`;
+    goalLine = `Rank ${run.rank} in the herd (1 = leader). Herd ${run.herd}/8. Lead at least 6 of them to the Glen, and be the leader there, at any point in winter.`;
     goalShort = `Rank ${run.rank} · Herd ${run.herd}/8`;
   }
   if (run.species === 'wolf') {
@@ -2574,7 +2585,11 @@ export function getView(run: RunState): RunView {
       : 'Nest high, in the forest or the highlands, in spring or summer. Then feed the chicks until they fledge.';
     goalShort = run.nest ? `Chicks · ${HAWK_NURSE_TURNS - run.nest.turnsLeft}/${HAWK_NURSE_TURNS} fed` : 'Brood 0/1';
   }
+  // a season-timed goal with little time left shows the time on the chip, in amber (2.1.0)
+  const clock = goalClock(run);
+  if (clock) { goalShort = clock.short; goalLine = `${goalLine} ${clock.line}`; }
   return {
+    goalTight: clock ? true : undefined,
     locName: loc.name, biome: loc.biome, blurb: loc.blurb,
     seasonName: run.species === 'mayfly' ? mayflyTime(run.age) : SEASON_NAMES[seasonOf(run)], turn: run.age + 1, maxTurns: def.maxAge,
     stage: stageOf(run), name: run.name, hp: Math.max(0, run.hp), maxHp: maxHpOf(run), exhaustion: run.exhaustion ?? 0,

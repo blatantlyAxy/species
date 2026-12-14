@@ -3,7 +3,7 @@
 ## 2.1.0 (14 Dec 2026)
 
 - **Choose what to eat.** The eat button (Forage, Graze, Browse or Hunt) now turns over like a flashcard to a short menu of up to four foods for where you are, the season and the weather: the everyday meal, a richer but riskier one, a small safe one, and sometimes a special find. Each line shows its Food, its Energy and how exposed it leaves you, and hunts show your odds when odds are on. Your last pick sits on top, and gets its own button beside the eat button by its name, such as Strip bark or Pounce on voles. Number keys pick from the menu and Esc goes back.
-- **Plant eaters always have a second pick.** Where only one food is open, "Make do with scraps" gives a small meal for 2 Energy. Where nothing of yours grows, it is the only food: a sign to move on.
+- **Plant eaters always have a second pick.** Where only one food is open, "Take a quick bite" gives a small meal for 2 Energy. Where the place is picked bare or nothing of yours grows, it is "Make do with scraps": a sign to move on.
 - **Three ways to rest.** Rest flips open Nap (one turn), Rest (three turns, stops only for a threat) and each animal's own deep sleep (five turns), such as Curl up tight for the mouse and Long doze for the dormouse. Deep sleep needs cover and a full belly, heals more and restores more Energy, but leaves you easier to catch. Pausing a deep sleep wakes you a little groggy.
 - **Weather that lasts.** A weather chip joins the top bar. Rain, mist, cold and snow now last a few turns and change what each food gives and costs; summer is warm and winter has frost. Tap the chip to read what it does.
 - **Tap the scene.** The foods on the menu are drawn in the scene. Tap one to pick it and again to eat it. Tap your animal to open Rest, and tap a hunter to see what it is.
@@ -11,9 +11,12 @@
 - **All four meters in view.** Energy and Safety now sit on the scene beside Health and Food, so nothing that matters is hidden in the Status sheet. A bar turns amber under its warning line and red under the critical one.
 - **Each goal stage gets its own moment.** The first time you finish part of your goal, such as reaching Sheltered Glen with the herd or raising a first litter, the card shows your whole goal as a checklist with that stage ticked. Each stage pops up once a life.
 - **Lead warns you of danger.** When you can see danger on the next step to the Glen, or the wind or a stir in your sleep just told you of it, Lead and Follow flip over to a warning. Go on, or lead the herd round by a safer place, which also builds your rank progress.
+- **Time is short, the goal chip says so.** When a goal hangs on a season (the deer's winter, the moose's autumn rut, the hawk's nesting summer, the dormouse's winter sleep) and little time is left, the goal chip turns amber and shows the turns left, such as "Rank 3 · Winter: 4 left", and the Goal sheet says first what is still missing. A deer's goal counts at any point in winter.
+- **Goal moments in one-tap runs.** A stage done while one tap plays turns for you, such as a litter weaned while nursing, now pops up on the summary card with the checklist and waits for you.
+- **Bars under the scene.** The four bars sit in a strip under the pixel scene, so they never cover a small animal like the mouse.
 - **Begin asks first.** With a life still going, Begin on the title screen asks "Your deer is still alive. Abandon it?" before a new life replaces it.
 - **One tap keeps going** works with the menus: a food keeps going until you are full, the food runs out, a better one appears or the menu changes. Rest plays its three turns. It no longer stops for a harmless event just because you have not met it before; only a threat, a choice or a goal moment stops it.
-- **Plainer wording** for several foods, rests and lines: Pick off a weak deer, Watch from a perch, Eat your droppings, Lie low in your hollow, and meal lines that name the food first.
+- **Plainer wording** for several foods, rests and lines: Pick off a weak deer, Watch from a perch, Eat your droppings, Lie low in your hollow, and every food button and meal line starts with what you do, such as Chew twigs and bark or Pick berries.
 - How to play and the glossary cover the menus, rest lengths, weather and scene taps. Saves from 2.0.1 keep loading and start in the season's weather.
 
 ## 2.0.1 (14 Dec 2026)

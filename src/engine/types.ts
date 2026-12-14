@@ -460,6 +460,8 @@ export interface RunView {
   goalLine: string;
   /** The goal as a short counter for the top bar, such as "Litters 1/2". */
   goalShort: string;
+  /** 2.1.0: a season-timed goal with little time left; the chip shows the time, in amber. */
+  goalTight?: true;
   /** season: 0 spring to 3 winter, so the map can wear the season's colours. */
   map: { nodes: MapNode[]; paths: [string, string][]; season: number };
 }

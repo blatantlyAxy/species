@@ -501,6 +501,8 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .goalpill { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: inherit; font-size: 11px; font-weight: bold; white-space: nowrap;
   padding: 3px 7px; border: 2px solid var(--bezel-hi); border-radius: 10px; background: #0f111a; color: var(--accent); cursor: pointer; }
 .goalpill:hover, .goalpill:focus-visible { border-color: var(--accent); outline: none; }
+/* 2.1.0: a season-timed goal with little time left: the time is on the chip, in amber */
+.goalpill.tight { color: var(--warn); border-color: var(--warn); }
 .goalpill .gline + .gline::before { content: ' · '; }
 .goalpill.twoline { padding: 1px 7px; line-height: 1.15; font-size: 10.5px; border-radius: 8px; }
 .goalpill.twoline .gline { display: block; }
@@ -523,7 +525,10 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 /* a filling scene lies on the stage floor and draws its own sky up to the top, so it never sets the stage's height
    (which would make the stage and the sky grow each other); the stage is at least as tall as the picture */
 .scenestage > .pixelwrap.fill { position: absolute; left: 0; right: 0; bottom: 0; }
-.scene.haspixel > .scenestage { min-height: calc(100cqw * 64 / 160); }
+.scene.haspixel > .scenestage { min-height: calc(100cqw * 64 / 160 + var(--sbstrip)); }
+/* 2.1.0: the four bars sit in a strip under the picture, so they never cover an animal (his test note on the mouse) */
+.scene.haspixel > .scenestage { --sbstrip: 40px; }
+.scene.haspixel > .scenestage > .pixelwrap.fill { bottom: var(--sbstrip); }
 .scenestage > .sprites { flex: none; height: 84px; margin: 0 0 46px; }
 .scenebars { position: absolute; left: 4px; right: 4px; bottom: 3px; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; z-index: 1; }
 .scenebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; padding: 2px 6px;
