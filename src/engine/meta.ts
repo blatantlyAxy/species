@@ -14,8 +14,9 @@ export const CODEX_IDS: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
  * 1: up to v0.7.0. 2: v1.0.0 (youthDeaths, settings). 3: v1.1.0 (settings.classicScene).
  * 4: v1.6.0 (settings.sound, settings.music; both start on).
  * 5: v1.12.0 (five new species in unlocked, mastery, gp and wins; a found hidden species is playable).
+ * 6: v1.16.0 (tutorial.tourSeen: a save that has played a life skips the tour; settings.shareStats starts on).
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 const zeroes = () => ({ mouse: 0, deer: 0, wolf: 0, hare: 0, moose: 0, tiger: 0, mayfly: 0, dormouse: 0 });
 
@@ -25,7 +26,7 @@ export function createAccount(): Account {
     unlocked: { mouse: true, deer: true, wolf: false, hare: false, moose: false, tiger: false, mayfly: false, dormouse: false },
     hiddenFound: { mayfly: false, dormouse: false },
     youthDeaths: 0,
-    settings: { actionList: false, classicScene: false, sound: true, music: true },
+    settings: { actionList: false, classicScene: false, sound: true, music: true, shareStats: true },
     codex: { mouse: 0, deer: 0, wolf: 0, hawk: 0, fox: 0 },
     mastery: zeroes(),
     gp: { ...zeroes(), mouse: SPECIES.mouse.startGp, deer: SPECIES.deer.startGp },
@@ -39,7 +40,7 @@ export const TIP_IDS: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashca
 
 export function createTutorial(): TutorialState {
   return {
-    introSeen: false, tipsOff: false, coached: false, eventsSeen: {}, unlockHints: false,
+    introSeen: false, tipsOff: false, coached: false, eventsSeen: {}, unlockHints: false, tourSeen: false,
     tipsSeen: Object.fromEntries(TIP_IDS.map((t) => [t, false])) as Record<TipId, boolean>,
   };
 }
@@ -113,6 +114,8 @@ export function normalizeAccount(raw: any): Account {
       tipsSeen: flags(t.tipsSeen, saved?.tipsSeen),
       eventsSeen: seenEvents(saved?.eventsSeen),
       unlockHints: saved?.unlockHints === true,
+      // a player who has already lived a life knows the Play screen; Settings can still show the tour
+      tourSeen: typeof saved?.tourSeen === 'boolean' ? saved.tourSeen : lives > 0,
     },
   };
 }

@@ -7,6 +7,8 @@ g.HTMLElement = dom.window.HTMLElement; g.KeyboardEvent = dom.window.KeyboardEve
 g.IS_REACT_ACT_ENVIRONMENT = true;
 // Reduced motion is on for most of the run so cards dismiss instantly; one block below turns it off.
 g.__reduceMotion = true;
+// The first-play tour (1.16) would cover the Play screen of every fresh account, so it is off except in its own block.
+g.__MAYFLY_TOUR_OFF__ = true;
 dom.window.matchMedia = ((q: string) => ({
   matches: g.__reduceMotion === true && q.includes('reduced-motion'), media: q,
   addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
@@ -557,6 +559,44 @@ console.log('flash screens seen:', flashes);
   await click(reveal);
   if (!document.querySelectorAll('.hinttext').length || !has('Win as a mouse') || q1('[data-action="unlock-hints"]')) throw new Error('Show unlock hints should show a hint on each locked species');
   if (savedAccount().tutorial?.unlockHints !== true) throw new Error('revealed hints should be saved');
+
+  // 1.16: the first-play tour points at each area once, and Skip or Esc ends it for good
+  g.__MAYFLY_TOUR_OFF__ = false;
+  await remount({});
+  await clickText('Begin'); await clickText('Skip'); await intoTheWild();
+  await wait(50);
+  if (!q1('[data-panel="tour"]')) throw new Error('a first life should open the tour');
+  if (q1('[data-panel="tip"]')) throw new Error('no tip while the tour is open');
+  const tourCount = () => q1('[data-panel="tour"] .tourcount')!.textContent!;
+  if (!/^1 \/ \d+$/.test(tourCount()) || !has('This is Pip')) throw new Error('the tour should start on the scene and name the animal: ' + tourCount());
+  const total = Number(/\/ (\d+)/.exec(tourCount())![1]);
+  if (total < 8) throw new Error('the tour should cover the main areas, got ' + total);
+  await clickText('Next');
+  if (!tourCount().startsWith("2 /")) throw new Error('Next should move on');
+  await key('ArrowLeft');
+  if (!tourCount().startsWith("1 /")) throw new Error('the left arrow should go back');
+  await key('Enter');
+  if (!tourCount().startsWith("2 /")) throw new Error('Enter should go on, not act behind the tour');
+  if (savedAccount().tutorial?.tourSeen !== false) throw new Error('the tour is not seen until it ends');
+  await key('Escape');
+  if (q1('[data-panel="tour"]')) throw new Error('Esc should end the tour');
+  if (savedAccount().tutorial?.tourSeen !== true) throw new Error('ending the tour should save it as seen');
+  if (!q1('[data-panel="tip"]')) throw new Error('the first tip shows once the tour is over');
+  // all the way through with Next ends on Start playing
+  await remount({});
+  await clickText('Begin'); await clickText('Skip'); await intoTheWild();
+  await wait(50);
+  for (let i = 1; i < total; i++) await clickText('Next');
+  if (!has('Start playing')) throw new Error('the last step should say Start playing');
+  await clickText('Start playing');
+  if (q1('[data-panel="tour"]') || savedAccount().tutorial?.tourSeen !== true) throw new Error('Start playing should end the tour');
+  // Settings can bring it back for the next visit to the Play screen
+  await clickLabel('Menu');
+  await clickText('Settings');
+  await clickText('Show the Play screen tour again');
+  if (savedAccount().tutorial?.tourSeen !== false || !has('The tour shows when you next play')) throw new Error('Settings should bring the tour back');
+  g.__MAYFLY_TOUR_OFF__ = true;
+  console.log('tour ok');
   console.log('tutorial flow ok');
 }
 
@@ -776,7 +816,7 @@ console.log('flash screens seen:', flashes);
     gp: { mouse: 6, deer: 5, wolf: 3 }, wins: { mouse: 1, deer: 1, wolf: 0 }, traitUses: { zigzag: 11, keen_nose: 2, thick_coat: 0 },
     tutorial: { introSeen: true, tipsOff: false, coached: true, tipsSeen: { first_turn: true } } }) });
   const up = savedAccount();
-  if (up.version !== 5 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
+  if (up.version !== 6 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
     || !up.unlocked.wolf || up.traitUses.zigzag !== 11 || up.tutorial.tipsSeen.first_turn !== true) throw new Error('v0.7.0 save did not migrate cleanly: ' + JSON.stringify(up));
   // 1.12: a mouse win already on the save opens the hare at once, with its Gene Points; Deer mastery 40 is short of the moose
   if (!up.unlocked.hare || up.gp.hare !== 3 || up.unlocked.moose || up.unlocked.tiger || up.unlocked.mayfly) throw new Error('old save should open only the species it already earned: ' + JSON.stringify(up));

@@ -77,6 +77,10 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(normalizeAccount({ xp: 260, level: 1 }).level, 4, 'level is always derived from XP');
   eq(normalizeAccount([]).lives, 0, 'an array is not an account');
   eq(normalizeAccount({ version: 1, lives: 2 }).version, SAVE_VERSION, 'old saves are stamped with the current version');
+  // 1.16: the first-play tour is for new players; a save that has played skips it, and a saved answer is kept
+  eq([createAccount().tutorial.tourSeen, normalizeAccount({ lives: 0 }).tutorial.tourSeen, normalizeAccount({ lives: 4 }).tutorial.tourSeen,
+    normalizeAccount({ lives: 4, tutorial: { tourSeen: false } }).tutorial.tourSeen], [false, false, true, false], 'tour seen: new, fresh, played, asked again');
+  eq([createAccount().settings.shareStats, normalizeAccount({ settings: { shareStats: false } }).settings.shareStats], [true, false], 'anonymous play counts: on by default, a switch-off is kept');
 }
 
 // --- run normalising ---
@@ -301,7 +305,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   const acc = createAccount();
   eq([acc.settings.sound, acc.settings.music], [true, true], 'sound and music start on');
   eq(normalizeAccount({ version: 3, settings: { actionList: true, classicScene: false } }).settings,
-    { actionList: true, classicScene: false, sound: true, music: true }, 'a 1.5 save gains the sound switches, on');
+    { actionList: true, classicScene: false, sound: true, music: true, shareStats: true }, 'a 1.5 save gains the sound switches, on');
   const calm: RunState = { ...startRun(acc, 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
   const rested = act(calm, 'rest');
   eq(rested.report?.actionId, 'rest', 'the turn report names the action taken');

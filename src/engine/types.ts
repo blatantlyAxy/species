@@ -275,6 +275,8 @@ export interface TutorialState {
   eventsSeen: Record<string, string>;
   /** The unlock hints on the species screen are open. One step to reveal them all, meant to be a rewarded unlock later. Since 1.15. */
   unlockHints: boolean;
+  /** The first-play tour of the Play screen (1.16) has been seen or skipped. */
+  tourSeen: boolean;
 }
 
 export interface Settings {
@@ -286,6 +288,8 @@ export interface Settings {
   sound: boolean;
   /** Play the menu music and the background sound of each place. */
   music: boolean;
+  /** Count plays anonymously (1.16). Off sends nothing. */
+  shareStats: boolean;
 }
 
 export interface Account {
