@@ -359,16 +359,18 @@ console.log('flash screens seen:', flashes);
   // 1.15: a calm turn has no card. Its result is a line in the feed under the scene, and the next turn is ready at once
   let calm = false;
   let card: HTMLElement | null = null;
+  let pick = 0; // after a tap that kept going, try the next action, so a one-turn action gets its turn
   for (let i = 0; i < 40 && !(calm && card); i++) {
     if (has('Your legacy')) break;
     if (q1('.flashcard')) { await click(q1('.flashcard')!); continue; }
     const before = turnNo();
     const lines = document.querySelectorAll('[data-panel="feed"] .feedline').length;
-    await click(live()[0]);
-    if (inFf()) { await endFf(); continue; }
+    const opts = live();
+    await click(opts[pick % opts.length]);
+    if (inFf()) { pick++; await endFf(); continue; }
     const c = q1('.flashcard');
     if (!c) {
-      if (turnNo() !== before + 1 && !has('Your legacy')) throw new Error('a calm turn should move on at once');
+      if (turnNo() !== before + 1 && !has('Your legacy')) throw new Error(`a calm turn should move on at once (${opts[pick % opts.length]?.textContent} went from turn ${before} to ${turnNo()})`);
       if (!q1('[data-panel="actions"] .dockcell')) throw new Error('after a calm turn the actions stay');
       const feed = q1('[data-panel="feed"]');
       if (!feed || !feed.closest('.playmain') || feed.closest('[data-panel="actions"]')) throw new Error('the feed sits under the scene');
@@ -571,6 +573,10 @@ console.log('flash screens seen:', flashes);
   await click(reveal);
   if (!document.querySelectorAll('.hinttext').length || !has('Win as a mouse') || q1('[data-action="unlock-hints"]')) throw new Error('Show unlock hints should show a hint on each locked species');
   if (savedAccount().tutorial?.unlockHints !== true) throw new Error('revealed hints should be saved');
+  // 2.0.1: a hidden species is never named before it is found, hints included; its hint is a riddle
+  const hintTexts = Array.from(document.querySelectorAll('.hinttext')).map((h) => h.textContent!);
+  if (hintTexts.some((h) => /mayfly|dormouse/i.test(h))) throw new Error('a hint names a hidden species: ' + hintTexts.join(' | '));
+  if (!hintTexts.includes('Hint: No rest for the wicked.') || !hintTexts.includes("Hint: Gluttony is a sin, but it's a satisfying one.")) throw new Error('hidden species hints should be the two riddles: ' + hintTexts.join(' | '));
 
   // 1.16: the first-play tour points at each area once, and Skip or Esc ends it for good
   g.__MAYFLY_TOUR_OFF__ = false;
@@ -729,6 +735,17 @@ console.log('flash screens seen:', flashes);
   if (!q1('[data-screen="guide"]') || !has('Dying is progress')) throw new Error('How to play screen missing');
   await clickText('Meters');
   if (!has('Green is fed, amber is hungry')) throw new Error('guide sections should open');
+  // 2.0.1: How to play names a hidden species only once it is found
+  const guideText = () => q1('[data-screen="guide"]')!.textContent!;
+  await clickText('Species');
+  if (/dormouse|mayfly \(hidden\)|the mayfly/i.test(guideText()) || /a mayfly lives/i.test(guideText())) throw new Error('How to play names a hidden species before it is found');
+  await clickText('What carries over');
+  if (/dormouse|the mayfly/i.test(guideText()) || !guideText().includes('Some species are hidden')) throw new Error('Unlocking species names a hidden species before it is found');
+  await clickText('Back');
+  await remount({ species_account_v1: JSON.stringify({ ...played, hiddenFound: { mayfly: true, dormouse: false } }) });
+  await clickText('How to play');
+  await clickText('Species');
+  if (!guideText().includes('Mayfly (hidden)') || guideText().includes('Dormouse (hidden)')) throw new Error('How to play should show the mayfly once found, and still not the dormouse');
   await clickText('Back');
   if (!has('Live one life')) throw new Error('How to play should return to the menu');
   if (buttons().some((b) => b.textContent === 'Erase save')) throw new Error('Erase save belongs in Settings, not the menu');
