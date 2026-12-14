@@ -18,6 +18,8 @@ import { PRIVACY_URL } from './native';
 import { TEST_OPEN_ALL } from './stage';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
+import { Tour, tourSteps, type TourStep } from './Tour';
+import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, watchLeave } from './analytics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -88,6 +90,16 @@ export function App() {
   ].join('. ');
 
   const setTutorial = (f: (t: TutorialState) => TutorialState) => setAccount((a) => ({ ...a, tutorial: f(a.tutorial) }));
+  const tourDone = useCallback((skipped: boolean, seen: number) => {
+    setAccount((a) => ({ ...a, tutorial: { ...a.tutorial, tourSeen: true } }));
+    track(skipped ? 'tour_skip' : 'tour_done', { step: seen });
+  }, []);
+
+  // anonymous play counts (1.16): follow the Settings switch, and note where players leave in the middle of a life
+  useEffect(() => setShareStats(account.settings.shareStats), [account.settings.shareStats]);
+  const leaveRef = useRef({ run, screen });
+  leaveRef.current = { run, screen };
+  useEffect(() => watchLeave(() => leaveRef.current), []);
 
   /** The first life skips the species and prep screens: the lowest species, Balanced, no mutation. */
   const goSelect = () => {
@@ -131,6 +143,7 @@ export function App() {
     try {
       const res = startRun(account, species, invest, traits, birth, newSeed(), name);
       logLifeStart(account, res.run);
+      trackLifeStart(account, res.run, traits.length);
       setAccount(res.account);
       setRun(res.run);
       setReport(null);
@@ -146,6 +159,8 @@ export function App() {
     if (!run || !run.ended) return;
     const res = finishRun(account, run);
     logLifeDone();
+    trackLifeEnd(run);
+    for (const n of res.report.newSpecies ?? []) track('species_unlock', { species: n.id });
     setAccount(res.account);
     setSpecies(run.species);
     setReport(res.report);
@@ -156,6 +171,7 @@ export function App() {
   const resetAll = () => {
     eraseAll();
     clearLogs();
+    forgetStatsId();
     setAccount(createAccount());
     setRun(null);
     setReport(null);
@@ -206,7 +222,7 @@ export function App() {
       )}
       {screen === 'menu' && (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
-          onContinue={() => { if (run) setSpecies(run.species); setScreen('play'); }} onStart={goSelect}
+          onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) trackLifeResume(run); } setScreen('play'); }} onStart={goSelect}
           onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onFeedback={openFeedback}
@@ -242,7 +258,8 @@ export function App() {
             const fresh = Object.entries(met).filter(([id]) => !t.eventsSeen[id]);
             return fresh.length ? { ...t, eventsSeen: { ...t.eventsSeen, ...Object.fromEntries(fresh) } } : t;
           })}
-          onHideTips={() => setTutorial((t) => ({ ...t, tipsOff: true }))} onGuide={openGuide} />
+          onHideTips={() => setTutorial((t) => ({ ...t, tipsOff: true }))} onGuide={openGuide}
+          onTourDone={tourDone} />
       )}
       {screen === 'hidden' && report?.hiddenSpecies?.length ? (
         <HiddenFind id={report.hiddenSpecies[0]} name={report.name}
@@ -265,6 +282,8 @@ export function App() {
           onSound={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, sound: v } }))}
           onMusic={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, music: v } }))}
           onShowIntro={() => { setIntroReplay(true); setScreen('intro'); }}
+          onShowTour={() => setTutorial((t) => ({ ...t, tourSeen: false }))}
+          onShareStats={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, shareStats: v } }))}
           onImport={importSave} onErase={resetAll} />
       )}
       {screen === 'guide' && <Guide onClose={() => setScreen(guideFrom)} closeLabel={guideFrom === 'play' ? 'Back to my life' : 'Back'} />}
@@ -360,7 +379,7 @@ function Switch(p: { label: string; on: boolean; onChange: (v: boolean) => void 
 function SettingsScreen(p: {
   account: Account; hasRun: boolean; onTipsOff: (v: boolean) => void; onActionList: (v: boolean) => void; onClassicScene: (v: boolean) => void;
   onSound: (v: boolean) => void; onMusic: (v: boolean) => void;
-  onShowIntro: () => void; onImport: (code: string) => string | null; onErase: () => void; onBack: () => void;
+  onShowIntro: () => void; onShowTour: () => void; onShareStats: (v: boolean) => void; onImport: (code: string) => string | null; onErase: () => void; onBack: () => void;
 }) {
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -399,6 +418,16 @@ function SettingsScreen(p: {
       <Switch label="Actions as a single list" on={p.account.settings.actionList} onChange={p.onActionList} />
       <p className="small dim">Off shows the action buttons two across, which keeps more of the screen in view.</p>
       <button className="btn" onClick={p.onShowIntro}>Show the intro again</button>
+      <button className="btn" disabled={!p.account.tutorial.tourSeen} onClick={p.onShowTour}>
+        {p.account.tutorial.tourSeen ? 'Show the Play screen tour again' : 'The tour shows when you next play'}
+      </button>
+      {statsAvailable() && (
+        <>
+          <h3>Privacy</h3>
+          <Switch label="Count my plays anonymously" on={p.account.settings.shareStats} onChange={p.onShareStats} />
+          <p className="small dim">Sends which species you play, how long each life lasts, how it ends and where you stop, with no name and no account. It helps decide what to fix next.</p>
+        </>
+      )}
       <h3>Your save</h3>
       <p className="small dim">Progress is kept on this device only. A save code moves it to another device or keeps a backup. It holds your account, not a life in progress.</p>
       <button className="btn" onClick={copy}>Copy save code</button>
@@ -914,6 +943,10 @@ const prefersReducedMotion = () =>
 
 const CARD_AUTO_MS = 1000; // a quiet card fades up by itself after this long
 const CARD_LEAVE_MS = 340; // time the card takes to fade up into the log
+const SHEET_LEAVE_MS = 140; // time a closing sheet takes to slide away
+const TOUR_DELAY_MS = 450; // the first-play tour starts once the Play screen has faded in
+/** The UI test switches the tour off for every account but its own block. */
+const tourSwitchedOff = () => (globalThis as { __MAYFLY_TOUR_OFF__?: boolean }).__MAYFLY_TOUR_OFF__ === true;
 
 /** Older turns, newest first, each as a whole group. The latest turn is shown above them, so it is dropped here. */
 function earlierTurns(history: string[], max = 3): { label: string; lines: string[] }[] {
@@ -947,14 +980,14 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
     <div className="playbar" data-panel="topbar">
       <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
       <div className="where">
-        <div className="place" title={view.blurb}>{view.locName}</div>
+        <div key={view.locName} className="place" title={view.blurb}>{view.locName}</div>
         <div className="when">
-          {view.seasonName} &middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : undefined}>{view.turn}</span>/{view.maxTurns}
+          {view.seasonName} &middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span>/{view.maxTurns}
         </div>
       </div>
       {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
       <button type="button" className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
-        <span aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
+        <span key={view.goalShort} className="goalnow" aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
         <span className="srhead">Goal: {view.goalLine}</span>
       </button>
       {p.status}
@@ -1009,7 +1042,7 @@ function EnvironmentPanel(p: {
         {p.result}
       </div>
       {ev && needsPlayer(ev) && (
-        <div className={`eventbox ${ev.kind}`}>
+        <div key={ev.name} className={`eventbox ${ev.kind}`}>
           {rep?.newEvent === ev.name && <span className="newtag">NEW THIS TURN</span>}
           <b>{ev.name}.</b> {ev.text}
         </div>
@@ -1295,6 +1328,7 @@ function Play(p: {
   onTipSeen: (id: TipId) => void; onHideTips: () => void; onGuide: () => void;
   /** Events met this turn (or in a shortcut), with their text, for the field guide and the short repeat lines. */
   onEventsSeen: (met: Record<string, string>) => void;
+  onTourDone: (skipped: boolean, seen: number) => void;
 }) {
   const { run } = p;
   const eventsSeen = p.account.tutorial.eventsSeen;
@@ -1335,7 +1369,9 @@ function Play(p: {
   // first-time tips: the first triggered tip you have not seen, unless you turned tips off
   const tutorial = p.account.tutorial;
   const tipCtx = { run: shown, view: shownView, cardUp: cardPending };
-  const activeTip: TipId | null = tutorial.tipsOff || ff ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
+  // tips wait until the first-play tour is over, so the two never talk at once
+  const tourWaiting = !tutorial.tourSeen && !tourSwitchedOff();
+  const activeTip: TipId | null = tutorial.tipsOff || ff || tourWaiting ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
   const { onTipSeen } = p;
   // hurt, threat, death and victory cards wait for you, and so does the card that explains cards
   const hold = (!!rep && isNotable(rep, run.ended)) || activeTip === 'flashcard';
@@ -1476,6 +1512,18 @@ function Play(p: {
     setSheet((s) => (s === id ? null : id));
   }, [dismiss]);
 
+  /** Close the open sheet: it slides down and fades (1.16), then goes. Opening another or acting closes it at once. */
+  const sheetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeSheet = useCallback(() => {
+    const el = mainRef.current?.querySelector<HTMLElement>(':scope > .sheet');
+    if (!el || prefersReducedMotion()) { setSheet(null); return; }
+    if (el.classList.contains('leaving')) return;
+    el.classList.add('leaving');
+    sheetTimer.current = setTimeout(() => setSheet(null), SHEET_LEAVE_MS);
+  }, []);
+  // anything else that changes the sheet cancels a close in progress
+  useEffect(() => () => { if (sheetTimer.current) { clearTimeout(sheetTimer.current); sheetTimer.current = null; } }, [sheet]);
+
   // While a sheet is open, everything behind it on the Play screen is out of reach (the top bar stays, for the Status button).
   useEffect(() => {
     const main = mainRef.current;
@@ -1500,7 +1548,7 @@ function Play(p: {
       }
       if (sheet) {
         // a sheet takes the keyboard: Esc closes it, and nothing behind it reacts
-        if (e.key === 'Escape') { e.preventDefault(); setSheet(null); }
+        if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
         return;
       }
       if (cardPending) {
@@ -1535,6 +1583,20 @@ function Play(p: {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf]);
+
+  // the first-play tour (1.16): once, on a calm screen with nothing else open
+  const [tour, setTour] = useState<TourStep[] | null>(null);
+  const tourReady = !tutorial.tourSeen && !run.ended && !cardPending && !ff && !sheet && !picking;
+  const { onTourDone } = p;
+  useEffect(() => {
+    if (!tourReady || tour || tourSwitchedOff()) return;
+    const t = setTimeout(() => {
+      const steps = tourSteps(run.name);
+      if (steps.length) setTour(steps); else onTourDone(true, 0);
+    }, prefersReducedMotion() ? 0 : TOUR_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [tourReady, tour, run.name, onTourDone]);
+  const endTour = useCallback((skipped: boolean, seen: number) => { setTour(null); onTourDone(skipped, seen); }, [onTourDone]);
 
   const mapAlert = shownView.neighbours.some((n) => n.danger === 'dangerous') ? 'dangerous'
     : shownView.neighbours.some((n) => n.danger === 'wary') ? 'wary' : null;
@@ -1614,7 +1676,7 @@ function Play(p: {
           {body}
         </Dock>
         {sheet && (
-          <Sheet key={sheet} title={SHEET_TITLE[sheet]} panel={sheet} opener={openerRef.current} onClose={() => setSheet(null)}>
+          <Sheet key={sheet} title={SHEET_TITLE[sheet]} panel={sheet} opener={openerRef.current} onClose={closeSheet}>
             {sheet === 'status' && <MetersPanel view={shownView} species={run.species} onGoal={() => toggleSheet('goal')} />}
             {sheet === 'log' && <><TurnLogPanel run={shown} /><FieldGuide seen={eventsSeen} /></>}
             {sheet === 'goal' && <GoalPanel run={shown} />}
@@ -1625,6 +1687,7 @@ function Play(p: {
           </Sheet>
         )}
       </div>
+      {tour && <Tour steps={tour} onDone={endTour} />}
     </div>
   );
 }

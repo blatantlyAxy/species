@@ -1,0 +1,172 @@
+import type { Account, RunState } from '../engine';
+import { isNativeApp } from './native';
+import { STAGE } from './stage';
+import { VERSION } from './version';
+
+// Anonymous play counts with Google Analytics 4 (1.16). Which species people play, how long a life lasts, how it
+// ends and where players stop. Nothing about the player: no name (not even the animal's), no email, no account.
+//
+// Off unless all of these hold:
+// - GA_MEASUREMENT_ID below is a real "G-" id (empty: nothing loads, nothing is sent),
+// - this is the website, not the iPhone or Android app (the store listings say no data is collected),
+// - this is the live game or the test copy, not dev (test events carry stage "test" so they can be filtered out),
+// - the player has not turned off "Count my plays anonymously" in Settings,
+// - the browser does not send Global Privacy Control or Do Not Track.
+//
+// Google Analytics keeps no cookies here (client_storage: none). A random id kept in this game's own save lets
+// returning plays on one device count as one player. Google signals and ad personalisation are off.
+
+/** The GA4 measurement id, "G-" and letters. Paste it here when the property exists. */
+export const GA_MEASUREMENT_ID = '';
+
+const CLIENT_KEY = 'mayfly_stats_id';
+const VALID_ID = /^G-[A-Z0-9]{4,}$/;
+
+type Params = Record<string, string | number | boolean | undefined>;
+type Gtag = (...args: unknown[]) => void;
+interface StatsWindow { dataLayer?: unknown[]; gtag?: Gtag }
+
+let shareStats = true;
+let started = false;
+
+/** True when the game may count plays at all on this build, before the player's own switch. */
+export function statsAvailable(id: string = GA_MEASUREMENT_ID): boolean {
+  if (!VALID_ID.test(id)) return false;
+  if (STAGE === 'dev') return false;
+  if (isNativeApp()) return false;
+  if (typeof navigator !== 'undefined') {
+    const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
+    if (nav.globalPrivacyControl === true || nav.doNotTrack === '1') return false;
+  }
+  return true;
+}
+
+/** A random id for this device's plays, made once. It is not linked to anything about the player. */
+function clientId(): string {
+  try {
+    const old = localStorage.getItem(CLIENT_KEY);
+    if (old && /^\d+\.\d+$/.test(old)) return old;
+    const fresh = `${Math.floor(Math.random() * 2_000_000_000)}.${Math.floor(Date.now() / 1000)}`;
+    localStorage.setItem(CLIENT_KEY, fresh);
+    return fresh;
+  } catch {
+    return `${Math.floor(Math.random() * 2_000_000_000)}.${Math.floor(Date.now() / 1000)}`;
+  }
+}
+
+/** Load Google's tag once, the first time it is needed. */
+function start(): Gtag | null {
+  const w = window as unknown as StatsWindow;
+  if (started) return w.gtag ?? null;
+  started = true;
+  w.dataLayer = w.dataLayer || [];
+  // gtag.js reads the arguments object itself, so this must push `arguments`, not an array
+  // eslint-disable-next-line prefer-rest-params
+  w.gtag = function gtag() { w.dataLayer!.push(arguments); } as Gtag;
+  w.gtag('js', new Date());
+  w.gtag('config', GA_MEASUREMENT_ID, {
+    client_storage: 'none',
+    client_id: clientId(),
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+    // the address without its query, so nothing a page put in the address is sent
+    page_location: `${location.origin}${location.pathname}`,
+    page_referrer: '',
+    app_version: VERSION,
+    stage: STAGE || 'live',
+  });
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_MEASUREMENT_ID)}`;
+  document.head.appendChild(s);
+  return w.gtag;
+}
+
+/** Follow the player's Settings switch. Turning it on starts counting from the next event. */
+export function setShareStats(on: boolean): void {
+  shareStats = on;
+}
+
+/** Send one event, if counting is on. Never throws. */
+export function track(name: string, params: Params = {}, beacon = false): void {
+  if (!shareStats || !statsAvailable()) return;
+  try {
+    const gtag = start();
+    gtag?.('event', name, { ...params, app_version: VERSION, stage: STAGE || 'live', ...(beacon ? { transport_type: 'beacon' } : {}) });
+  } catch { /* counting must never break the game */ }
+}
+
+/** The ending in a few plain words, without the animal's name. */
+function causeOf(run: RunState): string {
+  const c = run.ended?.cause ?? '';
+  const named = run.name ? c.split(run.name).join('').replace(/\s{2,}/g, ' ').trim() : c;
+  return named.slice(0, 100);
+}
+
+/** A life begins. */
+export function trackLifeStart(account: Account, run: RunState, traits: number): void {
+  track('life_start', {
+    species: run.species,
+    life_number: account.lives + 1,
+    first_life: account.lives === 0,
+    mutations: traits,
+    place: run.loc,
+  });
+}
+
+/** A life ends: how, after how many turns, and where. */
+export function trackLifeEnd(run: RunState): void {
+  if (!run.ended) return;
+  track('life_end', {
+    species: run.species,
+    outcome: run.ended.type,
+    cause: causeOf(run),
+    turns: run.turnsTaken,
+    place: run.loc,
+  });
+}
+
+/** A saved life is picked up again from the menu. */
+export function trackLifeResume(run: RunState): void {
+  track('life_resume', { species: run.species, turn: run.turnsTaken });
+}
+
+/** Where a player was when they left the game in the middle of a life. */
+export function trackLeave(run: RunState, screen: string): void {
+  track('life_leave', {
+    species: run.species,
+    turn: run.turnsTaken,
+    place: run.loc,
+    screen,
+    threat: run.event?.kind === 'threat',
+    hp: run.hp,
+  }, true);
+}
+
+/**
+ * Count where players stop: when the page is hidden or closed during a life that has not ended, send one
+ * life_leave for that turn. Returns a function that stops watching.
+ */
+export function watchLeave(current: () => { run: RunState | null; screen: string }): () => void {
+  let sentFor = '';
+  const onHide = () => {
+    if (document.visibilityState !== 'hidden') return;
+    const { run, screen } = current();
+    if (!run || run.ended) return;
+    const key = `${run.species}:${run.name ?? ""}:${run.turnsTaken}`;
+    if (key === sentFor) return;
+    sentFor = key;
+    trackLeave(run, screen);
+  };
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('pagehide', onHide);
+  return () => {
+    document.removeEventListener('visibilitychange', onHide);
+    window.removeEventListener('pagehide', onHide);
+  };
+}
+
+/** Forget this device's play id (used by Erase save). */
+export function forgetStatsId(): void {
+  try { localStorage.removeItem(CLIENT_KEY); } catch { /* nothing kept */ }
+}

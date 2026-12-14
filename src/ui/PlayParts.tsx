@@ -76,7 +76,7 @@ function SceneBar(p: { cls: string; label: string; value: number; max: number; t
   const pct = Math.max(0, Math.min(100, (p.value / p.max) * 100));
   const kind = p.cls.split(' ')[0];
   // the change floats up beside the number for a moment each time the bar moves (1.15), so a turn without a card
-  // still shows what it did
+  // still shows what it did; since 1.16 the bar glides and a pale "ghost" shows what was lost before it drains
   const prev = useRef(p.value);
   const [bump, setBump] = useState<{ d: number; k: number } | null>(null);
   useEffect(() => {
@@ -93,7 +93,10 @@ function SceneBar(p: { cls: string; label: string; value: number; max: number; t
       <span className="sblabel" aria-hidden="true">
         {(kind === 'hp' || kind === 'food') && <MeterIcon kind={kind} food={kind === 'food' ? foodState(p.value) : undefined} />}{p.label}
       </span>
-      <span className="sbtrack" aria-hidden="true"><span className="sbfill" style={{ width: `${pct}%` }} /></span>
+      <span className="sbtrack" aria-hidden="true">
+        <span className="sbghost" style={{ width: `${pct}%` }} />
+        <span className={`sbfill ${bump ? (bump.d > 0 ? 'rise' : 'drop') : ''}`} style={{ width: `${pct}%` }} />
+      </span>
       <span className="sbnum" aria-hidden="true">{p.value}
         {bump && <span key={bump.k} className={`sbbump ${bump.d > 0 ? 'up' : 'down'}`}>{bump.d > 0 ? '+' : ''}{bump.d}</span>}
       </span>

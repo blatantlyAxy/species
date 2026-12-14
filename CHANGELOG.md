@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.16.0 (14 Dec 2026)
+
+- **A first-play tour.** The first time you reach the Play screen, a spotlight walks over each part of it with one short line: the scene, where and when, your goal, Status, Health and Food, the map, the event box and the log under the scene, your choices, the Log and help. Next and Back (or the arrow keys and Enter) move through it, Skip tour or Esc ends it, and it never shows again. Saves that have already lived a life skip it. Settings has **Show the Play screen tour again**.
+- **Smoother motion.** Screens ease in instead of snapping. The scene fades from one picture to the next, and slides a little when you travel. The Health and Food bars glide to their new value, with a pale trace of what was lost that drains after it, and a bar that fills glows briefly. A new place name, turn number, event and goal step ease in, the action buttons arrive one after another, and sheets slide up and slide back down as they close. With reduced motion turned on in your device settings, all of this is off.
+- **Anonymous play counts, ready but off.** The website version can count plays with Google Analytics 4: a life starting, ending and resuming, species unlocks, the tour, and where a player leaves in the middle of a life. Each event carries the species, the turn, the place and how a life ended, and never a name. It sets no cookies, turns off Google signals and ad personalisation, sends nothing on the dev copy, in the phone apps or when the browser asks not to be tracked, and Settings > Privacy has a switch to turn it off. Nothing is sent until a measurement ID is added to the game. The privacy page and How to play describe it.
+- Saves are now version 6, which adds the tour and the play-count switch.
+
 ## 1.15.0 (14 Dec 2026)
 
 - **Fewer cards to tap through.** A routine turn no longer brings up a card. What you did, what changed and anything small that happened go in a short log under the scene: the last three lines, the newest brightest. The Health, Food and Energy bars show the change as a small +/- that fades. A card still comes, and waits for you, for a threat, a hurt, young born or weaned, and the end of a life.
