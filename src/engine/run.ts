@@ -1186,7 +1186,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
     }
     if (run.herd < prev.herd) return done('loss', 'Stopped early: a herd-mate was lost.');
     if (prev.nest && (!run.nest || run.nest.pups < prev.nest.pups)) return done('loss', 'Stopped early: a pup was lost.');
-    if (ev && seen && !seen(ev.id)) return done('new', `Stopped early: something new, ${ev.name}.`);
+    if (ev && ev.kind !== 'quiet' && seen && !seen(ev.id)) return done('new', `Stopped early: something new, ${ev.name}.`);
     if (run[meter] >= WHILE_TARGET) return done('reached', `${name} is back to ${Math.round(run[meter])}.`);
     const now = level(run);
     for (const m of ['hp', 'hunger', 'energy', 'safety']) {

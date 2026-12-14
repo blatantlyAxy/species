@@ -9,6 +9,7 @@
 - A card for Health lost to hunger or cold now says why ("You are starving. -2 Health.") in place of the routine "Time passes" line.
 - How to play describes the log feed, the field guide and the new fast-forward stops. A new first-time tip explains the log.
 - Player logs say for each turn whether it was shown as a card or a log line.
+- A quiet turn with nothing going on adds no line of its own to the log.
 
 ## 1.14.4 (13 Dec 2026)
 
