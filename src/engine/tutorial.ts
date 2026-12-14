@@ -78,7 +78,7 @@ export function tipText(id: TipId, c: TipContext): string {
         (near.length ? `; ${near[0]} next door has cover.` : '. The nest marks on the map show where to go.');
     }
     case 'shortcut':
-      return 'The ⏩ button repeats a rest or a meal until I am back to about 60. It stops when something needs me: a predator, a mate, a windfall, or a meter running low.';
+      return 'Rest, Forage and Nurse keep going turn after turn from one tap. They stop when something needs me: a predator, a mate, lost Health, or Food or Energy dropping into the red. Pause stops them any time.';
   }
 }
 

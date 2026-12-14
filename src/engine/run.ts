@@ -12,7 +12,6 @@ import type {
   RollNote, RunView, SpeciesId, Snap, Stage, Stat, TraitId, TurnReport,
 } from './types';
 import { STATS, STAT_LABEL } from './types';
-import { meterAlerts } from './alerts';
 
 export const GLEN = 'sheltered_glen';
 /** Turns of nursing before a litter is weaned. 4 up to 1.7; 3 from 1.8, when lives got a quarter shorter. */
@@ -1055,71 +1054,49 @@ export function getActions(run: RunState): Action[] {
   return acts;
 }
 
-// ---------- the "a while" shortcut ----------
+// ---------- one tap keeps going (2.0; the "a while" shortcut before) ----------
 
-/** The meter level the shortcut stops at: well clear of the warnings, not full. */
+/** Rest stops itself here: well clear of the warnings, not full. */
 export const WHILE_TARGET = 60;
-/** The most turns one shortcut can take. */
-export const WHILE_MAX = 10;
+/** Eating stops itself here: Food is full (a full meal less the turn's upkeep lands in the 90s). */
+export const FOOD_FULL = 90;
+/** Food or Energy under this is critical (red): dropping into it stops the repeat, once. */
+export const CRITICAL = 20;
+/** The most turns one tap can play. */
+export const WHILE_MAX = 30;
 
-/** Which meter each repeatable action fills. */
-const REPEAT_METER: Record<string, 'energy' | 'satiety'> = { rest: 'energy', forage: 'satiety', hunt_small: 'satiety' };
+/** Which meter each repeating action fills (nursing fills none: it runs until the young are weaned). */
+const REPEAT_METER: Record<string, 'energy' | 'satiety' | null> = { rest: 'energy', forage: 'satiety', hunt_small: 'satiety', nurse: null };
 const METER_NAME = { energy: 'Energy', satiety: 'Food' } as const;
 
 function repeatLabel(run: RunState, id: string): string {
-  if (id === 'rest') return 'Rest a while';
-  if (id === 'hunt_small') return 'Hunt a while';
-  return run.species === 'deer' ? 'Graze a while' : 'Forage a while';
+  if (id === 'rest') return 'Resting';
+  if (id === 'hunt_small') return 'Hunting';
+  if (id === 'nurse') return run.species === 'mouse' ? 'Nursing' : 'Feeding the young';
+  return run.species === 'deer' ? 'Grazing' : 'Foraging';
 }
 
-// set while repeatOf plays one turn ahead, so that turn's own actions don't look ahead again
-let probing = false;
-
 /**
- * The shortcut for an action, when it is worth having. Not when the meter it fills is already at the target, not
- * when Health or the other of Energy and Food is already in a warning (the first turn could make it worse), and not
- * when one turn would do. The action is played ahead and judged by where it leaves you before the next turn's event
- * (so the ⏩ never gives away what is coming): if that alone reaches the target or pushes another meter into a
- * warning, there is no ⏩.
+ * Rest, Forage, Graze, Hunt small prey and Nurse keep going turn after turn from one tap, until something needs you
+ * (2.0). Not during a threat, and not when the action can't be done.
  */
 function repeatOf(run: RunState, a: Action): Action['repeat'] | undefined {
-  const meter = REPEAT_METER[a.id];
-  if (probing || !meter || a.disabled || run.event?.kind === 'threat') return undefined;
-  if (run[meter] >= WHILE_TARGET) return undefined;
-  const own = meter === 'energy' ? 'energy' : 'hunger';
-  const partner = own === 'energy' ? 'hunger' : 'energy';
-  // Another low meter hides the shortcut, except that when Food and Energy are both low it stays on the more
-  // urgent of the two, so only one of them ever offers it.
-  const others = (r: RunState) => meterAlerts({ ...r, maxHp: maxHpOf(r) }).filter((x) => x.meter !== own && x.meter !== 'safety');
-  const startOthers = others(run);
-  const partnerAt = startOthers.find((x) => x.meter === partner)?.level;
-  if (startOthers.some((x) => x.meter !== partner) || (partnerAt && urgentNeed(run) !== meter)) return undefined;
-  const both = !!partnerAt;
-  probing = true;
-  let next: RunState;
-  try { next = act(run, a.id); } finally { probing = false; }
-  const after = next.report?.afterAction;
-  if (!after || next.report?.actionId !== a.id) return undefined;
-  const mid: RunState = { ...run, hp: after.hp, satiety: after.satiety, energy: after.energy };
-  // After one turn: no new low meter, and the other need no worse than it was (the shortcut would stop there anyway).
-  const midOthers = others(mid);
-  const partnerMid = midOthers.find((x) => x.meter === partner)?.level;
-  const worse = partnerMid && (!partnerAt || (partnerAt === 'warn' && partnerMid === 'bad'));
-  if (mid.hp <= 0 || mid[meter] >= WHILE_TARGET || midOthers.some((x) => x.meter !== partner) || worse) return undefined;
-  const verb = a.id === 'rest' ? 'Rest' : a.id === 'hunt_small' ? 'Hunt' : run.species === 'deer' ? 'Graze' : 'Forage';
+  if (!(a.id in REPEAT_METER) || a.disabled || run.event?.kind === 'threat') return undefined;
+  const until = a.id === 'rest' ? `Energy is back to about ${WHILE_TARGET}`
+    : a.id === 'nurse' ? 'the young are weaned'
+    : 'Food is full';
   return {
     label: repeatLabel(run, a.id),
-    hint: `${verb} turn after turn until ${METER_NAME[meter]} is back to about ${WHILE_TARGET}. Stops when something needs you.`
-      + (both ? ` ${METER_NAME[meter]} comes first: it would cost Health sooner.` : ''),
+    hint: `One tap keeps going until ${until} or something needs you.`,
   };
 }
 
-export type WhileStop = 'reached' | 'threat' | 'event' | 'new' | 'hurt' | 'warning' | 'loss' | 'stalled' | 'ended' | 'limit' | 'unavailable' | 'grown';
+export type WhileStop = 'reached' | 'threat' | 'event' | 'new' | 'hurt' | 'warning' | 'loss' | 'stalled' | 'ended' | 'limit' | 'unavailable' | 'grown' | 'paused';
 
 /**
  * Does this event need the player? A threat or a mate is a choice; a carcass is a new meal to take; a windfall is
  * worth stopping a rest for (a forage already eats it). Anything else (weather, a scent, a small find, mist, a quiet
- * turn) is routine: it shows as a line in the log and never stops the shortcut. Since 1.15.
+ * turn) is routine: it shows as a line in the log and never stops the repeat. Since 1.15.
  */
 export function needsPlayer(ev: ActiveEvent | null | undefined, actionId?: string): boolean {
   if (!ev) return false;
@@ -1135,36 +1112,30 @@ export interface WhileResult {
   /** The run after each turn, in order; the last one is `run`. Empty if nothing could be done. */
   steps: RunState[];
   stop: WhileStop;
-  /** The meter the shortcut was filling. */
+  /** The meter shown first on the summary card. */
   meter: 'energy' | 'satiety';
   /** One line on why it stopped, for the summary card. */
   why: string;
 }
 
-const WARN_PHRASE: Record<string, string> = {
-  Hurt: 'Health is low', Hungry: 'Food is running low', Tired: 'Energy is running low', Exhausted: 'you are out of Energy',
-  Exposed: 'it is not safe here',
-};
-
 /**
- * Repeat Rest, Forage, Graze or Hunt small prey, turn after turn, until the meter it fills is back to about
- * WHILE_TARGET. Each turn is an ordinary turn. It stops early for anything that needs you (see needsPlayer): a
- * threat, a mate, a windfall; and for lost Health, a herd-mate or pup lost, another meter dropping into a warning, or
- * no progress two turns running. Routine events play through (1.15; before, any event stopped it). With `seen`, an
- * event the player has never met also stops it, once, so its full text can be read.
- * A threat is never answered for you: it stops on the turn the threat appears and the choice is yours.
+ * Repeat Rest, Forage, Graze, Hunt small prey or Nurse, turn after turn (2.0). Each turn is an ordinary turn. It
+ * stops for anything that needs you (see needsPlayer): a threat, a mate, a windfall; for lost Health, a herd-mate or
+ * pup lost, or Food or Energy dropping under CRITICAL. That last one asks once: a repeat that starts in the red
+ * keeps going until the next Health lost, because carrying on is your choice. Resting stops at about WHILE_TARGET,
+ * eating when Food is full, nursing when the young are weaned. With `seen`, an event the player has never met also
+ * stops it, once, so its full text can be read. A threat is never answered for you.
  */
 export function actWhile(run0: RunState, actionId: string, seen?: (eventId: string) => boolean): WhileResult {
-  const meter = REPEAT_METER[actionId] ?? 'energy';
+  const fills = REPEAT_METER[actionId];
+  const meter = fills ?? 'energy';
   const steps: RunState[] = [];
   let run = run0;
-  const name = METER_NAME[meter];
   const done = (stop: WhileStop, why: string): WhileResult => ({ run, steps, stop, meter, why });
-  if (!REPEAT_METER[actionId]) return done('unavailable', 'That cannot be repeated.');
-  const level = (r: RunState) => Object.fromEntries(meterAlerts({ ...r, maxHp: maxHpOf(r) }).map((x) => [x.meter, x.level]));
-  const startAlerts = level(run0);
-  const own = meter === 'energy' ? 'energy' : 'hunger';
+  if (!(actionId in REPEAT_METER)) return done('unavailable', 'That cannot be repeated.');
   let stalled = 0;
+  // already rested or already full: one ordinary turn
+  const already = fills === 'energy' ? run0.energy >= WHILE_TARGET : fills === 'satiety' ? run0.satiety >= FOOD_FULL : false;
   while (steps.length < WHILE_MAX) {
     if (run.ended) return done('ended', run.ended.cause);
     const a = getActions(run).find((x) => x.id === actionId);
@@ -1175,7 +1146,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
     if (run.ended) return done('ended', run.ended.cause);
     const ev = run.event;
     if (ev?.kind === 'threat') return done('threat', `Stopped early: ${ev.name}.`);
-    // growing up is when a mouse can first nest, so the shortcut never plays past it
+    // growing up is when a mouse can first nest, so it never plays past it
     if (run.species === 'mouse' && stageOf(prev) === 'juvenile' && stageOf(run) !== 'juvenile' && !run.nest) {
       return done('grown', `Stopped early: you are grown. Mice nest only under cover. ${nestAdvice(run)}`);
     }
@@ -1185,24 +1156,30 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
       return done('hurt', `Stopped early: you lost Health${cause ? ` (${cause})` : ''}.`);
     }
     if (run.herd < prev.herd) return done('loss', 'Stopped early: a herd-mate was lost.');
-    if (prev.nest && (!run.nest || run.nest.pups < prev.nest.pups)) return done('loss', 'Stopped early: a pup was lost.');
+    if (prev.nest && run.nest && run.nest.pups < prev.nest.pups) return done('loss', 'Stopped early: a pup was lost.');
+    if (prev.nest && !run.nest) {
+      if (actionId === 'nurse') return done('reached', run.species === 'mouse' ? 'The litter is weaned.' : 'The young are weaned.');
+      return done('loss', 'Stopped early: the nest is lost.');
+    }
     if (ev && ev.kind !== 'quiet' && seen && !seen(ev.id)) return done('new', `Stopped early: something new, ${ev.name}.`);
-    if (run[meter] >= WHILE_TARGET) return done('reached', `${name} is back to ${Math.round(run[meter])}.`);
-    const now = level(run);
-    for (const m of ['hp', 'hunger', 'energy', 'safety']) {
-      if (m === own || !now[m]) continue;
-      if (!startAlerts[m] || (startAlerts[m] === 'warn' && now[m] === 'bad')) {
-        const label = meterAlerts({ ...run, maxHp: maxHpOf(run) }).find((x) => x.meter === m)!.label;
-        return done('warning', `Stopped early: ${WARN_PHRASE[label] ?? label}.`);
+    if (already) return done('reached', fills === 'energy' ? `Energy is ${Math.round(run.energy)}.` : `Food is ${Math.round(run.satiety)}.`);
+    if (fills === 'energy' && run.energy >= WHILE_TARGET) return done('reached', `Energy is back to ${Math.round(run.energy)}.`);
+    if (fills === 'satiety' && run.satiety >= FOOD_FULL) return done('reached', `Food is full (${Math.round(run.satiety)}).`);
+    // Food or Energy dropping into the red asks you once; already in the red when you tapped, it carries on
+    for (const m of ['satiety', 'energy'] as const) {
+      if (prev[m] >= CRITICAL && run[m] < CRITICAL) {
+        return done('warning', `Stopped early: ${METER_NAME[m]} is down to ${Math.max(0, Math.round(run[m]))}.`);
       }
     }
-    stalled = run[meter] > prev[meter] + 2 ? 0 : stalled + 1;
-    if (stalled >= 2) {
-      return done('stalled', meter === 'energy' ? 'Stopped early: you are not recovering.'
-        : actionId === 'hunt_small' ? 'Stopped early: the hunting is poor here.' : 'Stopped early: there is little left to eat here.');
+    if (fills) {
+      stalled = run[fills] > prev[fills] + 2 ? 0 : stalled + 1;
+      if (stalled >= 2) {
+        return done('stalled', fills === 'energy' ? 'Stopped early: you are not recovering.'
+          : actionId === 'hunt_small' ? 'Stopped early: the hunting is poor here.' : 'Stopped early: there is little left to eat here.');
+      }
     }
   }
-  return done('limit', `${name} is at ${Math.round(run[meter])} after ${WHILE_MAX} turns.`);
+  return done('limit', `${steps.length} turns in a row. Tap again to keep going.`);
 }
 
 export const NPC_WIT: Record<number, number> = { 4: 3, 3: 4, 2: 5, 1: 7 };

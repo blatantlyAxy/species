@@ -142,7 +142,7 @@ export function hintLine(actions: Action[], about: string | null, threat: boolea
     return (
       <>
         <b>{a.label}:</b> {a.hint}{a.disabled ? <span className="why"> {a.hint ? '· ' : ''}{a.disabled}</span> : null}
-        {a.repeat && <> <b>⏩ {a.repeat.label}:</b> {a.repeat.hint}</>}
+        {a.repeat && <> {a.repeat.hint}</>}
       </>
     );
   }
@@ -156,7 +156,6 @@ export function hintLine(actions: Action[], about: string | null, threat: boolea
  */
 export function ActionButtons(p: {
   actions: Action[]; threat: boolean; about: string | null; onAbout: (id: string | null) => void; onChoose: (a: Action) => void;
-  onRepeat: (a: Action) => void;
 }) {
   return (
     <>
@@ -164,17 +163,13 @@ export function ActionButtons(p: {
         const showHint = p.threat && !!a.hint;
         const hasInfo = !p.threat && !!a.hint;
         return (
-          <div key={a.id} className={`dockcell ${hasInfo ? 'hasinfo' : ''} ${a.repeat ? 'hasrepeat' : ''}`}>
+          <div key={a.id} className={`dockcell ${hasInfo ? 'hasinfo' : ''}`}>
             <button className="btn" disabled={!!a.disabled} onClick={() => p.onChoose(a)}>
               <span className="key">{i + 1}</span>{a.label}
               {(showHint || a.disabled) && (
                 <span className="hint">{showHint ? a.hint : null}{a.disabled ? <span className="why"> {showHint ? '· ' : ''}{a.disabled}</span> : null}</span>
               )}
             </button>
-            {a.repeat && (
-              <button type="button" className="ffbtn" aria-label={a.repeat.label} title={`${a.repeat.label}: ${a.repeat.hint}`}
-                onClick={() => p.onRepeat(a)}>⏩</button>
-            )}
             {hasInfo && (
               <button type="button" className="infobtn" aria-label={`About ${a.label}`} aria-pressed={p.about === a.id}
                 onClick={() => p.onAbout(p.about === a.id ? null : a.id)}>ⓘ</button>

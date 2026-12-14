@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.17.0 (14 Dec 2026)
+
+- **One tap keeps going.** Rest, Forage, Graze, Hunt and Nurse now carry on turn after turn from a single tap, so you no longer tap the same button again on turns where nothing happens. The separate ⏩ "a while" buttons are gone. Resting stops once Energy is back to about 60, eating once Food is full, and nursing once the young are weaned.
+- **It stops only when something needs you:** a threat, a mate or another choice, a windfall worth a look, lost Health, or Food or Energy dropping under 20 (into the red). Energy running low while you eat, or Food while you rest, no longer stops it until it is critical.
+- **Red asks once.** If you tap again while Food or Energy is already in the red, that is your choice: it keeps going until you next lose Health.
+- **Pause.** While the turns go by, a ⏸ Pause button is always on screen (or press Esc or P). The turn going by finishes and nothing after it happens. Skip to the end, or Enter, still jumps to the summary.
+- Turns go by faster in fast forward (under a second each, was 1.5 seconds), and the log under the scene fills in turn by turn as they pass.
+- How to play and the first-time tip describe the new taps.
+
 ## 1.16.0 (14 Dec 2026)
 
 - **A first-play tour.** The first time you reach the Play screen, a spotlight walks over each part of it with one short line: the scene, where and when, your goal, Status, Health and Food, the map, the event box and the log under the scene, your choices, the Log and help. Next and Back (or the arrow keys and Enter) move through it, Skip tour or Esc ends it, and it never shows again. Saves that have already lived a life skip it. Settings has **Show the Play screen tour again**.
