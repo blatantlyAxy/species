@@ -35,15 +35,15 @@ export const NPC_STR: Record<number, number> = { 1: 10, 2: 9, 3: 9, 4: 8 };
 export const HARE_YEAR = YEAR_LEN;
 /** Hare: feeds it takes to wean the leverets, who lie out in the open all that time. */
 export const HARE_NURSE_TURNS = 4;
-/** Moose: rut fights to win in one autumn, and each rival bull's Strength in turn. */
+/** Moose: rut fights to win in one autumn, and each rival's Strength in turn. */
 export const RUT_NEED = 2;
 export const RUT_STR = [9, 11];
 /** Tiger: places it must mark as its territory before it can mate. 3 up to 1.13.2, 2 in 1.13.3 (birth place included). */
 export const TERRITORY_NEED = 1;
-/** Tiger: matings in its territory that win (1.13.3), and the turns before another tigress comes by. */
+/** Tiger: matings in its territory that win (1.13.3), and the turns before another mate comes by. */
 export const MATE_NEED = 3;
 export const MATE_REST = 2;
-/** Tiger: the chance a tigress answers its call (1.13.3). A call with no answer costs 6 Energy and a turn's wait. */
+/** Tiger: the chance a mate answers its call (1.13.3). A call with no answer costs 6 Energy and a turn's wait. */
 export const MATE_CHANCE = 0.45;
 /** Mayfly: the turn (completed turns) from which the swarm rises at dusk. */
 export const DUSK = 5;
@@ -272,7 +272,7 @@ export const GORGES_FOR_DORMOUSE = 3;
 const GORGE_LINES = [
   'You are already full, but it is too good to stop.',
   'Your belly is round and tight. You keep eating anyway.',
-  'You eat like a dormouse. Something round stirs in the margins of your codex.',
+  'You eat like a dormouse.',
 ];
 
 /**
@@ -543,7 +543,7 @@ function beginTurn(run: RunState, first = false, rest?: RestKind, exposure?: Exp
     const { food: drain, energy: eDrain } = drainsOf(run, rest);
     gainSatiety(run, -drain);
     energyCost(run, eDrain);
-    say(run, `Time passes: Food -${drain}, Energy -${eDrain}.`);
+    say(run, `Food -${drain}, Energy -${eDrain} over time.`);
     if (rest === 'deep' && run.species === 'dormouse') run.fat = Math.max(0, (run.fat ?? 0) - DOZE_FAT);
     // 2.1.0: spells, windfall foods and a kill to come back to wear off
     if (run.weather && (--run.weather.turns <= 0 || (run.weather.kind === 'snow' && season !== 3))) delete run.weather;
@@ -557,8 +557,8 @@ function beginTurn(run: RunState, first = false, rest?: RestKind, exposure?: Exp
       run.hp -= loss;
       envHit(run, 'Exhaustion', 'exhaustion', loss);
       say(run, run.exhaustion === 1
-        ? `You are out of Energy. -${loss} Health, and more each turn until you rest.`
-        : `Still no rest, ${run.exhaustion} turns running on empty. -${loss} Health.`);
+        ? 'Out of Energy. Health drops each turn until you rest.'
+        : `${run.exhaustion} turns without rest. Health -${loss}.`);
       if (run.hp <= 0) { die(run, 'You collapsed from exhaustion.'); return; }
     } else run.exhaustion = 0;
 
@@ -672,11 +672,9 @@ export function coverNear(run: RunState): string[] {
 
 /** One line on where a grown mouse can nest from here. */
 export function nestAdvice(run: RunState): string {
-  if (LOCATIONS[run.loc].cover >= NEST_COVER) return `There is cover here at ${LOCATIONS[run.loc].name}, so you can nest now.`;
+  if (LOCATIONS[run.loc].cover >= NEST_COVER) return `${LOCATIONS[run.loc].name} has cover.`;
   const near = coverNear(run);
-  return near.length
-    ? `${LOCATIONS[run.loc].name} is too open for a nest, but ${near.join(' and ')} next door ${near.length === 1 ? 'has' : 'have'} cover.`
-    : `${LOCATIONS[run.loc].name} is too open for a nest. Look for a place with cover.`;
+  return near.length ? `Cover needed. Nearest cover in ${near.join(' or ')}.` : 'Cover needed. Look for a place with cover.';
 }
 
 function eligibleEvents(run: RunState, exposure?: Exposure): { w: number; v: EventDef }[] {
@@ -769,8 +767,8 @@ function drawEvent(run: RunState, rest?: RestKind, exposure?: Exposure) {
     // hares have their young in the open, so any place will do
   } else if (def.effect === 'mate' && loc.cover < 2) {
     const near = coverNear(run);
-    if (near.length) ev.text = `A mate is squeaking from ${near[0]}, next door. There is cover there for a nest: travel there and nest together.`;
-  } else if (def.effect === 'mate') ev.text += ' There is cover here for a nest.';
+    if (near.length) ev.text = `A mate is squeaking from ${near[0]}. Travel there to nest.`;
+  } else if (def.effect === 'mate') ev.text += ' Sufficient cover for nesting.';
   run.event = ev;
   run.quietStreak = def.kind === 'quiet' ? (run.quietStreak ?? 0) + 1 : 0;
   // 2.1.0: a windfall is a food for two turns, not a card
@@ -800,8 +798,8 @@ function drawEvent(run: RunState, rest?: RestKind, exposure?: Exposure) {
         if (deep) run.groggy = true;
       } else {
         ev.caught = true;
-        ev.text += ' You were resting and wake too late to run.';
-        say(run, 'Caught resting: you wake too late to run.');
+        ev.text += ' You wake too late to run.';
+        say(run, 'You wake too late to run.');
       }
     }
     if (def.pred && def.pred !== 'rival') run.safety = Math.min(run.safety, 35);
@@ -1218,9 +1216,8 @@ function restTurn(run: RunState, kind: RestKind) {
   }
   delete run.sleep;
   energyCost(run, run.species === 'mayfly' ? -15 : -30);
-  const healed = heal(run, 1 + (loc.cover >= 3 && run.satiety >= 30 ? 1 : 0));
-  const sums = [run.energy > e0 ? `Energy +${Math.round(run.energy - e0)}` : '', healed ? `Health +${healed}` : ''].filter(Boolean);
-  say(run, `${kind === 'nap' ? 'You nap' : 'You rest'} and recover.${sums.length ? ` ${sums.join(', ')}.` : ''}`);
+  heal(run, 1 + (loc.cover >= 3 && run.satiety >= 30 ? 1 : 0));
+  say(run, kind === 'nap' ? 'Napped.' : 'Rested.');
 }
 
 /** Woken before a deep sleep is over, by your own choice to stop: groggy for the next turn (2.1.0). */
@@ -1342,7 +1339,7 @@ export function getActions(run: RunState): Action[] {
 
   // out of Energy: you can still feed, but every turn begun on empty costs Health, more each time (see beginTurn)
   const exhausted = run.energy <= 0;
-  const onEmpty = exhausted ? ` Out of Energy: -${exhaustionLoss(run.exhaustion)} Health next turn unless you rest.` : '';
+  const onEmpty = exhausted ? ' Out of Energy: rest, or lose Health.' : '';
 
   // 2.1.0: one eat button that flips to the foods here, and one Rest button that flips to its three lengths
   if (ev?.id === 'carcass') acts.push({ id: 'scavenge', label: 'Feast on the carcass', hint: 'Safe. Big meal.' });
@@ -1374,7 +1371,7 @@ export function getActions(run: RunState): Action[] {
   if (isFlyer(run.species)) {
     acts.push({
       id: 'soar', label: run.aloft ? 'Keep soaring' : 'Soar on rising air',
-      hint: `Climb high and look. Next turn you see every hunter around, nothing on the ground can reach you, and your next dive or stoop is better aimed. Costs ${SOAR_ENERGY} Energy.`,
+      hint: 'Rise up to see hunters and prey around. Better hunt next round.',
       disabled: run.energy < SOAR_ENERGY + 3 ? 'Too tired' : undefined,
     });
   }
@@ -1424,7 +1421,7 @@ export function getActions(run: RunState): Action[] {
   acts.push({
     id: 'travel', label: isFlyer(run.species) ? 'Fly' : 'Travel',
     hint: run.nest ? (run.species === 'mouse' ? 'Leaving abandons the nest'
-      : run.species === 'hawk' ? 'Your chicks wait in the nest. Another hawk may raid it while you are gone. Come back to feed them.'
+      : run.species === 'hawk' ? 'Your chicks wait in the nest. A rival may raid it while you are away.'
       : 'Your young stay hidden here. Come back to feed them.')
       : run.species === 'moose' ? 'Move to a neighbouring place. Your size costs 2 more Energy.'
       : isFlyer(run.species) ? `Fly next door, or up to ${FLY_RANGE} paths away in one flight (more Energy).` : 'Move to a neighbouring place',
@@ -1437,18 +1434,18 @@ export function getActions(run: RunState): Action[] {
     if (n.turnsLeft < 2) return;
     acts.push({
       id: NURSE_ALL, label: `${label} (${n.turnsLeft} turns)`,
-      hint: `Plays the ${n.turnsLeft} turns of nursing one after another until ${until}, ${NURSE_ENERGY} Energy each.`,
+      hint: `${until}. Interrupts if threatened.`,
       disabled,
     });
   }
   if (run.species === 'mouse') {
     if (run.nest) {
       acts.push({ id: 'nurse', label: `Nurse the litter (${run.nest.turnsLeft} turn${run.nest.turnsLeft === 1 ? '' : 's'} to wean)`, hint: `${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'}. Costs ${NURSE_ENERGY} Energy.`, disabled: run.nest.loc !== run.loc ? 'Not at the nest' : undefined });
-      nurseAll('Nurse until weaned', 'the litter is weaned', run.nest.loc !== run.loc ? 'Not at the nest' : undefined);
+      nurseAll('Nurse until weaned', 'Nurse until weaned', run.nest.loc !== run.loc ? 'Not at the nest' : undefined);
     } else {
       // each reason says what to do about it, so a greyed-out nest is never a puzzle
       let why: string | undefined;
-      let hint = 'Goal: two litters weaned. Mice nest only under cover, and need Food 35 and Energy 15. Building the nest costs ' + NEST_ENERGY + ' Energy, and a litter takes ' + NEST_TURNS + ' turns of nursing at ' + NURSE_ENERGY + ' Energy each.';
+      let hint = `Mating needs: well fed, rested and under cover. Then nurse ${NEST_TURNS} turns at the nest. Raise two litters to win.`;
       if (stage === 'juvenile') {
         why = 'Not grown yet';
         hint = `A mouse can nest once it is grown, from turn ${SPECIES.mouse.adultAt + upkeepOf(run.species, run.stats).growUp + 1}.`;
@@ -1456,8 +1453,7 @@ export function getActions(run: RunState): Action[] {
         const near = coverNear(run);
         // the button itself says what is missing and where to find it, not only that this place is wrong
         why = near.length ? `Needs cover · ${near[0]} is next door` : 'Needs cover · travel to find some';
-        hint = `Mice nest only where there is cover to hide the pups, and ${loc.name} is open ground. ` +
-          (near.length ? `Next door, ${near.join(' and ')} ${near.length === 1 ? 'has' : 'have'} cover.` : 'Travel somewhere with cover, like Clover Field or Birch Edge.');
+        hint = near.length ? `Cover needed. Nearest cover in ${near.join(' or ')}.` : 'Cover needed. Try Clover Field or Birch Edge.';
       } else if (run.satiety < 35) {
         why = 'Too hungry to nest';
         hint = 'A mouse needs Food at 35 or more to raise a litter. Eat first.';
@@ -1488,7 +1484,7 @@ export function getActions(run: RunState): Action[] {
       else if (run.energy < 15) why = 'Too tired';
       acts.push({
         id: 'breed', label: run.mateCall ? 'Join the boxing jack and mate' : 'Find a mate',
-        hint: `Hares have their young in the open, anywhere. The leverets hide while you are away, but a hawk or fox nearby may find one. Feed them ${HARE_NURSE_TURNS} times to wean them. Needs Food 50 and Energy 15.`,
+        hint: `Mating needs: well fed and rested. Leverets are born anywhere and hide while you roam. Come back to feed them ${HARE_NURSE_TURNS} times.`,
         disabled: why,
       });
     }
@@ -1502,7 +1498,7 @@ export function getActions(run: RunState): Action[] {
         disabled: n.loc !== run.loc ? `Not at the nest · it is at ${LOCATIONS[n.loc].name}`
           : run.satiety < HAWK_FEED_FOOD + 4 ? 'Too hungry to share · hunt first' : undefined,
       });
-      nurseAll('Feed the chicks until they fledge', 'the chicks fledge',
+      nurseAll('Feed the chicks until they fledge', 'Feed until fledged',
         n.loc !== run.loc ? 'Not at the nest' : run.satiety < HAWK_FEED_FOOD + 4 ? 'Too hungry to share · hunt first' : undefined);
     } else {
       let why: string | undefined;
@@ -1514,7 +1510,7 @@ export function getActions(run: RunState): Action[] {
       else if (run.energy < HAWK_NEST_ENERGY) why = 'Too tired';
       acts.push({
         id: 'breed', label: run.mateCall ? 'Join the dancing hawk and nest' : 'Find a mate and build a nest',
-        hint: `Hawks nest high, in the forest or the highlands, in spring or summer. Needs Food ${HAWK_NEST_FOOD} and Energy ${HAWK_NEST_ENERGY}; building costs ${NEST_ENERGY} Energy. Then feed the chicks ${HAWK_NURSE_TURNS} times until they fledge.`,
+        hint: `In summers or springs, hawks build their nests high. Forests or highlands are ideal choices. Nesting hawks need to be well fed and rested for nursing ${HAWK_NURSE_TURNS} turns.`,
         disabled: why,
       });
     }
@@ -1529,7 +1525,7 @@ export function getActions(run: RunState): Action[] {
       else if (run.energy < 10) why = 'Too tired';
       acts.push({
         id: 'mark', label: 'Mark this place as your territory',
-        hint: 'Scent and claw marks on the trees. Costs 6 Energy. Rival tigers may come to test you.', disabled: why,
+        hint: 'Claim this place as yours. Rival tigers may come to test you.', disabled: why,
       });
     }
     if (run.litters < MATE_NEED) {
@@ -1537,12 +1533,12 @@ export function getActions(run: RunState): Action[] {
       if (stage === 'juvenile') why = 'Not grown yet';
       else if (terr.length < TERRITORY_NEED) why = 'Mark a territory first';
       else if (!terr.includes(run.loc)) why = 'Go to your territory';
-      else if (run.cooldown > 0) why = `No tigress near yet (${run.cooldown})`;
+      else if (run.cooldown > 0) why = `No mate near yet (${run.cooldown})`;
       else if (run.satiety < 50) why = 'Too hungry';
       else if (run.energy < 20) why = 'Too tired';
       acts.push({
-        id: 'mate', label: `Find a tigress and mate (${run.litters}/${MATE_NEED})`,
-        hint: `Needs you in your territory, with Food 50 and Energy 20. A tigress answers a little under half the time. Mating costs ${NEST_ENERGY} Energy, and ${MATE_REST} turns pass before another comes by; an unanswered call costs 6 Energy.`,
+        id: 'mate', label: `Find a mate (${run.litters}/${MATE_NEED})`,
+        hint: 'Mating needs: well fed and rested. Mates often refuse calls. Mating and being refused both cost Energy.',
         disabled: why,
       });
     }
@@ -1556,8 +1552,8 @@ export function getActions(run: RunState): Action[] {
     else if (run.satiety < 40) why = 'Too hungry';
     const rival = RUT_STR[Math.min(run.standing, RUT_STR.length - 1)];
     acts.push({
-      id: 'rut', label: `Clash antlers with a rival bull (Strength ${rival})`,
-      hint: `Goal: win ${RUT_NEED} fights in one autumn. Wins so far: ${run.standing}/${RUT_NEED}. A loss costs 3 Health.`,
+      id: 'rut', label: `Clash with a rival (Strength ${rival})`,
+      hint: `Win ${RUT_NEED} clashes in one autumn. Wins ${run.standing}/${RUT_NEED}.`,
       disabled: why,
     });
   }
@@ -1570,7 +1566,7 @@ export function getActions(run: RunState): Action[] {
       else if (!river) why = 'The swarm is over the river';
       else if (run.energy < 8) why = 'Too tired';
       acts.push({
-        id: 'swarm', label: 'Dance in the swarm', hint: 'Find a mate in the dusk swarm over the river. Mobility vs the swarm. Costs 8 Energy.', disabled: why,
+        id: 'swarm', label: 'Dance in the swarm', hint: 'Find a mate in the dusk swarm over the river.', disabled: why,
       });
     } else {
       acts.push({ id: 'lay', label: 'Lay your eggs on the water', hint: 'Goal: the next generation.', disabled: river ? undefined : 'Fly back to the river' });
@@ -1586,7 +1582,7 @@ export function getActions(run: RunState): Action[] {
     else if (fat < FAT_TO_SLEEP) why = `Too thin (Fat ${fat}/${FAT_TO_SLEEP})`;
     acts.push({
       id: 'hibernate', label: 'Curl up and hibernate',
-      hint: `Sleep until spring, ${sleep} turns from now, burning ${FAT_PER_SLEEP} Fat a turn (${sleep * FAT_PER_SLEEP} in all). You have ${fat}. Eat past full to store more.`,
+      hint: `Hibernating burns ${FAT_PER_SLEEP} Fat each turn.`,
       disabled: why,
     });
   }
@@ -1598,7 +1594,7 @@ export function getActions(run: RunState): Action[] {
     else if (stage === 'juvenile') why = 'Not grown yet';
     else if (run.cooldown > 0) why = `Recovering (${run.cooldown})`;
     else if (run.energy < 15) why = 'Too tired';
-    else if (run.standing < need) why = `The herd does not trust you yet (rank progress ${run.standing.toFixed(1)}/${need.toFixed(1)})`;
+    else if (run.standing < need) why = "Gain the herd's trust";
     acts.push({
       id: 'vie', label: run.rank <= 1 ? 'Lead doe of the herd' : `Challenge for rank ${target}`,
       hint: 'Goal: become the herd leader. Wits and senses',
@@ -1670,11 +1666,11 @@ const METER_NAME = { energy: 'Energy', satiety: 'Food' } as const;
 function repeatOf(run: RunState, a: Action): Action['repeat'] | undefined {
   if (a.disabled || run.event?.kind === 'threat') return undefined;
   if (a.id === NURSE_ALL) {
-    return { label: run.species === 'mouse' ? 'Nursing' : run.species === 'hawk' ? 'Feeding the chicks' : 'Feeding the young', hint: `One tap keeps going until ${run.species === 'hawk' ? 'the chicks fledge' : 'the young are weaned'} or something needs you.` };
+    return { label: run.species === 'mouse' ? 'Nursing' : run.species === 'hawk' ? 'Feeding the chicks' : 'Feeding the young', hint: `${run.species === 'hawk' ? 'Feed until fledged' : 'Nurse until weaned'}. Interrupts if threatened.` };
   }
-  if (a.id === 'sleep_on') return { label: 'Sleeping', hint: 'Sleeps on until the sleep is over or something wakes you.' };
+  if (a.id === 'sleep_on') return { label: 'Sleeping', hint: 'Rest until rested. Interrupts if threatened.' };
   if (a.id === 'eat_again' && a.target && foodDef(a.target)?.repeat) {
-    return { label: eatingWord(run, a.target), hint: 'One tap keeps eating it until Food is full or something changes.' };
+    return { label: eatingWord(run, a.target), hint: 'Eat until sated. Interrupts if threatened.' };
   }
   return undefined;
 }
@@ -1787,7 +1783,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
     }
     // growing up is when a mouse can first nest, so it never plays past it
     if (run.species === 'mouse' && stageOf(prev) === 'juvenile' && stageOf(run) !== 'juvenile' && !run.nest) {
-      return done('grown', `Stopped early: you are grown. Mice nest only under cover. ${nestAdvice(run)}`);
+      return done('grown', `Stopped early: you are mature, and can mate. ${nestAdvice(run)}`);
     }
     if (needsPlayer(ev, id)) return done('event', `Stopped early: ${ev!.name}.`);
     // the litter weaned is the end of nursing anyway: say so, and the card still shows the goal stage
@@ -1827,7 +1823,7 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
       }
     }
   }
-  if (rest === 'rest') return done('reached', `Rested three turns. Energy ${Math.round(run.energy)}.`);
+  if (rest === 'rest') return done('reached', 'Rested 3 turns.');
   if (rest === 'deep') return done('reached', 'You wake rested.');
   return done('limit', `${steps.length} turns in a row. Tap again to keep going.`);
 }
@@ -2059,7 +2055,7 @@ function hibernate(run: RunState) {
   const turns = turnsToSpring(run);
   const loc = LOCATIONS[run.loc];
   const need = turns * FAT_PER_SLEEP;
-  say(run, `You curl into a tight ball at ${loc.name} and your heart slows. ${turns} turns of sleep lie ahead.`);
+  say(run, `You curl up at ${loc.name} and sleep. ${turns} turns to spring.`);
   if (loc.cover < 4 && chanceRoll(run, 0.12, 'A fox digs out the sleeper')) {
     run.hp = 0;
     die(run, 'A fox dug you out of your winter nest.', 'fox');
@@ -2097,7 +2093,7 @@ function perform(run: RunState, id: string, target?: string) {
       (run.territory ??= []).push(run.loc);
       const n = run.territory.length;
       say(run, n >= TERRITORY_NEED
-        ? `You mark ${loc.name} as your territory. Call for tigresses here. Energy -6.`
+        ? `You mark ${loc.name} as your territory. Call for a mate here. Energy -6.`
         : `You mark ${loc.name} as yours (${n}/${TERRITORY_NEED}). Energy -6.`);
       break;
     }
@@ -2105,7 +2101,7 @@ function perform(run: RunState, id: string, target?: string) {
       if (rnd(run) >= MATE_CHANCE) {
         run.cooldown = 1;
         energyCost(run, 6);
-        say(run, `You call and call at ${loc.name}, but no tigress answers. Energy -6.`);
+        say(run, `You call and call at ${loc.name}, but no mate answers. Energy -6.`);
         break;
       }
       run.litters++;
@@ -2113,8 +2109,8 @@ function perform(run: RunState, id: string, target?: string) {
       energyCost(run, NEST_ENERGY);
       youngBorn(run, 'cubs', quietCount(run, run.litters, 2, 4));
       say(run, run.litters >= MATE_NEED
-        ? `A tigress answers your call at ${loc.name}. That is ${MATE_NEED} matings: your line will carry on here. Energy -${NEST_ENERGY}.`
-        : `A tigress answers your call at ${loc.name}, and you mate (${run.litters}/${MATE_NEED}). She moves on. Energy -${NEST_ENERGY}.`);
+        ? `A mate answers at ${loc.name}. ${MATE_NEED} matings: your line carries on here.`
+        : `A mate answers your call at ${loc.name} (${run.litters}/${MATE_NEED}), then moves on.`);
       break;
     }
     case 'rut': {
@@ -2123,12 +2119,12 @@ function perform(run: RunState, id: string, target?: string) {
       energyCost(run, 15);
       if (c.ok) {
         run.standing++;
-        say(run, run.standing >= RUT_NEED ? 'The last rival turns away. The autumn is yours.' : `Antlers crash. The rival bull gives way (${run.standing}/${RUT_NEED}).`);
+        say(run, run.standing >= RUT_NEED ? 'The last rival turns away. The autumn is yours.' : `Antlers crash. The rival gives way (${run.standing}/${RUT_NEED}).`);
       } else {
         run.hp -= 3;
         run.cooldown = 2;
         say(run, 'The rival drives you back. -3 Health.');
-        if (run.hp <= 0) die(run, 'A rival bull killed you in the rut.');
+        if (run.hp <= 0) die(run, 'A rival killed you in the rut.');
       }
       break;
     }
@@ -2143,7 +2139,7 @@ function perform(run: RunState, id: string, target?: string) {
     }
     case 'lay':
       youngBorn(run, 'eggs', quietCount(run, 9, 30, 60) * 50);
-      say(run, 'You dip to the water and lay your eggs. Next year they will rise from the river.');
+      say(run, 'You lay your eggs on the water. Next year they rise from the river.');
       run.ended = { type: 'win', cause: 'Your eggs are on the river.' };
       break;
     case 'hibernate': hibernate(run); break;
@@ -2152,8 +2148,8 @@ function perform(run: RunState, id: string, target?: string) {
       run.aloft = true;
       run.trackBonus = true;
       say(run, wasAloft
-        ? `You stay up, circling over ${loc.name} without a wingbeat. Energy -${SOAR_ENERGY}.`
-        : `You climb on rising air until ${loc.name} is small below you. From up here you can see everything that moves. Energy -${SOAR_ENERGY}.`);
+        ? `You keep circling over ${loc.name}.`
+        : `You climb on rising air. Everything that moves at ${loc.name} is in view.`);
       break;
     }
     case 'scavenge': {
@@ -2232,7 +2228,7 @@ function perform(run: RunState, id: string, target?: string) {
         run.mateCall = false;
         youngBorn(run, 'chicks', chicks);
         energyCost(run, NEST_ENERGY);
-        say(run, `You and your mate build a nest of sticks high up at ${loc.name}. ${chicks} chicks hatch, white and fluffy and always hungry. Energy -${NEST_ENERGY}.`);
+        say(run, `You and your mate build a nest high at ${loc.name}. ${chicks} chicks hatch, always hungry.`);
         break;
       }
       if (run.species === 'hare') {
@@ -2241,7 +2237,7 @@ function perform(run: RunState, id: string, target?: string) {
         run.mateCall = false;
         youngBorn(run, 'leverets', lev);
         energyCost(run, NEST_ENERGY);
-        say(run, `You find a mate. ${lev} leverets are born, already furred and wide-eyed, in a dip in the grass at ${loc.name}. Energy -${NEST_ENERGY}.`);
+        say(run, `You find a mate. ${lev} leverets are born at ${loc.name}, furred and wide-eyed.`);
         break;
       }
       const pups = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0) - (seasonOf(run) === 3 ? 1 : 0), 1, 5);
@@ -2249,7 +2245,7 @@ function perform(run: RunState, id: string, target?: string) {
       run.mateCall = false;
       youngBorn(run, 'pups', pups);
       energyCost(run, NEST_ENERGY);
-      say(run, `You find a mate and build a nest. ${pups} pups are born. Building the nest tires you out. Energy -${NEST_ENERGY}.`);
+      say(run, `You find a mate and nest. ${pups} pups are born.`);
       break;
     }
     case 'nurse': {
@@ -2261,7 +2257,7 @@ function perform(run: RunState, id: string, target?: string) {
         if (run.nest.turnsLeft <= 0) {
           run.litters++;
           youngWeaned(run, run.nest.pups);
-          say(run, `The chicks have fledged. ${run.nest.pups} young hawk${run.nest.pups === 1 ? '' : 's'} step off the nest and fly. Food -${HAWK_FEED_FOOD}, Energy -${NURSE_ENERGY}.`);
+          say(run, `The chicks fledge. ${run.nest.pups} young hawk${run.nest.pups === 1 ? '' : 's'} take${run.nest.pups === 1 ? 's' : ''} to the air.`);
           run.nest = null;
         } else say(run, `You tear your catch into strips for the chicks. Food -${HAWK_FEED_FOOD}, Energy -${NURSE_ENERGY}.`);
         break;
@@ -2269,14 +2265,14 @@ function perform(run: RunState, id: string, target?: string) {
       if (run.nest.turnsLeft <= 0 && run.species !== 'mouse') {
         run.litters++;
         youngWeaned(run, run.nest.pups);
-        say(run, `The leverets are weaned. ${run.nest.pups} young hare${run.nest.pups === 1 ? '' : 's'} lope off into the meadow.`);
+        say(run, `The leverets are weaned. ${run.nest.pups} young hare${run.nest.pups === 1 ? '' : 's'} lope off.`);
         run.nest = null;
       } else if (run.species !== 'mouse') {
         say(run, `You slip back and feed the leverets. Energy -${NURSE_ENERGY}.`);
       } else if (run.nest.turnsLeft <= 0) {
         run.litters++;
         youngWeaned(run, run.nest.pups);
-        say(run, `The litter is weaned. ${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'} scatter${run.nest.pups === 1 ? 's' : ''} into the grass. Energy -${NURSE_ENERGY}.`);
+        say(run, `The litter is weaned. ${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'} scatter${run.nest.pups === 1 ? 's' : ''} into the grass.`);
         run.nest = null;
       } else say(run, `You keep the pups warm and fed. Energy -${NURSE_ENERGY}.`);
       break;
@@ -2431,9 +2427,9 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
       if (!run.ended && run.energy > 0) {
         const e = Math.round(run.energy);
         if (run.energy <= LOW_ENERGY / 2 && before.energy > LOW_ENERGY / 2) {
-          say(run, `Energy is nearly gone (${e}). Rest now: once it runs out, every turn costs Health.`);
+          say(run, `Energy nearly gone (${e}). Rest now.`);
         } else if (run.energy <= LOW_ENERGY && before.energy > LOW_ENERGY) {
-          say(run, `Energy is getting low (${e}). Rest soon: once it runs out, every turn costs Health.`);
+          say(run, `Energy low (${e}). Rest soon.`);
         }
       }
       if (!run.ended && run.species === 'mayfly') {
@@ -2441,15 +2437,15 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
         if (run.age === DUSK) say(run, 'Dusk. Over the river, the swarm begins to rise.');
       }
       if (!run.ended && run.species === 'dormouse' && seasonOf(run) === 2 && (run.age === 0 || seasonOf({ ...run, age: run.age - 1 }) !== 2)) {
-        say(run, `Autumn. Eat past full to store Fat, then hibernate somewhere with thick cover. You need ${turnsToSpring(run) * FAT_PER_SLEEP} Fat to sleep through to spring from now.`);
+        say(run, `Autumn. Eat past full, then hibernate in thick cover. ${turnsToSpring(run) * FAT_PER_SLEEP} Fat to reach spring.`);
       }
       if (!run.ended && run.species === 'hawk' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
         say(run, HAWK_NEST_SEASONS.includes(seasonOf(run))
-          ? 'You are grown. Find a tall tree or a crag, in the forest or the highlands, and build a nest.'
-          : 'You are grown. Hawks nest in spring and summer, high in a tree or on a crag.');
+          ? 'You are mature, and can nest. Find a tall tree or crag.'
+          : 'You are mature. Hawks nest high, in spring and summer.');
       }
       if (!run.ended && run.species === 'mouse' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
-        say(run, `You are grown, so you can find a mate and nest. Mice nest only where there is cover to hide the pups. ${nestAdvice(run)}`);
+        say(run, `You are mature, and can mate. ${nestAdvice(run)}`);
       }
     }
   }
@@ -2553,7 +2549,7 @@ export function getView(run: RunState): RunView {
     goalShort = `Litters ${run.litters}/2`;
   }
   if (run.species === 'deer') {
-    goalLine = `Rank ${run.rank} in the herd (1 = leader). Herd ${run.herd}/8. Lead at least 6 of them to the Glen, and be the leader there, at any point in winter.`;
+    goalLine = `Current Rank ${run.rank}. Herd ${run.herd}/8. Minimum 6 should reach Glen under your lead in winter.`;
     goalShort = `Rank ${run.rank} · Herd ${run.herd}/8`;
   }
   if (run.species === 'wolf') {

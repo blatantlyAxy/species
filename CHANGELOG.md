@@ -22,6 +22,7 @@
 - **Begin asks first.** With a life still going, Begin on the title screen asks "Your deer is still alive. Abandon it?" before a new life replaces it.
 - **One tap keeps going** works with the menus: a food keeps going until you are full, the food runs out, a better one appears or the menu changes. Rest plays its three turns. It no longer stops for a harmless event just because you have not met it before; only a threat, a choice or a goal moment stops it.
 - **Plainer wording** for several foods, rests and lines: Pick off a weak deer, Watch from a perch, Eat your droppings, Lie low in your hollow, and every food button and meal line starts with what you do, such as Chew twigs and bark or Pick berries.
+- **Shorter, plainer text across the game.** About 100 of the wordiest lines are rewritten: log lines, event boxes, action hints, the Goal and Status sheets, tips, the species picker, the birth and build screens, the hidden species reveal, feedback and save messages. How to play now teaches how to play in short paragraphs, and mating text is gender neutral (Find a mate, Clash with a rival).
 - How to play and the glossary cover the menus, rest lengths, weather and scene taps. Saves from 2.0.1 keep loading and start in the season's weather.
 
 ## 2.0.1 (14 Dec 2026)
