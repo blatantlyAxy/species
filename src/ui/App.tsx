@@ -464,7 +464,7 @@ const UNLOCK_HINT: Partial<Record<SpeciesId, string>> = {
   hare: `Win as a mouse: ${SPECIES.mouse.goal}`,
   moose: 'Every turn a deer lives adds Deer mastery, and a deer win adds 15 more.',
   tiger: `Win as a wolf: ${SPECIES.wolf.goal}`,
-  hawk: 'Spotting a hawk, hiding from one and escaping one all fill the Hawk entry. Mice, hares and dormice meet the most hawks.',
+  hawk: 'Spotting a hawk, hiding from one and escaping one all fill the Hawk entry. Mice and hares meet the most hawks.',
   mayfly: 'A mayfly never sleeps. Live one whole life, as any species, without resting once.',
   dormouse: 'A dormouse eats far past full. In one life, keep eating when you are already full, three times.',
 };

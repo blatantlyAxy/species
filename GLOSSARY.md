@@ -378,7 +378,7 @@ Each species has a one-sentence win condition.
 - **Soar**: 3 Energy. Until the hawk does something else (stored as `aloft`): full sight, Safety +15, no ground hunter's event can be drawn, and the next dive or stoop gets +1.
 - **Nest**: Find a mate and build a nest at a high place (forest or highlands) in spring or summer, grown, with Food 40 and Energy 20; building costs 10 Energy. 2 to 4 chicks. **Feed the chicks** 5 times at the nest (Food −6, Energy −3 each) until they fledge, which wins. **Feed the chicks until they fledge** plays the feeds left in one go.
 - **Threats**: Fox in the Grass (a fox on the map; the hawk fears no other map hunter), **Rival hawk** and **Crows** (events, in the air). Escape is **Take to the air** (Mobility + 2 against the hunter). Rival hawks may raid an unattended nest.
-- **Unlock**: Fill the Hawk entry in the codex, which grows when a mouse, hare or dormouse spots, hides from or escapes a hawk.
+- **Unlock**: Fill the Hawk entry in the codex, which grows when a mouse or hare spots, watches, hides from or escapes a hawk (a dormouse rarely meets one).
 
 **Mayfly** (1.12.0, hidden) — Join the dusk swarm, find a mate and lay your eggs on the river. One day: 10 turns, born in spring or summer.
 - **Time of day**: Morning, Afternoon, Dusk, Nightfall, shown in place of the season. A mayfly never eats (no Food drain, no forage). Rest gives 15 Energy, not 30.

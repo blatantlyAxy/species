@@ -67,7 +67,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Mutations', 'Small passive abilities with a price: Zigzag, Keen Nose, Thick Coat. Pick one before a life (two from level 4). After 10 uses a mutation reaches Tier II.'],
     ['Codex', 'What you know about each animal, 0 to 100. Spotting, escaping, watching and beating a species all add to it. Dying to it adds least.'],
     ['Mastery', 'Grows with time lived as a species. It widens your sight when you play that species.'],
-    ['Unlocking species', 'Mouse and deer are open from the start. Hare: win a life as a mouse. Moose: reach Deer mastery level 2. Wolf: fill the Wolf codex entry, or win a life as a deer. Tiger: win a life as a wolf. Hawk: fill the Hawk codex entry (spot, hide from and escape hawks as a mouse, hare or dormouse). The mayfly and the dormouse are hidden: live a life in an unusual way to find each, and from then on you can play it. Species you have not unlocked show in the picker as a dark shape.'],
+    ['Unlocking species', 'Mouse and deer are open from the start. Hare: win a life as a mouse. Moose: reach Deer mastery level 2. Wolf: fill the Wolf codex entry, or win a life as a deer. Tiger: win a life as a wolf. Hawk: fill the Hawk codex entry (spot, hide from and escape hawks as a mouse or a hare). The mayfly and the dormouse are hidden: live a life in an unusual way to find each, and from then on you can play it. Species you have not unlocked show in the picker as a dark shape.'],
     ['Birth luck', 'Season, Start and Place are rolled for each life. Luck shifts the odds; it does not decide the life.'],
   ] },
   { id: 'saves', title: 'Saves', items: [
