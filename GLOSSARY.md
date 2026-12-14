@@ -82,7 +82,7 @@ One screen that never scrolls, with everything important for the turn on it (sin
 
 **Food menu** (2.1.0) — The list the eat button flips to: up to four foods for the place, season and weather, each with its Food, Energy cost and exposure (and odds for a hunt when odds are on). The last pick is on top and gets its own button beside the eat button, named after the food. Kinds: the **staple** (everyday meal), a **rich** one (more Food, more risk), a **safe** one (less Food, less exposed), a **poor** one, and **specials** such as a windfall. **Make do with scraps** is every plant eater's fallback: 2 Energy for a small meal, added whenever fewer than two foods are open.
 
-**Goal moment** (2.1.0) — A rank won or lost, or a herd-mate lost or gained. The turn's card holds and shows the change in green or red, the goal counter glows as it updates, and one-tap play stops for it.
+**Goal moment** (2.1.0) — A rank won or lost, a herd-mate lost or gained, or a stage of your goal done for the first time this life. The turn's card holds and shows the change in green or red, with your whole goal as a checklist (☑ done, ☐ not yet, the new stage in bold). The goal counter glows as it updates, and one-tap play stops for it.
 
 **Rest lengths** (2.1.0) — **Nap** (1 turn), **Rest** (3 turns, stops only for a threat) and each animal's **deep sleep** (5 turns: Curl up tight, Bed down, Lie low in your hollow, Sleep off a big meal, Roost high, Long doze). Deep sleep needs cover and enough Food, gives more Energy and Health, but makes being caught more likely; pausing it leaves you **groggy**.
 
@@ -355,7 +355,7 @@ Each species has a one-sentence win condition.
 - **Rank**: Your rank in the herd, 1 = leader. Start at 4, or 3 with a strong litter. Leaders and trusted ranks (1 to 3) keep more of the herd alive.
 - **Rank progress**: How much the herd trusts you. Rises when you warn successfully, lead, and just by being an adult in a healthy herd. Falls on a failed challenge. Gates each rank-up and adds up to +2 to the roll. (Stored as `standing` in the engine; wolves use it too.)
 - **Challenge for rank**: Contest the next rank up. Intelligence + Senses (averaged) against that rank's wit. A failed challenge costs rank progress and a two-turn **cooldown** ("Recovering"). (The action id is still `vie`.)
-- **Lead / Follow**: Move toward the Glen. Ranks 1 to 3 lead: the herd follows closely (**cohesion** halves herd losses that turn) and your rank progress grows. Lower ranks follow at the herd's own pace.
+- **Lead / Follow**: Move toward the Glen. Ranks 1 to 3 lead: the herd follows closely (**cohesion** halves herd losses that turn) and your rank progress grows. Lower ranks follow at the herd's own pace. Since 2.1.0, when you can see danger on the next step, or the wind or a stir told you of it this turn or the last, the button flips to a warning: go on, or **lead them round** by a safe neighbouring place, which builds rank progress like leading does.
 - **The Glen**: Sheltered Glen, the winter range. Win by being there as the leader, in winter, age 8 or more, with 6 or more herd-mates.
 
 **Wolf** — Become pack alpha. Pack predator, 40 turns.
