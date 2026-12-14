@@ -5,9 +5,9 @@ import type { SpriteId } from './pixel/art';
 // The young (1.14): a small card moment when they are born or weaned, and the whole family on the end screen.
 // A tester's idea: seeing the litter makes a win feel earned, not just ticked off.
 
-const SPRITE: Record<YoungKind, SpriteId | null> = { pups: 'mouse', leverets: 'hare', cubs: 'tiger', calves: 'moose', eggs: null };
-const ONE: Record<YoungKind, string> = { pups: 'pup', leverets: 'leveret', cubs: 'cub', eggs: 'egg', calves: 'calf' };
-const MANY: Record<YoungKind, string> = { pups: 'pups', leverets: 'leverets', cubs: 'cubs', eggs: 'eggs', calves: 'calves' };
+const SPRITE: Record<YoungKind, SpriteId | null> = { pups: 'mouse', leverets: 'hare', cubs: 'tiger', calves: 'moose', eggs: null, chicks: 'hawk' };
+const ONE: Record<YoungKind, string> = { pups: 'pup', leverets: 'leveret', cubs: 'cub', eggs: 'egg', calves: 'calf', chicks: 'chick' };
+const MANY: Record<YoungKind, string> = { pups: 'pups', leverets: 'leverets', cubs: 'cubs', eggs: 'eggs', calves: 'calves', chicks: 'chicks' };
 const SHOWN_MAX = 6;
 
 const word = (kind: YoungKind, n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? ONE[kind] : MANY[kind]}`;
@@ -16,6 +16,7 @@ const word = (kind: YoungKind, n: number) => `${n.toLocaleString('en-GB')} ${n =
 export function youngLine(y: NonNullable<TurnReport['young']>): string {
   const n = y.count;
   if (y.moment === 'weaned') {
+    if (y.kind === 'chicks') return `${word('chicks', n)} fledged. They step off the nest, open their wings and are gone over the trees.`;
     return y.kind === 'leverets'
       ? `${word('leverets', n)} weaned. They lope off into the meadow, quick and ready for the world.`
       : `${word('pups', n)} weaned. They scatter into the grass to start lives of their own.`;
@@ -25,6 +26,7 @@ export function youngLine(y: NonNullable<TurnReport['young']>): string {
     case 'leverets': return `${word('leverets', n)}, already furred and wide-eyed, tucked in the grass at ${y.place}.`;
     case 'cubs': return `In the spring, the tigress will raise ${word('cubs', n)} of yours, not far from ${y.place}.`;
     case 'eggs': return `About ${word('eggs', n)} sink into the river at ${y.place}. Next year they rise as mayflies.`;
+    case 'chicks': return `${word('chicks', n)}, white and fluffy, calling for food in a nest of sticks high up at ${y.place}.`;
     case 'calves': return n === 1 ? 'Next spring, a calf of yours will be born.' : 'Next spring, twin calves of yours will be born.';
   }
 }

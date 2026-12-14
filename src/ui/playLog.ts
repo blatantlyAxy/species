@@ -201,6 +201,10 @@ function goalState(run: RunState): string {
     parts.push(run.mated ? 'mated' : 'not mated yet');
   } else if (run.species === 'dormouse') {
     parts.push(`fat ${run.fat ?? 0}`);
+  } else if (run.species === 'hawk') {
+    parts.push(`broods ${run.litters}/1`);
+    if (run.nest) parts.push(`nest at ${place(run.nest.loc)}: ${run.nest.pups} ${run.nest.pups === 1 ? 'chick' : 'chicks'}, ${run.nest.turnsLeft} ${run.nest.turnsLeft === 1 ? 'feed' : 'feeds'} to fledge`);
+    if (run.aloft) parts.push('soaring');
   } else {
     parts.push(`rank ${run.rank}`, `rank progress ${run.standing.toFixed(1)}`);
     if (run.species === 'deer') parts.push(`herd ${run.herd}`);

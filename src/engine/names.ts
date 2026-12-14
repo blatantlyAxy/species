@@ -23,6 +23,7 @@ export const NAME_IDEAS: Record<SpeciesId, string[]> = {
   moose: ['Bramblehorn', 'Boulder', 'Otto', 'Marsh', 'Tundra', 'Bjorn', 'Reed', 'Grizzle', 'Alder', 'Mossback', 'Tor', 'Gale'],
   tiger: ['Amur', 'Saffron', 'Kesari', 'Shere', 'Tamas', 'Ivo', 'Rajah', 'Sasha', 'Nara', 'Blaze', 'Ussuri', 'Zarya'],
   mayfly: ['Flicker', 'Dawn', 'Glint', 'Dusk', 'Shimmer', 'Wisp', 'Eve', 'Brief', 'Spark', 'Lumen', 'Gossamer', 'Iris'],
+  hawk: ['Talon', 'Skye', 'Russet', 'Aquila', 'Gale', 'Harrow', 'Tor', 'Zephyr', 'Brisk', 'Cirrus', 'Kite', 'Sorrel'],
   dormouse: ['Snooze', 'Nutmeg', 'Hazel', 'Pudding', 'Drowsy', 'Truffle', 'Bun', 'Plum', 'Dozy', 'Chestnut', 'Biscuit', 'Moppet'],
 };
 

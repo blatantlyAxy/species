@@ -4,7 +4,8 @@
 
 import { LOCATIONS, PREDATORS, SPECIES, YEAR_LEN } from './data';
 import {
-  coverNear, DUSK, effStat, FAT_PER_SLEEP, FAT_TO_SLEEP, GLEN, HARE_NURSE_TURNS, HARE_YEAR, MATE_CHANCE, MATE_NEED,
+  coverNear, DUSK, effStat, FAT_PER_SLEEP, FAT_TO_SLEEP, GLEN, HARE_NURSE_TURNS, HARE_YEAR, HAWK_NEST_ENERGY,
+  HAWK_NEST_FOOD, HAWK_NEST_SEASONS, HAWK_NURSE_TURNS, highPlace, MATE_CHANCE, MATE_NEED,
   MATE_REST, NEST_COVER, NEST_TURNS, NPC_STR, NPC_WIT, RUT_NEED, RUT_STR, SLEEP_COVER, stageOf, TERRITORY_NEED,
   turnsToSpring, upkeepOf, vieNeed,
 } from './run';
@@ -236,6 +237,44 @@ export function goalDetail(run: RunState): GoalDetail {
           if (!blockers.length) next = 'Tap Find a mate. Hares have their young anywhere, in the open.';
         }
       } else next = yearLeft > 0 ? `Stay alive for ${plural(yearLeft, 'more turn')}.` : 'This is the last turn of your year: whatever you do now completes the goal.';
+      notes.push(`${plural(left, 'turn')} of life left.`);
+      break;
+    }
+
+    case 'hawk': {
+      const raised = run.litters >= 1;
+      const nest = run.nest;
+      const nestSeason = HAWK_NEST_SEASONS.includes(season);
+      const high = highPlace(run.loc);
+      const crag = nearest(run, highPlace);
+      steps = markNow([
+        { label: 'Grow up', done: !young },
+        { label: 'Build a nest high up, in spring or summer', done: raised || !!nest, note: !raised && !nest && !nestSeason ? 'not this season' : undefined },
+        { label: `Feed the chicks until they fledge`, done: raised, note: nest ? `${HAWK_NURSE_TURNS - nest.turnsLeft}/${HAWK_NURSE_TURNS} feeds` : undefined },
+      ]);
+      if (!raised) {
+        if (young) blockers.push(youngBlocker(run));
+        else if (nest) {
+          if (nest.loc !== run.loc) {
+            const d = pathStep(run.loc, nest.loc).dist;
+            blockers.push(`Your chicks are at ${LOCATIONS[nest.loc].name}, ${away(d)}. Fly back to feed them.`);
+          } else if (run.satiety < 10) blockers.push(hungry(run.satiety, 10));
+          else next = `Feed the chicks: ${plural(nest.turnsLeft, 'more time')} until they fledge (${HAWK_NURSE_TURNS} in all). Each feed shares your catch: Food -6.`;
+          notes.push('While you are away from the nest, a rival hawk may raid it.');
+        } else {
+          if (!nestSeason) {
+            const toSpring = turnsUntilSeason(run, 0);
+            if (toSpring >= left) {
+              outOfReach = true;
+              blockers.push(`Hawks nest in spring and summer. Spring is ${plural(toSpring, 'turn')} away and you have ${plural(left, 'turn')} left.`);
+            } else blockers.push(`Hawks nest in spring and summer. Spring starts in ${plural(toSpring, 'turn')}.`);
+          }
+          if (!high) blockers.push(`${loc.name} has no tall trees or crags.${crag ? ` The nearest high place is ${crag.name}, ${away(crag.dist)}. You can fly up to 2 paths in one move.` : ''}`);
+          if (run.satiety < HAWK_NEST_FOOD) blockers.push(hungry(run.satiety, HAWK_NEST_FOOD));
+          if (run.energy < HAWK_NEST_ENERGY) blockers.push(tired(run.energy, HAWK_NEST_ENERGY, 'building costs 10'));
+          if (!blockers.length) next = 'Tap Find a mate and build a nest.';
+        }
+      }
       notes.push(`${plural(left, 'turn')} of life left.`);
       break;
     }

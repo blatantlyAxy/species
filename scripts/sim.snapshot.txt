@@ -46,3 +46,9 @@ DORMOUSE  (300 lives)
   first-life win rate (fresh account): 47%
   avg turns 25.5  avg xp 192
   killers: {"Your fat ran out before spring. You never woke.":17,"You succumbed to sickness.":1,"fox":18,"hawk":1,"You collapsed from exhaustion.":2}
+
+HAWK  (300 lives)
+  win 50%  death 22%  old age 28%
+  first-life win rate (fresh account): 49%
+  avg turns 20.7  avg xp 193
+  killers: {"You starved.":28,"fox":2,"You froze on the ridge.":8,"You hit the ground too hard.":1,"You succumbed to sickness.":1,"hawk":11,"You collapsed from exhaustion.":11,"The crows mobbed you until you fell.":1,"You froze.":3}

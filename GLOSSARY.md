@@ -82,7 +82,7 @@ One screen that never scrolls, with everything important for the turn on it (sin
 
 **Goal counter** — Your goal progress in a few characters, in the top bar: "Litters 1/2" for the mouse, "Rank 3 · Herd 7/8" for the deer, "Rank 4/6" for the wolf. Hover over it for the full goal line. Tapping it opens the **Goal sheet** (1.14.0): the whole goal, each stage marked done (✓), now (▶) or later, **What is stopping you now** (the blockers read from this turn, a threat first), and **Then** (what to tap when nothing is in the way). When the goal can no longer be reached in this life the sheet says so. The Status sheet keeps the goal line and a **Goal details** link to the same sheet.
 
-**Young** (1.14.0) — The litters your animal raises: mouse pups, hare leverets, tiger cubs, mayfly eggs, moose calves. A card shows them at birth (and at weaning for mice) and waits for a tap. The debrief lists each litter and the total. Tiger, mayfly and moose counts are for show only and use no dice.
+**Young** (1.14.0) — The litters your animal raises: mouse pups, hare leverets, tiger cubs, mayfly eggs, moose calves, hawk chicks (1.18.0). A card shows them at birth (and at weaning for mice) and waits for a tap. The debrief lists each litter and the total. Tiger, mayfly and moose counts are for show only and use no dice.
 
 **Status button** — The button in the top bar that tells you when a meter needs attention. It names the most urgent [meter warning](#needs-meters): **Hurt**, **Hungry**, **Tired** or **Exposed**. Amber is a warning; red with a pulsing dot is critical (pulsing stops with reduced motion on). "+N" means N more meters need attention too. With nothing to report it reads **Status** with a green dot. Tapping it opens the Status sheet.
 
@@ -309,9 +309,9 @@ A single life can add at most 40 to any one meter, so one lucky run cannot unloc
 
 **Codex entry** — A codex animal's first appearance in your codex. A new entry earns a 10-point discovery bonus.
 
-**Unlock** — Opening a new species. Mouse and deer are open from the start. Hare: win a run as a mouse. Moose: reach Deer mastery level 2 (80 mastery). Wolf: its familiarity reaches 100, or win a run as a deer. Tiger: win a run as a wolf (1.12.0). Saves from before 1.12 that already met an unlock get the species on load.
+**Unlock** — Opening a new species. Mouse and deer are open from the start. Hare: win a run as a mouse. Moose: reach Deer mastery level 2 (80 mastery). Wolf: its familiarity reaches 100, or win a run as a deer. Tiger: win a run as a wolf (1.12.0). Hawk: its familiarity reaches 100 (1.18.0); a save already at 100 gets it on load. Saves from before 1.12 that already met an unlock get the species on load.
 
-**Species groups** (1.12.0) — The species screen groups species as **wild animals** (mouse, deer, hare, moose), **predators** (wolf, tiger) and **hidden species** (mayfly, dormouse). Stored as `group` on each species.
+**Species groups** (1.12.0) — The species screen groups species as **wild animals** (mouse, deer, hare, moose), **predators** (wolf, tiger, hawk) and **hidden species** (mayfly, dormouse). Stored as `group` on each species.
 
 **Hidden species** — A species with no menu entry that simply appears when earned. Two so far: the **mayfly**, found by dying before adulthood in three separate lives, as any species, and the **dormouse** (1.11.0), found by eating far past full (10 or more Food over 100) at three meals in one life. Revealed and announced, and since 1.12.0 playable from then on, with their own Gene Points.
 
@@ -370,6 +370,15 @@ Each species has a one-sentence win condition.
 - **Den**: Needs 3 marked places and you in one of them, Food 50 and Energy 20. 1 to 4 cubs, fed 3 times at the den; each feed costs 8 Food and 3 Energy.
 - **Stalk deer**: (Senses + Strength) / 2, plus half the cover, plus fresh tracks, against 7. A catch is Food +50.
 - **Rival tiger**: A threat that comes only once you hold territory. Give way and you lose a marked place.
+
+**Hawk** (1.18.0) — The first animal that flies. Nest high in spring or summer and feed your chicks until they fledge. Predator, 30 turns.
+- **Fly**: The hawk's Travel. One move reaches any place within 2 paths: 5 Energy next door, 8 for two paths, plus the usual weather cost. The map and the Fly list show places two paths off.
+- **Dive on small prey**: The hawk's Hunt small prey. (Senses + Mobility) / 2, +1 on open ground (cover 2 or less), −1 in thick cover (4), +1 after soaring, against 4 (5 in winter). Food +20 (+34 when voles are booming), 6 Energy.
+- **Stoop on a hare**: Only on open meadow or highland ground. (Mobility + Strength) / 2, +1 after soaring, against 7. Food +40, 12 Energy; a miss may cost 1 Health (hard landing).
+- **Soar**: 3 Energy. Until the hawk does something else (stored as `aloft`): full sight, Safety +15, no ground hunter's event can be drawn, and the next dive or stoop gets +1.
+- **Nest**: Find a mate and build a nest at a high place (forest or highlands) in spring or summer, grown, with Food 40 and Energy 20; building costs 10 Energy. 2 to 4 chicks. **Feed the chicks** 5 times at the nest (Food −6, Energy −3 each) until they fledge, which wins. **Feed the chicks until they fledge** plays the feeds left in one go.
+- **Threats**: Fox in the Grass (a fox on the map; the hawk fears no other map hunter), **Rival hawk** and **Crows** (events, in the air). Escape is **Take to the air** (Mobility + 2 against the hunter). Rival hawks may raid an unattended nest.
+- **Unlock**: Fill the Hawk entry in the codex, which grows when a mouse, hare or dormouse spots, hides from or escapes a hawk.
 
 **Mayfly** (1.12.0, hidden) — Join the dusk swarm, find a mate and lay your eggs on the river. One day: 10 turns, born in spring or summer.
 - **Time of day**: Morning, Afternoon, Dusk, Nightfall, shown in place of the season. A mayfly never eats (no Food drain, no forage). Rest gives 15 Energy, not 30.

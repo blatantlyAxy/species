@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.18.0 (14 Dec 2026)
+
+- **A new species: the Hawk, the first animal that flies.** It unlocks when your codex's Hawk entry is full (spot, hide from and escape hawks as a mouse, hare or dormouse). A save whose Hawk entry is already full gets it straight away.
+- **Fly.** A hawk's Travel reaches any place up to two paths away in one move, and costs less Energy than walking next door. The map and the Fly list show the places in reach.
+- **Hunting from above.** Dive on small prey (Senses and Mobility, better on open ground), and Stoop on a hare for a big meal on open ground. **Soar on rising air** first: you see every hunter around, nothing on the ground can reach you, and your next dive is better aimed.
+- **Its own dangers.** On the ground a fox can catch it. In the air, rival hawks and mobbing crows come for it. Taking to the air is its escape.
+- **Its goal.** Nest high, in the forest or on the crags, in spring or summer, then feed the chicks five times until they fledge. Each feed shares your catch. A rival hawk may raid the nest while you are away. Feed the chicks until they fledge plays the feeds in one go.
+- New art: the hawk flies over its shadow in the scene, and crows. How to play, the Goal sheet, the species screen's unlock hint and the play log all cover the hawk.
+- Saves are now version 7, which adds the hawk.
+
 ## 1.17.1 (14 Dec 2026)
 
 - **Nursing is your choice.** Nurse the litter (or Feed the leverets) plays one turn again. A new button beside it, **Nurse until weaned** (or **Feed the leverets until weaned**), plays all the nursing turns left in one go: three for a mouse, four for a hare. It still stops for a threat, a mate or another choice, lost Health, or Food or Energy dropping under 20. It shows only while two or more turns are left.

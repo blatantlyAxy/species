@@ -17,6 +17,7 @@ function playLife(acc: Account, species: SpeciesId, seed: number, policy: Policy
     mouse: ['senses', 'health', 'mobility'], deer: ['senses', 'health', 'stamina'], wolf: ['strength', 'health', 'stamina'],
     hare: ['mobility', 'senses', 'health'], moose: ['strength', 'stamina', 'health'], tiger: ['strength', 'senses', 'health'],
     mayfly: ['mobility', 'stamina', 'senses'], dormouse: ['senses', 'health', 'stamina'],
+    hawk: ['senses', 'mobility', 'health'],
   };
   const prefs = PREFS[species];
   for (let i = 0; i < gp; i++) invest[prefs[i % prefs.length]] = (invest[prefs[i % prefs.length]] ?? 0) + 1;
@@ -34,7 +35,7 @@ function playLife(acc: Account, species: SpeciesId, seed: number, policy: Policy
 
 const N = Number(process.argv[2] ?? 300);
 // the 1.12 species come after the first three, so the first three's lines (and the RNG they use) stay as they were
-const species: SpeciesId[] = ['mouse', 'deer', 'wolf', 'hare', 'moose', 'tiger', 'mayfly', 'dormouse'];
+const species: SpeciesId[] = ['mouse', 'deer', 'wolf', 'hare', 'moose', 'tiger', 'mayfly', 'dormouse', 'hawk'];
 for (const sp of species) {
   let acc = createAccount();
   acc.unlocked.wolf = true;
