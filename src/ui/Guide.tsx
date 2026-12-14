@@ -1,13 +1,14 @@
 import { PixelHeading } from './pixel/PixelText';
 import { useState } from 'react';
+import type { HiddenId } from '../engine/types';
 
 // How to play: the short in-game version of GLOSSARY.md. Keep the two in step when a term changes.
 
 const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'loop', title: 'The loop', items: [
-    ['One life at a time', 'You live as one animal from birth until it wins, dies, or grows old. Most lives are 24 to 36 turns. A mayfly lives 10.'],
+    ['One life at a time', 'You live as one animal from birth until it wins, dies, or grows old. Most lives are 24 to 36 turns.'],
     ['Dying is progress', 'Every life pays out: account XP, Gene Points for that species, mastery, and codex knowledge. The next life starts with more options.'],
-    ['Goals', 'Each species wins differently. Field Mouse: wean two litters, and mice nest only under cover. Deer: rise to lead the herd, then bring at least 6 of them to the Sheltered Glen in winter. Wolf: become pack alpha. The other five are under Species.'],
+    ['Goals', 'Each species wins differently. Field Mouse: wean two litters, and mice nest only under cover. Deer: rise to lead the herd, then bring at least 6 of them to the Sheltered Glen in winter. Wolf: become pack alpha. The others are under Species.'],
     ['Your legacy', 'The screen after a life ends. It shows what you earned and what changed.'],
   ] },
   { id: 'turn', title: 'A turn', items: [
@@ -67,7 +68,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Mutations', 'Small passive abilities with a price: Zigzag, Keen Nose, Thick Coat. Pick one before a life (two from level 4). After 10 uses a mutation reaches Tier II.'],
     ['Codex', 'What you know about each animal, 0 to 100. Spotting, escaping, watching and beating a species all add to it. Dying to it adds least.'],
     ['Mastery', 'Grows with time lived as a species. It widens your sight when you play that species.'],
-    ['Unlocking species', 'Mouse and deer are open from the start. Hare: win a life as a mouse. Moose: reach Deer mastery level 2. Wolf: fill the Wolf codex entry, or win a life as a deer. Tiger: win a life as a wolf. Hawk: fill the Hawk codex entry (spot, hide from and escape hawks as a mouse, hare or dormouse). The mayfly and the dormouse are hidden: live a life in an unusual way to find each, and from then on you can play it. Species you have not unlocked show in the picker as a dark shape.'],
+    ['Unlocking species', 'Mouse and deer are open from the start. Hare: win a life as a mouse. Moose: reach Deer mastery level 2. Wolf: fill the Wolf codex entry, or win a life as a deer. Tiger: win a life as a wolf. Hawk: fill the Hawk codex entry (spot, hide from and escape hawks as a mouse or a hare). Some species are hidden: live a life in an unusual way to find each, and from then on you can play it. The hints on the species screen give a clue. Species you have not unlocked show in the picker as a dark shape.'],
     ['Birth luck', 'Season, Start and Place are rolled for each life. Luck shifts the odds; it does not decide the life.'],
   ] },
   { id: 'saves', title: 'Saves', items: [
@@ -85,7 +86,10 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   ] },
 ];
 
-export function Guide(p: { onClose: () => void; closeLabel: string }) {
+/** Guide entries that name a hidden species, shown only once it is found (2.0.1). */
+const HIDDEN_TERM: Record<string, HiddenId> = { 'Mayfly (hidden)': 'mayfly', 'Dormouse (hidden)': 'dormouse' };
+
+export function Guide(p: { onClose: () => void; closeLabel: string; found?: Partial<Record<HiddenId, boolean>> }) {
   const [open, setOpen] = useState<string>('loop');
   return (
     <div className="screen pad stack" data-screen="guide">
@@ -97,7 +101,7 @@ export function Guide(p: { onClose: () => void; closeLabel: string }) {
           </button>
           {open === s.id && (
             <dl className="guidelist">
-              {s.items.map(([term, text]) => (
+              {s.items.filter(([term]) => !HIDDEN_TERM[term] || p.found?.[HIDDEN_TERM[term]]).map(([term, text]) => (
                 <div key={term}><dt>{term}</dt><dd>{text}</dd></div>
               ))}
             </dl>

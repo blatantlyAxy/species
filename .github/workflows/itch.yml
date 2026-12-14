@@ -1,0 +1,77 @@
+name: itch.io upload
+# Every push to `main` (a ship to live, see ENVIRONMENTS.md) also uploads the same browser build to the itch.io page
+# https://mayflyspecies.itch.io/mayfly with butler, itch's own upload tool. This replaces uploading an html5 zip by hand.
+#
+# The upload goes to the butler channel `html5`. A channel is one upload on the itch page; each push replaces its
+# files and shows the game version (from src/ui/version.ts) on the page. See "itch.io" in ENVIRONMENTS.md.
+#
+# Pushes to `dev` (and pull requests) only run a read-only check that the key works and show what the channel holds.
+# They never change the itch page.
+#
+# The key is the repository secret BUTLER_API_KEY. butler reads it from the environment; never echo it.
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    paths:
+      - .github/workflows/itch.yml
+permissions:
+  contents: read
+concurrency:
+  group: itch-${{ github.ref_name }}
+  cancel-in-progress: false
+env:
+  ITCH_TARGET: mayflyspecies/mayfly
+  ITCH_CHANNEL: html5
+jobs:
+  itch:
+    runs-on: ubuntu-latest
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+    steps:
+      - name: Check the itch key is set
+        if: env.BUTLER_API_KEY == ''
+        run: |
+          echo "::error::The repository secret BUTLER_API_KEY is missing. See 'itch.io' in ENVIRONMENTS.md."
+          exit 1
+      - name: Install butler
+        run: |
+          mkdir -p "$RUNNER_TEMP/butler"
+          curl -sSfL -o "$RUNNER_TEMP/butler.zip" https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          echo "$RUNNER_TEMP/butler" >> "$GITHUB_PATH"
+      - run: butler -V
+      # Read-only: fails if the key is wrong, and lists the page's butler channels. Changes nothing on itch.
+      - name: Check the key and the itch channels
+        run: butler status "$ITCH_TARGET"
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push' && github.ref_name == 'main'
+      - uses: actions/setup-node@v4
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        if: github.event_name == 'push' && github.ref_name == 'main'
+      - run: npm test
+        if: github.event_name == 'push' && github.ref_name == 'main'
+      # The live build: SPECIES_STAGE unset, exactly what prod serves and what the hand-made zips held.
+      - name: Build the live copy
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        run: npm run build
+      - name: Read the game version
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        id: version
+        run: |
+          v=$(sed -n "s/^export const VERSION = '\([^']*\)';$/\1/p" src/ui/version.ts)
+          if [ -z "$v" ]; then echo "::error::Could not read VERSION from src/ui/version.ts"; exit 1; fi
+          test -f dist/index.html
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Mayfly $v, $(ls dist | wc -l) files in dist"
+      - name: Upload to itch.io
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        run: butler push dist "$ITCH_TARGET:$ITCH_CHANNEL" --userversion "${{ steps.version.outputs.version }}"
+      - name: Show the upload
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        run: butler status "$ITCH_TARGET:$ITCH_CHANNEL"
