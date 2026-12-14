@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FOE_X, GROUND_Y, PLAYER_X, SCENE_H, SCENE_W, SKY_MAX, SPRITE_PX, drawScene, foeTop, isFlying } from './art';
-import type { SceneSpec, SpriteId } from './art';
+import { FOE_X, FOOD_PX, FOOD_SPOTS, GROUND_Y, PLAYER_LIFT, PLAYER_X, SCENE_H, SCENE_W, SKY_MAX, SPRITE_PX, drawScene, foeTop, foodTop, isFlying } from './art';
+import type { FoodSpriteId, SceneSpec, SpriteId } from './art';
 
 /** True when this browser can draw the pixel scene. Checked once. */
 let canvasOk: boolean | null = null;
@@ -28,6 +28,12 @@ const tagAboveStanding = (sky: number) => ({ bottom: pct(SCENE_H - GROUND_Y + SP
 const foeTagPlace = (foe: SpriteId, sky: number) =>
   (isFlying(foe) ? { top: pct(sky + foeTop(foe) + SPRITE_PX, sky) } : tagAboveStanding(sky));
 
+/** A box over part of the picture, in scene pixels, as percentages of the canvas (which has `sky` extra rows on top). */
+const box = (x: number, y: number, w: number, h: number, sky: number) => ({
+  left: `${(x / SCENE_W) * 100}%`, width: `${(w / SCENE_W) * 100}%`,
+  top: pct(sky + y, sky), height: pct(h, sky),
+});
+
 /**
  * How many sky rows to draw above the picture so the canvas, shown at the box's width, is at least as tall as the
  * box. Rounds up: the canvas sits on the box's floor and any part past its top is clipped.
@@ -45,6 +51,14 @@ export function PixelScene(p: {
   spec: Omit<SceneSpec, 'frame'>; playerTag: string; playerLabel: string; foeTag?: string;
   /** Fill the parent box: the picture stays on the floor and more sky is drawn above it to reach the top. */
   fill?: boolean;
+  /** 2.1.0: the foods on the eat menu, drawn on the ground; each has an invisible button over it. */
+  foods?: { id: string; label: string; sprite: FoodSpriteId; disabled?: string }[];
+  /** The food tapped once, outlined until it is tapped again or another is chosen. */
+  chosenFood?: string | null;
+  onFood?: (id: string) => void;
+  /** Tapping your animal (opens Rest) and the hunter (says what it is and your odds). */
+  onPlayer?: () => void;
+  onFoe?: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // 1.16: the picture before a change (a new place, a predator arriving, a new season) is copied here and fades
@@ -66,6 +80,8 @@ export function PixelScene(p: {
     return () => ro.disconnect();
   }, [p.fill]);
   const { biome, season, place, player, foe, companions, nest } = p.spec;
+  const shown = (p.foods ?? []).slice(0, FOOD_SPOTS.length);
+  const foodKey = shown.map((f) => f.sprite).join(',');
   const sceneKey = `${biome}|${season}|${place}|${player}|${foe ?? ''}|${companions ?? 0}|${nest ? 1 : 0}`;
   const lastKey = useRef(sceneKey);
   const lastPlace = useRef(place);
@@ -107,11 +123,12 @@ export function PixelScene(p: {
   useEffect(() => {
     const ctx = ref.current?.getContext('2d');
     if (!ctx) return;
-    const f = drawScene({ biome, season, place, player, foe, companions, nest, frame }, sky);
+    const foods = foodKey ? (foodKey.split(',') as FoodSpriteId[]) : undefined;
+    const f = drawScene({ biome, season, place, player, foe, companions, nest, foods, frame }, sky);
     const img = ctx.createImageData(f.w, f.h);
     img.data.set(new Uint8ClampedArray(f.px.buffer));
     ctx.putImageData(img, 0, 0);
-  }, [biome, season, place, player, foe, companions, nest, frame, sky]);
+  }, [biome, season, place, player, foe, companions, nest, foodKey, frame, sky]);
 
   return (
     <div ref={wrapRef} className={`pixelwrap${p.fill ? ' fill' : ''}`} data-scene="pixel" data-sky={sky}>
@@ -120,6 +137,20 @@ export function PixelScene(p: {
       <canvas ref={oldRef} className="pixelscene pixelold" width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
       <span className="ptag you" aria-hidden="true" style={{ left: `${((PLAYER_X + 16) / SCENE_W) * 100}%`, ...tagAboveStanding(sky) }}>{p.playerTag}</span>
       {p.foeTag && foe && <span key={foe} className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe, sky) }}>{p.foeTag}</span>}
+      {/* 2.1.0: taps on the scene. The numbered buttons and keys do the same, so these stay out of the tab order */}
+      {p.onFood && shown.map((f, i) => (
+        <button key={f.id} type="button" tabIndex={-1} className={`scenetap food${p.chosenFood === f.id ? ' chosen' : ''}${f.disabled ? ' off' : ''}`}
+          data-food={f.id} aria-label={f.disabled ? `${f.label}, ${f.disabled}` : f.label} title={f.label}
+          style={box(FOOD_SPOTS[i], foodTop(), FOOD_PX, FOOD_PX, sky)} onClick={() => p.onFood?.(f.id)} />
+      ))}
+      {p.onPlayer && (
+        <button type="button" tabIndex={-1} className="scenetap you" aria-label={`${p.playerLabel}: rest`}
+          style={box(PLAYER_X, GROUND_Y - SPRITE_PX - (isFlying(player) ? PLAYER_LIFT : 0), SPRITE_PX, SPRITE_PX, sky)} onClick={p.onPlayer} />
+      )}
+      {p.onFoe && foe && (
+        <button type="button" tabIndex={-1} className="scenetap foe" aria-label={`${p.foeTag ?? 'The hunter'}: your odds`}
+          style={box(FOE_X, foeTop(foe), SPRITE_PX, SPRITE_PX, sky)} onClick={p.onFoe} />
+      )}
     </div>
   );
 }

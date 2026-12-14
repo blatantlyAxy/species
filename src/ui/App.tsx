@@ -10,7 +10,7 @@ import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
 import { EndingArt, MeterIcon, SpeciesSprite, TitleArt } from './pixel/Art';
 import { PixelHeading, PixelText } from './pixel/PixelText';
-import type { SpriteId } from './pixel/art';
+import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
 import { turnSounds } from './sound/turnSounds';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
@@ -26,9 +26,10 @@ import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, foodState, meterAlerts, needsPlayer, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  EAT_LABEL, wakeEarly,
 } from '../engine';
 import type {
-  Account, Action, BirthRoll, CodexId, DebriefReport, MeterAlert, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
+  Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
   TutorialState, WhileResult,
 } from '../engine';
 
@@ -987,7 +988,12 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
       <div className="where">
         <div key={view.locName} className="place" title={view.blurb}>{view.locName}</div>
         <div className="when">
-          {view.seasonName} &middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span>/{view.maxTurns}
+          {view.seasonName}
+          {/* 2.1.0: the weather now; a spell of rain, mist, cold or snow lasts a few turns and changes what there is to eat */}
+          <span key={view.weather.id} className={`wxchip ${view.weather.id}`} data-panel="weather" title={`${view.weather.name}: ${view.weather.line}`}>
+            <span aria-hidden="true">{view.weather.icon}</span> {view.weather.name}
+          </span>
+          {' '}&middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span>/{view.maxTurns}
         </div>
       </div>
       {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
@@ -1011,6 +1017,11 @@ function EnvironmentPanel(p: {
   ff?: { turn: number; of: number };
   /** The shortcut was cut short: the stage flashes once (bad: red, warn: amber). */
   alarm?: 'bad' | 'warn';
+  /** 2.1.0: the scene can be tapped: a food (first tap shows it, a second eats), your animal (Rest), the hunter. */
+  chosenFood?: string | null;
+  onFood?: (id: string) => void;
+  onPlayer?: () => void;
+  onFoe?: () => void;
 }) {
   const { run, view } = p;
   const pixel = !p.classic && canDrawPixels();
@@ -1019,6 +1030,8 @@ function EnvironmentPanel(p: {
   const ev = view.event;
   const rep = run.report;
   const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
+  // the foods on the eat menu are drawn where you stand (2.1.0)
+  const foods = (view.actions.find((a) => a.id === 'eat')?.foods ?? []).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: o.disabled }));
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
@@ -1030,7 +1043,8 @@ function EnvironmentPanel(p: {
               companions: run.species === 'deer' ? view.herd! - 1 : run.species === 'wolf' ? 3 : 0,
               nest: !!view.nest && run.nest?.loc === run.loc,
             }}
-            playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill />
+            playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
+            foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} />
         ) : (
           <div className="sprites" data-scene="classic">
             <span className="sprite">{def.emoji}</span>
@@ -1255,7 +1269,7 @@ function FastForwardSky(p: { turn: number; biome: string; season: string }) {
 }
 
 /** The repeat being played: the run before it, what it did, and how far the playback has got (-1 = not yet the first turn). */
-interface FastForward { from: RunState; res: WhileResult; id: string; label: string; i: number; done: boolean }
+interface FastForward { from: RunState; res: WhileResult; id: string; target?: string; label: string; i: number; done: boolean }
 
 const FF_STEP_MS = 850; // each turn going by is one rise and set of the sun or moon (2.0: quicker, was 1.5 s)
 const FF_SUMMARY_MS = 1800; // a shortcut that got there shows its summary this long, then goes on (1.15)
@@ -1299,7 +1313,7 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
     <div className={`flashcard ffcard ${tone} ${cut ? 'ffcut' : ''}`} role={cut ? 'alert' : 'status'} aria-live={cut ? 'assertive' : 'polite'}
       onClick={p.onDismiss} data-panel="result">
       <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : ff.res.stop === 'paused' ? `⏸ Paused after ${turns}` : `⏩ ${turns} passed`}</div>
-      {cut && <div className={`ffwhy ${tone}`}>{ff.res.why.replace(/^Stopped early: /, '')}</div>}
+      {cut && <div className={`ffwhy ${tone}`}>{ff.res.why.replace(/^Stopped( early)?: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
       {!cut && <div className="ffwhy">{ff.res.why}</div>}
       <div className="cardfoot">
@@ -1328,6 +1342,24 @@ function TipStrip(p: { text: string; onGotIt: () => void; onHide: () => void; on
 type SheetId = 'status' | 'log' | 'map' | 'goal';
 const SHEET_TITLE: Record<SheetId, string> = { status: 'Status', log: 'Turn log', map: 'Map', goal: 'Goal' };
 
+/** What a way of eating is called while it keeps going. */
+const EATING_WORD: Record<string, string> = { Forage: 'Foraging', Graze: 'Grazing', Browse: 'Browsing', Hunt: 'Hunting' };
+
+/** A food's numbers on its button: what it gives, what it costs, the odds of a hunt, and how exposed it leaves you. */
+function foodLine(o: FoodOption): string {
+  const parts = [`Food +${o.food}`, `Energy ${o.energy}`];
+  if (o.odds !== undefined) parts.push(`${o.odds}% to catch`);
+  if (o.exposure === 'high') parts.push('Exposed');
+  else if (o.exposure === 'low') parts.push('Safer');
+  return parts.join(' · ');
+}
+
+/** The hunter on the scene, tapped: what it is and your odds, from the action hints. */
+function foeLine(name: string, actions: Action[]): ReactNode {
+  const odds = actions.filter((a) => a.hint && !a.disabled).map((a) => `${a.label}: ${a.hint}`);
+  return <span><b>{name}.</b> {odds.join(' · ')}</span>;
+}
+
 function Play(p: {
   account: Account; run: RunState; onRun: (r: RunState) => void; onFinish: () => void; onMenu: () => void;
   onTipSeen: (id: TipId) => void; onHideTips: () => void; onGuide: () => void;
@@ -1338,7 +1370,16 @@ function Play(p: {
   const { run } = p;
   const eventsSeen = p.account.tutorial.eventsSeen;
   const view = useMemo(() => getView(run), [run]);
+  // the Travel, eat or Rest menu the action buttons have flipped to, and a food tapped once on the scene (2.1.0)
   const [picking, setPicking] = useState<Action | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  // the hunter on the scene was tapped: the hint line says what it is and your odds
+  const [foeInfo, setFoeInfo] = useState(false);
+  const openMenu = useCallback((a: Action | null, pick: string | null = null) => {
+    setPicking(a);
+    setChosen(pick);
+    setFoeInfo(false);
+  }, []);
   const rep = run.report;
   const [acked, setAcked] = useState(run.turnsTaken);
   // The run as it was before your last action. The scene, the bars and the sheets keep showing it while the
@@ -1383,7 +1424,7 @@ function Play(p: {
 
   const doAct = useCallback((id: string, target?: string) => {
     if (activeTip) onTipSeen(activeTip);
-    setPicking(null);
+    openMenu(null);
     setSheet(null);
     setAbout(null);
     const after = act(run, id, target);
@@ -1399,35 +1440,35 @@ function Play(p: {
     playSequence(sounds.now);
     nextSounds.current = sounds.next;
     p.onRun(after);
-  }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen]);
+  }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen, openMenu]);
 
   // the turns of the repeat already put in the feed, and the events known as they went in
   const ffFed = useRef<{ n: number; known: Record<string, string> }>({ n: 0, known: {} });
 
   /**
-   * One tap of Rest, Forage, Graze, Hunt or Nurse until weaned keeps going turn after turn (2.0). Every turn is played and saved at
-   * once; the screen then plays them back, and Pause keeps only the turns already shown. When it would only be one
-   * turn, it is an ordinary turn.
+   * One tap keeps going turn after turn (2.0): a food that repeats, Rest's three turns, a deep sleep, Nurse until
+   * weaned. Every turn is played and saved at once; the screen then plays them back, and Pause keeps only the turns
+   * already shown. When it would only be one turn, it is an ordinary turn.
    */
-  const startWhile = useCallback((a: Action) => {
-    if (!a.repeat || a.disabled || run.ended) return;
+  const startWhile = useCallback((id: string, target: string | undefined, label: string) => {
+    if (run.ended) return;
     // a new player's repeat also stops, once, at an event they have never met, so its text can be read
-    const res = actWhile(run, a.id, p.account.lives < NEW_PLAYER_LIVES ? (e) => !!eventsSeen[e] : undefined);
-    if (res.steps.length <= 1) { doAct(a.id); return; }
+    const res = actWhile(run, id, p.account.lives < NEW_PLAYER_LIVES ? (e) => !!eventsSeen[e] : undefined, target);
+    if (res.steps.length <= 1) { doAct(id, target); return; }
     if (activeTip) onTipSeen(activeTip);
-    setPicking(null);
+    openMenu(null);
     setSheet(null);
     setAbout(null);
     setHeld(null);
     ffFed.current = { n: 0, known: { ...eventsSeen } };
     const instant = prefersReducedMotion();
-    setFf({ from: run, res, id: a.id, label: a.repeat.label, i: instant ? res.steps.length - 1 : -1, done: instant });
+    setFf({ from: run, res, id, target, label, i: instant ? res.steps.length - 1 : -1, done: instant });
     // what the last turn brought (a predator's cry, a windfall) sounds once the summary has gone
     const lastSounds = turnSounds(res.steps[res.steps.length - 2] ?? run, res.run);
     ffEnd.current = lastSounds.now;
     nextSounds.current = lastSounds.next;
     p.onRun(res.run);
-  }, [run, p, activeTip, onTipSeen, eventsSeen, doAct]);
+  }, [run, p, activeTip, onTipSeen, eventsSeen, doAct, openMenu]);
 
   const skipFf = useCallback(() => setFf((f) => (f && !f.done ? { ...f, i: f.res.steps.length - 1, done: true } : f)), []);
 
@@ -1437,9 +1478,11 @@ function Play(p: {
     const all = ff.res.steps;
     const keep = Math.min(all.length, ff.i + 2);
     if (keep >= all.length) { skipFf(); return; }
-    const steps = all.slice(0, keep);
-    const last = steps[steps.length - 1];
-    const res: WhileResult = { ...ff.res, steps, run: last, stop: 'paused', why: 'You paused. Tap an action to carry on.' };
+    // pausing a deep sleep wakes you, a little groggy (2.1.0)
+    const kept = all[keep - 1];
+    const last = kept.sleep ? wakeEarly(kept) : kept;
+    const steps = [...all.slice(0, keep - 1), last];
+    const res: WhileResult = { ...ff.res, steps, run: last, stop: 'paused', why: kept.sleep ? 'You woke early, a little groggy.' : 'You paused. Tap an action to carry on.' };
     const sounds = turnSounds(steps[steps.length - 2] ?? ff.from, last);
     ffEnd.current = sounds.now;
     nextSounds.current = sounds.next;
@@ -1509,10 +1552,42 @@ function Play(p: {
 
   const choose = useCallback((a: Action) => {
     if (a.disabled) return;
-    if (a.targets) setPicking(a);
-    else if (a.repeat) startWhile(a);
-    else doAct(a.id);
-  }, [doAct, startWhile]);
+    if (a.targets || a.foods || a.rests) openMenu(a);
+    else if (a.repeat) startWhile(a.id, a.target, a.repeat.label);
+    else doAct(a.id, a.target);
+  }, [doAct, startWhile, openMenu]);
+
+  /** A choice on the open menu: a place, a food or a length of rest. */
+  const pickOption = useCallback((id: string) => {
+    const a = picking;
+    if (!a) return;
+    if (a.foods) {
+      const o = a.foods.find((x) => x.id === id);
+      if (!o || o.disabled) return;
+      if (o.repeat) startWhile('eat', o.id, EATING_WORD[EAT_LABEL[run.species] ?? 'Forage'] ?? 'Eating');
+      else doAct('eat', o.id);
+    } else if (a.rests) {
+      const o = a.rests.find((x) => x.id === id);
+      if (!o || o.disabled) return;
+      if (o.id === 'nap') doAct('rest', 'nap');
+      else startWhile('rest', o.id, o.id === 'deep' ? 'Sleeping' : 'Resting');
+    } else if (a.targets?.some((t) => t.id === id)) doAct(a.id, id);
+  }, [picking, run.species, doAct, startWhile]);
+
+  // the scene can be tapped (2.1.0): a food shows its line and lights its button, and a second tap eats it
+  const sceneCalm = !ff && !cardPending && !run.ended && !sheet;
+  const eatAction = view.actions.find((a) => a.id === 'eat' && !a.disabled && a.foods);
+  const tapFood = useCallback((id: string) => {
+    if (!sceneCalm || !eatAction?.foods?.some((o) => o.id === id)) return;
+    if (picking?.id === 'eat' && chosen === id) pickOption(id);
+    else if (picking?.id === 'eat') setChosen(id);
+    else openMenu(eatAction, id);
+  }, [sceneCalm, eatAction, picking, chosen, pickOption, openMenu]);
+  const tapPlayer = useCallback(() => {
+    const rest = view.actions.find((a) => a.id === 'rest' && !a.disabled && a.rests);
+    if (sceneCalm && rest) openMenu(rest);
+  }, [sceneCalm, view.actions, openMenu]);
+  const tapFoe = useCallback(() => { if (sceneCalm) setFoeInfo((v) => !v); }, [sceneCalm]);
 
   /** Fade the card away. The scene and the bars show the new turn as the card leaves. */
   const dismiss = useCallback((instant = false) => {
@@ -1611,12 +1686,12 @@ function Play(p: {
         return;
       }
       if (run.ended) return;
-      if (e.key === 'Escape') { setPicking(null); setAbout(null); return; }
+      if (e.key === 'Escape') { openMenu(null); setAbout(null); return; }
       const n = Number(e.key);
       if (!n || n < 1) return;
-      if (picking?.targets) {
-        const t = picking.targets[n - 1];
-        if (t) doAct(picking.id, t.id);
+      if (picking) {
+        const it = (picking.foods ?? picking.rests ?? picking.targets ?? [])[n - 1];
+        if (it) pickOption(it.id);
       } else {
         const a = view.actions[n - 1];
         if (a) choose(a);
@@ -1624,7 +1699,7 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf]);
+  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
 
   // the first-play tour (1.16): once, on a calm screen with nothing else open
   const [tour, setTour] = useState<TourStep[] | null>(null);
@@ -1674,6 +1749,31 @@ function Play(p: {
         <button className="btn primary center" onClick={p.onFinish}>Your legacy</button>
       </>
     );
+  } else if (picking?.foods || picking?.rests) {
+    // 2.1.0: the eat and Rest buttons flip over to the choices, like a battle menu; Back or Esc flips them back
+    if (!p.account.settings.actionList) dockClass += ' grid2';
+    dockClass += ' flipmenu';
+    const pick = picking.foods?.find((o) => o.id === chosen);
+    head = pick ? <span><b>{pick.label}:</b> {foodLine(pick)}. {pick.note}{pick.disabled ? <span className="why"> {pick.disabled}.</span> : null} <span className="dim">Tap again to eat.</span></span>
+      : <span className="dim">{picking.menuNote ?? (picking.foods ? 'What to eat?' : 'How long?')} (Back or Esc to go back)</span>;
+    body = (
+      <>
+        {picking.foods?.map((o, i) => (
+          <button key={o.id} className={`btn foodopt ${o.id === chosen ? 'chosen' : ''}`} data-food={o.id} disabled={!!o.disabled} title={o.note}
+            onClick={() => pickOption(o.id)}>
+            <span className="key">{i + 1}</span>{o.again ? `${o.label} again` : o.label}
+            <span className="hint">{foodLine(o)}{o.disabled ? <span className="why"> · {o.disabled}</span> : null}</span>
+          </button>
+        ))}
+        {picking.rests?.map((o: RestOption, i) => (
+          <button key={o.id} className="btn restopt" data-rest={o.id} disabled={!!o.disabled} onClick={() => pickOption(o.id)}>
+            <span className="key">{i + 1}</span>{o.label}
+            <span className="hint">{o.turns} turn{o.turns === 1 ? '' : 's'}{o.hint ? ` · ${o.hint}` : ''}{o.disabled ? <span className="why"> · {o.disabled}</span> : null}</span>
+          </button>
+        ))}
+        <button className="btn center wide" onClick={() => openMenu(null)}>Back</button>
+      </>
+    );
   } else if (picking) {
     if (!p.account.settings.actionList) dockClass += ' grid2';
     head = <span className="dim">Where to? (Esc to cancel)</span>;
@@ -1682,7 +1782,7 @@ function Play(p: {
         {picking.targets!.map((t, i) => {
           const n = view.neighbours.find((x) => x.id === t.id);
           return (
-            <button key={t.id} className="btn" onClick={() => doAct(picking.id, t.id)}>
+            <button key={t.id} className="btn" onClick={() => pickOption(t.id)}>
               <span className="key">{i + 1}</span>{t.label}
               {n?.danger || t.note ? (
                 <span className="hint">
@@ -1694,12 +1794,12 @@ function Play(p: {
             </button>
           );
         })}
-        <button className="btn center wide" onClick={() => setPicking(null)}>Cancel</button>
+        <button className="btn center wide" onClick={() => openMenu(null)}>Cancel</button>
       </>
     );
   } else {
     if (!p.account.settings.actionList) dockClass += ' grid2';
-    head = hintLine(view.actions, about, threat);
+    head = threat && foeInfo && run.event ? foeLine(run.event.name, view.actions) : hintLine(view.actions, about, threat);
     body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} />;
   }
 
@@ -1710,6 +1810,7 @@ function Play(p: {
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
+          chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
           ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
             : cardPending && (

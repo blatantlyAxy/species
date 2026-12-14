@@ -80,6 +80,14 @@ One screen that never scrolls, with everything important for the turn on it (sin
 | **Turn log panel** | Turn log sheet | Newest first: the turn that just began (upkeep, the new event, what it cost you), then the result of your last action (dimmer), then **Earlier**: the last three turns, each as a whole group. |
 | **Surroundings panel** | Map sheet | Food here, your sight tier (tap it for an explanation), the minimap, and the neighbouring places with their danger and food markers. |
 
+**Food menu** (2.1.0) — The list the eat button flips to: up to four foods for the place, season and weather, each with its Food, Energy cost and exposure (and odds for a hunt when odds are on). The last pick is on top, marked "again". Kinds: the **staple** (everyday meal), a **rich** one (more Food, more risk), a **safe** one (less Food, less exposed), a **poor** one, and **specials** such as a windfall. **Pick at what is here** is every plant eater's fallback: 2 Energy for a small meal, added whenever fewer than two foods are open.
+
+**Rest lengths** (2.1.0) — **Nap** (1 turn), **Rest** (3 turns, stops only for a threat) and each animal's **deep sleep** (5 turns: Curl up tight, Bed down, Lie up in your form, Sleep off a big meal, Roost high, Long doze). Deep sleep needs cover and enough Food, gives more Energy and Health, but makes being caught more likely; pausing it leaves you **groggy**.
+
+**Weather chip** (2.1.0) — In the top bar after the season. Fair (spring, autumn), Warm (summer) and Frost (winter) are the defaults; **Rain**, **Mist**, **Cold** and **Snow** come as spells of 1 to 3 turns and change what each food gives and costs.
+
+**Scene taps** (2.1.0) — Foods drawn in the scene can be tapped (first tap picks, second eats); tapping your animal opens Rest; tapping a hunter shows what it is and how it stacks up against you.
+
 **Goal counter** — Your goal progress in a few characters, in the top bar: "Litters 1/2" for the mouse, "Rank 3 · Herd 7/8" for the deer, "Rank 4/6" for the wolf. Hover over it for the full goal line. Tapping it opens the **Goal sheet** (1.14.0): the whole goal, each stage marked done (✓), now (▶) or later, **What is stopping you now** (the blockers read from this turn, a threat first), and **Then** (what to tap when nothing is in the way). When the goal can no longer be reached in this life the sheet says so. The Status sheet keeps the goal line and a **Goal details** link to the same sheet.
 
 **Young** (1.14.0) — The litters your animal raises: mouse pups, hare leverets, tiger cubs, mayfly eggs, moose calves, hawk chicks (1.18.0). A card shows them at birth (and at weaning for mice) and waits for a tap. The debrief lists each litter and the total. Tiger, mayfly and moose counts are for show only and use no dice.

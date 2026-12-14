@@ -36,7 +36,7 @@ function playLife(acc: Account, species: SpeciesId, seed: number, policy: Policy
 const N = Number(process.argv[2] ?? 300);
 // the 1.12 species come after the first three, so the first three's lines (and the RNG they use) stay as they were
 const species: SpeciesId[] = ['mouse', 'deer', 'wolf', 'hare', 'moose', 'tiger', 'mayfly', 'dormouse', 'hawk'];
-for (const sp of species) {
+for (const sp of species.filter((s) => !process.env.ONLY || process.env.ONLY.split(',').includes(s))) {
   let acc = createAccount();
   acc.unlocked.wolf = true;
   acc.gp.wolf = 3;

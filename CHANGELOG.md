@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0 (14 Dec 2026)
+
+- **Choose what to eat.** The eat button (Forage, Graze, Browse or Hunt) now flips open a short menu of up to four foods for where you are, the season and the weather: the everyday meal, a richer but riskier one, a small safe one, and sometimes a special find. Each line shows its Food, its Energy and how exposed it leaves you, and hunts show your odds when odds are on. Your last pick sits on top as "again". Number keys pick from the menu and Esc goes back.
+- **Plant eaters always have a second pick.** Where only one food is open, "Pick at what is here" gives a small meal for 2 Energy. Where nothing of yours grows, it is the only food: a sign to move on.
+- **Three ways to rest.** Rest flips open Nap (one turn), Rest (three turns, stops only for a threat) and each animal's own deep sleep (five turns), such as Curl up tight for the mouse and Long doze for the dormouse. Deep sleep needs cover and a full belly, heals more and restores more Energy, but leaves you easier to catch. Pausing a deep sleep wakes you a little groggy.
+- **Weather that lasts.** A weather chip joins the top bar. Rain, mist, cold and snow now last a few turns and change what each food gives and costs; summer is warm and winter has frost. Tap the chip to read what it does.
+- **Tap the scene.** The foods on the menu are drawn in the scene. Tap one to pick it and again to eat it. Tap your animal to open Rest, and tap a hunter to see what it is.
+- **One tap keeps going** works with the menus: a food keeps going until you are full, the food runs out, a better one appears or the menu changes. Rest plays its three turns.
+- How to play and the glossary cover the menus, rest lengths, weather and scene taps. Saves from 2.0.1 keep loading and start in the season's weather.
+
 ## 2.0.1 (14 Dec 2026)
 
 - **Hidden species stay hidden.** Their unlock hints no longer name them or spell out how to find them. The mayfly's hint is now "No rest for the wicked." and the dormouse's is "Gluttony is a sin, but it's a satisfying one."
