@@ -904,11 +904,22 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .wxchip.warm { border-color: #ffd34e; }
 /* the eat and Rest buttons flip over to the choices, like a card turning */
 .playshell .actions.flipmenu { perspective: 600px; }
-.playshell .actions.flipmenu > * { animation: menuflip 0.26s ease-out backwards; transform-origin: 50% 0; }
+.playshell .actions.flipmenu > * { animation: menuflip 0.28s ease-out backwards; transform-origin: 0 50%; }
 .playshell .actions.flipmenu > *:nth-child(2) { animation-delay: 0.03s; }
 .playshell .actions.flipmenu > *:nth-child(3) { animation-delay: 0.06s; }
 .playshell .actions.flipmenu > *:nth-child(4) { animation-delay: 0.09s; }
-@keyframes menuflip { 0% { opacity: 0; transform: rotateX(-80deg); } 100% { opacity: 1; transform: rotateX(0); } }
+@keyframes menuflip { 0% { opacity: 0; transform: perspective(600px) rotateY(-85deg); } 100% { opacity: 1; transform: perspective(600px) rotateY(0); } }
+/* 2.1.0: a rank won or lost, or a herd-mate lost: a line on the card, then the goal counter glows as it changes */
+.flashcard .goalmoment { margin: 6px 0 2px; display: grid; gap: 3px; }
+.flashcard .goalmoment .gm { font-weight: 700; font-size: 15px; padding: 4px 8px; border-radius: 6px; animation: gmin 0.45s ease-out backwards; }
+.flashcard .goalmoment .gm.up { color: #1e5b2a; background: #d6f0d2; }
+.flashcard .goalmoment .gm.down { color: #7a2420; background: #f6d6d3; }
+@keyframes gmin { 0% { opacity: 0; transform: scale(0.85); } 70% { transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
+.goalpill.goalpulse { animation: goalpulse 1.6s ease-out; }
+@keyframes goalpulse { 0%, 40% { box-shadow: 0 0 0 3px var(--pulse), 0 0 14px 4px var(--pulse); transform: scale(1.08); } 100% { box-shadow: none; transform: none; } }
+.goalpill.goalpulse.up { --pulse: rgba(80, 180, 90, 0.75); }
+.goalpill.goalpulse.down { --pulse: rgba(217, 83, 79, 0.75); }
+@media (prefers-reduced-motion: reduce) { .goalpill.goalpulse, .flashcard .goalmoment .gm { animation: none; } }
 .btn.foodopt.chosen { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* taps on the scene: invisible until chosen */
 .scenetap { position: absolute; padding: 0; margin: 0; border: 0; background: transparent; cursor: pointer; border-radius: 3px; }

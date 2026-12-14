@@ -166,6 +166,8 @@ export interface TurnReport {
   rolls?: RollNote[];
   /** Young born, weaned or laid this turn, for the card that shows them (1.14). */
   young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid' };
+  /** 2.1.0: a step toward or away from the goal this turn (a rank won or lost, a herd-mate lost), for the main screen. */
+  goal?: { line: string; good: boolean }[];
   /** 2.1.0: the food eaten or the rest length taken, by id, and whether the food was a hunt. */
   target?: string;
   hunt?: boolean;
