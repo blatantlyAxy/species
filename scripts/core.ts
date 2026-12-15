@@ -382,6 +382,65 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(JSON.stringify(layout(m.nodes, m.paths)), JSON.stringify(areas), 'the map is drawn the same way every time');
 }
 
+// --- 2.3.0: the tile map ---
+{
+  const acc = createAccount();
+  for (const k of Object.keys(SPECIES)) (acc.unlocked as Record<string, boolean>)[k] = true;
+  const { paintMap, plateRect, mapSite, cornerWindow, textW, MAP_W, MAP_H, RING_R, MARK_R } = await import('../src/ui/pixel/mapArt');
+  // the food pips only show where the game already says how much food there is: here, and next door from Sight 2
+  const seen = (sp: string, tier: number) => {
+    const run = { ...startRun(acc, sp as never, {}, [], { ...rollBirth(sp as never, 4), loc: 'open_meadow' }, 9).run, visibilityTier: tier };
+    return getView(run);
+  };
+  for (const [sp, kind] of [['mouse', 'plants'], ['deer', 'plants'], ['wolf', 'prey'], ['hawk', 'prey']] as const) {
+    const v1 = seen(sp, 1); const v2 = seen(sp, 2);
+    const here = v1.map.nodes.find((n) => n.here)!;
+    if (here.food === undefined || here.foodKind !== kind) fail(`${sp}: the map should show ${kind} where you stand`);
+    if (v1.map.nodes.some((n) => !n.here && n.food !== undefined)) fail(`${sp}: Sight 1 shows no food next door`);
+    if (!v2.map.nodes.some((n) => n.adjacent && n.food !== undefined)) fail(`${sp}: Sight 2 shows food next door`);
+    if (v2.map.nodes.some((n) => !n.here && !n.adjacent && n.food !== undefined)) fail(`${sp}: food only shows here and next door`);
+    for (const n of v2.map.nodes) if (n.food !== undefined && (n.food < 0 || n.food > 3)) fail(`${sp}: food pips run 0 to 3, got ${n.food}`);
+  }
+  if (seen('mayfly', 3).map.nodes.some((n) => n.food !== undefined)) fail('mayflies do not eat, so their map shows no food');
+  // name plates: inside the map, clear of each other and of every marker, with every mark a place can carry at once
+  const run = { ...startRun(acc, 'deer', {}, [], rollBirth('deer', 4), 7).run, visibilityTier: 3 };
+  const m = getView(run).map;
+  const full = m.nodes.map((n) => ({ ...n, known: true, food: 3, goal: true, exposed: n.biome === 'highlands' }));
+  const plates = full.map((n) => [n.id, plateRect(n)!] as const);
+  const over = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const [id, r] of plates) {
+    if (r.x < 0 || r.y < 0 || r.x + r.w > MAP_W || r.y + r.h > MAP_H) fail(`${id}: its name plate runs off the map`);
+    for (const [id2, r2] of plates) if (id < id2 && over(r, r2)) fail(`${id} and ${id2}: name plates overlap`);
+    for (const n of full) {
+      const [x, y] = mapSite(n);
+      if (over(r, { x: x - RING_R, y: y - RING_R, w: RING_R * 2 + 1, h: RING_R * 2 + 1 }) && n.id !== id) fail(`${id}: its name plate covers the marker of ${n.id}`);
+    }
+  }
+  for (const n of full) {
+    const [x, y] = mapSite(n);
+    if (x - RING_R < 0 || y - RING_R - 16 < 0 || x + RING_R >= MAP_W) fail(`${n.id}: its marker (and an animal on it) must fit on the map`);
+    if (textW(n.name) <= 0) fail(`${n.id}: the pixel font can spell its name`);
+  }
+  // the same map paints the same picture; fog, season and the animal change it
+  const a = paintMap(m, { labels: true, canTravel: true, sprite: 'deer' });
+  const b = paintMap(m, { labels: true, canTravel: true, sprite: 'deer' });
+  eq(a.px.length, MAP_W * MAP_H, 'the map picture is the full size');
+  if (a.px.some((v, i) => v !== b.px[i])) fail('the tile map paints the same way every time');
+  const diff = (p: { px: Uint32Array }) => a.px.some((v, i) => v !== p.px[i]);
+  if (!diff(paintMap({ ...m, season: 3 }, { labels: true, canTravel: true, sprite: 'deer' }))) fail('winter should change the map');
+  if (!diff(paintMap(m, { labels: true, canTravel: true, sprite: null }))) fail('your animal should stand on its place');
+  if (!diff(paintMap({ ...m, nodes: m.nodes.map((n) => ({ ...n, known: n.here || n.adjacent })) }, { labels: true, canTravel: true, sprite: 'deer' }))) fail('fog should hide unknown places');
+  // the corner map's window holds you and stays on the map
+  for (const n of m.nodes) {
+    const nodes = m.nodes.map((o) => ({ ...o, here: o.id === n.id }));
+    const w = cornerWindow(nodes);
+    const [x, y] = mapSite(n);
+    if (w.x < 0 || w.y < 0 || w.x + w.w > MAP_W || w.y + w.h > MAP_H) fail(`corner map at ${n.id} runs off the map`);
+    if (x - MARK_R < w.x || x + MARK_R >= w.x + w.w || y - MARK_R - 16 < w.y || y + MARK_R >= w.y + w.h) fail(`corner map at ${n.id} should hold you and your animal`);
+  }
+  console.log('2.3.0 tile map ok');
+}
+
 // --- v1.7.0: pixel font ---
 {
   const { GLYPHS, pixelTextWidth, pixelRuns } = await import('../src/ui/pixel/PixelText');

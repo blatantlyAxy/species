@@ -7,6 +7,7 @@
 - **You see what you eat.** The food appears by your mouth and goes in a few bites, with crumbs. A hunt's prey runs in and is caught, or runs off; a big kill leaves a few dark red pixels on the ground until the next turn. Tap to skip it; with reduced motion it shows only the end.
 - **Meals sound like the food.** Seeds and nuts crack, leaves are chewed, berries burst, worms wriggle, fish splash and meat is torn.
 - A saved life that was about to eat scraps eats the cheapest named food there instead.
+- **A new map: a pixel-art tile map.** The Map sheet is now an upright picture that fills a phone: meadow grass, birch and pine woods, the river with its ford and reeds, the ridge's peaks and the glen, changing with each season. Each place has a dot for its danger (green safe, yellow wary, red dangerous, grey not known), a white ring when you can move there, and a name plate with pips for how much there is to eat (here, and next door from Sight 2), plus the goal star, the winter snowflake and a mouse's nest. Your animal stands on your place, and places you have not seen are under cloud. A key under the map explains the marks. The small map on the scene shows the land around you and the places one move away. Classic view keeps the old map.
 
 ## 2.2.4 (not released yet)
 

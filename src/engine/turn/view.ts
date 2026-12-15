@@ -119,6 +119,15 @@ export function getView(run: RunState): RunView {
 }
 
 /** The minimap: every place, with fog for what this animal has not visited and cannot see. */
+const LEVEL: Record<string, number> = { scant: 0, thin: 1, fair: 2, rich: 3, none: 0, few: 1, some: 2, many: 3 };
+/** 2.3.0: the map's food pips for one place, from the same labels the rest of the screen uses. Mayflies do not eat. */
+function foodPips(run: RunState, id: string): Pick<MapNode, 'food' | 'foodKind'> {
+  if (run.species === 'mayfly') return {};
+  if (isHunter(run.species)) return { food: LEVEL[preyLabel(run.world.deer[id])], foodKind: 'prey' };
+  if (isFlyer(run.species)) return { food: LEVEL[preyLabel(run.world.mouse[id])], foodKind: 'prey' };
+  return { food: LEVEL[foodLabel(run.world.food[id], LOCATIONS[id].food * 2)], foodKind: 'plants' };
+}
+
 function mapOf(run: RunState): RunView['map'] {
   const here = LOCATIONS[run.loc];
   const tier = run.aloft ? 3 : run.visibilityTier;
@@ -144,6 +153,7 @@ function mapOf(run: RunState): RunView['map'] {
       const t = threatsAt(run.world, l.id, run.species).length;
       n.danger = t === 0 ? 'calm' : t === 1 ? 'wary' : 'dangerous';
     }
+    if (isHere || (adjacent && tier >= 2)) Object.assign(n, foodPips(run, l.id));
     return n;
   });
   return { nodes, paths: PATHS, season: seasonOf(run) };

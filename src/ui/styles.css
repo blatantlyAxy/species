@@ -410,6 +410,31 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .herering { animation: ringpulse 1.6s ease-in-out infinite; }
 @keyframes ringpulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.45; } }
 .maphint { margin: 0 0 4px; }
+/* 2.3.0: the tile map. A pixel picture scaled up without blur, with an invisible layer of tap targets on top. Upright
+   for phones, and never taller than about 58% of the screen. */
+.tilemap { position: relative; width: min(100%, 420px, calc(58vh * 184 / 232)); margin: 6px auto 2px; overflow: hidden;
+  border: 2px solid #0c0e15; border-radius: 6px; background: #2b3048; line-height: 0; }
+.tilemap canvas { display: block; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; }
+.tilehits { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mhit { fill: transparent; stroke: none; }
+.tilemap .mnode.go { cursor: pointer; }
+.tilemap .mnode:focus-visible { outline: none; }
+.tilemap .mnode.go:hover .mhit:not(.plate), .tilemap .mnode.go:focus-visible .mhit:not(.plate) { stroke: #ffffff; stroke-width: 1.5; }
+.tilemap .mnode.go:focus-visible .mhit.plate { stroke: #ffffff; stroke-width: 1; }
+.mapkey { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin: 6px 0 2px; padding: 0;
+  font-size: 12px; color: var(--dim); }
+.mapkey li { display: inline-flex; align-items: center; gap: 5px; }
+.mk { display: inline-block; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid #1a1c2c; }
+.mk-calm { background: #6fdc7a; }
+.mk-wary { background: #ffd34e; }
+.mk-dangerous { background: #d9534f; }
+.mk-food { background: #e0b070; border-radius: 2px; }
+.mk-prey { background: #d9534f; border-radius: 2px; }
+.mk-go { background: transparent; border-color: #f4f4f4; box-shadow: 0 0 0 1px #1a1c2c; }
+.mk-goal, .mk-nest, .mk-cold { width: auto; height: auto; border: none; border-radius: 0; font-size: 12px; line-height: 1; }
+.mk-goal::before { content: '★'; color: var(--accent); }
+.mk-cold::before { content: '❄'; color: #bfe6ff; }
+.mk-nest { width: 10px; height: 6px; background: #b0703f; border-radius: 0 0 5px 5px; }
 .sightbtn { padding: 2px 0; }
 .sighthelp { margin: 2px 0 4px; line-height: 1.45; }
 .actions.grid2 { grid-template-columns: 1fr 1fr; align-items: stretch; }
@@ -567,6 +592,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .cornermap:hover, .cornermap:focus-visible { border-color: var(--accent); outline: none; }
 .cornermap .minimap { margin: 0; border: none; background: transparent; max-height: none; pointer-events: none; }
 .cornermap .mlabel, .cornermap .mcompass { display: none; }
+.cornermap .tilemap { width: 100%; margin: 0; border: none; border-radius: 3px; pointer-events: none; }
 .cornermap > .tabdot { position: absolute; top: 3px; right: 3px; margin: 0; }
 
 /* the card hangs from the top of the stage: on a tall screen it sits in the sky, and the picture and its Health and Food bars stay in view */
