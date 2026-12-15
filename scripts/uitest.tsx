@@ -1790,5 +1790,74 @@ console.log('flash screens seen:', flashes);
   console.log('2.1.0 food menus, rest lengths, weather chip and scene taps ok');
 }
 
+// 2.3.3 (his test note: on a tiger run the hunt "kept playing long after the turns were done" and over other turns):
+// a meal plays once for its own key; a resize never starts it again; the shortcut cuts it short at once
+{
+  const { PixelScene, resetCanvasCheck } = await import('../src/ui/pixel/PixelScene');
+  const { mealMs } = await import('../src/ui/pixel/meal');
+  const was = { raf: g.requestAnimationFrame, caf: g.cancelAnimationFrame, now: performance.now, rm: g.__reduceMotion, ctx: dom.window.HTMLCanvasElement.prototype.getContext };
+  let clock = 1000;
+  let queue: { id: number; cb: (t: number) => void }[] = [];
+  let nextId = 1;
+  g.requestAnimationFrame = (cb: (t: number) => void) => { const id = nextId++; queue.push({ id, cb }); return id; };
+  g.cancelAnimationFrame = (id: number) => { queue = queue.filter((q) => q.id !== id); };
+  (performance as any).now = () => clock;
+  g.__reduceMotion = false;
+  dom.window.HTMLCanvasElement.prototype.getContext = (() => ({
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    putImageData() {}, clearRect() {}, fillRect() {}, fillStyle: '',
+  })) as any;
+  resetCanvasCheck();
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const r2 = createRoot(host);
+  const spec = { biome: 'forest', season: 1, place: 'p', player: 'tiger' } as any;
+  const show = async (meal: any, still = false, place = 'p') => {
+    await act(async () => { r2.render(React.createElement(PixelScene, { spec: { ...spec, place }, playerTag: 'You', playerLabel: 'You', meal, still })); });
+  };
+  const run = async (ms: number) => {
+    const until = clock + ms;
+    while (clock < until) {
+      clock = Math.min(until, clock + 16);
+      const due = queue; queue = [];
+      await act(async () => { due.forEach((q) => q.cb(clock)); });
+    }
+  };
+  const tagHidden = () => (host.querySelector('.ptag.you') as HTMLElement).style.visibility === 'hidden';
+  const hunt = (n: number) => ({ key: `${n}:deer`, sprite: 'deer', kind: 'catch', big: true });
+  await show(undefined);
+  await show(hunt(1));
+  await run(400);
+  if (!queue.length || !tagHidden()) throw new Error('a new hunt should play, with you away from your spot');
+  await run(mealMs('catch') + 100);
+  if (queue.length || tagHidden()) throw new Error('a hunt should end with its set piece, with you back at your spot');
+  // the same meal again (another render, a new place drawing, a resize) never plays it again
+  await show(hunt(1));
+  await show(hunt(1), false, 'q');
+  if (queue.length || tagHidden()) throw new Error('a hunt already shown should not play again');
+  // the shortcut starting cuts a playing hunt short at once
+  await show(hunt(2));
+  await run(300);
+  if (!queue.length) throw new Error('a second hunt should play');
+  await show(hunt(2), true);
+  if (queue.length || tagHidden()) throw new Error('the shortcut should cut a playing hunt short at once');
+  // during the shortcut a hunt shows only its end, and it does not play when the shortcut ends
+  await show(hunt(3), true);
+  if (queue.length || tagHidden()) throw new Error('a hunt during the shortcut should show only its end');
+  await show(hunt(3), false);
+  if (queue.length) throw new Error('a hunt shown during the shortcut should not play once it ends');
+  // the next turn's meal-less scene clears it
+  await show(hunt(4));
+  await run(200);
+  await show(undefined);
+  if (queue.length || tagHidden()) throw new Error('the next turn should clear a hunt still playing');
+  await act(async () => { r2.unmount(); });
+  host.remove();
+  g.requestAnimationFrame = was.raf; g.cancelAnimationFrame = was.caf; (performance as any).now = was.now; g.__reduceMotion = was.rm;
+  dom.window.HTMLCanvasElement.prototype.getContext = was.ctx;
+  resetCanvasCheck();
+  console.log('2.3.3 hunt plays once and stops on time ok');
+}
+
 console.log('UI smoke test passed');
 process.exit(0);

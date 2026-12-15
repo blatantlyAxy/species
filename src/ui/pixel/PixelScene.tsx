@@ -108,6 +108,8 @@ export function PixelScene(p: {
   onFoe?: () => void;
   /** 2.3.0: the meal just eaten, for its set piece. A new key plays it once; tap to skip; reduced motion shows the end. */
   meal?: MealShow;
+  /** 2.3.3 (his test note): while the shortcut plays its turns, meals show only their end; one playing stops at once. */
+  still?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // 1.16: the picture before a change (a new place, a predator arriving, a new season) is copied here and fades
@@ -186,42 +188,61 @@ export function PixelScene(p: {
 
   // 2.3.0: play the meal set piece when a new meal comes in. A meal already there when the scene opens (a saved
   // life coming back) shows only its end state.
+  // 2.3.3 (his test note: the tiger's hunt "kept playing long after the turns were done" and over other turns): a meal
+  // plays once, for its own key only. A resize, a new sky height or the shortcut never starts it again; they only
+  // redraw the moment it is at. During the shortcut every meal shows only its end, and one already playing stops.
   const mealKey = p.meal?.key;
   const mealNow = useRef(p.meal);
   mealNow.current = p.meal;
+  const skyNow = useRef(sky);
+  skyNow.current = sky;
+  const still = !!p.still;
+  const paintNow = (t: number) => {
+    const cv = mealRef.current;
+    if (!cv) return;
+    setAway(paintMeal(cv, mealNow.current, t, skyNow.current, player));
+  };
+  const endOf = () => (mealNow.current ? mealMs(mealNow.current.kind) : 0);
   useEffect(() => {
     const a = mealAnim.current;
-    const cv = mealRef.current;
-    const first = a.key === undefined && a.start === null && a.raf === 0;
+    const first = a.key === undefined;
+    const fresh = (mealKey ?? '') !== a.key;
     a.key = mealKey ?? '';
+    if (!fresh) return;
     stopRaf(a.raf);
-    a.raf = -1;
-    if (!cv) return;
-    const m = mealNow.current;
-    const end = m ? mealMs(m.kind) : 0;
-    if (!mealKey || first || reducedMotion() || typeof requestAnimationFrame !== 'function') {
-      a.start = null;
-      setAway(paintMeal(cv, m, end, sky, player));
+    a.raf = 0;
+    a.start = null;
+    if (!mealKey || first || still || reducedMotion() || typeof requestAnimationFrame !== 'function') {
+      paintNow(endOf());
       return;
     }
+    const end = endOf();
     a.start = performance.now();
     const step = (now: number) => {
       if (a.start === null) return;
       const t = now - a.start;
-      setAway(paintMeal(cv, mealNow.current, Math.min(t, end), sky, player));
-      if (t < end) a.raf = requestAnimationFrame(step); else a.start = null;
+      paintNow(Math.min(t, end));
+      if (t < end) a.raf = requestAnimationFrame(step); else { a.start = null; a.raf = 0; }
     };
     a.raf = requestAnimationFrame(step);
-    return () => { stopRaf(a.raf); setAway(false); };
-  }, [mealKey, sky, player]);
+  }, [mealKey]);
+  // the shortcut starting cuts a meal short; a new sky height or animal redraws where it is, without starting it again
+  useEffect(() => {
+    const a = mealAnim.current;
+    if (a.start !== null && !still) return; // playing: its next frame uses the new sky
+    if (a.start !== null) { a.start = null; stopRaf(a.raf); a.raf = 0; }
+    paintNow(endOf());
+  }, [still, sky, player]);
+  // leaving the scene stops the set piece
+  useEffect(() => () => { const a = mealAnim.current; a.start = null; stopRaf(a.raf); a.raf = 0; a.key = undefined; }, []);
   /** A tap during the set piece skips to its end, and does nothing else. */
   const skipMeal = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
     const a = mealAnim.current;
     if (a.start === null || !mealRef.current) return;
     a.start = null;
     stopRaf(a.raf);
-    const m = mealNow.current;
-    setAway(paintMeal(mealRef.current, m, m ? mealMs(m.kind) : 0, sky, player));
+    a.raf = 0;
+    paintNow(endOf());
     e.stopPropagation(); e.preventDefault();
   };
 
