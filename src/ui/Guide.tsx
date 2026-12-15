@@ -64,10 +64,10 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   ] },
   { id: 'map', title: 'The map', items: [
     ['Places and paths', 'The world is eight places joined by paths. Travel moves you one path at a time.'],
-    ['Minimap', 'The map shows where you are and the places next door.\n\nMove to find food, cover or your goal. Places you have not visited stay hidden.'],
+    ['Minimap', 'The map shows where you are and the places around you. Tap the small map on the scene to open the big one.\n\nOn the big map, a white ring marks a place one move away: tap it to go there. Places you have not seen stay under cloud.'],
     ['Sight tier', 'From 0 to 3. Higher tiers show danger, food and predators further away. It grows with account level, species mastery, high Senses, Keen Nose and a well-filled codex.'],
     ['Pixel scene', 'The picture under the top bar: your animal, your herd or pack, and whatever is hunting you, in the place and season you are in. Name tags mark you and the threat. Settings has a Classic view if you prefer the original.'],
-    ['Markers', 'Rings show danger next door: green calm, amber wary, red dangerous.\n\nA snowflake marks ground that kills in winter. A star marks your goal. A nest marks cover for a mouse.'],
+    ['Markers', 'The dot on a place shows danger next door: green safe, yellow wary, red dangerous, grey not known yet.\n\nThe pips on a name show how much there is to eat, here and (from Sight 2) next door. A snowflake marks ground that kills in winter. A star marks your goal. A nest marks cover for a mouse.'],
   ] },
   { id: 'meta', title: 'What carries over', items: [
     ['Account level', 'XP from every life. Levels unlock perks: odds on buttons, a birth reroll, a second mutation slot, wider sight.'],

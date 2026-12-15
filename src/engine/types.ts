@@ -434,6 +434,12 @@ export interface MapNode {
   exposed: boolean;
   /** A mouse can nest here: the place has cover (since 1.10). */
   nest?: boolean;
+  /**
+   * 2.3.0: how much there is to eat, 0 (scant or none) to 3 (rich). Set only where the game already tells you:
+   * here, and next door from Sight 2. Hunters and the hawk count prey, everyone else counts plants.
+   */
+  food?: number;
+  foodKind?: 'plants' | 'prey';
 }
 
 export interface RunView {

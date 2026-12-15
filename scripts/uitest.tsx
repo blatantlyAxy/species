@@ -967,6 +967,29 @@ console.log('flash screens seen:', flashes);
   if (!q1('[data-scene="pixel"] canvas')!.getAttribute('aria-label')!.includes('Fern, your Deer')) throw new Error('the scene should say which animal you are');
   if (!q1('[data-scene="pixel"]')!.closest('[data-panel="environment"]')!.querySelector('[data-panel="scene-bars"] .scenebar.hp'))
     throw new Error('the Health bar should sit on the pixel scene too');
+  // 2.3.0: with the pixel scene on, both maps are the tile map: a canvas with a tap target per place on top
+  {
+    const corner = q1('[data-panel="environment"] .cornermap [data-map="tiles"][data-panel="cornermap"]');
+    if (!corner || !corner.querySelector('canvas') || corner.querySelectorAll('[data-node]').length !== 8 || corner.querySelector('.mnode.go'))
+      throw new Error('the corner map should be the tile map, with nothing to tap on it');
+    const before = blits;
+    await openSheet('map');
+    const sheetMap = q1('[data-sheet="map"] [data-map="tiles"][data-panel="minimap"]');
+    if (!sheetMap || !sheetMap.querySelector('canvas')) throw new Error('the Map sheet should show the tile map');
+    if (blits <= before) throw new Error('the tile map never drew');
+    if (sheetMap.querySelectorAll('[data-node]').length !== 8 || sheetMap.querySelectorAll('.mnode.here').length !== 1)
+      throw new Error('the tile map needs all eight places and one "you are here"');
+    if (!/you are here$/.test(sheetMap.querySelector('.mnode.here')!.getAttribute('aria-label')!)) throw new Error('your place should say you are here');
+    const key = q1('[data-sheet="map"] .mapkey')?.textContent ?? '';
+    for (const k of ['Safe', 'Wary', 'Danger', 'Goal']) if (!key.includes(k)) throw new Error(`the map key should explain ${k}, got ${key}`);
+    const go = sheetMap.querySelector('.mnode.go') as HTMLElement | null;
+    if (go) {
+      const dest = go.getAttribute('aria-label')!.replace('Travel to ', '').split(',')[0];
+      await click(go);
+      if (q1('.flashcard')) await click(q1('.flashcard')!);
+      if (placeName() !== dest) throw new Error(`tapping ${dest} on the tile map should travel there, at ${placeName()}`);
+    } else await closeSheet('map');
+  }
   await clickLabel('Menu');
   await clickText('Settings');
   await clickText('Classic view');
@@ -974,6 +997,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Back');
   await clickText('Continue your life');
   if (q1('[data-scene="pixel"]') || !q1('[data-scene="classic"] .sprite')) throw new Error('Classic view should bring the emoji scene back');
+  if (q1('[data-map="tiles"]') || !q1('.cornermap svg.minimap')) throw new Error('Classic view keeps the drawn map');
   // a browser without canvas falls back to Classic by itself
   dom.window.HTMLCanvasElement.prototype.getContext = (() => null) as any;
   resetCanvasCheck();

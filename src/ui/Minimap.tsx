@@ -1,6 +1,8 @@
 import { useId, useMemo, type ReactElement } from 'react';
 import type { MapNode, RunView } from '../engine';
 import { groundLook } from './pixel/art';
+import type { SpriteId } from './pixel/art';
+import { TileMap } from './TileMap';
 
 /*
  * The map is drawn 100 wide by 56 tall. Place positions are 0 to 100 on both axes.
@@ -245,8 +247,19 @@ function NestMark(p: { x: number; y: number }) {
   );
 }
 
-/** The world as a little illustrated map. Tap a neighbouring place to travel there. Cloud hides what you cannot see yet. */
-export function Minimap(p: { map: RunView['map']; emoji: string; canTravel: boolean; onTravel: (id: string) => void; panel?: string }) {
+/**
+ * The world as a map. Tap a neighbouring place to travel there. Cloud hides what you cannot see yet.
+ * 2.3.0: where the pixel scene is on, this is the tile map (TileMap.tsx); Classic view keeps the drawn map below.
+ */
+export function Minimap(p: {
+  map: RunView['map']; emoji: string; canTravel: boolean; onTravel: (id: string) => void; panel?: string;
+  pixel?: boolean; sprite?: SpriteId | null;
+}) {
+  if (p.pixel) return <TileMap map={p.map} sprite={p.sprite} canTravel={p.canTravel} onTravel={p.onTravel} panel={p.panel} />;
+  return <DrawnMap {...p} />;
+}
+
+function DrawnMap(p: { map: RunView['map']; emoji: string; canTravel: boolean; onTravel: (id: string) => void; panel?: string }) {
   const { nodes, paths } = p.map;
   const season = p.map.season ?? 0;
   const winter = season === 3;
