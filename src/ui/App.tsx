@@ -327,11 +327,15 @@ function Menu(p: {
   return (
     <>
       <div className="screen pad titlecard">
-        {/* 1.14.4: feedback at the top as well as in the footer, so it is in reach without scrolling */}
-        <button type="button" className="linkbtn feedbacktop" onClick={p.onFeedback}>Feedback</button>
-        <button type="button" className="linkbtn soundtoggle" aria-pressed={soundOn} onClick={p.onSoundToggle}>
-          {soundOn ? 'Sound on' : 'Sound off'}
-        </button>
+        {/* 1.14.4: feedback at the top as well as in the footer, so it is in reach without scrolling.
+            2.2.5: in a row of their own above the title art, as bordered chips like the play screen's goal pill, so the
+            text never sits on the art's pale sky (Akshay: "aren't clearly visible") */}
+        <div className="titletop">
+          <button type="button" className="topchip" onClick={p.onFeedback}>Feedback</button>
+          <button type="button" className="topchip" aria-pressed={soundOn} onClick={p.onSoundToggle}>
+            {soundOn ? 'Sound on' : 'Sound off'}
+          </button>
+        </div>
         <TitleArt />
         <PixelHeading level={1} text="Mayfly" className="logo" />
         <p className="dim" style={{ textAlign: 'center' }}>Live one life at a time. Die often. Come back stranger.</p>
