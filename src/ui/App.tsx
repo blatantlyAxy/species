@@ -1851,7 +1851,10 @@ function Play(p: {
           <button key={o.id} className={`btn foodopt ${o.id === chosen ? 'chosen' : ''}`} data-food={o.id} disabled={!!o.disabled} title={o.note}
             onClick={() => pickOption(o.id)}>
             <span className="key">{i + 1}</span>{o.label}
-            <span className="hint">{foodLine(o)}{o.disabled ? <span className="why"> · {o.disabled}</span> : null}</span>
+            {/* 2.2.0: a food you can't take says why first and in full, so a phone doesn't cut the reason off */}
+            {o.disabled
+              ? <span className="hint whyfirst"><span className="why">{o.disabled}.</span> Food +{o.food}</span>
+              : <span className="hint">{foodLine(o)}</span>}
           </button>
         ))}
         {picking.rests?.map((o: RestOption, i) => (

@@ -944,8 +944,12 @@ function foodAvail(run: RunState, f: FoodDef): null | { why?: string } {
       return deer < 1 && !loc.adj.some((id) => run.world.deer[id] >= 1) ? { why: 'No deer near the water' } : {};
     case 'voles': case 'dive': case 'perch':
       return f.windfall || small >= 0.8 ? {} : { why: 'Nothing here' };
-    case 'stoop':
-      return loc.cover > 2 ? { why: 'Needs open ground' } : {};
+    case 'stoop': {
+      if (loc.cover <= 2) return {};
+      // 2.2.0 (his test note): say why and where to go, not just "Needs open ground" cut short on a phone
+      const open = loc.adj.find((id) => LOCATIONS[id].cover <= 2);
+      return { why: open ? `Too much cover here to stoop · ${LOCATIONS[open].name} is open` : 'Too much cover here to stoop · find open ground' };
+    }
     case 'kill':
       return run.kill?.loc === run.loc ? {} : null;
     default: break;
@@ -1437,7 +1441,7 @@ export function getActions(run: RunState): Action[] {
       id: 'eat', label: word, foods,
       hint: (ok.length ? `${ok.length} food${ok.length === 1 ? '' : 's'} here.${best ? ` Best: ${best.label} (Food +${best.food}).` : ''}` : 'Nothing you can eat here right now.') + onEmpty,
       disabled: ok.length ? undefined : (foods[0]?.disabled ?? 'Nothing to eat here'),
-      menuNote: full ? (run.species === 'dormouse' ? 'You are full. Eating more stores Fat.' : 'You are full.') : undefined,
+      menuNote: full ? (run.species === 'dormouse' ? 'You are full. Eating more stores Fat.' : 'You are full: food past 100 is wasted.') : undefined,
     });
     const last = foods.find((o) => o.again && !o.disabled);
     const lastDef = last ? foodDef(last.id) : undefined;

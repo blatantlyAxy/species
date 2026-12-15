@@ -1439,6 +1439,17 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     saved.mutation = 'Birth quirk: Senses +1 for this life.';
     eq(normalizeRun(saved)?.birthQuirk, 'Birth quirk: Senses +1 for this life.', 'an old run keeps its birth quirk');
   }
+  {
+    // his test note: the hawk's hare stoop in Sheltered Glen said only "Needs…" on a phone; the reason now says why
+    const hk = openAllSignatures(openAllSpecies(createAccount()));
+    let found = false;
+    for (let seed = 1; seed < 400 && !found; seed++) {
+      const r = { ...startRun(hk, 'hawk', {}, [], rollBirth('hawk', seed), seed).run, loc: 'sheltered_glen' as const };
+      const st = foodMenu(r).find((o) => o.id.includes('hare') || /hare/i.test(o.label));
+      if (st?.disabled) { found = true; if (!/^Too much cover here to stoop/.test(st.disabled)) fail('stoop reason: ' + st.disabled); }
+    }
+    if (!found) fail('no locked hare stoop for the hawk in Sheltered Glen');
+  }
   console.log('2.2.0 checks ok: nine signatures, one per species, open from the second life (older saves count lives already played), shared slots, Tier II per signature, Burrow Dash, Sentinel, Razor Talons, Early Swarm, Round Belly, Broad Antlers, Rally Howl, birth quirk renamed');
 }
 function life0(sp: 'mouse'): RunState {
