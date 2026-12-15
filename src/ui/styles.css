@@ -428,9 +428,9 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .mk-calm { background: #6fdc7a; }
 .mk-wary { background: #ffd34e; }
 .mk-dangerous { background: #d9534f; }
-.mk-food { background: #e0b070; border-radius: 2px; }
-.mk-prey { background: #d9534f; border-radius: 2px; }
-.mk-go { background: transparent; border-color: #f4f4f4; box-shadow: 0 0 0 1px #1a1c2c; }
+.mk-scant { background: #3a404f; }
+.mk-go { width: 14px; height: 6px; border: none; border-radius: 0; background: #ffd34e; box-shadow: 0 0 0 1px #1a1c2c;
+  clip-path: polygon(0 30%, 60% 30%, 60% 0, 100% 50%, 60% 100%, 60% 70%, 0 70%); }
 .mk-goal, .mk-nest, .mk-cold { width: auto; height: auto; border: none; border-radius: 0; font-size: 12px; line-height: 1; }
 .mk-goal::before { content: '★'; color: var(--accent); }
 .mk-cold::before { content: '❄'; color: #bfe6ff; }
