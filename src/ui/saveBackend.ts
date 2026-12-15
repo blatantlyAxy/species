@@ -54,32 +54,58 @@ export function webBackend(store: () => WebStore = browserStore): SaveBackend {
 }
 
 /**
- * The iPhone and Android apps: the web view's localStorage, with every write copied to native storage, because
- * the phone may clear web view storage when space runs low but keeps native storage until the app is deleted.
- * At launch, a slot the web view lost is put back from the native copy; slots the web view still has are kept.
+ * The iPhone and Android apps: native storage first. The phone may clear web view storage when space runs low but
+ * keeps native storage (Capacitor Preferences) until the app is deleted, so native storage holds the real copy.
+ * At launch prepare() reads every slot from native storage into memory, and the game reads from that memory.
+ * A slot native storage does not have yet (the first launch after an update from a build before 2.3) is taken
+ * from the web view and copied over. Every write goes to memory, to native storage in order, and to the web view
+ * too, so going back to an older build still finds the saves.
  */
 export function appBackend(native: NativeStore = Preferences, store: () => WebStore = browserStore): SaveBackend {
   const web = webBackend(store);
+  const slots = new Map<string, string | null>();
+  const queue = new Map<string, Promise<void>>();
+  let nativeFailed = false;
+  // native writes for one slot run one after another, so the last write always lands last
+  const toNative = (key: string, value: string | null): Promise<void> => {
+    const prev = queue.get(key) ?? Promise.resolve();
+    const next = prev.then(() => (value === null ? native.remove({ key }) : native.set({ key, value })))
+      .then(() => { nativeFailed = false; }, () => { nativeFailed = true; });
+    queue.set(key, next);
+    return next;
+  };
+  const webCopy = (key: string, value: string | null) => { try { web.write(key, value); } catch { /* the native copy is the one that counts */ } };
   return {
     name: 'app',
     prepare: async (keys) => {
       for (const key of keys) {
+        let value: string | null = null;
+        let fromNative = false;
         try {
-          if (store().getItem(key) !== null) continue;
-          const { value } = await native.get({ key });
-          if (value !== null) store().setItem(key, value);
-        } catch { /* keep going: a missing slot just starts fresh, as on the website */ }
+          value = (await native.get({ key })).value;
+          fromNative = value !== null;
+        } catch { /* native storage unreadable: fall back to the web view below */ }
+        if (!fromNative) {
+          try { value = web.read(key); } catch { value = null; }
+          if (value !== null) void toNative(key, value);
+        } else {
+          try { if (web.read(key) !== value) webCopy(key, value); } catch { /* ignore */ }
+        }
+        slots.set(key, value);
       }
     },
-    read: web.read,
+    read: (key) => (slots.has(key) ? slots.get(key)! : web.read(key)),
     write: (key, value) => {
-      web.write(key, value); // throws first if the web view refuses, so a failed save is never half done
-      const done = value === null ? native.remove({ key }) : native.set({ key, value });
-      void done.catch(() => undefined);
+      slots.set(key, value);
+      void toNative(key, value);
+      webCopy(key, value);
+      // the last native write failed: say so, so the game can warn the player that progress may not be kept
+      if (nativeFailed) throw new Error('native storage refused the last save');
     },
     removeNow: async (key) => {
-      await web.removeNow(key);
-      try { await native.remove({ key }); } catch { /* ignore */ }
+      slots.set(key, null);
+      webCopy(key, null);
+      await toNative(key, null);
     },
   };
 }
