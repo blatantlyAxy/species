@@ -312,7 +312,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   const acc = createAccount();
   eq([acc.settings.sound, acc.settings.music], [true, true], 'sound and music start on');
   eq(normalizeAccount({ version: 3, settings: { actionList: true, classicScene: false } }).settings,
-    { actionList: true, classicScene: false, sound: true, music: true, shareStats: true }, 'a 1.5 save gains the sound switches, on');
+    { actionList: true, classicScene: false, sound: true, music: true, shareStats: true, vibration: true, reduceMotion: false }, 'a 1.5 save gains the sound switches, on');
   const calm: RunState = { ...startRun(acc, 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
   const rested = act(calm, 'rest');
   eq(rested.report?.actionId, 'rest', 'the turn report names the action taken');

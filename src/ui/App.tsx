@@ -16,8 +16,11 @@ import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
 import { mealOf, turnSounds } from './sound/turnSounds';
 import type { MealShow } from './pixel/meal';
+import { mealMs } from './pixel/meal';
+import type { PieceSpec } from './pixel/piece';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
-import { PRIVACY_URL } from './native';
+import { PRIVACY_URL, hitBuzz, setVibration } from './native';
+import { reducedMotion, setReduceMotion } from './motion';
 import { TEST_OPEN_ALL } from './stage';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
@@ -81,6 +84,14 @@ export function App() {
   useEffect(() => setRunSaved(saveRun(run)), [run]);
   useEffect(() => requestPersistence(), []);
   useEffect(() => setSoundPrefs(account.settings.sound, account.settings.music), [account.settings.sound, account.settings.music]);
+  // one switch for all sound: the main menu's Sound chip and, since 2.4.0, the speaker button on the play bar
+  const toggleAllSound = () => setAccount((a) => {
+    const on = !(a.settings.sound || a.settings.music);
+    return { ...a, settings: { ...a.settings, sound: on, music: on } };
+  });
+  // 2.4.0: Vibration and Reduce motion
+  useEffect(() => setVibration(account.settings.vibration), [account.settings.vibration]);
+  useEffect(() => setReduceMotion(account.settings.reduceMotion), [account.settings.reduceMotion]);
   // What plays in the background: the sound of the place during a life, quiet for endings and finds, menu music elsewhere.
   const backdrop: Backdrop = screen === 'play' && run
     ? (run.ended ? { kind: 'none' } : { kind: 'place', biome: LOCATIONS[run.loc].biome, winter: getView(run).seasonName === 'Winter' })
@@ -242,10 +253,7 @@ export function App() {
           onSignatures={TEST_OPEN_ALL ? (open) => setAccount((a) => (open ? openAllSignatures(a) : lockAllSignatures(a))) : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onFeedback={openFeedback}
-          onSoundToggle={() => setAccount((a) => {
-            const on = !(a.settings.sound || a.settings.music);
-            return { ...a, settings: { ...a.settings, sound: on, music: on } };
-          })}
+          onSoundToggle={toggleAllSound}
           onGuide={openGuide} />
       )}
       {screen === 'intro' && (introReplay
@@ -268,7 +276,7 @@ export function App() {
           error={startError} onBegin={begin} onBack={() => setScreen(account.lives === 0 ? 'menu' : 'prep')} />
       )}
       {screen === 'play' && run && (
-        <Play account={account} run={run} onRun={setRun} onFinish={finish} onMenu={() => setScreen('menu')}
+        <Play account={account} run={run} onRun={setRun} onFinish={finish} onMenu={() => setScreen('menu')} onSoundToggle={toggleAllSound}
           onTipSeen={(id) => setTutorial((t) => (t.tipsSeen[id] ? t : { ...t, tipsSeen: { ...t.tipsSeen, [id]: true } }))}
           onEventsSeen={(met) => setTutorial((t) => {
             const fresh = Object.entries(met).filter(([id]) => !t.eventsSeen[id]);
@@ -297,6 +305,8 @@ export function App() {
           onClassicScene={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, classicScene: v } }))}
           onSound={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, sound: v } }))}
           onMusic={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, music: v } }))}
+          onVibration={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, vibration: v } }))}
+          onReduceMotion={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, reduceMotion: v } }))}
           onShowIntro={() => { setIntroReplay(true); setScreen('intro'); }}
           onShowTour={() => setTutorial((t) => ({ ...t, tourSeen: false }))}
           onShareStats={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, shareStats: v } }))}
@@ -414,7 +424,7 @@ function Switch(p: { label: string; on: boolean; onChange: (v: boolean) => void 
 
 function SettingsScreen(p: {
   account: Account; hasRun: boolean; onTipsOff: (v: boolean) => void; onActionList: (v: boolean) => void; onClassicScene: (v: boolean) => void;
-  onSound: (v: boolean) => void; onMusic: (v: boolean) => void;
+  onSound: (v: boolean) => void; onMusic: (v: boolean) => void; onVibration: (v: boolean) => void; onReduceMotion: (v: boolean) => void;
   onShowIntro: () => void; onShowTour: () => void; onShareStats: (v: boolean) => void; onImport: (code: string) => string | null; onErase: () => void; onBack: () => void;
 }) {
   const [code, setCode] = useState('');
@@ -445,7 +455,12 @@ function SettingsScreen(p: {
       <h3>Sound</h3>
       <Switch label="Sound effects" on={p.account.settings.sound} onChange={p.onSound} />
       <Switch label="Music and nature sounds" on={p.account.settings.music} onChange={p.onMusic} />
-      <p className="small dim">Music plays on the menus, and each place has its own background sound during a life. On iPhone the game stays quiet while the silent switch is on.</p>
+      <p className="small dim">Music plays on the menus, and each place has its own background sound during a life. On iPhone the game stays quiet while the silent switch is on. The speaker button at the top of the Play screen mutes everything at once.</p>
+      <Switch label="Vibration" on={p.account.settings.vibration} onChange={p.onVibration} />
+      <p className="small dim">Your phone buzzes when a hunter's attack hits you. Works on Android and in the phone apps. iPhone browsers can't vibrate.</p>
+      <h3>Motion</h3>
+      <Switch label="Reduce motion" on={p.account.settings.reduceMotion} onChange={p.onReduceMotion} />
+      <p className="small dim">Hunts, weather and flashes show only how they end, with nothing moving. This also turns on by itself when your device is set to reduce motion.</p>
       <h3>Play</h3>
       <Switch label="Don't show tips" on={p.account.tutorial.tipsOff} onChange={p.onTipsOff} />
       <p className="small dim">Tips are the one-line hints that appear the first time something comes up. Turning this on hides them all.</p>
@@ -993,8 +1008,8 @@ function UnlockFlash(p: { species: NonNullable<DebriefReport['newSpecies']>; onC
 
 // ---- the Play screen (v1.3) fits one screen: top bar, scene, event, tip and the action dock. Details open in sheets ----
 
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// 2.4.0: the Reduce motion switch in Settings counts too
+const prefersReducedMotion = reducedMotion;
 
 const CARD_AUTO_MS = 1000; // a quiet card fades up by itself after this long
 const CARD_LEAVE_MS = 340; // time the card takes to fade up into the log
@@ -1034,7 +1049,7 @@ const FOE_TAG: Record<string, string> = {
 /** 2.3.0: kills big enough to leave a few dark red pixels on the ground until the next turn. */
 const BIG_PREY = new Set(['deer', 'calf', 'hare', 'kill', 'carcass']);
 
-function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string }) {
+function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string; soundOn: boolean; onSound: () => void }) {
   const { view } = p;
   return (
     <div className="playbar" data-panel="topbar">
@@ -1056,9 +1071,35 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
         <span className="srhead">Goal: {view.goalLine}</span>
       </button>
       {p.status}
+      {/* 2.4.0: one tap mutes every sound; tap again for the two switches as they were set in Settings, both on */}
+      <button type="button" className="barbtn mute" aria-label="Sound" aria-pressed={p.soundOn} title={p.soundOn ? 'Mute all sound' : 'Turn sound back on'} onClick={p.onSound}>
+        <span aria-hidden="true">{p.soundOn ? '🔊' : '🔇'}</span>
+      </button>
       <button className="barbtn" aria-label="Guide" title="How to play" onClick={p.onGuide}>?</button>
     </div>
   );
+}
+
+/**
+ * 2.4.0: the set piece for the latest turn. While its card is up the scene still shows the turn before, so the
+ * attack's result plays there (the hawk dives, the pack takes a calf). Once the card goes, only a hunter that has just
+ * arrived plays, so nothing plays twice. A turn with no card plays all of it: your Hide or Bolt, the result, the arrival.
+ */
+function scenePiece(latest: RunState, holding: boolean): PieceSpec | undefined {
+  const rep = latest.report;
+  if (!rep || rep.turn === 0) return undefined;
+  const t = latest.turnsTaken;
+  const player = latest.species as SpriteId;
+  const threat = rep.threat;
+  const mateLost = latest.herd < rep.before.herd;
+  const result = threat && FOE_SPRITE[threat.pred] ? { pred: threat.pred, foe: FOE_SPRITE[threat.pred], outcome: threat.outcome, mateLost } : undefined;
+  const move = rep.actionId === 'hide' || rep.actionId === 'bolt' ? rep.actionId : undefined;
+  const marks = threat && threat.outcome !== 'safe' ? (mateLost ? 'mate' as const : 'you' as const) : mateLost ? 'mate' as const : undefined;
+  if (holding) return { key: `r:${t}`, player, result, move, marks };
+  const ev = latest.event;
+  const arrive = ev?.kind === 'threat' && ev.pred && ev.name === rep.newEvent && FOE_SPRITE[ev.pred] ? { pred: ev.pred, foe: FOE_SPRITE[ev.pred] } : undefined;
+  if (isNotable(rep, latest.ended)) return { key: `a:${t}`, player, arrive, marks };
+  return { key: `t:${t}`, player, result, move, arrive, marks };
 }
 
 /**
@@ -1078,6 +1119,9 @@ function EnvironmentPanel(p: {
   onFood?: (id: string) => void;
   onPlayer?: () => void;
   onFoe?: () => void;
+  /** 2.4.0: the turn's set piece, and whether its card is up (then the scene shows the turn before). */
+  latest?: RunState;
+  holding?: boolean;
 }) {
   const { run, view } = p;
   const pixel = !p.classic && canDrawPixels();
@@ -1094,6 +1138,9 @@ function EnvironmentPanel(p: {
     key: `${run.turnsTaken}:${rep.target}`, sprite: ate.sprite as FoodSpriteId,
     kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite),
   } : undefined;
+  const piece = p.latest && !p.still ? scenePiece(p.latest, !!p.holding) : undefined;
+  // a meal eaten this turn plays first, then the hunter arrives
+  const pieceDelay = meal && piece && !p.holding && rep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
@@ -1106,7 +1153,8 @@ function EnvironmentPanel(p: {
               nest: !!view.nest && run.nest?.loc === run.loc,
             }}
             playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
-            foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still} />
+            foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
+            piece={piece} pieceDelay={pieceDelay} pred={foe} />
         ) : (
           <div className="sprites" data-scene="classic">
             <span className="sprite">{def.emoji}</span>
@@ -1509,7 +1557,7 @@ function foeLine(name: string, actions: Action[]): ReactNode {
 }
 
 function Play(p: {
-  account: Account; run: RunState; onRun: (r: RunState) => void; onFinish: () => void; onMenu: () => void;
+  account: Account; run: RunState; onRun: (r: RunState) => void; onFinish: () => void; onMenu: () => void; onSoundToggle: () => void;
   onTipSeen: (id: TipId) => void; onHideTips: () => void; onGuide: () => void;
   /** Events met this turn (or in a shortcut), with their text, for the field guide and the short repeat lines. */
   onEventsSeen: (met: Record<string, string>) => void;
@@ -1546,6 +1594,7 @@ function Play(p: {
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // sounds for the new turn, played once its result card has gone
   const nextSounds = useRef<ReturnType<typeof turnSounds>['next']>([]);
+  const nextCopies = useRef<ReturnType<typeof turnSounds>['copies']>(undefined);
 
   // one tap that keeps going (2.0), as it plays, turn by turn, then its summary card
   const [ff, setFf] = useState<FastForward | null>(null);
@@ -1589,8 +1638,12 @@ function Play(p: {
     setFeed((f) => pushFeed(f, feedFor(after, (e) => !!eventsSeen[e])));
     onEventsSeen(eventsMet([after]));
     const sounds = turnSounds(run, after);
-    playSequence(sounds.now);
+    playSequence(sounds.now, undefined, sounds.copies);
     nextSounds.current = sounds.next;
+    nextCopies.current = sounds.copies;
+    // 2.4.0: the phone buzzes when a hunter's attack lands on you
+    const hit = after.report?.threat?.outcome;
+    if ((hit === 'hurt' || hit === 'killed') && after.herd >= (after.report?.before.herd ?? 0)) hitBuzz();
     p.onRun(after);
   }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen, openMenu]);
 
@@ -1764,7 +1817,7 @@ function Play(p: {
 
   useEffect(() => {
     if (cardPending || ff || !nextSounds.current.length) return;
-    playSequence(nextSounds.current);
+    playSequence(nextSounds.current, undefined, nextCopies.current);
     nextSounds.current = [];
   }, [cardPending, ff]);
 
@@ -1978,9 +2031,11 @@ function Play(p: {
   return (
     <div className="screen playshell">
       <PlayBar view={shownView} goalPulse={!cardPending && !ff && rep?.goal ? `${rep.turn}-${rep.goal.some((g) => g.good) ? 'up' : 'down'}` : undefined} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} rolling={!!ff && !ff.done}
+        soundOn={p.account.settings.sound || p.account.settings.music} onSound={p.onSoundToggle}
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
+          latest={ff ? undefined : run} holding={!!(cardPending && held)}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
           ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
