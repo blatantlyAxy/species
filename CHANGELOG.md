@@ -1,17 +1,20 @@
 # Changelog
 
-## 2.2.0 (not released yet)
+## 2.2.1 (not released yet)
 
 - Every locked option now says only what it needs, never where you are now: "Needs 15 Energy", "Needs 40 Food", "Needs 8 Fat", "You need to mature, 3 turns away", "You need to recover, 2 turns away". The Goal sheet says how much more is needed ("Need 5 more Energy. Rest first.").
 - Species locks: the text says only what opens the species (the meter shows how far along). Locked perks say "Needs level N".
+- **A food you can't take says why, in full.** The reason now comes first on the button and is never cut off on a phone. The hawk's hare stoop says "Needs open ground" and names open ground next door, such as Windy Ridge.
+- **Full means full.** When you are full, the food menu says food past 100 is wasted.
+- **One line for a small find.** The log no longer prints it twice.
+
+## 2.2.0 (not released yet)
+
 - **Signature mutations.** Every species now has one mutation of its own beside Zigzag, Keen Nose and Thick Coat. It opens on your second life as that species, whether the first was a win or a death, and uses the same slots. Field Mouse: Burrow Dash. Deer: Sentinel. Hare: Scattered Young. Moose: Broad Antlers. Wolf: Rally Howl. Tiger: Ghost Stripes. Hawk: Razor Talons, which makes clashes with rival hawks easier to win. The hidden species have theirs too.
 - **Lives you already played count.** Any species you have played before opens its signature straight away.
 - **Where you see it.** The Mutations tab lists the signature first, locked with what it does until your second life. The first life as a species ends with a card naming it, and the species screen shows it once open. A short line in the log says when it works.
 - **Tier II for each signature** comes after its own count, from 4 to 15, since some moments (a mayfly's dance, a moose's rut) are rare. The shared three still need 10.
 - Saves move to version 8 and keep everything. Anonymous counts add two events, signature unlocked and signature picked.
-- **A food you can't take says why, in full.** The reason now comes first on the button and is never cut off on a phone. The hawk's hare stoop says "Needs open ground" and names open ground next door, such as Windy Ridge.
-- **Full means full.** When you are full, the food menu says food past 100 is wasted.
-- **One line for a small find.** The log no longer prints it twice.
 - Dev and test copies only: "open all species" no longer opens the signatures too. The main menu has its own switch to open all signatures or lock them all again, so the locked card and the unlock can be tried on a save that has played everything.
 
 ## 2.1.0 (14 Dec 2026)
