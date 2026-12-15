@@ -53,6 +53,7 @@ export function normalizeRun(raw: any): RunState | null {
     if (!run.young.length) delete run.young;
   } else delete run.young;
   delete run.youngNote;
+  delete run.sigHits;
   if (run.species === 'mayfly') run.mated = run.mated === true;
   else delete run.mated;
   if (run.species === 'hawk' && run.aloft === true) run.aloft = true;

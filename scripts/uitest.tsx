@@ -1010,7 +1010,7 @@ console.log('flash screens seen:', flashes);
 // v1.3: one screen per turn. The Status button, the goal pill, the sheets and their focus, the ⓘ hints, threat hints, Details.
 // These lives are seeded, so their dice are fixed and every check is the same on every run.
 {
-  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun, SPECIES, act: playAct, getActions, NURSE_ALL } = await import('../src/engine');
+  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun, SPECIES, act: playAct, getActions, NURSE_ALL, needsPlayer: needsPlayerX, openAllSpecies } = await import('../src/engine');
   type Run = ReturnType<typeof startRun>['run'];
   const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
   // a young mouse in a calm turn: Forage, Rest and Travel are open, and the nest is greyed out until it is grown
@@ -1168,6 +1168,52 @@ console.log('flash screens seen:', flashes);
   await key('Escape');
   if (sheetOpen() || document.activeElement !== sheetOpener('map')) throw new Error('Esc should close the sheet and hand focus back to the map');
   console.log('sheets ok');
+
+  // 2.3.1 (his test note: Burrow Dash worked and nothing on screen said so): a signature that works shows by name,
+  // on the result card when the turn has one, and otherwise as a short note at the top of the scene
+  {
+    const sigMouse = (seed: number): Run => ({
+      ...startRun(createAccount(), 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 11).run, traits: ['burrow_dash'], age: 8, energy: 80, rng: seed,
+      event: { id: 't', name: 'Fox', text: 'A fox.', kind: 'threat', pred: 'fox' },
+    } as Run);
+    let seed = 1;
+    while (seed < 300 && !playAct(sigMouse(seed), 'bolt').report?.sigs) seed++;
+    if (seed >= 300) throw new Error('no seed where Burrow Dash works');
+    await resume(sigMouse(seed));
+    await click(actionBtn('Bolt'));
+    const stamp = q1('.flashcard [data-panel="signature-fired"]');
+    if (!stamp || !/Burrow Dash/.test(stamp.textContent!) || !/drop into a burrow/.test(stamp.textContent!)) throw new Error('Burrow Dash should show on the result card: ' + (q1('.flashcard')?.textContent ?? 'no card'));
+    if (!stamp.querySelector('.speciessprite')) throw new Error('the signature note shows the species sprite, like its card');
+    await click(q1('.flashcard')!);
+    await act(async () => { await new Promise((res) => setTimeout(res, 450)); });
+    if (!/Burrow Dash: You drop/.test(q1('[data-panel="feed"]')!.textContent!)) throw new Error('Burrow Dash gets a gold line in the feed: ' + q1('[data-panel="feed"]')!.textContent);
+    if (q1('.sigtoast')) throw new Error('a signature shown on the card does not show again on the scene');
+    // a routine turn has no card: the note sits on the scene, then goes
+    let base: Run | null = null;
+    for (let sd = 1; sd < 60 && !base; sd++) {
+      let r: Run = { ...startRun(openAllSpecies(createAccount()), 'dormouse', {}, ['round_belly'], rollBirth('dormouse', sd), sd).run, traits: ['round_belly'] } as Run;
+      for (let t = 0; t < 40 && !r.ended; t++) {
+        if (r.event && needsPlayerX(r.event)) { r = { ...r, event: null }; }
+        const eat = getActions(r).find((a) => a.id === 'eat');
+        const food = eat?.foods?.find((o) => !o.disabled);
+        if (!food) { r = playAct(r, 'rest', 'nap'); continue; }
+        const next = playAct({ ...r, world: { ...r.world, preds: [] } }, 'eat', food.id);
+        const rep = next.report!;
+        if (rep.sigs && !rep.threat && !next.ended && rep.afterArrival.hp >= rep.before.hp && !rep.young && !rep.goal) { base = { ...r, world: { ...r.world, preds: [] } }; break; }
+        r = next;
+      }
+    }
+    if (!base) throw new Error('no routine meal where Round Belly works');
+    await resume(base);
+    await click(actionBtn('Forage'));
+    await throughMenu();
+    if (q1('.flashcard')) throw new Error('a routine meal has no card');
+    const toast = q1('.scenestage > .sigtoast[data-panel="signature-fired"]');
+    if (!toast || !/Round Belly/.test(toast.textContent!)) throw new Error('Round Belly should show on the scene after a routine meal');
+    await act(async () => { await new Promise((res) => setTimeout(res, 3400)); });
+    if (q1('.sigtoast')) throw new Error('the signature note goes by itself');
+    console.log('2.3.1 signatures on screen ok');
+  }
 
   // calm turn: hints sit behind ⓘ buttons and show in the line above the actions; a greyed-out action still says why
   await resume(calmMouse);

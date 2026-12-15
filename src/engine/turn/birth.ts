@@ -181,6 +181,7 @@ export function startRun(
     afterArrival: snapOf(run), newEvent: run.event?.name,
   };
   if (rolls.length) run.report.rolls = rolls;
+  delete run.sigHits;
   run.last = bornLines;
   run.history.push(...bornLines, ...run.report.arrival);
   return { account: acc, run };

@@ -28,7 +28,9 @@ export type SfxId =
   | 'death' | 'victory' | 'oldage' | 'levelup' | 'unlock' | 'mayfly'
   | 'whoosh' | 'interrupt' | 'notice'
   // 2.3.0: each kind of named food sounds like itself
-  | 'eat_crunch' | 'eat_munch' | 'eat_squish' | 'eat_squirm' | 'eat_splash' | 'eat_tear';
+  | 'eat_crunch' | 'eat_munch' | 'eat_squish' | 'eat_squirm' | 'eat_splash' | 'eat_tear'
+  // 2.3.1: a signature mutation that just worked
+  | 'sig';
 
 /** Note frequency, counted in semitones from A4 (440 Hz). */
 export const nt = (semi: number) => +(440 * Math.pow(2, semi / 12)).toFixed(2);
@@ -173,6 +175,8 @@ export const SFX: Record<SfxId, Voice[]> = {
     ...tune('triangle', [C4, G4, C4, E4, C4], 0.14, 0.16, { hold: 0.5 }),
   ],
   oldage: tune('triangle', [C5, A4, F5, E5, C5], 0.22, 0.13, { hold: 0.9 }),
+  // 2.3.1: a signature that worked: a quick bright two-step with a sparkle on top, shorter than levelup
+  sig: [...tune('square', [G5, C6], 0.06, 0.05, { hold: 0.14 }), ...tune('triangle', [G6, B6], 0.04, 0.07, { at: 0.12, hold: 0.18 })],
   levelup: tune('square', [C5, E5, G5, C6], 0.07, 0.06, { hold: 0.25 }),
   unlock: [...tune('square', [G4, C5, E5, G5, C6], 0.08, 0.06, { hold: 0.35 }), ...tune('triangle', [E6, G6, B6, E6], 0.05, 0.06, { at: 0.42 })],
   mayfly: [

@@ -6,7 +6,7 @@ import type { RunState, Action, TurnReport } from '../types';
 import type { RestKind } from '../food';
 import { DUSK, GLEN, HAWK_NEST_SEASONS, reachFrom, turnsToSpring } from './species';
 import { rnd, say, withNotes } from './dice';
-import { LOW_ENERGY, duskOf, fatPerSleep, sigSay, stageOf } from './animal';
+import { LOW_ENERGY, duskOf, fatPerSleep, sigSay, sigsOf, stageOf } from './animal';
 import { beginTurn, nestAdvice } from './turnStart';
 import { foodDef, foodExposure } from './eating';
 import { restMenu } from './rest';
@@ -20,6 +20,7 @@ export function act(run0: RunState, actionId0: string, target0?: string): RunSta
   if (run.ended) return run;
   run.last = [];
   run.envHits = [];
+  delete run.sigHits;
   const a = getActions(run).find((x) => x.id === actionId);
   // 2.1.0: a food must be on the menu, and a rest length open (a deep sleep under way carries on)
   const food = actionId === 'eat' ? a?.foods?.find((o) => o.id === target) : undefined;
@@ -109,8 +110,11 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     newEvent: run.ended ? undefined : run.event?.name,
     envHits: run.envHits && run.envHits.length ? run.envHits : undefined,
     young: run.youngNote,
+    sigs: sigsOf(run.sigHits),
   };
+  if (!report.sigs) delete report.sigs;
   delete run.youngNote;
+  delete run.sigHits;
   // 2.1.0: a change in rank or herd is shown on the main screen, not only in the log
   const goal: { line: string; good: boolean }[] = [];
   if ((run.species === 'deer' || run.species === 'wolf') && run.rank !== rank0) {

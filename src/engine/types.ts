@@ -179,6 +179,11 @@ export interface TurnReport {
   /** 2.1.0: the food eaten or the rest length taken, by id, and whether the food was a hunt. */
   target?: string;
   hunt?: boolean;
+  /**
+   * 2.3.1 (his test note): each signature mutation that worked this turn, in order, with what it did, so the screen
+   * can show it by name and not only the log. A signature that worked twice in a turn is one entry with two lines.
+   */
+  sigs?: { id: SignatureId; lines: string[] }[];
 }
 
 /** One roll of the dice, as the player's log shows it. */
@@ -250,6 +255,8 @@ export interface RunState {
   report: TurnReport | null;
   /** Scratch list of world damage taken this turn; copied onto the turn report. */
   envHits?: EnvHit[];
+  /** 2.3.1: scratch list of the signatures that worked this turn; copied onto the turn report. Never saved. */
+  sigHits?: { id: SignatureId; text: string }[];
   /** The name the player gave this animal at birth. Missing on runs saved before 1.4. */
   name?: string;
   /** Turns in a row begun with no Energy left. Each such turn costs that many Health; resting or recovering any Energy sets it back to 0. Missing on runs saved before 1.5. */

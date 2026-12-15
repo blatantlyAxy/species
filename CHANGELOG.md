@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.1 (on the test copy)
+
+- **Your signature shows on screen when it works.** Before, it only said so in the log, so a Burrow Dash that worked left nothing on screen. Now a gold note with your animal and the signature's name says what it did ("Burrow Dash: You drop into a burrow. No hunter finds you next turn."). It sits on the result card when the turn has one, and otherwise at the top of the scene for a few seconds. It also gets its own gold line in the feed and a short chime, and the one-tap summary card says which signature worked and on how many turns. This is the same for all nine signatures.
+
 ## 2.3.0 (on the test copy)
 
 - **Every meal is a named food with its costs.** "Make do with scraps", "Take a quick bite" and "Eat anything" are gone for plant eaters. Each animal eats things that fit it, the place and the season: a mouse digs for earthworms by the river, eats bilberries on the heath and its seed store in winter; a deer nibbles herbs in spring, rose hips in autumn and ivy in a winter wood; a moose wades for water plants; a dormouse awake in winter finds ivy berries. Every place has two or more foods, one of them cheap (Energy 3 or less), and a bigger meal still costs more Energy.
