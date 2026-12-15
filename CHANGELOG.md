@@ -1,12 +1,13 @@
 # Changelog
 
-## 2.3.0 (not released yet)
+## 2.3.0 (on the test copy)
 
 - **Every meal is a named food with its costs.** "Make do with scraps", "Take a quick bite" and "Eat anything" are gone for plant eaters. Each animal eats things that fit it, the place and the season: a mouse digs for earthworms by the river, eats bilberries on the heath and its seed store in winter; a deer nibbles herbs in spring, rose hips in autumn and ivy in a winter wood; a moose wades for water plants; a dormouse awake in winter finds ivy berries. Every place has two or more foods, one of them cheap (Energy 3 or less), and a bigger meal still costs more Energy.
 - **Fish.** The hawk snatches fish from the shallows and the tiger swipes them onto the bank, by the river in spring to autumn. A hawk can also pick at a carcass. A starving hunter can tear at an old carcass where Eat anything was.
 - **You see what you eat.** The food appears by your mouth and goes in a few bites, with crumbs. A hunt's prey runs in and is caught, or runs off; a big kill leaves a few dark red pixels on the ground until the next turn. Tap to skip it; with reduced motion it shows only the end.
 - **Meals sound like the food.** Seeds and nuts crack, leaves are chewed, berries burst, worms wriggle, fish splash and meat is torn.
 - A saved life that was about to eat scraps eats the cheapest named food there instead.
+- **Feedback and Sound are easy to read.** On the title screen they are now chips above the art instead of faint text.
 - **A new map: a pixel-art tile map.** The Map sheet is now an upright picture that fills a phone: meadow grass, birch and pine woods, the river with its ford and reeds, the ridge's peaks and the glen, changing with each season. Each place has a dot for its danger (green safe, yellow wary, red dangerous, grey not known), a white ring when you can move there, and a name plate with pips for how much there is to eat (here, and next door from Sight 2), plus the goal star, the winter snowflake and a mouse's nest. Your animal stands on your place, and places you have not seen are under cloud. A key under the map explains the marks. The small map on the scene shows the land around you and the places one move away. Classic view keeps the old map.
 
 ## 2.2.4 (not released yet)
@@ -33,28 +34,14 @@
 - **A food you can't take says why, in full.** The reason now comes first on the button and is never cut off on a phone. The hawk's hare stoop says "Needs open ground" and names open ground next door, such as Windy Ridge.
 - **Full means full.** When you are full, the food menu says food past 100 is wasted.
 - **One line for a small find.** The log no longer prints it twice.
-- **Rest cards say their turns once.** "1 turn · One turn." is now "1 turn · Energy +30, Health +1 (+2 fed, in cover)." A locked rest says why first, and rest and food cards are never cut off on a phone. The one-tap "eat again" card and "until weaned" cards no longer repeat their own name.
 
 ## 2.2.0 (not released yet)
 
-- **Gene Points stop at a cap.** Each species holds at most half of what raising every stat to its cap would cost: 6 Gene Points, 5 for the mayfly. Points earned past that are lost, and the life summary says so. No number of saved-up lives can buy a life with every stat maxed any more. A save holding more is brought down to the cap. The species screen shows "4/6 Gene Points".
-- The log names a meal once: "Gnaw roots and bark: You eat well." instead of "Gnaw roots and bark: Gnaw roots and bark: you eat well."
-- Every locked option now says only what it needs, never where you are now: "Needs 15 Energy", "Needs 40 Food", "Needs 8 Fat", "You need to mature, 3 turns away", "You need to recover, 2 turns away". The Goal sheet says how much more is needed ("Need 5 more Energy. Rest first.").
-- Species locks: the text says only what opens the species (the meter shows how far along). Locked perks say "Needs level N".
 - **Signature mutations.** Every species now has one mutation of its own beside Zigzag, Keen Nose and Thick Coat. It opens on your second life as that species, whether the first was a win or a death, and uses the same slots. Field Mouse: Burrow Dash. Deer: Sentinel. Hare: Scattered Young. Moose: Broad Antlers. Wolf: Rally Howl. Tiger: Ghost Stripes. Hawk: Razor Talons, which makes clashes with rival hawks easier to win. The hidden species have theirs too.
 - **Lives you already played count.** Any species you have played before opens its signature straight away.
 - **Where you see it.** The Mutations tab lists the signature first, locked with what it does until your second life. The first life as a species ends with a card naming it, and the species screen shows it once open. A short line in the log says when it works.
 - **Tier II for each signature** comes after its own count, from 4 to 15, since some moments (a mayfly's dance, a moose's rut) are rare. The shared three still need 10.
 - Saves move to version 8 and keep everything. Anonymous counts add two events, signature unlocked and signature picked.
-- **A food you can't take says why, in full.** The reason now comes first on the button and is never cut off on a phone. The hawk's hare stoop says "Needs open ground" and names open ground next door, such as Windy Ridge.
-- **Full means full.** When you are full, the food menu says food past 100 is wasted.
-- **One line for a small find.** The log no longer prints it twice.
-- **Rest cards say their turns once.** "1 turn · One turn." is now "1 turn · Energy +30, Health +1 (+2 fed, in cover)." A locked rest says why first, and rest and food cards are never cut off on a phone. The one-tap "eat again" card and "until weaned" cards no longer repeat their own name.
-- **Food cards are honest about each turn.** A food that one tap keeps eating reads "Food +10, Energy -2 each turn", and the food menu says what each turn's hunger takes ("Hunger takes Food -8 a turn"). A cut-short meal's card says what you ate in all ("You ate Food +10"), so Food +10 that shows as +2 is no longer a mystery. Costs carry their minus sign everywhere.
-- **The quick bite is the least, and bigger meals cost more.** The quick bite and scraps give Food 6 for Energy 1 (were 9 for 2); Eat anything gives 6 (was 8). Richer meals cost more Energy: seed heads, clover (deer and hare), hazelnuts 6 (were 4 to 5); open grazing and willow browsing 5 (were 4). Poorer ones cost less: twigs (deer and hare) 2 (were 3), meadow grazing for a moose and scrub for a dormouse 3 (were 4).
-- **Rest cards, reworded.** "3 turns. Only a threat stops it." and "5 turns. Needs more cover. Energy +40, Health +2 every turn. Slows food consumption."
-- **Signatures say when they work.** Every signature now names itself in the log when it does something, such as "Burrow Dash: you drop into a burrow. No hunter finds you next turn." or "Scattered Young: a hunter passes close, but your leverets are hidden apart."
-- **Your young get hungry.** With young to feed, now and then they call for you (about 1 turn in 20, never on a turn you fed them). It stops a meal you keep eating, so you can go and feed them.
 - Dev and test copies only: "open all species" no longer opens the signatures too. The main menu has its own switch to open all signatures or lock them all again, so the locked card and the unlock can be tried on a save that has played everything.
 
 ## 2.1.0 (14 Dec 2026)
