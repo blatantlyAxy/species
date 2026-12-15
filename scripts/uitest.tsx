@@ -1633,7 +1633,7 @@ console.log('flash screens seen:', flashes);
   const opts = Array.from(dock().querySelectorAll('button.foodopt')) as HTMLButtonElement[];
   if (opts.length !== eat.foods.length) throw new Error('every food on the menu gets a button');
   opts.forEach((b, i) => {
-    if (b.querySelector('.key')?.textContent !== String(i + 1) || !/Food \+\d+ · Energy \d+/.test(b.textContent!)) throw new Error('a food button gives its number, Food and Energy: ' + b.textContent);
+    if (b.querySelector('.key')?.textContent !== String(i + 1) || !/Food \+\d+, Energy -\d+/.test(b.textContent!)) throw new Error('a food button gives its number, Food and Energy: ' + b.textContent);
     if (!!eat.foods![i].disabled !== b.disabled) throw new Error('a locked food is greyed out');
   });
   await click(Array.from(dock().querySelectorAll('button')).find((b) => b.textContent === 'Back') as HTMLElement);

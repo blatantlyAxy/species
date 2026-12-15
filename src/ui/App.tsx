@@ -26,7 +26,7 @@ import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  actWhile, exhaustionLoss, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
   EAT_LABEL, wakeEarly,
 } from '../engine';
 import type {
@@ -1361,6 +1361,14 @@ function ffChanges(ff: FastForward): string {
   return `${parts.join(', ')}.`;
 }
 
+/** 2.2.3 (his test note): on an eating repeat, what the meals gave in all, before the turns' hunger took its share. */
+function ffEaten(ff: FastForward): string | undefined {
+  if (ff.res.meter !== 'satiety') return undefined;
+  const eaten = ff.res.steps.reduce((t, s) => t + (s.report ? Math.max(0, s.report.afterAction.satiety - s.report.before.satiety) : 0), 0);
+  if (eaten <= 0) return undefined;
+  return `You ate Food +${Math.round(eaten)}. Hunger takes Food -${hungerOf(ff.from)} a turn.`;
+}
+
 /** A goal moment among the turns the shortcut played (the last one), so the summary card pops it up too (2.1.0). */
 function ffGoal(ff: FastForward): TurnReport | undefined {
   for (let i = ff.res.steps.length - 1; i >= 0; i--) {
@@ -1397,6 +1405,7 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
       <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : ff.res.stop === 'paused' ? `⏸ Paused after ${turns}` : `⏩ ${turns} passed`}</div>
       {cut && why && <div className={`ffwhy ${tone}`}>{why.replace(/^Stopped( early)?: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
+      {ffEaten(ff) && <div className="ffwhy dim">{ffEaten(ff)}</div>}
       {!cut && <div className="ffwhy">{why}</div>}
       {goal && <GoalMoment rep={goal} />}
       <div className="cardfoot">
@@ -1430,7 +1439,8 @@ const EATING_WORD: Record<string, string> = { Forage: 'Foraging', Graze: 'Grazin
 
 /** A food's numbers on its button: what it gives, what it costs, the odds of a hunt, and how exposed it leaves you. */
 function foodLine(o: FoodOption): string {
-  const parts = [`Food +${o.food}`, `Energy ${o.energy}`];
+  // 2.2.3 (his test note): costs carry their minus sign, and a food one tap keeps eating says its numbers are per turn
+  const parts = [`Food +${o.food}, Energy -${o.energy}${o.repeat ? ' each turn' : ''}`];
   if (o.odds !== undefined) parts.push(`${o.odds}% to catch`);
   if (o.exposure === 'high') parts.push('Exposed');
   else if (o.exposure === 'low') parts.push('Safer');
@@ -1841,7 +1851,7 @@ function Play(p: {
     dockClass += ' flipmenu';
     const pick = picking.foods?.find((o) => o.id === chosen);
     head = pick ? <span><b>{pick.label}:</b> {foodLine(pick)}. {pick.note}{pick.disabled ? <span className="why"> {pick.disabled}.</span> : null} <span className="dim">Tap again to eat.</span></span>
-      : <span className="dim">{picking.menuNote ?? (picking.foods ? 'What to eat?' : 'How long?')} (Back or Esc to go back)</span>;
+      : <span className="dim">{picking.menuNote ?? (picking.foods ? `What to eat? Hunger takes Food -${hungerOf(run)} a turn.` : 'How long?')} (Back or Esc to go back)</span>;
     body = (
       <>
         {picking.foods?.map((o, i) => (
@@ -1857,10 +1867,11 @@ function Play(p: {
         {picking.rests?.map((o: RestOption, i) => (
           <button key={o.id} className="btn restopt" data-rest={o.id} disabled={!!o.disabled} onClick={() => pickOption(o.id)}>
             <span className="key">{i + 1}</span>{o.label}
-            {/* 2.2.1 (his test note): the turns are said once, a locked rest says why first, and nothing is cut on a phone */}
+            {/* 2.2.3 (his test note): "5 turns. Needs more cover. Energy +40, ...": the turns, then why it is locked, then what it does */}
             <span className="hint full">
+              {o.turns} turn{o.turns === 1 ? '' : 's'}.{' '}
               {o.disabled ? <><span className="why">{o.disabled}.</span> </> : null}
-              {o.turns} turn{o.turns === 1 ? '' : 's'}{o.hint ? ` · ${o.hint}` : ''}
+              {o.hint}
             </span>
           </button>
         ))}

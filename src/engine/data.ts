@@ -459,6 +459,9 @@ export const EVENTS: EventDef[] = [
     text: 'Warm air is rising over {loc}. You could ride it all day without a wingbeat.' },
   { id: 'mist', name: 'Morning Mist', kind: 'weather', effect: 'mist', weight: 2.5, seasons: [0, 2],
     text: 'Mist rolls over {loc}. Harder to see, and harder to be seen.' },
+  // 2.2.3 (his test note): with young to feed, they sometimes call for you, and a meal you keep eating stops for it
+  { id: 'young_hungry', name: 'Hungry Young', kind: 'sight', weight: 1.2,
+    text: 'Your young are hungry.' },
   // Quiet
   { id: 'quiet_day', name: 'A Quiet Turn', kind: 'quiet', weight: 8,
     text: 'Nothing stirs around {loc}.' },

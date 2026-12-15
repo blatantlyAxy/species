@@ -77,7 +77,7 @@ export const FOODS: FoodDef[] = [
   // ---- field mouse ----
   { id: 'seeds', species: ['mouse'], label: 'Seeds in the grass', act: 'Gather seeds in the grass', short: 'Seeds', kind: 'staple', cls: 'seed', food: 20, energy: 4, exposure: 'normal',
     note: 'The everyday meal.', sprite: 'seeds', biomes: ['meadow', 'river'], seasons: GROW, repeat: true, stock: true },
-  { id: 'seed_heads', species: ['mouse'], label: 'Climb the seed heads', short: 'Seed heads', kind: 'rich', cls: 'seed', food: 30, energy: 5, exposure: 'high',
+  { id: 'seed_heads', species: ['mouse'], label: 'Climb the seed heads', short: 'Seed heads', kind: 'rich', cls: 'seed', food: 30, energy: 6, exposure: 'high',
     note: 'Hawks see you up a stalk.', sprite: 'seedheads', biomes: ['meadow'], seasons: [1, 2], big: true, repeat: true, stock: true },
   { id: 'grubs', species: ['mouse'], label: 'Grubs and beetles', act: 'Dig for grubs and beetles', short: 'Grubs', kind: 'safe', cls: 'grub', food: 15, energy: 3, exposure: 'low',
     note: 'Small, but you stay hidden.', sprite: 'grubs', biomes: ['forest'], places: ['reed_bank'], seasons: [0, 1], repeat: true },
@@ -86,20 +86,20 @@ export const FOODS: FoodDef[] = [
   { id: 'roots', species: ['mouse'], label: 'Gnaw roots and bark', short: 'Roots', kind: 'poor', cls: 'browse', food: 10, energy: 2, exposure: 'low',
     note: 'Always there, even in deep winter.', sprite: 'roots', repeat: true },
   // ---- deer ----
-  { id: 'graze_open', species: ['deer'], label: 'Graze in the open', short: 'Grazing', kind: 'staple', cls: 'grass', food: 24, energy: 4, exposure: 'high',
+  { id: 'graze_open', species: ['deer'], label: 'Graze in the open', short: 'Grazing', kind: 'staple', cls: 'grass', food: 24, energy: 5, exposure: 'high',
     note: 'Exposed, unless your herd is 6 or more.', sprite: 'grass', biomes: ['meadow', 'highlands'], notIn: ['snow'], repeat: true, stock: true },
   // 2.1.0: a deer at the river had only scraps, all year (his check of every species)
   { id: 'bank_d', species: ['deer'], label: 'Riverbank grass', act: 'Graze the riverbank', short: 'Bank grass', kind: 'safe', cls: 'grass', food: 18, energy: 4, exposure: 'normal',
     note: 'Less food, and the water is close if you must run.', sprite: 'grass', biomes: ['river'], notIn: ['snow'], repeat: true, stock: true },
   { id: 'browse_edge', species: ['deer'], label: 'Browse the wood\'s edge', short: 'Browsing', kind: 'safe', cls: 'browse', food: 18, energy: 4, exposure: 'low',
     note: 'Less food, but the trees hide you.', sprite: 'twigs', biomes: ['forest'], repeat: true, stock: true },
-  { id: 'clover_d', species: ['deer'], label: 'Fresh clover and shoots', act: 'Nibble fresh clover and shoots', short: 'Clover', kind: 'rich', cls: 'grass', food: 32, energy: 4, exposure: 'high',
+  { id: 'clover_d', species: ['deer'], label: 'Fresh clover and shoots', act: 'Nibble fresh clover and shoots', short: 'Clover', kind: 'rich', cls: 'grass', food: 32, energy: 6, exposure: 'high',
     note: 'Out in the open.', sprite: 'clover', biomes: ['meadow'], seasons: [0, 1], big: true, repeat: true, stock: true },
   { id: 'acorns', species: ['deer'], label: 'Acorns', act: 'Nose out acorns', short: 'Acorns', kind: 'special', cls: 'fruit', food: 30, energy: 5, exposure: 'normal',
     note: 'Autumn only. Health +1.', sprite: 'acorns', biomes: ['forest'], seasons: [2], repeat: true, stock: true },
   { id: 'paw_snow', species: ['deer', 'moose'], label: 'Paw through the snow', short: 'Pawing', kind: 'special', cls: 'grass', food: 16, energy: 8, exposure: 'normal',
     note: 'Hard work, but the grass is under there.', sprite: 'grass', biomes: ['meadow', 'river'], weathers: ['snow'], repeat: true },
-  { id: 'twigs_d', species: ['deer'], label: 'Twigs and bark', act: 'Chew twigs and bark', short: 'Twigs', kind: 'poor', cls: 'browse', food: 12, energy: 3, exposure: 'low',
+  { id: 'twigs_d', species: ['deer'], label: 'Twigs and bark', act: 'Chew twigs and bark', short: 'Twigs', kind: 'poor', cls: 'browse', food: 12, energy: 2, exposure: 'low',
     note: 'Winter fare.', sprite: 'twigs', biomes: ['forest', 'highlands'], seasons: [3], repeat: true },
   // ---- hare ----
   { id: 'graze_dusk', species: ['hare'], label: 'Graze at dusk', short: 'Grazing', kind: 'staple', cls: 'grass', food: 22, energy: 4, exposure: 'normal',
@@ -109,18 +109,18 @@ export const FOODS: FoodDef[] = [
     note: 'Less food, but the trees hide you.', sprite: 'clover', biomes: ['forest'], seasons: [0, 1, 2], repeat: true, stock: true },
   { id: 'dig_snow_h', species: ['hare'], label: 'Dig for grass under the snow', short: 'Digging', kind: 'special', cls: 'grass', food: 14, energy: 7, exposure: 'normal',
     note: 'Hard work, but the grass is under there.', sprite: 'grass', biomes: ['meadow', 'river'], weathers: ['snow'], repeat: true },
-  { id: 'clover_h', species: ['hare'], label: 'Clover and herbs', act: 'Nibble clover and herbs', short: 'Clover', kind: 'rich', cls: 'grass', food: 30, energy: 4, exposure: 'high',
+  { id: 'clover_h', species: ['hare'], label: 'Clover and herbs', act: 'Nibble clover and herbs', short: 'Clover', kind: 'rich', cls: 'grass', food: 30, energy: 6, exposure: 'high',
     note: 'Hawks see you out there.', sprite: 'clover', biomes: ['meadow'], seasons: [0, 1], big: true, repeat: true, stock: true },
   { id: 'reeat', species: ['hare'], label: 'Eat your droppings', short: 'Droppings', kind: 'poor', cls: 'browse', food: 10, energy: 1, exposure: 'low',
     note: 'Hares really do this, to get more from their food. Once every 3 turns.', sprite: 'pellet', repeat: false },
-  { id: 'twigs_h', species: ['hare'], label: 'Strip twigs and bark', short: 'Twigs', kind: 'poor', cls: 'browse', food: 12, energy: 3, exposure: 'low',
+  { id: 'twigs_h', species: ['hare'], label: 'Strip twigs and bark', short: 'Twigs', kind: 'poor', cls: 'browse', food: 12, energy: 2, exposure: 'low',
     note: 'Winter fare.', sprite: 'twigs', biomes: ['forest', 'highlands'], seasons: [3], repeat: true },
   // ---- moose ----
-  { id: 'browse_willow', species: ['moose'], label: 'Browse willow and birch', short: 'Browsing', kind: 'staple', cls: 'browse', food: 26, energy: 4, exposure: 'normal',
+  { id: 'browse_willow', species: ['moose'], label: 'Browse willow and birch', short: 'Browsing', kind: 'staple', cls: 'browse', food: 26, energy: 5, exposure: 'normal',
     note: 'The everyday meal.', sprite: 'twigs', biomes: ['forest', 'river'], seasons: GROW, repeat: true, stock: true },
   { id: 'wade', species: ['moose'], label: 'Wade for water plants', short: 'Wading', kind: 'rich', cls: 'water', food: 36, energy: 7, exposure: 'low',
     note: 'Costly, but wolves won\'t follow you into the water. Not in the cold.', sprite: 'reeds', biomes: ['river'], seasons: GROW, notIn: ['cold'], repeat: true, stock: true },
-  { id: 'graze_m', species: ['moose'], label: 'Graze the meadow', short: 'Grazing', kind: 'poor', cls: 'grass', food: 14, energy: 4, exposure: 'normal',
+  { id: 'graze_m', species: ['moose'], label: 'Graze the meadow', short: 'Grazing', kind: 'poor', cls: 'grass', food: 14, energy: 3, exposure: 'normal',
     note: 'Long legs make grazing slow.', sprite: 'grass', biomes: ['meadow'], notIn: ['snow'], repeat: true, stock: true },
   // 2.1.0: a moose on the hills, or at the river in winter, had only scraps (his check of every species)
   { id: 'shrubs_m', species: ['moose'], label: 'Upland shrubs', act: 'Browse the upland shrubs', short: 'Shrubs', kind: 'safe', cls: 'browse', food: 18, energy: 4, exposure: 'normal',
@@ -167,10 +167,10 @@ export const FOODS: FoodDef[] = [
     note: 'Small, but safe.', sprite: 'grubs', biomes: ['forest'], seasons: [0, 1], repeat: true },
   { id: 'berries_dm', species: ['dormouse'], label: 'Berries', act: 'Pick berries', short: 'Berries', kind: 'staple', cls: 'fruit', food: 26, energy: 5, exposure: 'normal',
     note: 'The everyday meal.', sprite: 'berries', biomes: ['forest'], seasons: [1, 2], repeat: true, stock: true },
-  { id: 'hazel', species: ['dormouse'], label: 'Hazelnuts', act: 'Crack hazelnuts', short: 'Hazelnuts', kind: 'rich', cls: 'fruit', food: 30, energy: 5, exposure: 'normal',
+  { id: 'hazel', species: ['dormouse'], label: 'Hazelnuts', act: 'Crack hazelnuts', short: 'Hazelnuts', kind: 'rich', cls: 'fruit', food: 30, energy: 6, exposure: 'normal',
     note: 'Food past full counts double as Fat.', sprite: 'nuts', biomes: ['forest'], seasons: [2], repeat: true, stock: true },
   // 2.1.0: a dormouse at the river or on the hills had only scraps (his check of every species)
-  { id: 'scrub_dm', species: ['dormouse'], label: 'Seeds and insects in the scrub', act: 'Forage the scrub for seeds and insects', short: 'Scrub', kind: 'safe', cls: 'seed', food: 16, energy: 4, exposure: 'normal',
+  { id: 'scrub_dm', species: ['dormouse'], label: 'Seeds and insects in the scrub', act: 'Forage the scrub for seeds and insects', short: 'Scrub', kind: 'safe', cls: 'seed', food: 16, energy: 3, exposure: 'normal',
     note: 'Less than the woods give.', sprite: 'seeds', biomes: ['river', 'highlands'], seasons: GROW, repeat: true, stock: true },
   { id: 'ground_seeds', species: ['dormouse'], label: 'Seeds on the ground', act: 'Gather seeds on the ground', short: 'Ground seeds', kind: 'rich', cls: 'seed', food: 22, energy: 4, exposure: 'high',
     note: 'Foxes hunt the ground.', sprite: 'seeds', biomes: ['meadow'], seasons: [1, 2], big: true, repeat: true, stock: true },
@@ -207,14 +207,14 @@ export const EAT_LABEL: Partial<Record<SpeciesId, string>> = {
 
 /** The option a hungry animal falls back on when nothing else is here (my addition, so a list is never empty). */
 export const PICK_AT: FoodDef = {
-  id: 'pick_at', species: [], label: 'Make do with scraps', short: 'Scraps', kind: 'poor', cls: 'browse', food: 9, energy: 2, exposure: 'normal',
+  id: 'pick_at', species: [], label: 'Make do with scraps', short: 'Scraps', kind: 'poor', cls: 'browse', food: 6, energy: 1, exposure: 'normal',
   note: 'Nothing good grows here. Scraps.', sprite: 'roots', repeat: true, stock: true,
 };
 /** The same fallback where food is not scarce: a cheap bite, so a full place never offers "scraps" (2.1.0). */
 export const QUICK_BITE: FoodDef = { ...PICK_AT, label: 'Take a quick bite', short: 'Quick bite', note: 'A little food for very little Energy.' };
 /** When Food is under 15: anything at all, with a risk of sickness. */
 export const EAT_ANYTHING: FoodDef = {
-  id: 'anything', species: [], label: 'Eat anything', short: 'Anything', kind: 'poor', cls: 'browse', food: 8, energy: 1, exposure: 'normal',
+  id: 'anything', species: [], label: 'Eat anything', short: 'Anything', kind: 'poor', cls: 'browse', food: 6, energy: 1, exposure: 'normal',
   note: 'You are starving. 1 in 10 makes you sick.', sprite: 'roots', repeat: false,
 };
 

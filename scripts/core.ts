@@ -1427,6 +1427,9 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
       if (w.rallied) rallied = w;
     }
     if (!rallied) fail('an answered Rally Howl rallies a pack-mate');
+    // 2.2.3: a signature that works says so in the log, by name
+    const said = [...(rallied!.report?.resolve ?? []), ...(rallied!.report?.arrival ?? []), ...rallied!.last];
+    if (!said.some((l) => l.startsWith('Rally Howl: '))) fail('an answered Rally Howl says so in the log: ' + said.join(' | '));
     const hunt = (r: RunState) => foodMenu({ ...r, event: null, world: { ...r.world, deer: Object.fromEntries(Object.keys(r.world.deer).map((k) => [k, 3])) } }).find((o) => o.id === 'pack_deer')?.odds ?? NaN;
     eq(hunt(rallied!) - hunt({ ...rallied!, rallied: undefined }), 16, 'a rallied pack-mate is +2 on Hunt deer with the pack');
     const meal = (r: RunState) => foodMenu({ ...r, event: null, world: { ...r.world, deer: Object.fromEntries(Object.keys(r.world.deer).map((k) => [k, 3])) } }).find((o) => o.id === 'pack_deer')?.food ?? NaN;
@@ -1457,6 +1460,51 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     for (const o of restMenu(r)) {
       if (/\b(one|two|three|four|five) turns?\b/i.test(o.hint ?? '')) fail(`${sp} ${o.id} rest hint repeats its turns: ${o.hint}`);
     }
+  }
+  // 2.2.3 (his notes on the 2.2.2 test)
+  {
+    // the quick bite (or scraps) is the least food and the least Energy on any menu it is on
+    const acct = openAllSpecies(createAccount());
+    let menus = 0;
+    for (const sp of ['mouse', 'deer', 'hare', 'moose', 'dormouse'] as const) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const base = startRun(acct, sp, {}, [], rollBirth(sp, seed), seed).run;
+        for (const loc of LOC_IDS) {
+          for (const age of [2, 12, 20, 30]) {
+            const r = { ...base, loc, age, event: null, energy: 15, satiety: 40 };
+            const menu = foodMenu(r).filter((o) => !o.disabled);
+            const fb = menu.find((o) => o.id === 'pick_at');
+            if (!fb) continue;
+            menus++;
+            for (const o of menu) {
+              if (o.id === 'pick_at' || o.id === 'anything') continue;
+              if (o.food < fb.food || o.energy <= fb.energy) fail(`${sp} at ${loc}: ${o.label} (Food +${o.food}, Energy -${o.energy}) is not clearly more than the fallback (Food +${fb.food}, Energy -${fb.energy})`);
+            }
+          }
+        }
+      }
+    }
+    if (menus < 20) fail('too few menus with the fallback food checked: ' + menus);
+    // the rest cards in his words
+    for (const sp of SPECIES_ORDER) {
+      const r = startRun(acct, sp, {}, [], rollBirth(sp, 3), 3).run;
+      const rest = restMenu(r).find((o) => o.id === 'rest');
+      if (rest && rest.hint !== 'Only a threat stops it.') fail(`${sp} Rest hint: ${rest.hint}`);
+      const deep = restMenu(r).find((o) => o.id === 'deep');
+      if (deep && !/every turn\./.test(deep.hint ?? '')) fail(`${sp} deep sleep hint: ${deep.hint}`);
+    }
+    // young call for food now and then, never with no young and never on the turn you fed them; it stops a meal you keep eating
+    if (!EVENTS.some((e) => e.id === 'young_hungry')) fail('the hungry young event is missing');
+    if (!needsPlayer({ id: 'young_hungry', name: 'Hungry Young', text: '', kind: 'sight' })) fail('hungry young should stop a repeat');
+    const hare = startRun(acct, 'hare', {}, [], rollBirth('hare', 5), 5).run;
+    const withNest = { ...hare, age: 14, energy: 80, satiety: 70, safety: 80, nest: { pups: 2, turnsLeft: 6, loc: hare.loc } };
+    let called = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      if (act({ ...withNest, rng: seed }, 'rest', 'nap').event?.id === 'young_hungry') called++;
+      if (act({ ...withNest, rng: seed }, 'nurse').event?.id === 'young_hungry') fail('the young call right after being fed');
+      if (act({ ...withNest, nest: null, rng: seed }, 'rest', 'nap').event?.id === 'young_hungry') fail('young call with no young');
+    }
+    if (called < 5 || called > 80) fail(`hungry young should be rare but present: ${called} in 400`);
   }
   console.log('2.2.0 checks ok: nine signatures, one per species, open from the second life (older saves count lives already played), shared slots, Tier II per signature, Burrow Dash, Sentinel, Razor Talons, Early Swarm, Round Belly, Broad Antlers, Rally Howl, birth quirk renamed');
 }
