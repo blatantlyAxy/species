@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { RunView } from '../engine';
 import type { SpriteId } from './pixel/art';
-import { MAP_H, MAP_W, RING_R, cornerWindow, mapSite, paintMap, plateRect, toRGBA } from './pixel/mapArt';
+import { MAP_H, MAP_W, RING_R, cornerWindow, mapSite, paintMap, plateRect, scant, toRGBA } from './pixel/mapArt';
 import type { Rect } from './pixel/mapArt';
 
 /** Words for a place, read out by screen readers and shown on hover. */
@@ -69,9 +69,9 @@ export function TileMap(p: {
 /** The key under the big map: what the colours and marks mean. Only the marks this map can show. */
 export function TileMapKey(p: { map: RunView['map']; canTravel: boolean }) {
   const ns = p.map.nodes;
-  const prey = ns.some((n) => n.foodKind === 'prey');
   const items: [string, string][] = [['calm', 'Safe'], ['wary', 'Wary'], ['dangerous', 'Danger']];
-  if (ns.some((n) => n.food !== undefined)) items.push([prey ? 'prey' : 'food', prey ? 'Prey' : 'Food']);
+  // 2.3.2: no food marks; a dim place is one with scant food (or no prey for a hunter)
+  if (ns.some(scant)) items.push(['scant', ns.some((n) => n.foodKind === 'prey') ? 'No prey' : 'Scant food']);
   if (ns.some((n) => n.goal)) items.push(['goal', 'Goal']);
   if (ns.some((n) => n.nest)) items.push(['nest', 'Nest']);
   if (ns.some((n) => n.exposed)) items.push(['cold', 'Deadly cold']);
