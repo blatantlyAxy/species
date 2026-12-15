@@ -19,6 +19,7 @@ import type { MealShow } from './pixel/meal';
 import { mealMs } from './pixel/meal';
 import type { PieceSpec } from './pixel/piece';
 import { weatherLook, weatherMood } from './pixel/weather';
+import type { WeatherLook } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
 import { PRIVACY_URL, hitBuzz, setVibration } from './native';
 import { reducedMotion, setReduceMotion } from './motion';
@@ -1081,11 +1082,23 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
   );
 }
 
+/**
+ * 2.4.0, dev and test copies only: ?weather=storm (or rain, drizzle, mist, cold, snow, warm, thermal) in the address
+ * shows that weather on the scene, to check how it looks and sounds without waiting for the event. Changes nothing in
+ * the game, and the live build leaves it out.
+ */
+const TEST_WEATHER: WeatherLook | null = (() => {
+  if (!TEST_OPEN_ALL || typeof location === 'undefined') return null;
+  const w = new URLSearchParams(location.search).get('weather');
+  return w && ['storm', 'rain', 'drizzle', 'mist', 'cold', 'snow', 'warm', 'thermal'].includes(w) ? (w as WeatherLook) : null;
+})();
+const sceneWeather = (run: RunState, season: number): WeatherLook => TEST_WEATHER ?? weatherLook(run.event?.id, weatherOf(run), season);
+
 /** The place's background sound, with the weather in it (2.4.0: rain hiss in a storm, muffled mist, no birds in still air). */
 function placeBackdrop(run: RunState): Backdrop {
   const v = getView(run);
   const season = v.map.season ?? SEASON_INDEX[v.seasonName] ?? 0;
-  const weather = weatherMood(weatherLook(run.event?.id, weatherOf(run), season), run.event?.id);
+  const weather = weatherMood(sceneWeather(run, season), run.event?.id);
   return { kind: 'place', biome: LOCATIONS[run.loc].biome, winter: v.seasonName === 'Winter', ...(weather ? { weather } : {}) };
 }
 
@@ -1173,7 +1186,7 @@ function EnvironmentPanel(p: {
             }}
             playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
             foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
-            piece={piece} pieceDelay={pieceDelay} pred={foe} weather={weatherLook(run.event?.id, weatherOf(run), season)} />
+            piece={piece} pieceDelay={pieceDelay} pred={foe} weather={sceneWeather(run, season)} />
         ) : (
           <div className="sprites" data-scene="classic">
             <span className="sprite">{def.emoji}</span>
@@ -1662,7 +1675,7 @@ function Play(p: {
     nextCopies.current = sounds.copies;
     // 2.4.0: the phone buzzes when a hunter's attack lands on you
     const hit = after.report?.threat?.outcome;
-    if ((hit === 'hurt' || hit === 'killed') && after.herd >= (after.report?.before.herd ?? 0)) hitBuzz();
+    if (hit === 'hurt' || hit === 'killed') hitBuzz();
     p.onRun(after);
   }, [run, p, activeTip, onTipSeen, eventsSeen, onEventsSeen, openMenu]);
 

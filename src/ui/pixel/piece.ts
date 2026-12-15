@@ -327,7 +327,9 @@ const packResult: Play = (spec, t) => {
     // you and the rest of the herd scatter a step left and come back
     const out = ease(seg(t, HIT, HIT + 250)) * (1 - ease(seg(t, 1300, 1700)));
     d.hidePlayer = true;
-    d.actors.unshift({ ...youAt(spec, PLAYER_X - Math.round(10 * out)), sprite: spec.player === 'deer' && out > 0.2 ? 'deer_run' : spec.player });
+    // hurt as well: a kick in the scramble, so you flash too
+    const kicked = r.outcome !== 'safe' && t >= HIT + 120 && t < HIT + 280;
+    d.actors.unshift({ ...youAt(spec, PLAYER_X - Math.round(10 * out)), sprite: spec.player === 'deer' && out > 0.2 ? 'deer_run' : spec.player, flash: kicked && Math.floor((t - HIT) / 60) % 2 === 0 });
     return d;
   }
   if (r.outcome === 'safe') {

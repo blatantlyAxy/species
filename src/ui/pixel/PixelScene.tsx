@@ -443,7 +443,7 @@ export function PixelScene(p: {
       <canvas ref={mealRef} className="pixelscene pixelmeal" data-meal={mealKey ?? ''} width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
       <canvas ref={pieceRef} className="pixelscene pixelmeal pixelpiece" data-piece={pieceKey ?? ''} width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
       <span className="ptag you" aria-hidden="true" style={{ left: `${((PLAYER_X + 16) / SCENE_W) * 100}%`, ...tagAboveStanding(sky), ...(away ? { visibility: 'hidden' as const } : {}) }}>{p.playerTag}</span>
-      {p.foeTag && foe && <span key={foe} className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe, sky) }}>{p.foeTag}</span>}
+      {p.foeTag && foe && !hide.foe && <span key={foe} className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe, sky) }}>{p.foeTag}</span>}
       {/* 2.1.0: taps on the scene. The numbered buttons and keys do the same, so these stay out of the tab order */}
       {p.onFood && shown.map((f, i) => (
         <button key={f.id} type="button" tabIndex={-1} className={`scenetap food${p.chosenFood === f.id ? ' chosen' : ''}${f.disabled ? ' off' : ''}`}
