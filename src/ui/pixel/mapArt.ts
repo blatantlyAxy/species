@@ -83,7 +83,7 @@ export const textW = (s: string) => [...s.toUpperCase()].reduce((w, ch) => w + (
 const K = hex(PAL.k);
 export const DANGER_RGB = { calm: 0x6fdc7a, wary: hex(PAL.y), dangerous: hex(PAL.r) };
 const PLATE = 0x12141d;
-/** The ring on places you can go, and the trails that lead there. */
+/** The ring on places you can go. The trails that lead there turn gold. */
 const GO = hex(PAL.w);
 
 /** The marks that sit on a place's name plate, in order, with their widths. */
@@ -317,11 +317,11 @@ export function paintMap(
       if (!isKnown(land.own[ny * W + nx]) && h2(x, y, 31) < (Math.abs(dx) + Math.abs(dy) === 1 ? 0.7 : 0.35)) { px[y * W + x] = rim; break; }
     }
   }
-  // the trails out of your place glow gold when you can take them
+  // the trails out of your place turn gold when you can take them
   if (here && opts.canTravel) {
     for (const [a, b] of paths) {
       const other = a === here.id ? b : b === here.id ? a : null;
-      if (other && byId[other]?.adjacent) dotted(px, mapSite(here), mapSite(byId[other]), GO);
+      if (other && byId[other]?.adjacent) dotted(px, mapSite(here), mapSite(byId[other]), hex(PAL.y));
     }
   }
   // markers
