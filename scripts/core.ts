@@ -10,6 +10,7 @@ import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS,
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
 import { FOODS } from '../src/engine/food';
+import { isItch, shouldShowItchHint, itchHintSeen, markItchHintSeen, ITCH_HINT_KEY } from '../src/ui/saveHint';
 import { gpCapOf } from '../src/engine';
 import { feedFor } from '../src/ui/Feed';
 import { pickForTrace } from './policy';
@@ -1705,4 +1706,24 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
 function life0(sp: 'mouse'): RunState {
   const a = createAccount();
   return startRun(a, sp, {}, [], rollBirth(sp, 2), 2).run;
+}
+
+// 2.3.5: the itch.io save code hint (on dev this lives in scripts/storage.ts)
+{
+  const no = (m: string): never => { throw new Error(m); };
+  if (!isItch('html-classic.itch.zone', '') || !isItch('html.itch.zone', '') || !isItch('mayflyspecies.itch.io', '')) no('itch hosts should count as itch');
+  if (isItch('species.startswithakshay.workers.dev', '') || isItch('notitch.zone.example', '') || isItch('localhost', '')) no('other hosts are not itch');
+  if (!isItch('localhost', '?itch')) no('?itch should turn the hint on for testing');
+  if (shouldShowItchHint(true, 1, false)) no('no hint before there is progress to keep');
+  if (!shouldShowItchHint(true, 2, false)) no('hint once there is progress');
+  if (shouldShowItchHint(true, 5, true) || shouldShowItchHint(false, 5, false)) no('hint only once, and only on itch');
+  const m = new Map<string, string>();
+  const st = () => ({ getItem: (k: string) => (m.has(k) ? m.get(k)! : null), setItem: (k: string, v: string) => { m.set(k, v); } });
+  if (itchHintSeen(st)) no('a fresh browser has not seen the hint');
+  markItchHintSeen(st);
+  if (!itchHintSeen(st) || !m.has(ITCH_HINT_KEY)) no('the hint should be remembered');
+  const broken = () => { throw new Error('blocked'); };
+  if (itchHintSeen(broken as never)) no('blocked storage reads as not seen');
+  markItchHintSeen(broken as never);
+  console.log('itch save hint ok: hosts, once, after level 1, blocked storage');
 }

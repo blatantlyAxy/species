@@ -21,6 +21,7 @@ import { PRIVACY_URL } from './native';
 import { TEST_OPEN_ALL } from './stage';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
+import { ITCH_HINT, ITCH_SAVE_LINE, isItch, itchHintSeen, markItchHintSeen, shouldShowItchHint } from './saveHint';
 import { Tour, tourSteps, type TourStep } from './Tour';
 import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, watchLeave } from './analytics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -80,6 +81,12 @@ export function App() {
   useEffect(() => setAccSaved(saveAccount(account)), [account]);
   useEffect(() => setRunSaved(saveRun(run)), [run]);
   useEffect(() => requestPersistence(), []);
+  // 2.3.5: on itch.io the browser can clear the save, so say once that a save code keeps a backup (saveHint.ts)
+  useEffect(() => {
+    if (notice || !shouldShowItchHint(isItch(), account.level, itchHintSeen())) return;
+    markItchHintSeen();
+    setNotice(ITCH_HINT);
+  }, [account.level, notice]);
   useEffect(() => setSoundPrefs(account.settings.sound, account.settings.music), [account.settings.sound, account.settings.music]);
   // What plays in the background: the sound of the place during a life, quiet for endings and finds, menu music elsewhere.
   const backdrop: Backdrop = screen === 'play' && run
@@ -465,6 +472,7 @@ function SettingsScreen(p: {
       )}
       <h3>Your save</h3>
       <p className="small dim">Progress is kept on this device only. A save code moves it to another device or keeps a backup. It holds your account, not a life in progress.</p>
+      {isItch() && <p className="small warnline">{ITCH_SAVE_LINE}</p>}
       <button className="btn" onClick={copy}>Copy save code</button>
       <textarea ref={exportRef} className="fbtext codebox" rows={2} readOnly value={saveCode} aria-label="Your save code" onFocus={(e) => e.currentTarget.select()} />
       {!importing ? (
