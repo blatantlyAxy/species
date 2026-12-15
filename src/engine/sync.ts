@@ -1,5 +1,5 @@
 import { SPECIES } from './data';
-import { normalizeAccount, SAVE_VERSION } from './meta';
+import { gpCapOf, normalizeAccount, SAVE_VERSION } from './meta';
 import type { Account } from './types';
 
 // Cloud saves: the account as it travels between devices, and the rules for two copies that disagree.
@@ -78,7 +78,7 @@ export function mergeAccounts(keep: Account, other: Account): Account {
   for (const id of Object.keys(out.unlocked) as (keyof Account['unlocked'])[]) {
     if (other.unlocked[id] && !out.unlocked[id]) {
       out.unlocked[id] = true;
-      out.gp[id] = Math.max(out.gp[id], other.gp[id], SPECIES[id].startGp);
+      out.gp[id] = Math.min(gpCapOf(id), Math.max(out.gp[id], other.gp[id], SPECIES[id].startGp));
     }
   }
   for (const id of Object.keys(out.hiddenFound) as (keyof Account['hiddenFound'])[]) out.hiddenFound[id] ||= other.hiddenFound[id];

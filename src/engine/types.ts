@@ -488,6 +488,8 @@ export interface PayoutBreakdown {
   difficulty: number;
   xp: number;
   gpGain: number;
+  /** 2.2.4: Gene Points earned past the species' cap, and so lost. */
+  gpLost?: number;
 }
 
 /** Species that are found rather than unlocked. */

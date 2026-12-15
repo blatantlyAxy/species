@@ -23,6 +23,8 @@
 
 ## 2.2.0 (not released yet)
 
+- **Gene Points stop at a cap.** Each species holds at most half of what raising every stat to its cap would cost: 6 Gene Points, 5 for the mayfly. Points earned past that are lost, and the life summary says so. No number of saved-up lives can buy a life with every stat maxed any more. A save holding more is brought down to the cap. The species screen shows "4/6 Gene Points".
+- The log names a meal once: "Gnaw roots and bark: You eat well." instead of "Gnaw roots and bark: Gnaw roots and bark: you eat well."
 - Every locked option now says only what it needs, never where you are now: "Needs 15 Energy", "Needs 40 Food", "Needs 8 Fat", "You need to mature, 3 turns away", "You need to recover, 2 turns away". The Goal sheet says how much more is needed ("Need 5 more Energy. Rest first.").
 - Species locks: the text says only what opens the species (the meter shows how far along). Locked perks say "Needs level N".
 - **Signature mutations.** Every species now has one mutation of its own beside Zigzag, Keen Nose and Thick Coat. It opens on your second life as that species, whether the first was a win or a death, and uses the same slots. Field Mouse: Burrow Dash. Deer: Sentinel. Hare: Scattered Young. Moose: Broad Antlers. Wolf: Rally Howl. Tiger: Ghost Stripes. Hawk: Razor Talons, which makes clashes with rival hawks easier to win. The hidden species have theirs too.

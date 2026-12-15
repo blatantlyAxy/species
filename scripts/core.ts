@@ -9,6 +9,8 @@ import type { Account, RunState } from '../src/engine';
 import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF } from '../src/engine';
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
+import { gpCapOf, mergeAccounts } from '../src/engine';
+import { feedFor } from '../src/ui/Feed';
 
 const fail = (m: string): never => { throw new Error(m); };
 const eq = (a: unknown, b: unknown, m: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`${m}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
@@ -1504,6 +1506,44 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
       if (act({ ...withNest, nest: null, rng: seed }, 'rest', 'nap').event?.id === 'young_hungry') fail('young call with no young');
     }
     if (called < 5 || called > 80) fail(`hungry young should be rare but present: ${called} in 400`);
+    // 2.2.4: Gene Points stop at half of what maxing every stat costs, so no saved-up lives buy a life at every cap
+    eq([gpCapOf('mouse'), gpCapOf('deer'), gpCapOf('mayfly')], [6, 6, 5], 'Gene Point caps');
+    for (const sp of SPECIES_ORDER) {
+      const d = SPECIES[sp];
+      const all = Object.fromEntries(Object.keys(d.caps).map((s) => [s, (d.caps as any)[s] - (d.baseStats as any)[s]]));
+      const a = { ...acct, gp: { ...acct.gp, [sp]: 999 } };
+      const held = normalizeAccount(JSON.parse(JSON.stringify(a))).gp[sp];
+      if (held !== gpCapOf(sp)) fail(`${sp}: a save with 999 Gene Points should load at the cap, got ${held}`);
+      let maxed = true;
+      try { startRun({ ...a, gp: { ...a.gp, [sp]: held } }, sp, all, [], rollBirth(sp, 1), 1); } catch { maxed = false; }
+      if (maxed) fail(`${sp}: a full Gene Point bank still raises every stat to its cap`);
+      if (SPECIES[sp].startGp > gpCapOf(sp)) fail(`${sp} starts above its cap`);
+    }
+    {
+      const full = { ...acct, gp: { ...acct.gp, mouse: gpCapOf('mouse') } };
+      const st = startRun(full, 'mouse', {}, [], rollBirth('mouse', 4), 4);
+      let r = st.run;
+      for (let i = 0; i < 300 && !r.ended; i++) r = act(r, 'rest');
+      const fin = finishRun(st.account, r);
+      if (fin.account.gp.mouse !== gpCapOf('mouse')) fail('Gene Points went past the cap: ' + fin.account.gp.mouse);
+      if (fin.report.payout.gpGain !== 0 || !fin.report.payout.gpLost) fail('a full bank should report the points lost');
+      if (!fin.report.notes.some((n) => /full at 6/.test(n))) fail('a full bank should say so on the life summary');
+      const merged = mergeAccounts(createAccount(), { ...createAccount(), unlocked: { ...createAccount().unlocked, hare: true }, gp: { ...createAccount().gp, hare: 40 } });
+      if (merged.gp.hare !== gpCapOf('hare')) fail('a merged copy should not bring Gene Points past the cap');
+    }
+    // 2.2.4: a meal line names the meal once ("Gnaw roots and bark: You eat well."), never twice
+    for (const sp of SPECIES_ORDER) {
+      for (let seed = 1; seed <= 30; seed++) {
+        const r0 = startRun(acct, sp, {}, [], rollBirth(sp, seed), seed).run;
+        for (const o of foodMenu(r0).filter((f) => !f.disabled)) {
+          const r1 = act(r0, 'eat', o.id);
+          if (r1 === r0 || !r1.report) continue;
+          const lead = `${r1.report.action}:`.toLowerCase();
+          if ((r1.report.resolve[0] ?? '').toLowerCase().startsWith(lead)) fail(`${sp} ${o.id}: the meal line repeats the action: ${r1.report.resolve[0]}`);
+          for (const e of feedFor(r1, () => true)) if (/^(.{3,60}?): \1:/i.test(e.text)) fail(`${sp} ${o.id}: doubled feed line: ${e.text}`);
+        }
+      }
+    }
   }
   console.log('2.2.0 checks ok: nine signatures, one per species, open from the second life (older saves count lives already played), shared slots, Tier II per signature, Burrow Dash, Sentinel, Razor Talons, Early Swarm, Round Belly, Broad Antlers, Rally Howl, birth quirk renamed');
 }
