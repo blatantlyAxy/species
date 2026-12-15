@@ -25,7 +25,7 @@ import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  actWhile, exhaustionLoss, foodState, meterAlerts, needsPlayer, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  actWhile, exhaustionLoss, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
   EAT_LABEL, wakeEarly,
 } from '../engine';
 import type {
@@ -233,6 +233,7 @@ export function App() {
           liveLife={run && !run.ended ? { kind: SPECIES[run.species].name.toLowerCase(), name: run.name } : undefined}
           onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) trackLifeResume(run); } setScreen('play'); }} onStart={goSelect}
           onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
+          onSignatures={TEST_OPEN_ALL ? (open) => setAccount((a) => (open ? openAllSignatures(a) : lockAllSignatures(a))) : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onFeedback={openFeedback}
           onSoundToggle={() => setAccount((a) => {
@@ -314,7 +315,7 @@ function levelProgress(a: Account): number {
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
-  onFeedback: () => void; onOpenAll?: () => void; liveLife?: { kind: string; name?: string };
+  onFeedback: () => void; onOpenAll?: () => void; onSignatures?: (open: boolean) => void; liveLife?: { kind: string; name?: string };
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
   // 2.1.0: Begin with a life still going asks first, so a life is never lost by a stray tap (Adam's note)
@@ -352,6 +353,9 @@ function Menu(p: {
         {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !p.account.unlocked[id]) && (
           <button className="btn testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
         )}
+        {TEST_OPEN_ALL && p.onSignatures && (SPECIES_ORDER.some((id) => (p.account.livesAs?.[id] ?? 0) > 0)
+          ? <button className="btn testonly" data-action="lock-signatures" onClick={() => p.onSignatures!(false)}>Test copy only: lock all signatures again</button>
+          : <button className="btn testonly" data-action="open-signatures" onClick={() => p.onSignatures!(true)}>Test copy only: open all signatures</button>)}
         <button className="btn" onClick={p.onGuide}>How to play</button>
         <button className="btn" onClick={p.onCodex}>Codex</button>
         <button className="btn" onClick={p.onAccount}>Account and perks</button>

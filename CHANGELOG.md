@@ -7,6 +7,7 @@
 - **Where you see it.** The Mutations tab lists the signature first, locked with what it does until your second life. The first life as a species ends with a card naming it, and the species screen shows it once open. A short line in the log says when it works.
 - **Tier II for each signature** comes after its own count, from 4 to 15, since some moments (a mayfly's dance, a moose's rut) are rare. The shared three still need 10.
 - Saves move to version 8 and keep everything. Anonymous counts add two events, signature unlocked and signature picked.
+- Dev and test copies only: "open all species" no longer opens the signatures too. The main menu has its own switch to open all signatures or lock them all again, so the locked card and the unlock can be tried on a save that has played everything.
 
 ## 2.1.0 (14 Dec 2026)
 

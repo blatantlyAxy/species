@@ -32,6 +32,7 @@ const root = createRoot(document.getElementById('root')!);
 await act(async () => { root.render(React.createElement(App)); });
 // the live game (no stage) never shows the test copy's "open all species" switch (1.12.2)
 if (document.body.textContent!.toLowerCase().includes('open all species')) throw new Error('live build shows the test-only switch');
+if (document.body.textContent!.toLowerCase().includes('all signatures')) throw new Error('live build shows the test-only signature switch');
 
 const buttons = () => Array.from(document.querySelectorAll('button, .card.pick')) as HTMLElement[];
 const click = async (el: HTMLElement) => { await act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); }); };
@@ -724,8 +725,8 @@ console.log('flash screens seen:', flashes);
 
 // 1.14.1: a Wolf life of exactly 30 turns lands on mastery level 1 (30); the bar is full and says so
 {
-  const { createAccount, openAllSpecies, rollBirth, startRun } = await import('../src/engine');
-  const base = openAllSpecies(createAccount());
+  const { createAccount, openAllSpecies, openAllSignatures, rollBirth, startRun } = await import('../src/engine');
+  const base = openAllSignatures(openAllSpecies(createAccount()));
   const acc = { ...base, mastery: { ...base.mastery, wolf: 0 }, tutorial: { ...base.tutorial, coached: true }, hiddenFound: { ...(base.hiddenFound ?? {}), mayfly: true, dormouse: true } };
   const r = startRun(acc, 'wolf', {}, [], rollBirth('wolf', 7), 12, 'Kestrel').run;
   r.ended = { type: 'old_age', cause: 'You lived a full life.' };

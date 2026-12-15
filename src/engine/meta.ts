@@ -306,10 +306,23 @@ export function openAllSpecies(a: Account): Account {
     unlocked[id] = true;
     gp[id] = Math.max(gp[id] ?? 0, SPECIES[id].startGp);
   }
-  // 2.2.0: and every signature mutation, as if each species had been played once
+  // 2.2.0: signatures stay as they are, so the test copy still shows the locked card and the unlock on a life summary
+  return { ...a, unlocked, gp, hiddenFound: { ...a.hiddenFound, mayfly: true, dormouse: true } };
+}
+
+/** For the dev and test copies only: every signature mutation open, as if each species had been played once. */
+export function openAllSignatures(a: Account): Account {
   const livesAs = { ...a.livesAs };
   for (const id of Object.keys(SPECIES) as SpeciesId[]) livesAs[id] = Math.max(1, livesAs[id] ?? 0);
-  return { ...a, unlocked, gp, livesAs, hiddenFound: { ...a.hiddenFound, mayfly: true, dormouse: true } };
+  return { ...a, livesAs };
+}
+
+/** For the dev and test copies only: every signature locked again (lives per species back to 0), so the locked card
+ *  and the "New:" card on the next life summary can be seen again. Wins, mastery and mutation uses stay. */
+export function lockAllSignatures(a: Account): Account {
+  const livesAs = { ...a.livesAs };
+  for (const id of Object.keys(SPECIES) as SpeciesId[]) livesAs[id] = 0;
+  return { ...a, livesAs };
 }
 
 /** 2.2.0: uses (counted across lives) that awaken a mutation's Tier II. */
