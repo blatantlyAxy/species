@@ -121,7 +121,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     maxAge: 34, adultAt: 6, elderAt: 28,
     drain: { satiety: 7, energy: 4 }, turnsPerDay: 1,
     spawn: { reed_bank: 3, shallow_ford: 2, birch_edge: 2, deep_pines: 1 },
-    startGp: 3, unlockText: '', group: 'regular',
+    startGp: 3, unlockText: 'Needs deer mastery level 2.', group: 'regular',
   },
   tiger: {
     id: 'tiger', name: 'Tiger', emoji: '🐅', role: 'Lone predator',

@@ -504,17 +504,15 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
   const a = p.account;
   const hints = a.tutorial.unlockHints;
   const anyLocked = SPECIES_ORDER.some((id) => !a.unlocked[id]);
-  // how far along each lock is, for its meter (0 to 100)
-  const lockMeter = (id: SpeciesId): { text: string; pct: number } | null => {
+  // how far along each lock is, for its meter (0 to 100). 2.2.0 (his words): the text says only what is needed,
+  // never the current count; the meter alone shows how far along it is.
+  const lockMeter = (id: SpeciesId): { pct: number } | null => {
     switch (id) {
-      case 'wolf': return { text: `Codex ${a.codex.wolf}/100`, pct: a.codex.wolf };
-      case 'hare': return { text: '', pct: Math.min(1, a.wins.mouse) * 100 };
-      case 'moose': {
-        const need = MASTERY_STEPS[2];
-        return { text: `Deer mastery needed - current ${Math.min(a.mastery.deer, need)}/${need}`, pct: Math.min(100, (a.mastery.deer / need) * 100) };
-      }
-      case 'tiger': return { text: `Wins ${a.wins.wolf}/1`, pct: Math.min(1, a.wins.wolf) * 100 };
-      case 'hawk': return { text: `Codex ${a.codex.hawk}/100`, pct: a.codex.hawk };
+      case 'wolf': return { pct: a.codex.wolf };
+      case 'hare': return { pct: Math.min(1, a.wins.mouse) * 100 };
+      case 'moose': return { pct: Math.min(100, (a.mastery.deer / MASTERY_STEPS[2]) * 100) };
+      case 'tiger': return { pct: Math.min(1, a.wins.wolf) * 100 };
+      case 'hawk': return { pct: a.codex.hawk };
       default: return null;
     }
   };
@@ -558,7 +556,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
                   </div>
                 ) : (
                   <div className="small dim">
-                    {[d.unlockText, lock?.text ? `(${lock.text})` : ''].filter(Boolean).join(' ')}
+                    {d.unlockText}
                     {lock && <div className="meter"><div style={{ width: `${lock.pct}%` }} /></div>}
                     {hints && UNLOCK_HINT[id] && <div className="hinttext">Hint: {UNLOCK_HINT[id]}</div>}
                   </div>
@@ -2109,7 +2107,7 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
       <h3>Perks</h3>
       {PERKS.map((perk) => (
         <div key={perk.name} className={`card ${a.level >= perk.level ? '' : 'locked'}`}>
-          <b>{perk.name}</b> <span className="badge">Level {perk.level}</span>
+          <b>{perk.name}</b> <span className="badge">{a.level >= perk.level ? `Level ${perk.level}` : `Needs level ${perk.level}`}</span>
           <div className="small dim">{perk.text}</div>
         </div>
       ))}

@@ -919,6 +919,22 @@ function drawEvent(run: RunState, rest?: RestKind, exposure?: Exposure) {
 const PLANT = new Set(['seed', 'grass', 'browse', 'fruit', 'water']);
 /** Health at a third or less: rich foods and big hunts are too much. */
 export const isHurt = (run: RunState) => run.hp <= maxHpOf(run) / 3;
+
+// 2.2.0 (his words): every locked option says only what it needs, never where you are now.
+// "Needs 15 Energy", "Needs 40 Food", "You need to mature, 3 turns away".
+const turnsWord = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
+/** "Needs 15 Energy" and the like: the bar to reach, with no current value. */
+export const needs = (n: number, what: string) => `Needs ${Math.ceil(n)} ${what}`;
+/** Turns until this animal is grown (0 once it is). */
+export function turnsToGrow(run: RunState): number {
+  return Math.max(0, SPECIES[run.species].adultAt + upkeepOf(run.species, run.stats).growUp - run.age);
+}
+/** The reason a young animal can't do something yet. */
+export const matureIn = (run: RunState) => `You need to mature, ${turnsWord(Math.max(1, turnsToGrow(run)))} away`;
+/** The reason an animal still getting over a clash can't try again yet. */
+export const recoverIn = (n: number) => `You need to recover, ${turnsWord(n)} away`;
+/** The Health a hurt animal needs before big prey (more than a third of its most). */
+export const hurtNeed = (run: RunState) => Math.floor(maxHpOf(run) / 3) + 1;
 /** Food under this: "Eat anything" goes to the top. */
 export const STARVING = 15;
 /** The most foods the menu shows. */
@@ -948,7 +964,7 @@ function foodAvail(run: RunState, f: FoodDef): null | { why?: string } {
       if (loc.cover <= 2) return {};
       // 2.2.0 (his test note): say why and where to go, not just "Needs open ground" cut short on a phone
       const open = loc.adj.find((id) => LOCATIONS[id].cover <= 2);
-      return { why: open ? `Too much cover here to stoop · ${LOCATIONS[open].name} is open` : 'Too much cover here to stoop · find open ground' };
+      return { why: open ? `Needs open ground · ${LOCATIONS[open].name} is open` : 'Needs open ground · find some' };
     }
     case 'kill':
       return run.kill?.loc === run.loc ? {} : null;
@@ -1059,9 +1075,9 @@ function foodOption(run: RunState, f: FoodDef, why?: string): FoodOption {
   if (c && run.showOdds) o.odds = clamp(50 + 8 * (c.a - c.d), 5, 95);
   const stage = stageOf(run);
   let dis = why;
-  if (!dis && f.big && stage === 'juvenile') dis = 'Too young';
-  if (!dis && f.big && isHurt(run)) dis = 'Too hurt';
-  if (!dis && energy > Math.max(0, run.energy) && energy > 3) dis = 'Too tired';
+  if (!dis && f.big && stage === 'juvenile') dis = matureIn(run);
+  if (!dis && f.big && isHurt(run)) dis = needs(hurtNeed(run), 'Health');
+  if (!dis && energy > Math.max(0, run.energy) && energy > 3) dis = needs(energy, 'Energy');
   if (dis) o.disabled = dis;
   return o;
 }
@@ -1235,17 +1251,17 @@ function deepWhy(run: RunState): string | undefined {
   if (!spec) return 'Not for a mayfly';
   const loc = LOCATIONS[run.loc];
   if (run.species === 'hawk' ? !highPlace(run.loc) : loc.cover < spec.cover && !(run.species === 'deer' && run.herd >= 6)) {
-    return run.species === 'hawk' ? 'Needs a tall tree or crag' : `Not safe: needs cover ${spec.cover} or more`;
+    return run.species === 'hawk' ? 'Needs a tall tree or crag' : needs(spec.cover, 'cover');
   }
   for (const id of [run.loc, ...loc.adj]) {
     const t = threatsAt(run.world, id, run.species)[0];
     if (t) return `Not safe: a ${PREDATORS[t].name.toLowerCase()} is ${id === run.loc ? 'here' : `at ${LOCATIONS[id].name}`}`;
   }
-  if (run.safety < 60) return 'Not safe: Safety under 60';
+  if (run.safety < 60) return needs(60, 'Safety');
   if (run.nest) return 'Your young need feeding';
   if (seasonOf(run) === 3 && loc.harsh) return 'Not here: the wind costs Health';
-  if (run.species === 'dormouse') { if ((run.fat ?? 0) < DOZE_FAT * 5) return `Too thin (Fat ${run.fat ?? 0}/${DOZE_FAT * 5})`; }
-  else if (run.satiety < spec.food) return `Too hungry (Food ${spec.food} first)`;
+  if (run.species === 'dormouse') { if ((run.fat ?? 0) < DOZE_FAT * 5) return needs(DOZE_FAT * 5, 'Fat'); }
+  else if (run.satiety < spec.food) return needs(spec.food, 'Food');
   return undefined;
 }
 
@@ -1380,7 +1396,7 @@ export function getActions(run: RunState): Action[] {
       const rival = pred.id === 'rival_hawk';
       const BOLT = rival ? 'Break away' : pred.id === 'crows' ? 'Outfly them' : 'Take to the air';
       const FIGHT = rival ? 'Lock talons in the air' : pred.id === 'crows' ? 'Turn on them' : 'Strike with your talons';
-      if (canRun) acts.push({ id: 'bolt', label: BOLT, hint: odds('bolt', pred), disabled: tired ? 'Too tired' : undefined });
+      if (canRun) acts.push({ id: 'bolt', label: BOLT, hint: odds('bolt', pred), disabled: tired ? needs(10, 'Energy') : undefined });
       acts.push({ id: 'fight', label: FIGHT, hint: odds('fight', pred) });
       if (rival) acts.push({ id: 'submit', label: 'Give way', hint: 'Drop your catch and leave it the sky. Food -10.' });
       return acts;
@@ -1391,7 +1407,7 @@ export function getActions(run: RunState): Action[] {
         : pred.id === 'rival_tiger' ? 'Give up this place as your territory.' : 'Leave your kill to them. Food -15.';
       acts.push({ id: 'fight', label: 'Stand your ground', hint: odds('fight', pred) });
       acts.push({ id: 'submit', label: tiger ? 'Give way' : 'Back down', hint: submitHint });
-      if (canRun) acts.push({ id: 'bolt', label: 'Slip away', hint: odds('bolt', pred), disabled: tired ? 'Too tired' : undefined });
+      if (canRun) acts.push({ id: 'bolt', label: 'Slip away', hint: odds('bolt', pred), disabled: tired ? needs(10, 'Energy') : undefined });
       return acts;
     }
     const HIDE: Partial<Record<SpeciesId, string>> = {
@@ -1404,17 +1420,17 @@ export function getActions(run: RunState): Action[] {
     if (canRun) {
       acts.push({
         id: 'bolt', label: BOLT[run.species] ?? 'Bolt with the herd',
-        hint: odds('bolt', pred), disabled: tired ? 'Too tired' : undefined,
+        hint: odds('bolt', pred), disabled: tired ? needs(10, 'Energy') : undefined,
       });
     }
     if (run.species === 'deer') {
-      acts.push({ id: 'fight', label: 'Stand and fight', hint: odds('fight', pred), disabled: tired ? 'Too tired' : undefined });
+      acts.push({ id: 'fight', label: 'Stand and fight', hint: odds('fight', pred), disabled: tired ? needs(10, 'Energy') : undefined });
       acts.push({ id: 'warn', label: 'Call a warning to the herd', hint: odds('warn', pred) });
     }
     if (run.species === 'moose') {
-      acts.push({ id: 'fight', label: 'Stand and kick', hint: odds('fight', pred), disabled: tired ? 'Too tired' : undefined });
+      acts.push({ id: 'fight', label: 'Stand and kick', hint: odds('fight', pred), disabled: tired ? needs(10, 'Energy') : undefined });
       if (canRun && loc.biome === 'river') {
-        acts.push({ id: 'swim', label: 'Swim the river', hint: odds('swim', pred), disabled: tired ? 'Too tired' : undefined });
+        acts.push({ id: 'swim', label: 'Swim the river', hint: odds('swim', pred), disabled: tired ? needs(10, 'Energy') : undefined });
       }
     }
     if (run.species !== 'mayfly') acts.push({ id: 'risky', label: 'Keep eating (risky)', hint: odds('risky', pred) });
@@ -1456,7 +1472,7 @@ export function getActions(run: RunState): Action[] {
     acts.push({
       id: 'soar', label: run.aloft ? 'Keep soaring' : 'Soar on rising air',
       hint: 'Rise up to see hunters and prey around. Better hunt next round.',
-      disabled: run.energy < SOAR_ENERGY + 3 ? 'Too tired' : undefined,
+      disabled: run.energy < SOAR_ENERGY + 3 ? needs(SOAR_ENERGY + 3, 'Energy') : undefined,
     });
   }
   const rests = restMenu(run);
@@ -1491,7 +1507,7 @@ export function getActions(run: RunState): Action[] {
         hint: round
           ? `Danger seen at ${LOCATIONS[step.next].name}, the next step`
           : `${step.dist} step${step.dist === 1 ? '' : 's'} away${leads ? '. The herd trusts your lead' : '. The herd keeps its own pace'}`,
-        disabled: tooTiredToMove ? 'Too tired' : undefined,
+        disabled: tooTiredToMove ? needs(8, 'Energy') : undefined,
         targets: round ? [
           { id: step.next, label: `${leads ? 'Lead' : 'Follow'} on to ${LOCATIONS[step.next].name}`, note: `${round.foe} there` },
           ...(round.alt ? [{ id: round.alt, label: leads ? `Lead them round by ${LOCATIONS[round.alt].name}` : `Warn them and go round by ${LOCATIONS[round.alt].name}`, note: `Safer${round.extra ? `, ${round.extra} step${round.extra === 1 ? '' : 's'} longer` : ''} · builds rank` }] : []),
@@ -1499,7 +1515,7 @@ export function getActions(run: RunState): Action[] {
         menuNote: round ? `${round.foe} at ${LOCATIONS[step.next].name}, your next step to the Glen.${round.alt ? ` You can ${leads ? 'take the herd round' : 'warn them and go round'} by ${LOCATIONS[round.alt].name}.` : ' There is no safe way round from here.'}` : undefined,
       });
     } else if (leads) {
-      acts.push({ id: 'settle', label: 'Settle the herd', hint: run.herd >= 6 ? 'You are home' : 'Too few herd-mates', disabled: run.herd >= 6 ? undefined : 'Herd too small' });
+      acts.push({ id: 'settle', label: 'Settle the herd', hint: run.herd >= 6 ? 'You are home' : 'Too few herd-mates', disabled: run.herd >= 6 ? undefined : needs(6, 'herd-mates') });
     }
   }
   acts.push({
@@ -1509,7 +1525,7 @@ export function getActions(run: RunState): Action[] {
       : 'Your young stay hidden here. Come back to feed them.')
       : run.species === 'moose' ? 'Move to a neighbouring place. Your size costs 2 more Energy.'
       : isFlyer(run.species) ? `Fly next door, or up to ${FLY_RANGE} paths away in one flight (more Energy).` : 'Move to a neighbouring place',
-    targets: moves, disabled: tooTiredToMove ? 'Too tired' : undefined,
+    targets: moves, disabled: tooTiredToMove ? needs(8, 'Energy') : undefined,
   });
 
   // 2.0: one turn of nursing is its own tap; the turns left to weaning are an option of their own
@@ -1531,7 +1547,7 @@ export function getActions(run: RunState): Action[] {
       let why: string | undefined;
       let hint = `Mating needs: well fed, rested and under cover. Then nurse ${NEST_TURNS} turns at the nest. Raise two litters to win.`;
       if (stage === 'juvenile') {
-        why = 'Not grown yet';
+        why = matureIn(run);
         hint = `A mouse can nest once it is grown, from turn ${SPECIES.mouse.adultAt + upkeepOf(run.species, run.stats).growUp + 1}.`;
       } else if (loc.cover < NEST_COVER) {
         const near = coverNear(run);
@@ -1539,11 +1555,11 @@ export function getActions(run: RunState): Action[] {
         why = near.length ? `Needs cover · ${near[0]} is next door` : 'Needs cover · travel to find some';
         hint = near.length ? `Cover needed. Nearest cover in ${near.join(' or ')}.` : 'Cover needed. Try Clover Field or Birch Edge.';
       } else if (run.satiety < 35) {
-        why = 'Too hungry to nest';
-        hint = 'A mouse needs Food at 35 or more to raise a litter. Eat first.';
+        why = needs(35, 'Food');
+        hint = 'A mouse needs 35 Food to raise a litter. Eat first.';
       } else if (run.energy < 15) {
-        why = 'Too tired to nest';
-        hint = `A mouse needs Energy at 15 or more to build a nest, which costs ${NEST_ENERGY} Energy. Rest first.`;
+        why = needs(15, 'Energy');
+        hint = `A mouse needs 15 Energy to build a nest, which costs ${NEST_ENERGY} Energy. Rest first.`;
       }
       acts.push({ id: 'breed', label: run.mateCall ? 'Join the calling mate and nest' : 'Find a mate and nest', hint, disabled: why });
     }
@@ -1563,9 +1579,9 @@ export function getActions(run: RunState): Action[] {
     if (run.nest) nurseBtn('leverets');
     else {
       let why: string | undefined;
-      if (stage === 'juvenile') why = 'Not grown yet';
-      else if (run.satiety < 50) why = 'Too hungry';
-      else if (run.energy < 15) why = 'Too tired';
+      if (stage === 'juvenile') why = matureIn(run);
+      else if (run.satiety < 50) why = needs(50, 'Food');
+      else if (run.energy < 15) why = needs(15, 'Energy');
       acts.push({
         id: 'breed', label: run.mateCall ? 'Join the boxing jack and mate' : 'Find a mate',
         hint: `Mating needs: well fed and rested. Leverets are born anywhere and hide while you roam. Come back to feed them ${hareNurseTurns(run)} times.`,
@@ -1580,18 +1596,18 @@ export function getActions(run: RunState): Action[] {
         id: 'nurse', label: `Feed the chicks (${n.turnsLeft} turn${n.turnsLeft === 1 ? '' : 's'} to fledge)`,
         hint: `${n.pups} chick${n.pups === 1 ? '' : 's'}. You share your catch: Food -${HAWK_FEED_FOOD}, Energy -${NURSE_ENERGY}.`,
         disabled: n.loc !== run.loc ? `Not at the nest · it is at ${LOCATIONS[n.loc].name}`
-          : run.satiety < HAWK_FEED_FOOD + 4 ? 'Too hungry to share · hunt first' : undefined,
+          : run.satiety < HAWK_FEED_FOOD + 4 ? `${needs(HAWK_FEED_FOOD + 4, 'Food')} to share · hunt first` : undefined,
       });
       nurseAll('Feed the chicks until they fledge', 'Feed until fledged',
-        n.loc !== run.loc ? 'Not at the nest' : run.satiety < HAWK_FEED_FOOD + 4 ? 'Too hungry to share · hunt first' : undefined);
+        n.loc !== run.loc ? 'Not at the nest' : run.satiety < HAWK_FEED_FOOD + 4 ? `${needs(HAWK_FEED_FOOD + 4, 'Food')} to share · hunt first` : undefined);
     } else {
       let why: string | undefined;
       const highNear = reachFrom(run.species, run.loc).filter(highPlace).map((id) => LOCATIONS[id].name);
-      if (stage === 'juvenile') why = 'Not grown yet';
+      if (stage === 'juvenile') why = matureIn(run);
       else if (!HAWK_NEST_SEASONS.includes(season)) why = 'Only in spring or summer';
       else if (!highPlace(run.loc)) why = highNear.length ? `Needs a tall tree or crag · ${highNear[0]}` : 'Needs a tall tree or crag';
-      else if (run.satiety < HAWK_NEST_FOOD) why = 'Too hungry';
-      else if (run.energy < HAWK_NEST_ENERGY) why = 'Too tired';
+      else if (run.satiety < HAWK_NEST_FOOD) why = needs(HAWK_NEST_FOOD, 'Food');
+      else if (run.energy < HAWK_NEST_ENERGY) why = needs(HAWK_NEST_ENERGY, 'Energy');
       acts.push({
         id: 'breed', label: run.mateCall ? 'Join the dancing hawk and nest' : 'Find a mate and build a nest',
         hint: `In summers or springs, hawks build their nests high. Forests or highlands are ideal choices. Nesting hawks need to be well fed and rested for nursing ${HAWK_NURSE_TURNS} turns.`,
@@ -1605,8 +1621,8 @@ export function getActions(run: RunState): Action[] {
       let why: string | undefined;
       if (terr.includes(run.loc)) why = 'Already yours';
       else if (terr.length >= TERRITORY_NEED) why = 'You already have a territory';
-      else if (stage === 'juvenile') why = 'Not grown yet';
-      else if (run.energy < 10) why = 'Too tired';
+      else if (stage === 'juvenile') why = matureIn(run);
+      else if (run.energy < 10) why = needs(10, 'Energy');
       acts.push({
         id: 'mark', label: 'Mark this place as your territory',
         hint: 'Claim this place as yours. Rival tigers may come to test you.', disabled: why,
@@ -1614,12 +1630,12 @@ export function getActions(run: RunState): Action[] {
     }
     if (run.litters < MATE_NEED) {
       let why: string | undefined;
-      if (stage === 'juvenile') why = 'Not grown yet';
+      if (stage === 'juvenile') why = matureIn(run);
       else if (terr.length < TERRITORY_NEED) why = 'Mark a territory first';
       else if (!terr.includes(run.loc)) why = 'Go to your territory';
       else if (run.cooldown > 0) why = `No mate near yet (${run.cooldown})`;
-      else if (run.satiety < 50) why = 'Too hungry';
-      else if (run.energy < 20) why = 'Too tired';
+      else if (run.satiety < 50) why = needs(50, 'Food');
+      else if (run.energy < 20) why = needs(20, 'Energy');
       acts.push({
         id: 'mate', label: `Find a mate (${run.litters}/${MATE_NEED})`,
         hint: 'Mating needs: well fed and rested. Mates often refuse calls. Mating and being refused both cost Energy.',
@@ -1630,10 +1646,10 @@ export function getActions(run: RunState): Action[] {
   if (run.species === 'moose') {
     let why: string | undefined;
     if (season !== 2) why = 'Only in autumn';
-    else if (stage === 'juvenile') why = 'Not grown yet';
-    else if (run.cooldown > 0) why = `Recovering (${run.cooldown})`;
-    else if (run.energy < 20) why = 'Too tired';
-    else if (run.satiety < 40) why = 'Too hungry';
+    else if (stage === 'juvenile') why = matureIn(run);
+    else if (run.cooldown > 0) why = recoverIn(run.cooldown);
+    else if (run.energy < 20) why = needs(20, 'Energy');
+    else if (run.satiety < 40) why = needs(40, 'Food');
     const rival = RUT_STR[Math.min(run.standing, RUT_STR.length - 1)];
     acts.push({
       id: 'rut', label: `Clash with a rival (Strength ${rival})`,
@@ -1645,10 +1661,10 @@ export function getActions(run: RunState): Action[] {
     const river = loc.biome === 'river';
     if (!run.mated) {
       let why: string | undefined;
-      if (stage === 'juvenile') why = 'Wings not ready';
+      if (stage === 'juvenile') why = matureIn(run);
       else if (run.age < duskOf(run)) why = 'The swarm rises at dusk';
       else if (!river) why = 'The swarm is over the river';
-      else if (run.energy < 8) why = 'Too tired';
+      else if (run.energy < 8) why = needs(8, 'Energy');
       acts.push({
         id: 'swarm', label: 'Dance in the swarm', hint: 'Find a mate in the dusk swarm over the river.', disabled: why,
       });
@@ -1661,9 +1677,9 @@ export function getActions(run: RunState): Action[] {
     const sleep = turnsToSpring(run);
     let why: string | undefined;
     if (season < 2) why = 'Only in autumn or winter';
-    else if (stage === 'juvenile') why = 'Not grown yet';
+    else if (stage === 'juvenile') why = matureIn(run);
     else if (loc.cover < SLEEP_COVER) why = 'Needs thick cover';
-    else if (fat < FAT_TO_SLEEP) why = `Too thin (Fat ${fat}/${FAT_TO_SLEEP})`;
+    else if (fat < FAT_TO_SLEEP) why = needs(FAT_TO_SLEEP, 'Fat');
     acts.push({
       id: 'hibernate', label: 'Curl up and hibernate',
       hint: `Hibernating burns ${fatPerSleep(run)} Fat each turn.`,
@@ -1675,9 +1691,9 @@ export function getActions(run: RunState): Action[] {
     const need = vieNeed(target);
     let why: string | undefined;
     if (run.rank <= 1) why = 'You lead the herd';
-    else if (stage === 'juvenile') why = 'Not grown yet';
-    else if (run.cooldown > 0) why = `Recovering (${run.cooldown})`;
-    else if (run.energy < 15) why = 'Too tired';
+    else if (stage === 'juvenile') why = matureIn(run);
+    else if (run.cooldown > 0) why = recoverIn(run.cooldown);
+    else if (run.energy < 15) why = needs(15, 'Energy');
     else if (run.standing < need) why = "Gain the herd's trust";
     acts.push({
       id: 'vie', label: run.rank <= 1 ? 'Lead doe of the herd' : `Challenge for rank ${target}`,
@@ -1689,10 +1705,10 @@ export function getActions(run: RunState): Action[] {
     const target = run.rank > 1 ? run.rank - 1 : 0;
     let why: string | undefined;
     if (run.rank <= 1) why = 'You are the alpha';
-    else if (stage === 'juvenile') why = 'Not grown yet';
-    else if (run.cooldown > 0) why = `Recovering (${run.cooldown})`;
-    else if (run.energy < 20) why = 'Too tired';
-    else if (run.satiety < 30) why = 'Too hungry';
+    else if (stage === 'juvenile') why = matureIn(run);
+    else if (run.cooldown > 0) why = recoverIn(run.cooldown);
+    else if (run.energy < 20) why = needs(20, 'Energy');
+    else if (run.satiety < 30) why = needs(30, 'Food');
     acts.push({
       id: 'challenge', label: target ? `Challenge rank ${target} (Strength ${NPC_STR[target] ?? 7})` : 'Challenge', hint: 'Goal: rise to alpha', disabled: why,
     });
@@ -1795,7 +1811,9 @@ export interface WhileResult {
 }
 
 /** The condition locks on a menu, so a repeat can tell when getting hurt, growing up or growing old changed it. */
-const lockSig = (foods: FoodOption[]) => foods.filter((o) => o.disabled === 'Too hurt' || o.disabled === 'Too young').map((o) => `${o.id}:${o.disabled}`).sort().join('|');
+// a locked big prey: young or hurt. The young reason counts down each turn, so it is named by kind, not by its words.
+const lockKind = (why?: string) => (!why ? '' : why.startsWith('You need to mature') ? 'young' : / Health$/.test(why) ? 'hurt' : '');
+const lockSig = (foods: FoodOption[]) => foods.filter((o) => lockKind(o.disabled)).map((o) => `${o.id}:${lockKind(o.disabled)}`).sort().join('|');
 
 /** Why a food left the list, in one line, from what changed. */
 function goneWhy(prev: RunState, run: RunState, food: string): string {

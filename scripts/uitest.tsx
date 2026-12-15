@@ -260,7 +260,7 @@ for (const species of ['Field Mouse', 'Deer']) {
     await clickText('Done');
   } else {
     // 1.12: the species screen is grouped, and every locked species says what opens it
-    for (const w of ['Wild animals', 'Predators', 'Hidden species', 'Win as a mouse.', 'Deer mastery needed - current', 'Win as a wolf.', 'Live an unusual life'])
+    for (const w of ['Wild animals', 'Predators', 'Hidden species', 'Win as a mouse.', 'Needs deer mastery level 2.', 'Win as a wolf.', 'Live an unusual life'])
       if (!has(w)) throw new Error('species screen missing: ' + w);
     await clickText(species);
     await exerciseMutations();
