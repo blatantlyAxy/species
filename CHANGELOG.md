@@ -1,9 +1,5 @@
 # Changelog
 
-## 2.3.5 (on the test copy)
-
-- **A save code hint on itch.io.** On itch.io the game runs inside the itch page, and a browser can clear its progress there by itself (it happened to an iPhone player after 2.3.4, while the website kept everything). Once you are past level 1, the game on itch now says once that a save code keeps a backup, and Settings says the same next to the save code. Nothing changes on the website or in the apps.
-
 ## 2.3.4 (on the test copy)
 
 - **A hunt plays once and stops on time.** After a hunt, the animation could keep playing after its turn and over later turns, because it started again whenever the scene changed size and on every turn of a shortcut. Now it plays once for its own turn. During a shortcut, meals show only their end, and a hunt already playing stops at once. This is the same for every hunter.
