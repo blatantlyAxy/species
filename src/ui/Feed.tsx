@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EVENTS, needsPlayer } from '../engine';
+import { EVENTS, TRAITS, needsPlayer } from '../engine';
 import type { ActiveEvent, RunState } from '../engine';
 import { cardLine } from './PlayParts';
 
@@ -14,13 +14,13 @@ export interface FeedEntry {
   step: number;
   /** The turn number shown before the line. */
   turn: number;
-  kind: 'act' | 'event' | 'note';
+  kind: 'act' | 'event' | 'note' | 'sig';
   text: string;
   /** The whole text, when the line is short for it. A tap shows it. */
   full?: string;
   /** Meter changes, already worded: "Food +11 · Energy -9". */
   deltas?: string;
-  tone?: 'good' | 'bad' | 'warn' | 'plain';
+  tone?: 'good' | 'bad' | 'warn' | 'plain' | 'gold';
   /** An event met for the first time: shown whole, with a NEW mark. */
   isNew?: boolean;
 }
@@ -61,8 +61,14 @@ export function feedFor(after: RunState, seen: (id: string) => boolean): FeedEnt
   const step = after.turnsTaken;
   const out: FeedEntry[] = [];
   const k = (i: number) => `${step}.${i}`;
+  // 2.3.1: a signature that worked gets its own gold line, so its log line is not also the action's or a note
+  const sigNames = (rep.sigs ?? []).map((g) => `${TRAITS[g.id].name}: `);
+  const isSig = (l: string) => sigNames.some((n) => l.startsWith(n));
+  const sigLines = (): FeedEntry[] => (rep.sigs ?? []).map((g, i) => ({
+    key: k(50 + i), step, turn: rep.turn, kind: 'sig', tone: 'gold', text: `${TRAITS[g.id].name}: ${g.lines.join(' ')}`,
+  }));
   if (rep.turn > 0) {
-    const first = rep.resolve[0];
+    const first = rep.resolve.find((l) => !isSig(l)) ?? rep.resolve[0];
     let words = first !== undefined ? cardLine(first) : '';
     // 2.2.4: never name the action twice ("Gnaw roots and bark: Gnaw roots and bark: ...")
     const named = `${rep.action}: `.toLowerCase();
@@ -75,11 +81,12 @@ export function feedFor(after: RunState, seen: (id: string) => boolean): FeedEnt
       deltas: deltaText(rep.before, rep.afterAction) || undefined,
       tone,
     });
+    out.push(...sigLines());
   }
   if (after.ended) return out;
   const nextTurn = rep.turn + 1;
   rep.arrival.forEach((line, i) => {
-    if (ROUTINE_NOTE.test(line)) return;
+    if (ROUTINE_NOTE.test(line) || isSig(line)) return;
     const bad = /-\d+ Health|Health -\d+|You die|[Oo]ut of Energy|nearly gone/.test(line);
     const warn = !bad && /low|Rest soon|Rest now|starving|hungry/i.test(line);
     const firstSentence = /^.+?[.!?](?= |$)/.exec(line)?.[0] ?? line;

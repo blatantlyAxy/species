@@ -63,6 +63,8 @@ export function turnSounds(before: RunState, after: RunState): TurnSounds {
   const actSfx = rep.hunt ? 'hunt' : meal ? MEAL_SFX[meal.sprite] : rep.actionId ? ACTION_SFX[rep.actionId] : undefined;
   if (actSfx) now.push(actSfx);
   if (meal?.hunt && meal.ate) now.push(MEAL_SFX[meal.sprite]);
+  // 2.3.1: your signature mutation worked (his test note: Burrow Dash fired and nothing said so)
+  if (rep.sigs?.length) now.push('sig');
 
   // how it went
   if (after.ended) {

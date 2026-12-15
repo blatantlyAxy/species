@@ -32,7 +32,7 @@ import {
   EAT_LABEL, gpCapOf, wakeEarly,
 } from '../engine';
 import type {
-  Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
+  Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
   TutorialState, WhileResult,
 } from '../engine';
 
@@ -1276,6 +1276,29 @@ function GoalMoment(p: { rep: TurnReport }) {
 }
 
 /**
+ * 2.3.1 (his test note: "I chose the signature ability of the mouse, but it never showed up on the screen after being
+ * triggered"): a signature mutation that worked, by name, with what it did. It wears the signature card's look (gold
+ * edge, the species' own sprite), so it reads as that card coming true. On the result card when there is one,
+ * otherwise as a short note at the top of the scene.
+ */
+function SigFired(p: { sigs: NonNullable<TurnReport['sigs']>; species: SpeciesId; toast?: boolean }) {
+  return (
+    <div className={`sigfired ${p.toast ? 'sigtoast' : ''}`} data-panel="signature-fired" role={p.toast ? 'status' : undefined}
+      aria-live={p.toast ? 'polite' : undefined}>
+      {p.sigs.map((g) => (
+        <div key={g.id} className="sigrow" data-signature={g.id}>
+          <SpeciesSprite id={p.species} px={2} />
+          <span className="sigwords"><b>{TRAITS[g.id].name}</b> {g.lines.join(' ')}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 2.3.1: how long the signature note stays on the scene after a routine turn. */
+const SIG_TOAST_MS = 3200;
+
+/**
  * The result of the action you just took, laid over the scene as a short card: what happened in one line and
  * what it did to your meters. The whole report is in the Log. From 1.15 only a moment that needs you gets one.
  */
@@ -1297,6 +1320,7 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
     <div className={`flashcard ${tone} ${p.leaving ? 'leaving' : ''}`} role="status" aria-live="polite" onClick={p.onDismiss} data-panel="result">
       <div className="flashtitle">{title}</div>
       <div className="resultline">{resultLine(rep, p.run.ended, tone)}</div>
+      {rep.sigs && <SigFired sigs={rep.sigs} species={p.run.species} />}
       {rep.young && <YoungMoment young={rep.young} />}
       <GoalMoment rep={rep} />
       <Chips a={rep.before} b={rep.afterArrival} hpCause={hpCause} />
@@ -1388,6 +1412,14 @@ function ffEaten(ff: FastForward): string | undefined {
   return `You ate Food +${Math.round(eaten)}. Hunger takes Food -${hungerOf(ff.from)} a turn.`;
 }
 
+/** 2.3.1: the signatures that worked while the shortcut played, each once, with how many turns it worked on. */
+function ffSigs(ff: FastForward): TurnReport['sigs'] {
+  const n = new Map<SignatureId, number>();
+  for (const s of ff.res.steps) for (const g of s.report?.sigs ?? []) n.set(g.id, (n.get(g.id) ?? 0) + 1);
+  if (!n.size) return undefined;
+  return [...n].map(([id, k]) => ({ id, lines: [k === 1 ? 'It worked once.' : `It worked on ${k} turns.`] }));
+}
+
 /** A goal moment among the turns the shortcut played (the last one), so the summary card pops it up too (2.1.0). */
 function ffGoal(ff: FastForward): TurnReport | undefined {
   for (let i = ff.res.steps.length - 1; i >= 0; i--) {
@@ -1425,6 +1457,7 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
       {cut && why && <div className={`ffwhy ${tone}`}>{why.replace(/^Stopped( early)?: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
       {ffEaten(ff) && <div className="ffwhy dim">{ffEaten(ff)}</div>}
+      {ffSigs(ff) && <SigFired sigs={ffSigs(ff)!} species={ff.from.species} />}
       {!cut && <div className="ffwhy">{why}</div>}
       {goal && <GoalMoment rep={goal} />}
       <div className="cardfoot">
@@ -1498,6 +1531,8 @@ function Play(p: {
   // result card is up, so the card lands before the new turn does.
   const [held, setHeld] = useState<RunState | null>(null);
   const [leaving, setLeaving] = useState(false);
+  // 2.3.1: the turn whose signature note is on the scene (a routine turn, with no result card to carry it)
+  const [sigToast, setSigToast] = useState<number | null>(null);
   // One screen, no scrolling: the details live in sheets that open over the Play screen.
   const [sheet, setSheet] = useState<SheetId | null>(null);
   // the action whose ⓘ is pressed; a new turn starts with none
@@ -1545,6 +1580,7 @@ function Play(p: {
     const card = !!after.report && isNotable(after.report, after.ended);
     setHeld(card ? run : null);
     if (!card) setAcked(after.turnsTaken);
+    setSigToast(!card && after.report?.sigs ? after.turnsTaken : null);
     logTurn(p.account, run, after, id, target, card ? 'Shown: card' : 'Shown: log line');
     trackTurn(run, after, id, target, card);
     setFeed((f) => pushFeed(f, feedFor(after, (e) => !!eventsSeen[e])));
@@ -1715,6 +1751,13 @@ function Play(p: {
   }, [cardPending, leaving, run.turnsTaken, activeTip, onTipSeen]);
 
   useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
+
+  // 2.3.1: the signature note on the scene goes by itself
+  useEffect(() => {
+    if (sigToast === null) return;
+    const t = setTimeout(() => setSigToast(null), SIG_TOAST_MS);
+    return () => clearTimeout(t);
+  }, [sigToast]);
 
   useEffect(() => {
     if (cardPending || ff || !nextSounds.current.length) return;
@@ -1939,8 +1982,10 @@ function Play(p: {
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
           ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
-            : cardPending && (
+            : cardPending ? (
               <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
+            ) : sigToast === run.turnsTaken && rep?.sigs && (
+              <SigFired key={sigToast} sigs={rep.sigs} species={run.species} toast />
             )} />
         <TurnFeed entries={feed.filter((e) => e.step <= shown.turnsTaken)} />
         {activeTip && (

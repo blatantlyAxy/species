@@ -12,6 +12,8 @@ import { goalDetail } from '../src/engine/goal';
 import { FOODS } from '../src/engine/food';
 import { gpCapOf } from '../src/engine';
 import { feedFor } from '../src/ui/Feed';
+import { pickForTrace } from './policy';
+import { turnSounds } from '../src/ui/sound/turnSounds';
 
 const fail = (m: string): never => { throw new Error(m); };
 const eq = (a: unknown, b: unknown, m: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`${m}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
@@ -439,6 +441,44 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     if (x - MARK_R < w.x || x + MARK_R >= w.x + w.w || y - MARK_R - 16 < w.y || y + MARK_R >= w.y + w.h) fail(`corner map at ${n.id} should hold you and your animal`);
   }
   console.log('2.3.0 tile map ok');
+}
+
+// --- 2.3.1 (his test note: "I chose the signature ability of the mouse, but it never showed up on the screen after
+// being triggered"): every signature that works is on the turn report by name, for the screen, not only in the log ---
+{
+  const fired = new Set<string>();
+  for (const sp of SPECIES_ORDER) {
+    const sg = SIGNATURE_OF[sp];
+    const name = TRAITS[sg].name;
+    for (let seed = 1; seed <= 40; seed++) {
+      const acc = createAccount();
+      acc.unlocked[sp] = true; acc.livesAs[sp] = 1; acc.traitUses[sg] = 99;
+      let run = startRun(acc, sp, {}, [sg], rollBirth(sp, seed), seed * 7 + 1).run;
+      for (let g = 0; g < 200 && !run.ended; g++) {
+        const a = pickForTrace(run);
+        const next = act(run, a.id, a.target);
+        const before = run;
+        run = next.turnsTaken === run.turnsTaken && !next.ended ? act(run, 'rest') : next;
+        const rep = run.report!;
+        if ((run as RunState).sigHits) fail('the signature scratch list is never kept on the run');
+        const logged = [...rep.resolve, ...rep.arrival].filter((l) => l.startsWith(`${name}: `));
+        const onReport = (rep.sigs ?? []).find((x) => x.id === sg);
+        if (logged.length && !onReport) fail(`${name} worked (${logged[0]}) but the turn report does not carry it`);
+        if (!logged.length && onReport) fail(`${name} is on the report but not in the log`);
+        if (!onReport) continue;
+        fired.add(sg);
+        if (onReport.lines.some((l) => !/^[A-Z+]/.test(l))) fail(`${name}'s lines start with a capital: ${onReport.lines.join(' | ')}`);
+        const feed = feedFor(run, () => true);
+        const line = feed.find((e) => e.kind === 'sig');
+        if (!line || !line.text.startsWith(`${name}: `)) fail(`${name} gets its own line in the feed`);
+        if (feed.some((e) => e.kind !== 'sig' && e.kind !== 'act' && e.text.startsWith(`${name}: `))) fail(`${name}'s line shows twice in the feed`);
+        if (rep.turn > 0 && !turnSounds(before, run).now.includes('sig')) fail(`${name} working plays its sound`);
+      }
+    }
+  }
+  const missing = SPECIES_ORDER.map((sp) => SIGNATURE_OF[sp]).filter((s) => !fired.has(s));
+  if (missing.length) fail(`every signature should show on screen when it works; never saw: ${missing.join(', ')}`);
+  console.log('2.3.1 signatures on screen ok: all nine reach the turn report, the feed and a sound');
 }
 
 // --- v1.7.0: pixel font ---

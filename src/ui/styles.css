@@ -999,3 +999,20 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .playshell .actions.grid2 .btn .hint.full, .actions .btn .hint.full { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled .hint.whyfirst,
 .playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled .hint.full { display: block; -webkit-line-clamp: unset; overflow: visible; }
+
+/* ---- 2.3.1: a signature mutation that worked (his test note: Burrow Dash fired and nothing on screen said so).
+   It wears the signature card's look: a gold edge and the species' own sprite, so it reads as that card coming true. ---- */
+.sigfired { display: grid; gap: 3px; padding: 5px 8px 5px 7px; border-left: 4px solid var(--accent); border-radius: 4px;
+  background: #2c2a14; font-size: 12.5px; line-height: 1.35; }
+.sigrow { display: flex; align-items: center; gap: 7px; }
+.sigrow .speciessprite { flex: none; }
+.sigwords b { color: var(--accent); margin-right: 3px; }
+/* on the scene after a routine turn: top right, clear of the corner map, and gone after a few seconds */
+.scenestage > .sigtoast { position: absolute; top: 6px; right: 6px; z-index: 3; max-width: min(64%, 300px);
+  border: 2px solid #0c0e15; border-left: 4px solid var(--accent); box-shadow: 2px 2px 0 #0c0e15;
+  animation: sigin 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both, sigout 0.4s ease-in 2.8s forwards; pointer-events: none; }
+@keyframes sigin { 0% { opacity: 0; transform: translateY(-10px) scale(0.96); } 100% { opacity: 1; transform: none; } }
+@keyframes sigout { 0% { opacity: 1; } 100% { opacity: 0; } }
+.feedline.sig { -webkit-line-clamp: 2; }
+.feedline.tone-gold .feedtext { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .scenestage > .sigtoast { animation: none; } }
