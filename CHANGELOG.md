@@ -24,14 +24,28 @@
 - **A food you can't take says why, in full.** The reason now comes first on the button and is never cut off on a phone. The hawk's hare stoop says "Needs open ground" and names open ground next door, such as Windy Ridge.
 - **Full means full.** When you are full, the food menu says food past 100 is wasted.
 - **One line for a small find.** The log no longer prints it twice.
+- **Rest cards say their turns once.** "1 turn · One turn." is now "1 turn · Energy +30, Health +1 (+2 fed, in cover)." A locked rest says why first, and rest and food cards are never cut off on a phone. The one-tap "eat again" card and "until weaned" cards no longer repeat their own name.
 
 ## 2.2.0 (not released yet)
 
+- **Gene Points stop at a cap.** Each species holds at most half of what raising every stat to its cap would cost: 6 Gene Points, 5 for the mayfly. Points earned past that are lost, and the life summary says so. No number of saved-up lives can buy a life with every stat maxed any more. A save holding more is brought down to the cap. The species screen shows "4/6 Gene Points".
+- The log names a meal once: "Gnaw roots and bark: You eat well." instead of "Gnaw roots and bark: Gnaw roots and bark: you eat well."
+- Every locked option now says only what it needs, never where you are now: "Needs 15 Energy", "Needs 40 Food", "Needs 8 Fat", "You need to mature, 3 turns away", "You need to recover, 2 turns away". The Goal sheet says how much more is needed ("Need 5 more Energy. Rest first.").
+- Species locks: the text says only what opens the species (the meter shows how far along). Locked perks say "Needs level N".
 - **Signature mutations.** Every species now has one mutation of its own beside Zigzag, Keen Nose and Thick Coat. It opens on your second life as that species, whether the first was a win or a death, and uses the same slots. Field Mouse: Burrow Dash. Deer: Sentinel. Hare: Scattered Young. Moose: Broad Antlers. Wolf: Rally Howl. Tiger: Ghost Stripes. Hawk: Razor Talons, which makes clashes with rival hawks easier to win. The hidden species have theirs too.
 - **Lives you already played count.** Any species you have played before opens its signature straight away.
 - **Where you see it.** The Mutations tab lists the signature first, locked with what it does until your second life. The first life as a species ends with a card naming it, and the species screen shows it once open. A short line in the log says when it works.
 - **Tier II for each signature** comes after its own count, from 4 to 15, since some moments (a mayfly's dance, a moose's rut) are rare. The shared three still need 10.
 - Saves move to version 8 and keep everything. Anonymous counts add two events, signature unlocked and signature picked.
+- **A food you can't take says why, in full.** The reason now comes first on the button and is never cut off on a phone. The hawk's hare stoop says "Needs open ground" and names open ground next door, such as Windy Ridge.
+- **Full means full.** When you are full, the food menu says food past 100 is wasted.
+- **One line for a small find.** The log no longer prints it twice.
+- **Rest cards say their turns once.** "1 turn · One turn." is now "1 turn · Energy +30, Health +1 (+2 fed, in cover)." A locked rest says why first, and rest and food cards are never cut off on a phone. The one-tap "eat again" card and "until weaned" cards no longer repeat their own name.
+- **Food cards are honest about each turn.** A food that one tap keeps eating reads "Food +10, Energy -2 each turn", and the food menu says what each turn's hunger takes ("Hunger takes Food -8 a turn"). A cut-short meal's card says what you ate in all ("You ate Food +10"), so Food +10 that shows as +2 is no longer a mystery. Costs carry their minus sign everywhere.
+- **The quick bite is the least, and bigger meals cost more.** The quick bite and scraps give Food 6 for Energy 1 (were 9 for 2); Eat anything gives 6 (was 8). Richer meals cost more Energy: seed heads, clover (deer and hare), hazelnuts 6 (were 4 to 5); open grazing and willow browsing 5 (were 4). Poorer ones cost less: twigs (deer and hare) 2 (were 3), meadow grazing for a moose and scrub for a dormouse 3 (were 4).
+- **Rest cards, reworded.** "3 turns. Only a threat stops it." and "5 turns. Needs more cover. Energy +40, Health +2 every turn. Slows food consumption."
+- **Signatures say when they work.** Every signature now names itself in the log when it does something, such as "Burrow Dash: you drop into a burrow. No hunter finds you next turn." or "Scattered Young: a hunter passes close, but your leverets are hidden apart."
+- **Your young get hungry.** With young to feed, now and then they call for you (about 1 turn in 20, never on a turn you fed them). It stops a meal you keep eating, so you can go and feed them.
 - Dev and test copies only: "open all species" no longer opens the signatures too. The main menu has its own switch to open all signatures or lock them all again, so the locked card and the unlock can be tried on a save that has played everything.
 
 ## 2.1.0 (14 Dec 2026)
