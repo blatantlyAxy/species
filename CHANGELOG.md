@@ -2,7 +2,14 @@
 
 ## 2.4.0 (on the 2.4.0 preview copy)
 
-- Work in progress: animation and sound. Built on its own branch so 2.3.x fixes can still ship.
+- **Hunters hunt you on screen.** A hawk's shadow crosses the ground first, then it circles above you while you choose. When the turn plays it folds and dives with a falling whistle: you dart into the grass and it pulls up empty, or it strikes (a white flash and a small red mark), or it carries you off. Wolves creep in low from the right one at a time and crouch while you choose; then one lunges. A deer or moose herd can lose one of its own: it is dragged off, with a short distress cry, and the herd scatters a step and comes back. The fox shows its tail in the grass before it slinks out, rival animals face off, swallows skim through, a trout leaps with a splash and crows wheel around a hawk. Hide sinks you into a tuft of grass and Bolt dashes you off and back. Tap the scene to skip to the end. Nothing about the odds or the results changes: the picture plays what the turn already rolled.
+- **Your own hunts look like your animal.** A wolf's pack fans out beside it, a tiger crouches low in the grass and makes one long leap, and a hawk's stoop on a hare drops from high in the sky, kicks up dust and shakes the scene.
+- **Summer thunderstorms.** A summer Rain Storm darkens the sky to slate, clouds roll in, rain falls and splashes, and lightning strikes every few seconds with thunder after it: a sharp crack when it is close, a low rumble when it is far. Spring and autumn storms are rain only. The birds stop and the rain hisses instead. When it clears, the rain thins out.
+- **The weather shows.** Mist drifts across the lower half and muffles the place's sound, a Cold Snap frosts the scene's edges and shows your breath, Warm Light tints the scene with a heat shimmer and insects humming, Rising Air lifts pale columns for a hawk, and the day's rain or snow falls lightly.
+- **About 85 new sounds.** Footsteps on each kind of ground, travel sounds for a herd, a pack, a hare and wings, each kind of hunt, digging, wading and pawing through snow before the crunch, the cries of young (fawn, pup, cub, chick) and a short distress cry when one is lost, the moose's antlers, the hare's boxing, a wolf's howl and more. Group sounds are made by as many animals as the group has.
+- **A speaker button on the play screen** mutes all sound at once, and turns it back on.
+- **Vibration.** Your phone buzzes when a hunter's attack hits you (Android and the phone apps; iPhone browsers can't vibrate). Switch it off in Settings.
+- **Reduce motion.** A new switch in Settings shows hunts, weather and flashes only as they end, with nothing moving. It also turns on by itself when your device is set to reduce motion.
 
 ## 2.3.4 (on the test copy)
 

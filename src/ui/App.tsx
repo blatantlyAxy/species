@@ -18,6 +18,7 @@ import { mealOf, turnSounds } from './sound/turnSounds';
 import type { MealShow } from './pixel/meal';
 import { mealMs } from './pixel/meal';
 import type { PieceSpec } from './pixel/piece';
+import { weatherLook, weatherMood } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
 import { PRIVACY_URL, hitBuzz, setVibration } from './native';
 import { reducedMotion, setReduceMotion } from './motion';
@@ -32,7 +33,7 @@ import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, gpCapOf, wakeEarly,
+  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -94,7 +95,7 @@ export function App() {
   useEffect(() => setReduceMotion(account.settings.reduceMotion), [account.settings.reduceMotion]);
   // What plays in the background: the sound of the place during a life, quiet for endings and finds, menu music elsewhere.
   const backdrop: Backdrop = screen === 'play' && run
-    ? (run.ended ? { kind: 'none' } : { kind: 'place', biome: LOCATIONS[run.loc].biome, winter: getView(run).seasonName === 'Winter' })
+    ? (run.ended ? { kind: 'none' } : placeBackdrop(run))
     : screen === 'hidden' || screen === 'unlock' ? { kind: 'none' } : { kind: 'menu' };
   const backdropKey = JSON.stringify(backdrop);
   useEffect(() => setBackdrop(JSON.parse(backdropKey) as Backdrop), [backdropKey]);
@@ -1080,6 +1081,24 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
   );
 }
 
+/** The place's background sound, with the weather in it (2.4.0: rain hiss in a storm, muffled mist, no birds in still air). */
+function placeBackdrop(run: RunState): Backdrop {
+  const v = getView(run);
+  const season = v.map.season ?? SEASON_INDEX[v.seasonName] ?? 0;
+  const weather = weatherMood(weatherLook(run.event?.id, weatherOf(run), season), run.event?.id);
+  return { kind: 'place', biome: LOCATIONS[run.loc].biome, winter: v.seasonName === 'Winter', ...(weather ? { weather } : {}) };
+}
+
+/** 2.4.0: how your own hunt looks: a wolf's pack fans out, a tiger crouches then leaps, a hawk stoops from high up. */
+function huntStyle(run: RunState): MealShow['style'] {
+  const hunt = run.report?.target ? foodDef(run.report.target)?.hunt : undefined;
+  if (!hunt) return undefined;
+  if (run.species === 'wolf' && (hunt === 'pack' || hunt === 'calf' || hunt === 'test')) return 'pack';
+  if (run.species === 'tiger') return 'leap';
+  if (hunt === 'stoop') return 'stoop';
+  return undefined;
+}
+
 /**
  * 2.4.0: the set piece for the latest turn. While its card is up the scene still shows the turn before, so the
  * attack's result plays there (the hawk dives, the pack takes a calf). Once the card goes, only a hunter that has just
@@ -1136,7 +1155,7 @@ function EnvironmentPanel(p: {
   const ate = mealOf(run);
   const meal: MealShow | undefined = ate && rep ? {
     key: `${run.turnsTaken}:${rep.target}`, sprite: ate.sprite as FoodSpriteId,
-    kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite),
+    kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite), style: huntStyle(run),
   } : undefined;
   const piece = p.latest && !p.still ? scenePiece(p.latest, !!p.holding) : undefined;
   // a meal eaten this turn plays first, then the hunter arrives
@@ -1154,7 +1173,7 @@ function EnvironmentPanel(p: {
             }}
             playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
             foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
-            piece={piece} pieceDelay={pieceDelay} pred={foe} />
+            piece={piece} pieceDelay={pieceDelay} pred={foe} weather={weatherLook(run.event?.id, weatherOf(run), season)} />
         ) : (
           <div className="sprites" data-scene="classic">
             <span className="sprite">{def.emoji}</span>
