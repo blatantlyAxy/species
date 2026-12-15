@@ -27,6 +27,15 @@ function cleanUrl(u: unknown): unknown {
   try { const x = new URL(u); return `${x.origin}${x.pathname}`; } catch { return u; }
 }
 
+/** Cut every address in an event down to site and path, and drop full referrer addresses. */
+function scrub(bag: Record<string, unknown>): void {
+  for (const k of Object.keys(bag)) {
+    const low = k.toLowerCase();
+    if (low.includes('referrer')) delete bag[k];
+    else if (low.endsWith('url')) bag[k] = cleanUrl(bag[k]);
+  }
+}
+
 /** Start PostHog once, the first time an event is sent. Returns false if it could not start. */
 function start(distinctId: string): boolean {
   if (ready) return true;
@@ -47,16 +56,11 @@ function start(distinctId: string): boolean {
       capture_dead_clicks: false,
       enable_heatmaps: false,
       capture_performance: false,
-      save_referrer: false,
-      // the address without its query or fragment, so nothing a page put in the address is sent
+      // addresses without their query or fragment, so nothing a page put in an address is sent; of the page that
+      // linked to the game, only its site (reddit.com, itch.io) is kept
       before_send: (ev) => {
         if (!ev) return ev;
-        const p = ev.properties ?? {};
-        for (const k of ['$current_url', '$referrer', '$initial_current_url', '$initial_referrer', '$prev_pageview_pathname']) {
-          if (k in p) p[k] = cleanUrl(p[k]);
-        }
-        delete p.$referrer; delete p.$referring_domain; delete p.$initial_referrer; delete p.$initial_referring_domain;
-        if (ev.$set_once) { delete ev.$set_once.$initial_referrer; delete ev.$set_once.$initial_referring_domain; }
+        for (const bag of [ev.properties, ev.$set_once, ev.$set]) if (bag) scrub(bag as Record<string, unknown>);
         return ev;
       },
     });
