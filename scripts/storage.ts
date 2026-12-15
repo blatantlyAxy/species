@@ -243,3 +243,24 @@ if (saveBackend().name !== 'web') fail('the website should use the web backend')
   if (decodeSave(encodeSave(r.account)).lives !== 3) fail('a synced account should still make a working save code');
   console.log('two-device merge ok: empty, same, more lives, unlocks kept, spent points kept spent, ties, epochs, newer build, older build');
 }
+
+// 2.3.5: the itch.io save code hint
+{
+  const { isItch, shouldShowItchHint, itchHintSeen, markItchHintSeen, ITCH_HINT_KEY } = await import('../src/ui/saveHint');
+  if (!isItch('html-classic.itch.zone', '') || !isItch('html.itch.zone', '') || !isItch('mayflyspecies.itch.io', '')) fail('itch hosts should count as itch');
+  if (isItch('species.startswithakshay.workers.dev', '') || isItch('notitch.zone.example', '') || isItch('localhost', '')) fail('other hosts are not itch');
+  if (!isItch('localhost', '?itch')) fail('?itch should turn the hint on for testing');
+  if (shouldShowItchHint(true, 1, false)) fail('no hint before there is progress to keep');
+  if (!shouldShowItchHint(true, 2, false)) fail('hint once there is progress');
+  if (shouldShowItchHint(true, 5, true) || shouldShowItchHint(false, 5, false)) fail('hint only once, and only on itch');
+  const m = new Map<string, string>();
+  const st = () => ({ getItem: (k: string) => (m.has(k) ? m.get(k)! : null), setItem: (k: string, v: string) => { m.set(k, v); } });
+  if (itchHintSeen(st)) fail('a fresh browser has not seen the hint');
+  markItchHintSeen(st);
+  if (!itchHintSeen(st) || !m.has(ITCH_HINT_KEY)) fail('the hint should be remembered');
+  const broken = () => { throw new Error('blocked'); };
+  if (itchHintSeen(broken as never)) fail('blocked storage reads as not seen');
+  markItchHintSeen(broken as never);
+  if ([ACCOUNT_KEY, BACKUP_KEY, RUN_KEY, SYNC_KEY].includes(ITCH_HINT_KEY)) fail('the hint slot must not be a save slot');
+  console.log('itch save hint ok: hosts, once, after level 1, blocked storage');
+}
