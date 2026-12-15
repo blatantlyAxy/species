@@ -1450,6 +1450,13 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     }
     if (!found) fail('no locked hare stoop for the hawk in Sheltered Glen');
   }
+  // 2.2.1 (his test note): a rest card shows its turns once, never spelled out again in the hint
+  for (const sp of SPECIES_ORDER) {
+    const r = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, 3), 3).run;
+    for (const o of restMenu(r)) {
+      if (/\b(one|two|three|four|five) turns?\b/i.test(o.hint ?? '')) fail(`${sp} ${o.id} rest hint repeats its turns: ${o.hint}`);
+    }
+  }
   console.log('2.2.0 checks ok: nine signatures, one per species, open from the second life (older saves count lives already played), shared slots, Tier II per signature, Burrow Dash, Sentinel, Razor Talons, Early Swarm, Round Belly, Broad Antlers, Rally Howl, birth quirk renamed');
 }
 function life0(sp: 'mouse'): RunState {
