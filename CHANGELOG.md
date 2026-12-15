@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.2 (not released yet)
+
+- **Rest cards say their turns once.** "1 turn · One turn." is now "1 turn · Energy +30, Health +1 (+2 fed, in cover)." A locked rest says why first, and rest and food cards are never cut off on a phone. The one-tap "eat again" card and "until weaned" cards no longer repeat their own name.
+
 ## 2.2.1 (not released yet)
 
 - Every locked option now says only what it needs, never where you are now: "Needs 15 Energy", "Needs 40 Food", "Needs 8 Fat", "You need to mature, 3 turns away", "You need to recover, 2 turns away". The Goal sheet says how much more is needed ("Need 5 more Energy. Rest first.").
