@@ -1267,17 +1267,19 @@ function deepWhy(run: RunState): string | undefined {
 
 /** The three rest lengths, as menu lines. */
 export function restMenu(run: RunState): RestOption[] {
-  const nap: RestOption = { id: 'nap', label: 'Nap', turns: 1, hint: 'One turn. Energy +30 and Health +1, or Health +2 in cover when you are fed.' };
+  // 2.2.1 (his test note): the card already says how many turns, so the hint never says it again
+  const napEnergy = run.species === 'mayfly' ? 15 : 30;
+  const nap: RestOption = { id: 'nap', label: 'Nap', turns: 1, hint: `Energy +${napEnergy}, Health +1 (+2 fed, in cover).` };
   if (run.species === 'mayfly') return [nap];
   const spec = DEEP_SLEEP[run.species]!;
   return [
     nap,
-    { id: 'rest', label: 'Rest', turns: 3, hint: 'Three turns. Only a threat stops it.' },
+    { id: 'rest', label: 'Rest', turns: 3, hint: 'A nap each turn. Only a threat stops it.' },
     {
       id: 'deep', label: run.sleep ? 'Keep sleeping' : spec.label, turns: run.sleep ? run.sleep.left : 5,
       hint: run.species === 'dormouse'
-        ? `Five turns. Energy +${DEEP_ENERGY} and Health +${DEEP_HEAL} a turn, burning ${DOZE_FAT} Fat a turn instead of Food. Needs a safe place.`
-        : `Five turns. Energy +${DEEP_ENERGY} and Health +${DEEP_HEAL} a turn, and Food drains at half speed. Needs a safe place, and you wake slowly.`,
+        ? `Energy +${DEEP_ENERGY}, Health +${DEEP_HEAL} a turn. Burns ${DOZE_FAT} Fat a turn, not Food.`
+        : `Energy +${DEEP_ENERGY}, Health +${DEEP_HEAL} a turn. Food drains half as fast. You wake slowly.`,
       disabled: run.sleep ? undefined : deepWhy(run),
     },
   ];
@@ -1464,7 +1466,7 @@ export function getActions(run: RunState): Action[] {
     if (last && lastDef) {
       acts.push({
         id: 'eat_again', target: last.id, label: last.label,
-        hint: `${last.label}: Food about +${last.food}, Energy ${last.energy}.${last.odds !== undefined ? ` ${last.odds}% chance.` : ''}${onEmpty}`,
+        hint: `Food about +${last.food}, Energy ${last.energy}.${last.odds !== undefined ? ` ${last.odds}% chance.` : ''}${onEmpty}`,
       });
     }
   }
@@ -1529,12 +1531,12 @@ export function getActions(run: RunState): Action[] {
   });
 
   // 2.0: one turn of nursing is its own tap; the turns left to weaning are an option of their own
-  function nurseAll(label: string, until: string, disabled: string | undefined) {
+  function nurseAll(label: string, _until: string, disabled: string | undefined) {
     const n = run.nest!;
     if (n.turnsLeft < 2) return;
     acts.push({
       id: NURSE_ALL, label: `${label} (${n.turnsLeft} turns)`,
-      hint: `${until}. Interrupts if threatened.`,
+      hint: 'Only a threat stops it.',
       disabled,
     });
   }

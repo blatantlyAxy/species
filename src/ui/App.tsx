@@ -1851,13 +1851,17 @@ function Play(p: {
             {/* 2.2.0: a food you can't take says why first and in full, so a phone doesn't cut the reason off */}
             {o.disabled
               ? <span className="hint whyfirst"><span className="why">{o.disabled}.</span> Food +{o.food}</span>
-              : <span className="hint">{foodLine(o)}</span>}
+              : <span className="hint full">{foodLine(o)}</span>}
           </button>
         ))}
         {picking.rests?.map((o: RestOption, i) => (
           <button key={o.id} className="btn restopt" data-rest={o.id} disabled={!!o.disabled} onClick={() => pickOption(o.id)}>
             <span className="key">{i + 1}</span>{o.label}
-            <span className="hint">{o.turns} turn{o.turns === 1 ? '' : 's'}{o.hint ? ` · ${o.hint}` : ''}{o.disabled ? <span className="why"> · {o.disabled}</span> : null}</span>
+            {/* 2.2.1 (his test note): the turns are said once, a locked rest says why first, and nothing is cut on a phone */}
+            <span className="hint full">
+              {o.disabled ? <><span className="why">{o.disabled}.</span> </> : null}
+              {o.turns} turn{o.turns === 1 ? '' : 's'}{o.hint ? ` · ${o.hint}` : ''}
+            </span>
           </button>
         ))}
         <button className="btn center wide" onClick={() => openMenu(null)}>Back</button>
