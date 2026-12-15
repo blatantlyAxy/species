@@ -16,7 +16,7 @@ import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
 import { mealOf, turnSounds } from './sound/turnSounds';
 import type { MealShow } from './pixel/meal';
-import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
+import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
 import { PRIVACY_URL } from './native';
 import { TEST_OPEN_ALL } from './stage';
 import { frameNote, scrollToTop } from './frame';
@@ -196,6 +196,7 @@ export function App() {
   const importSave = (code: string): string | null => {
     try {
       const acc = decodeSave(code);
+      startedOver(); // a cloud copy of the replaced progress must not be merged back in
       setAccount(acc);
       setRun(null);
       setReport(null);
