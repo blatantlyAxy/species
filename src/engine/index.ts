@@ -10,6 +10,7 @@ export { rollBirth, birthRows, upkeepOf, statUpkeep, startRun, act, getView, get
 } from './run';
 export type { WhileResult, WhileStop } from './run';
 export * from './save';
+export * from './sync';
 export * from './names';
 export { WEATHER, REST_TURNS, DEEP_SLEEP, EAT_LABEL } from './food';
 export type { WeatherId, FoodSprite, RestKind } from './food';

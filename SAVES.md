@@ -3,18 +3,17 @@
 The plan for saves in the App Store and Google Play apps, written 15 Dec 2026 for the store launch. Akshay's
 call: saves must last before the store launch, and follow players across devices (cloud saves).
 
-## What we have today (2.2.0 on dev)
+## What we have today (dev, after 2.2.0)
 
 - **One way in.** Every save read and write goes through `src/ui/storage.ts`. Where the slots live is decided
   by a backend in `src/ui/saveBackend.ts`, so the store apps can change it without touching the game.
 - **Website and itch.io** (`webBackend`): the browser's localStorage, one copy per browser and per address.
   The game asks the browser not to clear it (`navigator.storage.persist`). Save codes move an account by hand.
-- **Phone apps** (`appBackend`): the web view's localStorage, with every write copied to native storage
-  (Capacitor Preferences: UserDefaults on iPhone, SharedPreferences on Android). The phone can clear web view
-  storage when space runs low but keeps native storage until the app is deleted, so at launch any slot the
-  web view lost is put back from the native copy.
-- **Three slots**, names fixed forever: `species_account_v1` (the account), `species_account_backup_v1`
-  (the account as it was at the end of the last life) and `species_run_v1` (the life in progress).
+- **Phone apps** (`appBackend`): native storage first (Capacitor Preferences: UserDefaults on iPhone,
+  SharedPreferences on Android), which the phone keeps until the app is deleted. See Step 1.
+- **Three save slots**, names fixed forever: `species_account_v1` (the account), `species_account_backup_v1`
+  (the account as it was at the end of the last life) and `species_run_v1` (the life in progress). A fourth,
+  `species_sync_v1`, holds this device's random id and its cloud epoch; erasing everything keeps it.
   The schema version is inside the account (`SAVE_VERSION`, now 8); `normalizeAccount` upgrades older saves.
 - A full account is about 1.3 KB as JSON.
 
@@ -27,12 +26,12 @@ call: saves must last before the store launch, and follow players across devices
 | Life in progress | No | A life belongs to the device it is played on, as with save codes. Syncing it could let one life be played twice, or roll a life back mid-way. |
 | Play logs, anonymous stats id, log key | No | Not saves. The stats id must stay per device. |
 
-## Step 1: native storage first in the apps
+## Step 1: native storage first in the apps (done on dev)
 
-The mirror already keeps saves safe. One gap is left: when both copies exist and differ (a native write
-failed quietly), today the web view's copy wins. Native-first closes it:
+Before, the web view held the real copy and native storage a mirror, so when both existed and differed the web
+view won, and a full web view meant a lost save. Now:
 
-- `prepare()` reads all three slots from native storage into memory before the game starts.
+- `prepare()` reads every slot from native storage into memory before the game starts.
 - Reads come from that memory; writes go to memory, native storage and the web view (the web view copy stays
   so a rollback to the old build still finds its saves).
 - At launch native storage wins; the web view copy is used only when native has nothing (first launch after
@@ -80,8 +79,8 @@ One value, a JSON envelope around the account:
 - **Conflicts.** When the two accounts differ, keep the one with more lives played (then more XP, then the
   newer `savedAt`), and carry over from the other anything that only ever grows and is never spent: opened
   species, found hidden species, codex progress and tutorial flags. Gene Points are spent, so they come only
-  from the kept account. No question to the player in the usual case; nothing they unlocked is lost. This is a
-  pure function in the engine (`mergeAccounts`), tested like the rest.
+  from the kept account. No question to the player in the usual case; nothing they unlocked is lost. This is
+  `resolveSync` in `src/engine/sync.ts`, tested like the rest.
 - **Starting over on purpose.** Loading a save code or erasing all data must not be undone by the next merge
   from the cloud. Both raise `epoch`; a higher epoch wins outright and a lower one is ignored. Erase also says
   that it clears the cloud save on every device.
@@ -91,7 +90,9 @@ One value, a JSON envelope around the account:
 
 ### Order of work
 
-1. Dev, no accounts needed: native-first app backend, the envelope, `mergeAccounts` and epoch, with tests.
+1. Dev, no accounts needed (done): native-first app backend, the envelope and `resolveSync` / `mergeAccounts`
+   in `src/engine/sync.ts`, the epoch (raised on erase and on loading a save code), with tests in
+   `scripts/storage.ts`. Not yet wired to any cloud, so players see no change.
 2. Android plugin and Play Games Saved Games, tested on two phones with one Google account.
 3. iPhone plugin and iCloud key-value store, tested on two devices with one Apple ID (needs a Mac with Xcode).
 4. Privacy page line: cloud saves live in the player's own iCloud or Google account, not with Mayfly.
