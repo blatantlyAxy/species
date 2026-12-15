@@ -131,6 +131,14 @@ p { margin: 0 0 8px; line-height: 1.45; }
   background: repeating-linear-gradient(135deg, #1a1d2b 0 6px, #1e2232 6px 12px); filter: grayscale(1);
 }
 .card.pick:disabled .badge, .card.pick:disabled .dim { color: #565c74; }
+/* 2.2.0 signature mutation: the species' own card. A gold edge marks it as this animal's alone; locked it stays
+   readable (it is the reason to come back), with a dashed frame instead of the faded look of a locked species. */
+.card.sigcard { border-left: 6px solid var(--accent); }
+.card.sigcard.locked { opacity: 0.85; border-style: dashed; border-left-style: solid; border-left-color: #8a7430; }
+.card.sigcard .pickname { gap: 6px; }
+.card.sigcard .opens { color: var(--accent); }
+.card.sigcard.newsig { background: #2c2a14; display: grid; gap: 4px; }
+.card.sigcard.newsig > b { color: var(--accent); }
 .warnline { color: var(--warn); margin: 0; }
 .upkeep { margin: 8px 0 4px; line-height: 1.35; }
 .namebox { display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed #2b2f42; }

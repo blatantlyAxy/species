@@ -71,7 +71,8 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   ] },
   { id: 'meta', title: 'What carries over', items: [
     ['Account level', 'XP from every life. Levels unlock perks: odds on buttons, a birth reroll, a second mutation slot, wider sight.'],
-    ['Mutations', 'Small passive abilities with a price: Zigzag, Keen Nose, Thick Coat. Pick one before a life (two from level 4). After 10 uses a mutation reaches Tier II.'],
+    ['Mutations', 'Small passive abilities with a price: Zigzag, Keen Nose, Thick Coat. Pick one before a life (two from level 4). After enough uses a mutation reaches Tier II.'],
+    ['Signature mutations', 'Each species has one mutation of its own, such as Burrow Dash for the mouse or Razor Talons for the hawk. It opens on your second life as that species and uses the same slots as the others.'],
     ['Codex', 'What you know about each animal, 0 to 100. Spotting, escaping, watching and beating a species all add to it. Dying to it adds least.'],
     ['Mastery', 'Grows with time lived as a species. It widens your sight when you play that species.'],
     ['Unlocking species', 'Mouse and deer are open from the start. Each win, and each animal you learn, opens another.\n\nHare: win as a mouse. Moose: master the deer. Wolf: learn wolves, or win as a deer. Tiger: win as a wolf. Hawk: learn hawks as a mouse or hare.\n\nSome species are hidden. Live a life in an unusual way to find them. The hints give a clue.'],

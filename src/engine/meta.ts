@@ -1,8 +1,8 @@
-import { EVENTS, LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SPECIES, TIER2_USES, TRAITS, levelForXp } from './data';
+import { EVENTS, LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SIGNATURE_OF, SPECIES, TRAITS, levelForXp } from './data';
 import { GORGES_FOR_DORMOUSE, progressOf, stageOf } from './run';
 import { coachingFor } from './tutorial';
 import type {
-  Account, CodexId, DebriefReport, HiddenId, PayoutBreakdown, RunState, SpeciesId, TipId, TraitId, TutorialState,
+  Account, CodexId, DebriefReport, HiddenId, PayoutBreakdown, RunState, SignatureId, SpeciesId, TipId, TraitId, TutorialState,
 } from './types';
 
 void LEVEL_XP;
@@ -16,8 +16,10 @@ export const CODEX_IDS: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
  * 5: v1.12.0 (five new species in unlocked, mastery, gp and wins; a found hidden species is playable).
  * 6: v1.16.0 (tutorial.tourSeen: a save that has played a life skips the tour; settings.shareStats starts on).
  * 7: v1.18.0 (the hawk in unlocked, mastery, gp and wins; a save whose Hawk codex entry is already full gets it).
+ * 8: v2.2.0 (livesAs, lives per species; a species with mastery above 0 counts as played once, so its signature
+ *    mutation is open straight away. traitUses gains the nine signatures).
  */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 const zeroes = () => ({ mouse: 0, deer: 0, wolf: 0, hare: 0, moose: 0, tiger: 0, mayfly: 0, dormouse: 0, hawk: 0 });
 
@@ -32,7 +34,8 @@ export function createAccount(): Account {
     mastery: zeroes(),
     gp: { ...zeroes(), mouse: SPECIES.mouse.startGp, deer: SPECIES.deer.startGp },
     wins: zeroes(),
-    traitUses: { zigzag: 0, keen_nose: 0, thick_coat: 0 },
+    livesAs: zeroes(),
+    traitUses: Object.fromEntries(Object.keys(TRAITS).map((t) => [t, 0])) as Record<TraitId, number>,
     tutorial: createTutorial(),
   };
 }
@@ -96,6 +99,12 @@ export function normalizeAccount(raw: any): Account {
     ];
     for (const [id, ok] of early) if (ok && !unlocked[id]) { unlocked[id] = true; gp[id] = Math.max(gp[id], SPECIES[id].startGp); }
   }
+  // 2.2.0: lives per species. A save from before then counts each species it has played (mastery above 0) once,
+  // so a returning player finds those signatures open straight away.
+  const livesAs = nums(base.livesAs, raw.livesAs);
+  if (!(raw.livesAs && typeof raw.livesAs === 'object')) {
+    for (const id of Object.keys(livesAs) as SpeciesId[]) livesAs[id] = mastery[id] > 0 ? 1 : 0;
+  }
   // 1.18: the hawk opens when its codex entry is full, so a save that already filled it gets it straight away
   if (num(raw.codex?.hawk, 0) >= 100 && !unlocked.hawk) { unlocked.hawk = true; gp.hawk = Math.max(gp.hawk, SPECIES.hawk.startGp); }
   return {
@@ -109,6 +118,7 @@ export function normalizeAccount(raw: any): Account {
     mastery,
     gp,
     wins,
+    livesAs,
     traitUses: nums(base.traitUses, raw.traitUses),
     tutorial: {
       introSeen: typeof saved?.introSeen === 'boolean' ? saved.introSeen : t.introSeen,
@@ -210,13 +220,18 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
 
   acc.gp[species] += payout.gpGain;
   acc.lives++;
+  // 2.2.0: the first life as a species, however it ended, opens its signature mutation for the next one
+  const sigWasOpen = signatureOpen(acc, species);
+  acc.livesAs[species]++;
+  const signatureOpened = !sigWasOpen && signatureOpen(acc, species) ? SIGNATURE_OF[species] : undefined;
   if (end.type === 'win') acc.wins[species]++;
 
   // trait use and tiers
   for (const t of Object.keys(run.traitUsesRun) as TraitId[]) {
     const before = acc.traitUses[t];
     acc.traitUses[t] += run.traitUsesRun[t];
-    if (before < TIER2_USES && acc.traitUses[t] >= TIER2_USES) {
+    const need = tier2UsesOf(t);
+    if (before < need && acc.traitUses[t] >= need) {
       traitTierUps.push(`${TRAITS[t].name} has awakened (Tier II). ${TRAITS[t].tier2}`);
     }
   }
@@ -274,6 +289,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   const report: DebriefReport = {
     species, name: run.name, end, turns: run.age, payout, levelBefore, levelAfter: acc.level, newPerks, famChanges,
     masteryBefore, masteryAfter, unlocks, traitTierUps, notes, newSpecies, coaching,
+    ...(signatureOpened ? { signatureOpened } : {}),
     ...(hiddenSpecies.length ? { hiddenSpecies } : {}),
     ...(run.young?.length ? { young: run.young.map((y) => ({ ...y })) } : {}),
   };
@@ -290,7 +306,37 @@ export function openAllSpecies(a: Account): Account {
     unlocked[id] = true;
     gp[id] = Math.max(gp[id] ?? 0, SPECIES[id].startGp);
   }
-  return { ...a, unlocked, gp, hiddenFound: { ...a.hiddenFound, mayfly: true, dormouse: true } };
+  // 2.2.0: and every signature mutation, as if each species had been played once
+  const livesAs = { ...a.livesAs };
+  for (const id of Object.keys(SPECIES) as SpeciesId[]) livesAs[id] = Math.max(1, livesAs[id] ?? 0);
+  return { ...a, unlocked, gp, livesAs, hiddenFound: { ...a.hiddenFound, mayfly: true, dormouse: true } };
+}
+
+/** 2.2.0: uses (counted across lives) that awaken a mutation's Tier II. */
+export function tier2UsesOf(t: TraitId): number {
+  return TRAITS[t]?.tier2Uses ?? 10;
+}
+
+/** 2.2.0: a species' signature mutation is open from the second life as it. */
+export function signatureOpen(a: Account, species: SpeciesId): boolean {
+  return (a.livesAs?.[species] ?? 0) >= 1;
+}
+
+/** 2.2.0: the mutations a species can carry: its signature first (open or not), then the shared three. */
+export function mutationsFor(species: SpeciesId): TraitId[] {
+  return [SIGNATURE_OF[species], 'zigzag', 'keen_nose', 'thick_coat'];
+}
+
+/** Whether this mutation may go into a life as this species right now. */
+export function canCarry(a: Account, species: SpeciesId, t: TraitId): boolean {
+  const def = TRAITS[t];
+  if (!def) return false;
+  if (!def.species) return true;
+  return def.species === species && signatureOpen(a, species);
+}
+
+export function signatureOf(species: SpeciesId): SignatureId {
+  return SIGNATURE_OF[species];
 }
 
 export function speciesUnlockStatus(a: Account, id: SpeciesId): string {

@@ -1,7 +1,7 @@
 import { cleanName } from './names';
 import { goalClock, goalDetail } from './goal';
 import {
-  CODEX_NOTES, EVENTS, LOCATIONS, PATHS, PREDATORS, RULES_VERSION, SEASON_NAMES, SPECIES, START_OFFSETS, TIER2_USES,
+  CODEX_NOTES, EVENTS, LOCATIONS, PATHS, PREDATORS, RULES_VERSION, SEASON_NAMES, SPECIES, START_OFFSETS,
   TRAITS, MASTERY_STEPS, YEAR_LEN,
 } from './data';
 import { clamp, nextRand, seededRand, weightedPick } from './rng';
@@ -10,7 +10,7 @@ import {
 } from './world';
 import type {
   YoungKind, Account, Action, ActiveEvent, BirthRoll, CodexId, EventDef, MapNode, Neighbour, PredatorDef, RunState,
-  RollNote, RunView, SpeciesId, Snap, Stage, Stat, TraitId, TurnReport,
+  RollNote, RunView, SignatureId, SpeciesId, Snap, Stage, Stat, TraitId, TurnReport,
 } from './types';
 import { STATS, STAT_LABEL } from './types';
 import type { FoodOption, RestOption } from './types';
@@ -194,6 +194,33 @@ const tierOf = (run: RunState, t: TraitId) => run.traitTiers[t] ?? 1;
 function useTrait(run: RunState, t: TraitId) {
   run.traitUsesRun[t] = (run.traitUsesRun[t] ?? 0) + 1;
 }
+/** 2.2.0: the signature mutation is carried this life, and at Tier II (awakened) or not. */
+/** 2.2.0 signature numbers, tuned in the simulator (scripts/sigsim.ts, 15 Dec). */
+const RALLY_FOOD = 4;      // the pack-mate a Rally Howl brings eats first: the hunt it joins gives this much less Food
+const RALLY_HUNT = 2;      // and that hunt is this much likelier
+const SENTINEL_GRAZE = 2;  // Sentinel grazes with its head up
+const SCATTER_FIND = 0.75; // Scattered Young: hunters find leverets a quarter less often
+const ANTLER_SNAG = 3;     // Broad Antlers: extra Energy into Birch Edge or Deep Pines
+const BURROW_COST = 2;     // Burrow Dash: extra Energy on Bolt for cover
+const GHOST_COVER = 2;     // Ghost Stripes: on stalks and ambushes where cover is 3 or more
+const RAZOR_RIVAL = 2;     // Razor Talons: on Lock talons in the air against a rival hawk
+const RAZOR_BOLT = 1;      // Razor Talons' price: on Take to the air and Break away
+
+const sig = (run: RunState, t: SignatureId) => run.traits.includes(t);
+const sig2 = (run: RunState, t: SignatureId) => sig(run, t) && tierOf(run, t) >= 2;
+
+/** Mayfly: the turn the swarm rises for this animal. One turn earlier with Early Swarm (2.2.0). */
+export function duskOf(run: RunState): number {
+  return DUSK - (sig(run, 'early_swarm') ? 1 : 0);
+}
+/** Dormouse: Fat each turn of the winter sleep burns. 4, not 5, with Round Belly awakened (2.2.0). */
+export function fatPerSleep(run: RunState): number {
+  return FAT_PER_SLEEP - (sig2(run, 'round_belly') ? 1 : 0);
+}
+/** Hare: feeds it takes to wean the leverets (one place to read it, kept from the 2.2.0 drafts). */
+export function hareNurseTurns(_run: RunState): number {
+  return HARE_NURSE_TURNS;
+}
 
 export function maxHpOf(run: RunState): number {
   return (
@@ -288,8 +315,11 @@ function eat(run: RunState, n: number, fatMult = 1): { sum: string; gorge?: stri
   let fatSum = '';
   if (run.species === 'dormouse' && before + n > 100) {
     const f0 = run.fat ?? 0;
-    run.fat = Math.min(100, Math.round(f0 + (before + n - 100) * fatMult));
+    // Round Belly stores half again as much (2.2.0)
+    const belly = sig(run, 'round_belly') ? 1.5 : 1;
+    run.fat = Math.min(100, Math.round(f0 + (before + n - 100) * fatMult * belly));
     if (run.fat > f0) fatSum = `, Fat +${run.fat - f0}`;
+    if (belly > 1) useTrait(run, 'round_belly');
   }
   let gorge: string | undefined;
   if (before + n - 100 >= GORGE_OVER) {
@@ -425,6 +455,18 @@ export function traitSlots(account: Account): number {
   return account.level >= 4 ? 2 : 1;
 }
 
+/** The picked mutations this species may carry: known ones, no repeats, and its own signature only once open (2.2.0). */
+function carryable(acc: Account, species: SpeciesId, traits: TraitId[]): TraitId[] {
+  const out: TraitId[] = [];
+  for (const t of traits) {
+    const def = TRAITS[t];
+    if (!def || out.includes(t)) continue;
+    if (def.species && (def.species !== species || (acc.livesAs?.[species] ?? 0) < 1)) continue;
+    out.push(t);
+  }
+  return out;
+}
+
 export const STAT_FLOOR = 1;
 
 export function startRun(
@@ -453,11 +495,11 @@ export function startRun(
 
   const run: RunState = {
     species, rng: seed >>> 0, age: 0, turnsTaken: 0, startOffset: birth.startOffset, loc: birth.loc,
-    stats, traits: traits.slice(0, traitSlots(acc)), traitTiers: {}, traitUsesRun: {},
+    stats, traits: carryable(acc, species, traits).slice(0, traitSlots(acc)), traitTiers: {}, traitUsesRun: {},
     hp: 1, hpMod: birth.litter === 'strong' ? 1 : birth.litter === 'weak' ? -1 : 0,
     satiety: 70 + (birth.litter === 'strong' ? 10 : birth.litter === 'weak' ? -15 : 0),
     energy: 80, safety: 80, event: null,
-    world: undefined as never, birth, mutation: null,
+    world: undefined as never, birth, birthQuirk: null,
     herd: 8, rank: species === 'deer' ? (birth.litter === 'strong' ? 3 : 4) : birth.litter === 'strong' ? 4 : 5, standing: 0, cooldown: 0,
     nest: null, litters: 0, mateCall: false, trackBonus: false, cohesion: false,
     famGain: {}, famNotes: [], last: [], history: [], ended: null, visited: [birth.loc], visibilityTier: 0,
@@ -468,14 +510,14 @@ export function startRun(
   if (species === 'dormouse') run.fat = birth.litter === 'strong' ? 10 : 0;
   const given = cleanName(name);
   if (given) run.name = given;
-  for (const t of run.traits) run.traitTiers[t] = (acc.traitUses[t] ?? 0) >= TIER2_USES ? 2 : 1;
+  for (const t of run.traits) run.traitTiers[t] = (acc.traitUses[t] ?? 0) >= (TRAITS[t].tier2Uses ?? 10) ? 2 : 1;
 
-  // mutation
+  // the birth quirk (not a mutation the player picks)
   if (acc.lives > 0 && rnd(run) < 0.12) {
     const s = STATS[Math.floor(rnd(run) * STATS.length)];
     const up = rnd(run) < 0.6;
     run.stats[s] = clamp(run.stats[s] + (up ? 1 : -1), 1, 12);
-    run.mutation = `Birth quirk: ${STAT_LABEL[s]} ${up ? '+1' : '-1'} for this life.`;
+    run.birthQuirk = `Birth quirk: ${STAT_LABEL[s]} ${up ? '+1' : '-1'} for this life.`;
   }
   run.hp = maxHpOf(run);
   run.world = initWorld(() => rnd(run), birth, species);
@@ -508,6 +550,7 @@ function drainsOf(run: RunState, rest?: RestKind): { food: number; energy: numbe
   if (hasTrait(run, 'thick_coat') && season === 1) food += 1;
   let energy = def.drain.energy + upkeep.energy;
   if (hasTrait(run, 'keen_nose')) energy += 1;
+  if (sig(run, 'early_swarm')) energy += 1;
   if (season === 3 && !LOCATIONS[run.loc].sheltered) energy += 1;
   // a mayfly never eats: it lives its one day on what it stored as a nymph
   if (run.species === 'mayfly') food = 0;
@@ -593,7 +636,10 @@ function beginTurn(run: RunState, first = false, rest?: RestKind, exposure?: Exp
     // leverets lie out in the open: a hawk or fox at their place may find one (1.12)
     if (run.species === 'hare' && run.nest) {
       const hunters = countPred(run.world, run.nest.loc, 'hawk') + countPred(run.world, run.nest.loc, 'fox');
-      if (hunters > 0 && chanceRoll(run, Math.min(0.7, 0.45 * hunters), 'A hunter finds a leveret')) {
+      // Scattered Young: a quarter less often (2.2.0)
+      const scattered = sig(run, 'scattered_young');
+      if (hunters > 0
+        && chanceRoll(run, Math.min(0.7, 0.45 * hunters) * (scattered ? SCATTER_FIND : 1), 'A hunter finds a leveret')) {
         run.nest.pups--;
         say(run, run.nest.loc === run.loc ? 'A hunter finds one of the leverets.' : `Back at ${LOCATIONS[run.nest.loc].name}, a hunter finds one of the leverets.`);
         if (run.nest.pups <= 0) { run.nest = null; say(run, 'No leverets are left.'); }
@@ -691,6 +737,8 @@ function eligibleEvents(run: RunState, exposure?: Exposure): { w: number; v: Eve
     if (e.pred === 'rival_tiger' && !(run.territory ?? []).length) continue;
     // a soaring hawk is out of reach of anything on the ground (1.18)
     if (run.aloft && e.kind === 'threat' && e.pred && !AMBIENT.has(e.pred)) continue;
+    // down a burrow after Burrow Dash: no hunter finds you this turn (2.2.0)
+    if (run.burrowed && e.kind === 'threat' && e.pred && !AMBIENT.has(e.pred)) continue;
     let w = e.weight;
     if (e.kind === 'threat' && e.pred && !AMBIENT.has(e.pred)) {
       // the hunters that are here are the ones that attack: each one present adds to its kind's chance, and a kind
@@ -747,6 +795,7 @@ function drawEvent(run: RunState, rest?: RestKind, exposure?: Exposure) {
   // mist leaves every meal one step less exposed
   const exp: Exposure | undefined = run.weather?.kind === 'mist' && exposure ? (exposure === 'high' ? 'normal' : 'low') : exposure;
   const options = eligibleEvents(run, exp);
+  delete run.burrowed;
   const r = rnd(run);
   const def = weightedPick(options, r);
   const loc = LOCATIONS[run.loc];
@@ -920,6 +969,9 @@ function foodYield(run: RunState, f: FoodDef): number {
   if (w === 'cold') { if (PLANT.has(f.cls)) food *= 0.8; if (f.cls === 'grub') food *= 0.5; }
   if (w === 'snow' && grassy && f.id !== 'paw_snow') food *= 0.5;
   if (w === 'warm') { if (f.cls === 'water' || f.cls === 'grub') food *= 1.2; }
+  // 2.2.0: Sentinel grazes with its head up; with Rally Howl the pack eats first
+  if (sig(run, 'sentinel') && f.cls === 'grass') food -= SENTINEL_GRAZE;
+  if (sig(run, 'rally_howl') && (f.hunt === 'pack' || f.hunt === 'test') && run.rallied) food -= RALLY_FOOD;
   return Math.max(1, Math.round(food));
 }
 
@@ -983,6 +1035,12 @@ function huntContest(run: RunState, f: FoodDef): { a: number; d: number; label: 
   // hurt or old, every hunt is harder
   if (isHurt(run)) a -= 1;
   if (stageOf(run) === 'elder') a -= 1;
+  // 2.2.0 signatures
+  if (sig(run, 'ghost_stripes')) {
+    if ((f.hunt === 'stalk' || f.hunt === 'ambush') && cover >= 3) a += GHOST_COVER;
+    if (cover <= 1) a -= 1;
+  }
+  if (sig(run, 'rally_howl') && run.rallied && (f.hunt === 'pack' || f.hunt === 'test')) a += RALLY_HUNT;
   return { a, d, label };
 }
 
@@ -1052,7 +1110,7 @@ function mealWords(got: number, f: FoodDef): string {
 /** Eat one food from the menu (2.1.0). */
 function eatFood(run: RunState, id: string) {
   const f = id === PICK_AT.id ? pickAtFor(run) : foodDef(id)!;
-  const energy = foodEnergy(run, f);
+  let energy = foodEnergy(run, f);
   const exp = foodExposure(run, f);
   if (f.id !== EAT_ANYTHING.id) run.lastFood = f.id;
   const c = huntContest(run, f);
@@ -1094,7 +1152,14 @@ function eatFood(run: RunState, id: string) {
     return;
   }
   const r = clash(run, c.a, c.d, c.label);
+  // 2.2.0: a stalk or ambush is a Ghost Stripes use; awakened, a miss costs half the Energy
+  const ghostHunt = sig(run, 'ghost_stripes') && (f.hunt === 'stalk' || f.hunt === 'ambush');
+  if (ghostHunt) useTrait(run, 'ghost_stripes');
+  if (!r.ok && ghostHunt && sig2(run, 'ghost_stripes')) energy = Math.ceil(energy / 2);
   energyCost(run, energy);
+  // the pack-mate the howl rallied joins this hunt, and then goes back to the pack
+  const rallyJoined = !!run.rallied && (f.hunt === 'pack' || f.hunt === 'test');
+  if (rallyJoined) delete run.rallied;
   const deerKill = () => {
     run.world.deer[run.loc] = Math.max(0, run.world.deer[run.loc] - 1);
     addFam(run, 'deer', 20, 'ate it');
@@ -1103,6 +1168,7 @@ function eatFood(run: RunState, id: string) {
   if (r.ok) {
     let food = f.food;
     if (f.hunt === 'dive' && !f.windfall) food = foodYield(run, f);
+    if (sig(run, 'rally_howl') && (f.hunt === 'pack' || f.hunt === 'test') && rallyJoined) food = Math.max(1, food - RALLY_FOOD);
     const ate = eat(run, food);
     let line = '';
     switch (f.hunt) {
@@ -1244,8 +1310,22 @@ function preyLabel(n: number): string {
 export const CAUGHT_PENALTY = 2;
 
 function threatParams(run: RunState, resp: string, pred: PredatorDef, warned: boolean, caught = false) {
-  const p = threatParamsBase(run, resp, pred, warned);
-  return caught && resp !== 'bolt' ? { ...p, a: p.a - CAUGHT_PENALTY } : p;
+  // a chase after a hide or warning that failed rolls like a bolt, but it is not the player's Bolt (2.2.0)
+  const p = threatParamsBase(run, resp === 'chase' ? 'bolt' : resp, pred, warned);
+  const a = p.a + signatureEdge(run, resp, pred);
+  return caught && resp !== 'bolt' ? { ...p, a: a - CAUGHT_PENALTY } : { ...p, a };
+}
+
+/** 2.2.0: what a signature mutation adds to a threat response, or takes away. */
+function signatureEdge(run: RunState, resp: string, pred: PredatorDef): number {
+  let n = 0;
+  if (resp === 'bolt' && sig2(run, 'burrow_dash')) n += 1;
+  if (resp === 'bolt' && sig(run, 'round_belly') && (run.fat ?? 0) >= 20) n -= 1;
+  if (resp === 'warn' && sig2(run, 'sentinel')) n += 1;
+  if (resp === 'bolt' && sig(run, 'razor_talons')) n -= RAZOR_BOLT;
+  if (resp === 'fight' && sig(run, 'razor_talons')) n += pred.id === 'rival_hawk' ? RAZOR_RIVAL : pred.id === 'crows' ? 1 : 0;
+  if (resp === 'fight' && sig(run, 'broad_antlers') && run.species === 'moose' && pred.id === 'wolf') n += 1;
+  return n;
 }
 
 function threatParamsBase(run: RunState, resp: string, pred: PredatorDef, warned: boolean) {
@@ -1484,7 +1564,7 @@ export function getActions(run: RunState): Action[] {
       else if (run.energy < 15) why = 'Too tired';
       acts.push({
         id: 'breed', label: run.mateCall ? 'Join the boxing jack and mate' : 'Find a mate',
-        hint: `Mating needs: well fed and rested. Leverets are born anywhere and hide while you roam. Come back to feed them ${HARE_NURSE_TURNS} times.`,
+        hint: `Mating needs: well fed and rested. Leverets are born anywhere and hide while you roam. Come back to feed them ${hareNurseTurns(run)} times.`,
         disabled: why,
       });
     }
@@ -1562,7 +1642,7 @@ export function getActions(run: RunState): Action[] {
     if (!run.mated) {
       let why: string | undefined;
       if (stage === 'juvenile') why = 'Wings not ready';
-      else if (run.age < DUSK) why = 'The swarm rises at dusk';
+      else if (run.age < duskOf(run)) why = 'The swarm rises at dusk';
       else if (!river) why = 'The swarm is over the river';
       else if (run.energy < 8) why = 'Too tired';
       acts.push({
@@ -1582,7 +1662,7 @@ export function getActions(run: RunState): Action[] {
     else if (fat < FAT_TO_SLEEP) why = `Too thin (Fat ${fat}/${FAT_TO_SLEEP})`;
     acts.push({
       id: 'hibernate', label: 'Curl up and hibernate',
-      hint: `Hibernating burns ${FAT_PER_SLEEP} Fat each turn.`,
+      hint: `Hibernating burns ${fatPerSleep(run)} Fat each turn.`,
       disabled: why,
     });
   }
@@ -1840,9 +1920,10 @@ function codexOf(pred: PredatorDef): CodexId | null {
   return CODEX_PREDS.has(pred.id) ? (pred.id as CodexId) : null;
 }
 
-function takeHit(run: RunState, pred: PredatorDef) {
-  run.hp -= pred.damage;
-  say(run, `The ${pred.name.toLowerCase()} strikes. -${pred.damage} Health.`);
+function takeHit(run: RunState, pred: PredatorDef, softer = 0) {
+  const dmg = Math.max(1, pred.damage - softer);
+  run.hp -= dmg;
+  say(run, `The ${pred.name.toLowerCase()} strikes. -${dmg} Health.`);
   // young hidden elsewhere are safe; only a nest you are standing at is caught up in the attack. A hawk's nest is
   // high up, out of the fight.
   if (run.nest && run.nest.loc === run.loc && run.species !== 'hawk') {
@@ -1867,11 +1948,12 @@ function resolveThreat(run: RunState, resp: string) {
   const caught = !!ev.caught;
   const zig = hasTrait(run, 'zigzag');
   let hit = false;
+  let softer = 0;
   let herdP = 0;
   const wolfOnDeer = run.species === 'deer' && pred.id === 'wolf';
 
   const chase = () => {
-    const p = threatParams(run, 'bolt', pred, warned);
+    const p = threatParams(run, 'chase', pred, warned);
     if (zig) useTrait(run, 'zigzag');
     const c = clash(run, p.a, p.d, 'Chase');
     energyCost(run, 6 + moveExtra(run) + (zig ? 4 : 0));
@@ -1903,14 +1985,21 @@ function resolveThreat(run: RunState, resp: string) {
     case 'bolt': {
       const p = threatParams(run, 'bolt', pred, warned);
       if (zig) useTrait(run, 'zigzag');
+      const dash = sig(run, 'burrow_dash');
       const c = clash(run, p.a, p.d, 'Flee');
-      energyCost(run, 10 + moveExtra(run) + (zig ? 4 : 0));
+      energyCost(run, 10 + moveExtra(run) + (zig ? 4 : 0) + (dash ? BURROW_COST : 0));
       if (c.ok) {
         say(run, isFlyer(run.species) && !AMBIENT.has(pred.id)
           ? `You beat your wings and lift out of the ${pred.name.toLowerCase()}'s reach.`
           : `You break away from the ${pred.name.toLowerCase()}.`);
         if (codex) addFam(run, codex, 15, 'escaped it');
         herdP = 0.25;
+        // Burrow Dash: down a burrow, where no hunter finds you next turn (2.2.0)
+        if (dash) {
+          run.burrowed = true;
+          useTrait(run, 'burrow_dash');
+          say(run, 'You drop into a burrow.');
+        }
       } else {
         hit = true;
         herdP = 1;
@@ -1921,6 +2010,11 @@ function resolveThreat(run: RunState, resp: string) {
       const p = threatParams(run, 'fight', pred, warned, caught);
       const c = clash(run, p.a, p.d, 'Fight');
       energyCost(run, 12);
+      // Razor Talons: a talon clash with a rival hawk counts, and awakened, a lost one hurts less (2.2.0)
+      if (sig(run, 'razor_talons') && pred.id === 'rival_hawk') {
+        useTrait(run, 'razor_talons');
+        if (sig2(run, 'razor_talons')) softer = 1;
+      }
       if (c.ok) {
         say(run, pred.id === 'crows' ? 'You turn on the crows and scatter them.' : `You drive off the ${pred.name.toLowerCase()}.`);
         if (codex) addFam(run, codex, 20, 'beat it');
@@ -1942,9 +2036,12 @@ function resolveThreat(run: RunState, resp: string) {
       energyCost(run, 3);
       if (c.ok) {
         say(run, 'Your warning sends the herd away in time.');
-        if (run.species === 'deer') { run.standing += 1; say(run, 'The herd takes note of you.'); }
+        // Sentinel: every herd-mate safe, and double the rank progress (2.2.0)
+        const sentinel = run.species === 'deer' && sig(run, 'sentinel');
+        if (run.species === 'deer') { run.standing += sentinel ? 2 : 1; say(run, sentinel ? 'The whole herd is safe. They look to you.' : 'The herd takes note of you.'); }
         if (codex) addFam(run, codex, 4, 'spotted it');
-        herdP = 0.15;
+        herdP = sentinel ? 0 : 0.15;
+        if (sentinel) useTrait(run, 'sentinel');
       } else {
         say(run, 'The warning came too late.');
         const ok = chase();
@@ -2005,7 +2102,7 @@ function resolveThreat(run: RunState, resp: string) {
     }
     default: break;
   }
-  if (hit) takeHit(run, pred);
+  if (hit) takeHit(run, pred, softer);
   if (!run.ended && wolfOnDeer && run.herd > 1) {
     const p = (hit ? 1 : herdP) * (run.cohesion ? 0.5 : 1) * keep(run);
     if (chanceRoll(run, p, 'Herd-mate dragged down')) {
@@ -2054,7 +2151,7 @@ export function snapOf(run: RunState): Snap {
 function hibernate(run: RunState) {
   const turns = turnsToSpring(run);
   const loc = LOCATIONS[run.loc];
-  const need = turns * FAT_PER_SLEEP;
+  const need = turns * fatPerSleep(run);
   say(run, `You curl up at ${loc.name} and sleep. ${turns} turns to spring.`);
   if (loc.cover < 4 && chanceRoll(run, 0.12, 'A fox digs out the sleeper')) {
     run.hp = 0;
@@ -2115,21 +2212,27 @@ function perform(run: RunState, id: string, target?: string) {
     }
     case 'rut': {
       const d = RUT_STR[Math.min(run.standing, RUT_STR.length - 1)];
-      const c = clash(run, effStat(run, 'strength'), d, 'Rut');
+      // Broad Antlers: +1 Strength in the rut, and awakened, a lost clash costs 2 Health (2.2.0)
+      const antlers = sig(run, 'broad_antlers');
+      if (antlers) useTrait(run, 'broad_antlers');
+      const c = clash(run, effStat(run, 'strength') + (antlers ? 1 : 0), d, 'Rut');
       energyCost(run, 15);
       if (c.ok) {
         run.standing++;
         say(run, run.standing >= RUT_NEED ? 'The last rival turns away. The autumn is yours.' : `Antlers crash. The rival gives way (${run.standing}/${RUT_NEED}).`);
       } else {
-        run.hp -= 3;
+        const lost = sig2(run, 'broad_antlers') ? 2 : 3;
+        run.hp -= lost;
         run.cooldown = 2;
-        say(run, 'The rival drives you back. -3 Health.');
+        say(run, `The rival drives you back. -${lost} Health.`);
         if (run.hp <= 0) die(run, 'A rival killed you in the rut.');
       }
       break;
     }
     case 'swarm': {
-      const c = clash(run, effStat(run, 'mobility'), 6, 'Swarm');
+      // Early Swarm: each dance counts, and awakened it gets +1 (2.2.0)
+      if (sig(run, 'early_swarm')) useTrait(run, 'early_swarm');
+      const c = clash(run, effStat(run, 'mobility') + (sig2(run, 'early_swarm') ? 1 : 0), 6, 'Swarm');
       energyCost(run, 8);
       if (c.ok) {
         run.mated = true;
@@ -2208,8 +2311,11 @@ function perform(run: RunState, id: string, target?: string) {
         }
         break;
       }
-      energyCost(run, 6 + moveExtra(run) + (run.species === 'moose' ? 2 : 0));
+      // Broad Antlers snag in the trees (2.2.0)
+      const snag = sig(run, 'broad_antlers') && (dest === 'birch_edge' || dest === 'deep_pines') ? ANTLER_SNAG : 0;
+      energyCost(run, 6 + moveExtra(run) + (run.species === 'moose' ? 2 : 0) + snag);
       run.loc = dest;
+      if (snag) say(run, `Your antlers catch in the branches. Energy -${snag} more.`);
       if (!(run.visited ??= []).includes(dest)) run.visited.push(dest);
       say(run, `You move on to ${LOCATIONS[dest].name}.`);
       if (run.species === 'mayfly' && LOCATIONS[dest].biome === 'river') say(run, 'The river is where the swarm gathers.');
@@ -2233,7 +2339,7 @@ function perform(run: RunState, id: string, target?: string) {
       }
       if (run.species === 'hare') {
         const lev = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0), 1, 5);
-        run.nest = { pups: lev, turnsLeft: HARE_NURSE_TURNS, loc: run.loc };
+        run.nest = { pups: lev, turnsLeft: hareNurseTurns(run), loc: run.loc };
         run.mateCall = false;
         youngBorn(run, 'leverets', lev);
         energyCost(run, NEST_ENERGY);
@@ -2262,13 +2368,15 @@ function perform(run: RunState, id: string, target?: string) {
         } else say(run, `You tear your catch into strips for the chicks. Food -${HAWK_FEED_FOOD}, Energy -${NURSE_ENERGY}.`);
         break;
       }
+      // Scattered Young: each feed is a use and costs 2 more Energy, the leverets being hidden apart (2.2.0)
+      if (run.species === 'hare' && sig(run, 'scattered_young')) { useTrait(run, 'scattered_young'); if (!sig2(run, 'scattered_young')) energyCost(run, 2); }
       if (run.nest.turnsLeft <= 0 && run.species !== 'mouse') {
         run.litters++;
         youngWeaned(run, run.nest.pups);
         say(run, `The leverets are weaned. ${run.nest.pups} young hare${run.nest.pups === 1 ? '' : 's'} lope off.`);
         run.nest = null;
       } else if (run.species !== 'mouse') {
-        say(run, `You slip back and feed the leverets. Energy -${NURSE_ENERGY}.`);
+        say(run, `You slip back and feed the leverets. Energy -${NURSE_ENERGY + (sig(run, 'scattered_young') ? 2 : 0)}.`);
       } else if (run.nest.turnsLeft <= 0) {
         run.litters++;
         youngWeaned(run, run.nest.pups);
@@ -2288,7 +2396,7 @@ function perform(run: RunState, id: string, target?: string) {
         say(run, `You win the challenge and rise to rank ${run.rank}.`);
       } else {
         run.hp -= 3;
-        run.cooldown = 2;
+        run.cooldown = sig2(run, 'rally_howl') ? 1 : 2;
         run.standing = Math.max(0, run.standing - 1);
         say(run, 'You lose the challenge. -3 Health.');
         if (run.hp <= 0) die(run, 'A pack-mate killed you in a challenge.');
@@ -2297,7 +2405,16 @@ function perform(run: RunState, id: string, target?: string) {
     }
     case 'howl': {
       energyCost(run, 3);
-      if (chanceRoll(run, 0.5, 'Pack answers the howl')) { run.standing += 0.7; say(run, 'The pack answers. Your bond grows.'); }
+      // Rally Howl: answered 3 times in 4, and a pack-mate joins the next deer hunt with the pack (2.2.0)
+      const rally = sig(run, 'rally_howl');
+      if (chanceRoll(run, rally ? 0.75 : 0.5, 'Pack answers the howl')) {
+        run.standing += 0.7;
+        if (rally) {
+          useTrait(run, 'rally_howl');
+          run.rallied = true;
+          say(run, 'The pack answers. A pack-mate will run with you on the next deer hunt.');
+        } else say(run, 'The pack answers. Your bond grows.');
+      }
       else say(run, 'Your howl fades into the dark.');
       break;
     }
@@ -2338,7 +2455,7 @@ export function progressOf(run: RunState): number {
     return clamp(0.35 * (1 - dist / 3) + 0.2 * Math.min(1, run.herd / 8) + 0.4 * ((5 - run.rank) / 4), 0, 0.95);
   }
   if (run.species === 'hare') {
-    const nestPart = run.nest ? 0.3 * (1 - run.nest.turnsLeft / HARE_NURSE_TURNS) : 0;
+    const nestPart = run.nest ? 0.3 * (1 - run.nest.turnsLeft / hareNurseTurns(run)) : 0;
     return clamp(0.5 * Math.min(1, run.litters + nestPart) + 0.5 * Math.min(1, (run.age + 1) / HARE_YEAR) - 0.05, 0, 0.95);
   }
   if (run.species === 'tiger') {
@@ -2352,7 +2469,7 @@ export function progressOf(run: RunState): number {
   }
   if (run.species === 'mayfly') {
     const river = LOCATIONS[run.loc].biome === 'river' ? 0.1 : 0;
-    return clamp(run.mated ? 0.75 : 0.5 * Math.min(1, run.age / DUSK) + river, 0, 0.95);
+    return clamp(run.mated ? 0.75 : 0.5 * Math.min(1, run.age / duskOf(run)) + river, 0, 0.95);
   }
   if (run.species === 'dormouse') return clamp(0.8 * Math.min(1, (run.fat ?? 0) / 60), 0, 0.95);
   return clamp(((5 - run.rank) / 4) * 0.9 + (Math.min(run.standing, 6) / 6) * 0.1, 0, 0.95);
@@ -2434,10 +2551,10 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
       }
       if (!run.ended && run.species === 'mayfly') {
         if (wasYoung && stageOf(run) !== 'juvenile') say(run, 'You shed your last skin. Your wings are ready.');
-        if (run.age === DUSK) say(run, 'Dusk. Over the river, the swarm begins to rise.');
+        if (run.age === duskOf(run)) say(run, duskOf(run) < DUSK ? 'The swarm is rising early, and you rise with it.' : 'Dusk. Over the river, the swarm begins to rise.');
       }
       if (!run.ended && run.species === 'dormouse' && seasonOf(run) === 2 && (run.age === 0 || seasonOf({ ...run, age: run.age - 1 }) !== 2)) {
-        say(run, `Autumn. Eat past full, then hibernate in thick cover. ${turnsToSpring(run) * FAT_PER_SLEEP} Fat to reach spring.`);
+        say(run, `Autumn. Eat past full, then hibernate in thick cover. ${turnsToSpring(run) * fatPerSleep(run)} Fat to reach spring.`);
       }
       if (!run.ended && run.species === 'hawk' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
         say(run, HAWK_NEST_SEASONS.includes(seasonOf(run))
@@ -2570,7 +2687,7 @@ export function getView(run: RunState): RunView {
     goalShort = `Rut ${run.standing}/${RUT_NEED}`;
   }
   if (run.species === 'mayfly') {
-    goalLine = run.mated ? 'You have a mate. Lay your eggs on the river.' : `The swarm rises over the river at dusk, from turn ${DUSK + 1}.`;
+    goalLine = run.mated ? 'You have a mate. Lay your eggs on the river.' : `The swarm rises over the river at dusk, from turn ${duskOf(run) + 1}.`;
     goalShort = run.mated ? 'Mated · lay eggs' : 'Find the swarm';
   }
   if (run.species === 'dormouse') {
@@ -2661,6 +2778,12 @@ export function normalizeRun(raw: any): RunState | null {
   if (Object.keys(LOCATIONS).some((id) => typeof raw.world.food[id] !== 'number')) return null;
   if (raw.world.preds.some((p: any) => !p || !PREDATORS[p.id as keyof typeof PREDATORS] || !LOCATIONS[p.loc])) return null;
   const run = raw as RunState;
+  // 2.2.0: the birth quirk was called mutation up to 2.1.0; unknown mutations are dropped
+  if (typeof raw.birthQuirk !== 'string') run.birthQuirk = typeof raw.mutation === 'string' ? raw.mutation : null;
+  delete raw.mutation;
+  run.traits = run.traits.filter((t) => !!TRAITS[t]);
+  if (run.burrowed !== true) delete run.burrowed;
+  if (run.rallied !== true || run.species !== 'wolf') delete run.rallied;
   if (!Array.isArray(run.visited)) run.visited = [run.loc];
   run.visited = run.visited.filter((id) => !!LOCATIONS[id]);
   if (!run.visited.includes(run.loc)) run.visited.push(run.loc);

@@ -205,9 +205,18 @@ const exerciseMutations = async () => {
   if (!has('Slots full (1/1). Unpick one to swap.')) throw new Error('slots-full hint missing');
   await click(traitBtns()[0]);
   if (traitBtns().some((b) => b.disabled) || has('Slots full')) throw new Error('slots did not free up after unpicking');
-  for (const w of ['Mutations (pick up to', 'Upgrades at 10', 'Raising a stat costs a Gene Point', 'Upkeep']) {
+  for (const w of ['Mutations (pick up to', 'Tier II after 10', 'Raising a stat costs a Gene Point', 'Upkeep']) {
     if (!has(w)) throw new Error('prep screen missing: ' + w);
   }
+  // 2.2.0: the species' signature is listed first, locked before the second life or pickable after it
+  const sigCard = document.querySelector('.preppane .sigcard');
+  if (!sigCard) throw new Error('signature card missing from the Mutations tab');
+  const firstMut = document.querySelector('.preppane .mutbtn');
+  if (firstMut !== sigCard) throw new Error('signature card should be listed first');
+  if (sigCard.tagName === 'BUTTON' ? !/ only /.test(sigCard.textContent ?? '') : !(sigCard.textContent ?? '').includes('Opens on your second life as')) {
+    throw new Error('signature card text wrong: ' + sigCard.textContent);
+  }
+  console.log('signature card ok (' + (sigCard.tagName === 'BUTTON' ? 'open' : 'locked') + ')');
   await clickText('Sprinter');
 };
 
@@ -314,6 +323,11 @@ for (const species of ['Field Mouse', 'Deer']) {
     if (!document.body.textContent!.includes(w)) throw new Error('debrief missing: ' + w);
   }
   if (!/Sir Squeak lived \d+ turn/.test(document.body.textContent!)) throw new Error('the debrief should say how long the named animal lived');
+  {
+    // 2.2.0: the first life as a species ends with its signature card
+    const sigPanel = q1('[data-panel="signature"]');
+    if (!sigPanel || !/^New: .+Ready from your next life as a /.test((sigPanel.textContent ?? '').trim())) throw new Error('first life should end with the signature card: ' + sigPanel?.textContent);
+  }
   {
     // 1.14.1: Time survived names the same turns as the lived line, and a level-up bar is drawn full with a note
     const lived = /Sir Squeak lived (\d+) turn/.exec(document.body.textContent!)![1];
@@ -872,8 +886,10 @@ console.log('flash screens seen:', flashes);
     gp: { mouse: 6, deer: 5, wolf: 3 }, wins: { mouse: 1, deer: 1, wolf: 0 }, traitUses: { zigzag: 11, keen_nose: 2, thick_coat: 0 },
     tutorial: { introSeen: true, tipsOff: false, coached: true, tipsSeen: { first_turn: true } } }) });
   const up = savedAccount();
-  if (up.version !== 7 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
+  if (up.version !== 8 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
     || !up.unlocked.wolf || up.traitUses.zigzag !== 11 || up.tutorial.tipsSeen.first_turn !== true) throw new Error('v0.7.0 save did not migrate cleanly: ' + JSON.stringify(up));
+  // 2.2.0: species with mastery count as played once, so their signatures are open; the rest wait
+  if (up.livesAs.mouse !== 1 || up.livesAs.deer !== 1 || up.livesAs.wolf !== 0 || up.traitUses.burrow_dash !== 0) throw new Error('old save lives per species wrong: ' + JSON.stringify(up.livesAs));
   // 1.12: a mouse win already on the save opens the hare at once, with its Gene Points; Deer mastery 40 is short of the moose
   if (!up.unlocked.hare || up.gp.hare !== 3 || up.unlocked.moose || up.unlocked.tiger || up.unlocked.mayfly || up.unlocked.hawk) throw new Error('old save should open only the species it already earned: ' + JSON.stringify(up));
   console.log('v1.0 screens and saves ok');

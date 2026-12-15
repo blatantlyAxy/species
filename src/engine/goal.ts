@@ -4,7 +4,7 @@
 
 import { LOCATIONS, PREDATORS, SEASON_LEN, SPECIES, YEAR_LEN } from './data';
 import {
-  coverNear, DUSK, effStat, FAT_PER_SLEEP, FAT_TO_SLEEP, GLEN, HARE_NURSE_TURNS, HARE_YEAR, HAWK_NEST_ENERGY,
+  coverNear, duskOf, effStat, fatPerSleep, FAT_TO_SLEEP, GLEN, hareNurseTurns, HARE_YEAR, HAWK_NEST_ENERGY,
   HAWK_NEST_FOOD, HAWK_NEST_SEASONS, HAWK_NURSE_TURNS, highPlace, MATE_CHANCE, MATE_NEED,
   MATE_REST, NEST_COVER, NEST_TURNS, NPC_STR, NPC_WIT, RUT_NEED, RUT_STR, SLEEP_COVER, stageOf, TERRITORY_NEED,
   turnsToSpring, upkeepOf, vieNeed,
@@ -287,7 +287,7 @@ export function goalDetail(run: RunState): GoalDetail {
           if (nest.loc !== run.loc) {
             const d = pathStep(run.loc, nest.loc).dist;
             blockers.push(`Your leverets are at ${LOCATIONS[nest.loc].name}, ${away(d)}. Go back to feed them.`);
-          } else next = `Feed the leverets: ${plural(nest.turnsLeft, 'more time')} to wean them (${HARE_NURSE_TURNS} in all).`;
+          } else next = `Feed the leverets: ${plural(nest.turnsLeft, 'more time')} to wean them (${hareNurseTurns(run)} in all).`;
           notes.push('While you are away, a hawk or fox near the leverets may find one.');
         } else {
           if (run.satiety < 50) blockers.push(hungry(run.satiety, 50));
@@ -399,11 +399,11 @@ export function goalDetail(run: RunState): GoalDetail {
 
     case 'mayfly': {
       const river = loc.biome === 'river';
-      const dusk = run.age >= DUSK;
+      const dusk = run.age >= duskOf(run);
       const riv = nearest(run, (id) => LOCATIONS[id].biome === 'river');
       steps = markNow([
         { label: 'Wings ready', done: !young },
-        { label: 'Wait for dusk', done: dusk, note: dusk ? undefined : `from turn ${DUSK + 1}` },
+        { label: 'Wait for dusk', done: dusk, note: dusk ? undefined : `from turn ${duskOf(run) + 1}` },
         { label: 'Find a mate in the swarm over the river', done: !!run.mated, note: run.mated || river ? undefined : riv ? `river: ${riv.name}, ${away(riv.dist)}` : undefined },
         { label: 'Lay your eggs on the river', done: false, note: run.mated && !river && riv ? `${riv.name}, ${away(riv.dist)}` : undefined },
       ]);
@@ -412,7 +412,7 @@ export function goalDetail(run: RunState): GoalDetail {
         else next = 'Lay your eggs on the water.';
       } else {
         if (young) blockers.push(`Wings not ready. Ready in ${plural(grownTurn(run) - (run.age + 1), 'turn')}. Rest and stay safe.`);
-        if (!dusk) blockers.push(`The swarm rises at dusk, ${plural(DUSK - run.age, 'turn')} away. Rest for the dance.`);
+        if (!dusk) blockers.push(`The swarm rises at dusk, ${plural(duskOf(run) - run.age, 'turn')} away. Rest for the dance.`);
         if (!river) blockers.push(`The swarm is over the river. ${riv ? `The nearest is ${riv.name}, ${away(riv.dist)}.` : ''}`.trim());
         if (dusk && run.energy < 8) blockers.push(tired(run.energy, 8, 'dancing costs 8'));
         if (!blockers.length) next = 'Dance in the swarm to find a mate. Missed? Try again.';
@@ -426,8 +426,8 @@ export function goalDetail(run: RunState): GoalDetail {
       const sleepSeason = season >= 2;
       const toAutumn = sleepSeason ? 0 : turnsUntilSeason(run, 2);
       const sleep = turnsToSpring(run);
-      const needNow = sleep * FAT_PER_SLEEP;
-      const needAtAutumn = turnsToSpring({ ...run, age: run.age + toAutumn }) * FAT_PER_SLEEP;
+      const needNow = sleep * fatPerSleep(run);
+      const needAtAutumn = turnsToSpring({ ...run, age: run.age + toAutumn }) * fatPerSleep(run);
       const fatNeed = Math.max(FAT_TO_SLEEP, sleepSeason ? needNow : needAtAutumn);
       const thick = loc.cover >= SLEEP_COVER;
       const den = nearest(run, (id) => LOCATIONS[id].cover >= SLEEP_COVER);
