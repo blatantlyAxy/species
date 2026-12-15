@@ -52,6 +52,16 @@ if (!document.body.textContent!.includes('Choose a species')) fail('test copy: B
 await click(find('Tiger') ?? fail('no Tiger card'));
 if (document.body.textContent!.includes('Choose a species')) fail('test copy: picking the tiger should move on to prep');
 
+// 2.2.0: opening every species leaves the signatures locked, so the locked card still shows on test
+if (!document.querySelector('.card.sigcard.locked')) fail('test copy: opening all species should not open the tiger signature');
+await click(find('Back') ?? fail('no Back on prep'));
+await click(find('Back') ?? fail('no Back on species'));
+const openSigs = find('open all signatures') ?? fail('test copy: no "open all signatures" on the main menu');
+await click(openSigs);
+const lockSigs = find('lock all signatures again') ?? fail('test copy: no "lock all signatures again" once they are open');
+await click(lockSigs);
+if (!find('open all signatures')) fail('test copy: locking the signatures should bring back the open switch');
+
 // the switch keeps the account's real progress
 const saved = JSON.parse(Object.entries(localStorage).find(([k]) => k.includes('account'))?.[1] ?? 'null');
 if (saved && saved.lives !== 0) fail('test copy: the switch changed lives lived');

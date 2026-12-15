@@ -1,5 +1,5 @@
-import { EVENTS, getView, meterAlerts, stageOf } from '../../engine';
-import type { PredatorId, RunState } from '../../engine';
+import { EVENTS, foodDef, getView, meterAlerts, stageOf } from '../../engine';
+import type { FoodSprite, PredatorId, RunState } from '../../engine';
 import type { SfxId } from './recipes';
 
 // Which sounds a turn makes. Pure: it compares the run before and after the action and reads the turn report.
@@ -22,6 +22,27 @@ export const THREAT_SFX: Record<PredatorId, SfxId> = {
   rival_hawk: 'threat_hawk', crows: 'threat_rival',
 };
 
+/** 2.3.0: the sound of each food being eaten. A Record, so a new food look without a sound fails the typecheck. */
+export const MEAL_SFX: Record<FoodSprite, SfxId> = {
+  seeds: 'eat_crunch', nuts: 'eat_crunch', acorns: 'eat_crunch', beetle: 'eat_crunch', cone: 'eat_crunch', bark: 'eat_crunch',
+  twigs: 'eat_crunch', cache: 'eat_crunch', roots: 'eat_crunch', seedheads: 'eat_crunch', stalks: 'eat_crunch',
+  grass: 'eat_munch', herbs: 'eat_munch', leaves: 'eat_munch', clover: 'eat_munch', heather: 'eat_munch', straw: 'eat_munch',
+  reeds: 'eat_munch', ivy: 'eat_munch', buds: 'eat_munch', flowers: 'eat_munch', bramble: 'eat_munch', pellet: 'eat_munch',
+  berries: 'eat_squish', bilberries: 'eat_squish', hips: 'eat_squish',
+  grubs: 'eat_squirm', worms: 'eat_squirm',
+  fish: 'eat_splash', lily: 'eat_splash',
+  kill: 'eat_tear', carcass: 'eat_tear', vole: 'eat_tear', hare: 'eat_tear', deer: 'eat_tear', calf: 'eat_tear', nest: 'eat_tear',
+};
+
+/** The food eaten this turn and whether the meal landed (a missed hunt gains no Food), or undefined if no meal. */
+export function mealOf(after: RunState): { sprite: FoodSprite; ate: boolean; hunt: boolean } | undefined {
+  const rep = after.report;
+  if (!rep?.target || rep.actionId === 'rest' || rep.actionId === 'sleep_on') return undefined;
+  const f = foodDef(rep.target);
+  if (!f) return undefined;
+  return { sprite: f.sprite, ate: rep.afterAction.satiety > rep.before.satiety || !rep.hunt, hunt: !!rep.hunt };
+}
+
 export interface TurnSounds { now: SfxId[]; next: SfxId[] }
 
 const SEASON_OF = (r: RunState) => getView(r).seasonName;
@@ -37,8 +58,13 @@ export function turnSounds(before: RunState, after: RunState): TurnSounds {
   const next: SfxId[] = [];
   if (!rep || rep.turn === 0 || after.turnsTaken === before.turnsTaken) return { now, next };
 
-  const actSfx = rep.hunt ? 'hunt' : rep.actionId ? ACTION_SFX[rep.actionId] : undefined;
+  // 2.3.0: a meal sounds like the food; a hunt is the chase, then the meal if it was caught
+  const meal = mealOf(after);
+  const actSfx = rep.hunt ? 'hunt' : meal ? MEAL_SFX[meal.sprite] : rep.actionId ? ACTION_SFX[rep.actionId] : undefined;
   if (actSfx) now.push(actSfx);
+  if (meal?.hunt && meal.ate) now.push(MEAL_SFX[meal.sprite]);
+  // 2.3.1: your signature mutation worked (his test note: Burrow Dash fired and nothing said so)
+  if (rep.sigs?.length) now.push('sig');
 
   // how it went
   if (after.ended) {

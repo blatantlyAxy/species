@@ -1,4 +1,4 @@
-import { getActions, getView } from '../src/engine';
+import { LOCATIONS, getActions, getView } from '../src/engine';
 import type { RunState } from '../src/engine';
 
 /**
@@ -6,6 +6,8 @@ import type { RunState } from '../src/engine';
  * "smart" reads the weather, the place and its own condition and picks the best trade.
  */
 export const FOOD_POLICY: 'staple' | 'smart' = process.env.POLICY === 'smart' ? 'smart' : 'staple';
+
+const BURROW_MARGIN = Number(process.env.T_MARGIN ?? 8);
 
 const EXPOSURE_COST = { low: -4, normal: 0, high: 6 } as const;
 
@@ -48,6 +50,18 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
   const choose = (id: string) => (id in OLD ? foodFor(id)! : { id });
 
   if (ev && ev.kind === 'threat') {
+    // 2.2.0: with a signature carried the bot plays to it (lives without one are untouched, so the snapshot holds)
+    const carries = (t: string) => (run.traits as string[]).includes(t);
+    const chance = (id: string) => {
+      const h = getActions({ ...run, showOdds: true }).find((x) => x.id === id && !x.disabled)?.hint ?? '';
+      const m = /\((\d+)%\)/.exec(h);
+      return m ? Number(m[1]) : -1;
+    };
+    // a burrow is worth about one hit dodged, so a mouse with Burrow Dash bolts when the odds are close
+    if (run.species === 'mouse' && carries('burrow_dash') && view.energy > 30 && chance('bolt') >= chance('hide') - BURROW_MARGIN) return { id: 'bolt' };
+    // a hawk with Razor Talons fights a rival or crows when the fight is the better roll
+    if (run.species === 'hawk' && carries('razor_talons') && run.hp > 3 && (ev.pred === 'rival_hawk' || ev.pred === 'crows')
+      && chance('fight') >= chance('bolt')) return { id: 'fight' };
     if (run.species === 'mouse') return has('hide') ? { id: 'hide' } : { id: acts[0].id };
     if (run.species === 'deer') return has('warn') ? { id: 'warn' } : { id: acts[0].id };
     if (run.species === 'hare' || run.species === 'dormouse' || run.species === 'mayfly') return has('hide') ? { id: 'hide' } : { id: acts[0].id };
@@ -140,6 +154,11 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
       if (has('hunt_small')) return choose('hunt_small');
     }
     if (has('mate')) return { id: 'mate' };
+    // 2.2.0: with Ghost Stripes the tiger makes its territory where the cover is deep (if it can reach one)
+    const ghost = (run.traits as string[]).includes('ghost_stripes');
+    const deepNext = ghost && LOCATIONS[run.loc].cover < 3 && view.energy > 30
+      ? travelTo((id) => LOCATIONS[id as keyof typeof LOCATIONS].cover >= 3) : null;
+    if (deepNext && terr.length < 1) return deepNext;
     if (has('mark') && terr.length < 1) return { id: 'mark' };
     if (terr.length < 1) {
       const go = travelTo((id) => !terr.includes(id));

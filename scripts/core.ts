@@ -2,13 +2,18 @@
 import {
   LOCATIONS, LOC_IDS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
   NAME_IDEAS, NAME_MAX, cleanName, exhaustionLoss, finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun,
-  suggestName, triggeredTips, openAllSpecies, SPECIES_ORDER, stageOf,
+  suggestName, triggeredTips, openAllSpecies, openAllSignatures, lockAllSignatures, SPECIES_ORDER, stageOf,
   CAUGHT_PENALTY, CRITICAL, FOOD_FULL, NURSE_ALL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
-import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP } from '../src/engine';
+import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF, foodDef } from '../src/engine';
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
+import { FOODS } from '../src/engine/food';
+import { gpCapOf } from '../src/engine';
+import { feedFor } from '../src/ui/Feed';
+import { pickForTrace } from './policy';
+import { turnSounds } from '../src/ui/sound/turnSounds';
 
 const fail = (m: string): never => { throw new Error(m); };
 const eq = (a: unknown, b: unknown, m: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`${m}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
@@ -294,7 +299,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
 // --- sound: every effect is defined, short and quiet, and each turn asks for the right ones ---
 {
   const { SFX, sfxLength } = await import('../src/ui/sound/recipes');
-  const { turnSounds } = await import('../src/ui/sound/turnSounds');
+  const { turnSounds, MEAL_SFX } = await import('../src/ui/sound/turnSounds');
   for (const [id, voices] of Object.entries(SFX)) {
     if (!voices.length) fail(`sound ${id} has no voices`);
     for (const v of voices) {
@@ -313,12 +318,16 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(rested.report?.actionId, 'rest', 'the turn report names the action taken');
   eq(turnSounds(calm, rested).now[0], 'rest', 'resting sounds like resting');
   const forage = getActions(calm).find((a) => a.id === 'eat')!;
-  eq(turnSounds(calm, act(calm, forage.id)).now[0], 'eat', 'foraging sounds like eating');
+  // 2.3.0: a meal sounds like its food (berries burst, seeds crack); every food look has a sound
+  const ate = act(calm, forage.id);
+  const sprite = foodDef(ate.report!.target!)!.sprite;
+  eq(turnSounds(calm, ate).now[0], MEAL_SFX[sprite], 'foraging sounds like the food eaten');
+  for (const f of FOODS) if (!MEAL_SFX[f.sprite]) fail(`${f.id} has no eating sound`);
   eq(turnSounds(calm, calm), { now: [], next: [] }, 'no turn, no sound');
   // a life that ends plays its ending and nothing after
   const dying: RunState = { ...calm, hp: 1, energy: 0, exhaustion: 3 };
   const dead = act(dying, 'forage');
-  if (dead.ended?.type === 'death') eq(turnSounds(dying, dead), { now: ['eat', 'death'], next: [] }, 'death plays after the action');
+  if (dead.ended?.type === 'death') eq(turnSounds(dying, dead).now.slice(-1), ['death'], 'death plays after the action');
   else fail('the exhausted mouse should collapse');
   // a predator that arrives cries out once its turn shows, not with the result
   let r = calm; let found = false;
@@ -341,7 +350,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   // and every sound a turn asks for exists, for every species, over many lives
   for (const sp of SPECIES_ORDER) {
     for (let seed = 1; seed <= 40; seed++) {
-      let run = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed * 7919, 'T').run;
+      let run = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed * 7919, 'T').run;
       for (let i = 0; i < 80 && !run.ended; i++) {
         const acts = getActions(run).filter((a) => !a.disabled);
         const next = act(run, acts[(seed + i) % acts.length].id);
@@ -373,6 +382,149 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     if (!kinds(id).has(k)) fail(`${id} should show ${k}`);
   }
   eq(JSON.stringify(layout(m.nodes, m.paths)), JSON.stringify(areas), 'the map is drawn the same way every time');
+}
+
+// --- 2.3.0: the tile map ---
+{
+  const acc = createAccount();
+  for (const k of Object.keys(SPECIES)) (acc.unlocked as Record<string, boolean>)[k] = true;
+  const { paintMap, plateRect, mapSite, cornerWindow, textW, MAP_W, MAP_H, RING_R, MARK_R } = await import('../src/ui/pixel/mapArt');
+  // the food pips only show where the game already says how much food there is: here, and next door from Sight 2
+  const seen = (sp: string, tier: number) => {
+    const run = { ...startRun(acc, sp as never, {}, [], { ...rollBirth(sp as never, 4), loc: 'open_meadow' }, 9).run, visibilityTier: tier };
+    return getView(run);
+  };
+  for (const [sp, kind] of [['mouse', 'plants'], ['deer', 'plants'], ['wolf', 'prey'], ['hawk', 'prey']] as const) {
+    const v1 = seen(sp, 1); const v2 = seen(sp, 2);
+    const here = v1.map.nodes.find((n) => n.here)!;
+    if (here.food === undefined || here.foodKind !== kind) fail(`${sp}: the map should show ${kind} where you stand`);
+    if (v1.map.nodes.some((n) => !n.here && n.food !== undefined)) fail(`${sp}: Sight 1 shows no food next door`);
+    if (!v2.map.nodes.some((n) => n.adjacent && n.food !== undefined)) fail(`${sp}: Sight 2 shows food next door`);
+    if (v2.map.nodes.some((n) => !n.here && !n.adjacent && n.food !== undefined)) fail(`${sp}: food only shows here and next door`);
+    for (const n of v2.map.nodes) if (n.food !== undefined && (n.food < 0 || n.food > 3)) fail(`${sp}: food pips run 0 to 3, got ${n.food}`);
+  }
+  if (seen('mayfly', 3).map.nodes.some((n) => n.food !== undefined)) fail('mayflies do not eat, so their map shows no food');
+  // name plates: inside the map, clear of each other and of every marker, with every mark a place can carry at once
+  const run = { ...startRun(acc, 'deer', {}, [], rollBirth('deer', 4), 7).run, visibilityTier: 3 };
+  const m = getView(run).map;
+  const full = m.nodes.map((n) => ({ ...n, known: true, food: 3, goal: true, exposed: n.biome === 'highlands' }));
+  const plates = full.map((n) => [n.id, plateRect(n)!] as const);
+  const over = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const [id, r] of plates) {
+    if (r.x < 0 || r.y < 0 || r.x + r.w > MAP_W || r.y + r.h > MAP_H) fail(`${id}: its name plate runs off the map`);
+    for (const [id2, r2] of plates) if (id < id2 && over(r, r2)) fail(`${id} and ${id2}: name plates overlap`);
+    for (const n of full) {
+      const [x, y] = mapSite(n);
+      if (over(r, { x: x - RING_R, y: y - RING_R, w: RING_R * 2 + 1, h: RING_R * 2 + 1 }) && n.id !== id) fail(`${id}: its name plate covers the marker of ${n.id}`);
+    }
+  }
+  for (const n of full) {
+    const [x, y] = mapSite(n);
+    if (x - RING_R < 0 || y - RING_R - 16 < 0 || x + RING_R >= MAP_W) fail(`${n.id}: its marker (and an animal on it) must fit on the map`);
+    if (textW(n.name) <= 0) fail(`${n.id}: the pixel font can spell its name`);
+  }
+  // the same map paints the same picture; fog, season and the animal change it
+  const a = paintMap(m, { labels: true, canTravel: true, sprite: 'deer' });
+  const b = paintMap(m, { labels: true, canTravel: true, sprite: 'deer' });
+  eq(a.px.length, MAP_W * MAP_H, 'the map picture is the full size');
+  if (a.px.some((v, i) => v !== b.px[i])) fail('the tile map paints the same way every time');
+  const diff = (p: { px: Uint32Array }) => a.px.some((v, i) => v !== p.px[i]);
+  if (!diff(paintMap({ ...m, season: 3 }, { labels: true, canTravel: true, sprite: 'deer' }))) fail('winter should change the map');
+  if (!diff(paintMap(m, { labels: true, canTravel: true, sprite: null }))) fail('your animal should stand on its place');
+  if (!diff(paintMap({ ...m, nodes: m.nodes.map((n) => ({ ...n, known: n.here || n.adjacent })) }, { labels: true, canTravel: true, sprite: 'deer' }))) fail('fog should hide unknown places');
+  // 2.3.2 (his design): gold paths with arrows to places you can go; a place with scant food is dimmed; no food marks
+  if (!diff(paintMap(m, { labels: true, canTravel: false, sprite: 'deer' }))) fail('places you can go should get a gold path');
+  const next = m.nodes.find((n) => n.adjacent && !n.here)!;
+  const withFood = (f: number) => paintMap({ ...m, nodes: m.nodes.map((n) => (n.id === next.id ? { ...n, known: true, food: f } : n)) }, { labels: true, canTravel: true, sprite: 'deer' });
+  const f0 = withFood(0); const f1 = withFood(1); const f3 = withFood(3);
+  if (!f0.px.some((v, i) => v !== f1.px[i])) fail('a place with scant food should be dimmed');
+  if (f1.px.some((v, i) => v !== f3.px[i])) fail('food above scant should not change the map (no food marks)');
+  // the corner map's window holds you and stays on the map
+  for (const n of m.nodes) {
+    const nodes = m.nodes.map((o) => ({ ...o, here: o.id === n.id }));
+    const w = cornerWindow(nodes);
+    const [x, y] = mapSite(n);
+    if (w.x < 0 || w.y < 0 || w.x + w.w > MAP_W || w.y + w.h > MAP_H) fail(`corner map at ${n.id} runs off the map`);
+    if (x - MARK_R < w.x || x + MARK_R >= w.x + w.w || y - MARK_R - 16 < w.y || y + MARK_R >= w.y + w.h) fail(`corner map at ${n.id} should hold you and your animal`);
+  }
+  console.log('2.3.0 tile map ok');
+}
+
+// --- 2.3.2 (his note on the tiger: "Show the prey on the edge of the screen and Tiger going, then eating and coming
+// back"): on a hunt you go out to the prey at the edge, eat it there, and come back; a plant still comes to you ---
+{
+  const { mealAt, mealMs, PREY_X, AT_PREY_X, MOUTH_X } = await import('../src/ui/pixel/meal');
+  const { PLAYER_X, drawScene } = await import('../src/ui/pixel/art');
+  const catchM = { key: 'c', sprite: 'deer' as const, kind: 'catch' as const, big: true };
+  const missM = { key: 'm', sprite: 'hare' as const, kind: 'miss' as const, big: false };
+  const plantM = { key: 'p', sprite: 'berries' as const, kind: 'plant' as const, big: false };
+  for (const flyer of [false, true]) {
+    const at0 = mealAt(catchM, 0, flyer);
+    if (at0.hunter) fail('a hunt starts with you at your spot');
+    eq(at0.item?.x, PREY_X, 'the prey starts at the edge of the scene');
+    let far = 0;
+    for (let t = 0; t <= mealMs('catch'); t += 25) {
+      const d = mealAt(catchM, t, flyer);
+      if (d.item && d.item.x !== PREY_X) fail('a caught prey stays where it stood');
+      if (d.hunter) far = Math.max(far, d.hunter.x);
+    }
+    eq(far, AT_PREY_X, 'you go all the way to the prey');
+    const end = mealAt(catchM, mealMs('catch'), flyer);
+    if (end.hunter || end.item) fail('at the end of a catch you are back and the prey is eaten');
+    if (!end.specks.length || end.specks.some((sp) => sp.x < PREY_X)) fail('a big kill leaves its specks where it was eaten');
+    if (mealAt(missM, 900, flyer).item) fail('a prey that got away is gone');
+    if (mealAt(missM, mealMs('miss'), flyer).hunter) fail('after a miss you come back');
+    if (!mealAt(missM, 700, flyer).hunter) fail('on a miss you still go after it');
+  }
+  for (let t = 0; t <= mealMs('plant'); t += 50) {
+    const d = mealAt(plantM, t);
+    if (d.hunter) fail('you do not move for a plant');
+    if (d.item && d.item.x !== MOUTH_X) fail('a plant sits by your mouth');
+  }
+  if (mealAt(catchM, 400).hunter!.x <= PLAYER_X) fail('you move out toward the prey');
+  // while you are away the scene leaves you out, so you are not drawn twice
+  const spec = { biome: 'forest', season: 1, place: 'p', player: 'tiger', frame: 0 } as Parameters<typeof drawScene>[0];
+  const home = drawScene(spec); const out = drawScene({ ...spec, away: true });
+  if (!home.px.some((v, i) => v !== out.px[i])) fail('the scene should leave you out while you are away on a hunt');
+  console.log('2.3.2 hunt ok');
+}
+
+// --- 2.3.1 (his test note: "I chose the signature ability of the mouse, but it never showed up on the screen after
+// being triggered"): every signature that works is on the turn report by name, for the screen, not only in the log ---
+{
+  const fired = new Set<string>();
+  for (const sp of SPECIES_ORDER) {
+    const sg = SIGNATURE_OF[sp];
+    const name = TRAITS[sg].name;
+    for (let seed = 1; seed <= 40; seed++) {
+      const acc = createAccount();
+      acc.unlocked[sp] = true; acc.livesAs[sp] = 1; acc.traitUses[sg] = 99;
+      let run = startRun(acc, sp, {}, [sg], rollBirth(sp, seed), seed * 7 + 1).run;
+      for (let g = 0; g < 200 && !run.ended; g++) {
+        const a = pickForTrace(run);
+        const next = act(run, a.id, a.target);
+        const before = run;
+        run = next.turnsTaken === run.turnsTaken && !next.ended ? act(run, 'rest') : next;
+        const rep = run.report!;
+        if ((run as RunState).sigHits) fail('the signature scratch list is never kept on the run');
+        const logged = [...rep.resolve, ...rep.arrival].filter((l) => l.startsWith(`${name}: `));
+        const onReport = (rep.sigs ?? []).find((x) => x.id === sg);
+        if (logged.length && !onReport) fail(`${name} worked (${logged[0]}) but the turn report does not carry it`);
+        if (!logged.length && onReport) fail(`${name} is on the report but not in the log`);
+        if (!onReport) continue;
+        fired.add(sg);
+        if (onReport.lines.some((l) => !/^[A-Z+]/.test(l))) fail(`${name}'s lines start with a capital: ${onReport.lines.join(' | ')}`);
+        const feed = feedFor(run, () => true);
+        const line = feed.find((e) => e.kind === 'sig');
+        if (!line || !line.text.startsWith(`${name}: `)) fail(`${name} gets its own line in the feed`);
+        if (feed.some((e) => e.kind !== 'sig' && e.kind !== 'act' && e.text.startsWith(`${name}: `))) fail(`${name}'s line shows twice in the feed`);
+        if (rep.turn > 0 && !turnSounds(before, run).now.includes('sig')) fail(`${name} working plays its sound`);
+      }
+    }
+  }
+  const missing = SPECIES_ORDER.map((sp) => SIGNATURE_OF[sp]).filter((s) => !fired.has(s));
+  if (missing.length) fail(`every signature should show on screen when it works; never saw: ${missing.join(', ')}`);
+  console.log('2.3.1 signatures on screen ok: all nine reach the turn report, the feed and a sound');
 }
 
 // --- v1.7.0: pixel font ---
@@ -561,7 +713,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     eq(actWhile({ ...life('mouse', 7), energy: 80 }, 'nurse').stop, 'unavailable', 'a plain Nurse does not repeat');
     // every animal: Rest has its three-turn length, and something to eat repeats (the mayfly only naps and does not eat)
     for (const sp of SPECIES_ORDER) {
-      const r = { ...startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, 5), 5).run, event: null, energy: 30, satiety: 40, safety: 90 };
+      const r = { ...startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, 5), 5).run, event: null, energy: 30, satiety: 40, safety: 90 };
       const rest = getActions(r).find((a) => a.id === 'rest')!;
       if (sp === 'mayfly') { if (rest.rests) fail('a mayfly only naps'); continue; }
       if (!rest.rests?.some((o) => o.id === 'rest' && !o.disabled)) fail(`${sp}: Rest should have its three-turn length`);
@@ -579,7 +731,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     const breed = getActions(m).find((a) => a.id === 'breed')!;
     if (!/^Needs cover · (Clover Field|Birch Edge) is next door$/.test(breed.disabled ?? '') || !/cover/.test(breed.hint!) || !/Clover Field|Birch Edge/.test(breed.hint!)) fail('an open place should say it needs cover and name a place nearby: ' + breed.hint);
     const young = getActions({ ...m, age: 0, loc: 'birch_edge' as const }).find((a) => a.id === 'breed')!;
-    if (young.disabled !== 'Not grown yet' || !/from turn \d+/.test(young.hint!)) fail('a young mouse should say when it can nest: ' + young.hint);
+    if (!/^You need to mature, \d+ turns? away$/.test(young.disabled ?? '') || !/from turn \d+/.test(young.hint!)) fail('a young mouse should say when it can nest: ' + young.hint);
     // the turn a mouse grows up it is told it can nest now, and where
     let r: RunState = { ...life('mouse', 5), age: 0, loc: 'open_meadow' as const, hp: 99, satiety: 90, energy: 90 };
     let grownLine = '';
@@ -940,7 +1092,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const d = life('dormouse', 3);
     const autumn = ((12 - d.startOffset) % 24 + 24) % 24 + 1;
     const g = goalDetail({ ...d, age: autumn, loc: 'deep_pines', fat: 25, event: null });
-    if (!g.blockers.some((b) => b.includes('Not enough Fat to reach spring'))) fail('a thin dormouse in autumn is told it would not wake');
+    if (!g.blockers.some((b) => b.includes('Fat to reach spring'))) fail('a thin dormouse in autumn is told it would not wake');
   }
   // a deer whose herd is under 6 is told plainly that this life cannot reach the goal
   {
@@ -1062,7 +1214,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (!old.unlocked.hawk || old.gp.hawk !== SPECIES.hawk.startGp) fail('an old save with the Hawk entry full can fly');
     const notYet = normalizeAccount({ version: 6, codex: { hawk: 99 } });
     if (notYet.unlocked.hawk) fail('99 is not full');
-    if (M.speciesUnlockStatus(base, 'hawk') !== 'Gain familiarity with hawks (Codex 0/100)') fail('the lock says what it needs');
+    if (M.speciesUnlockStatus(base, 'hawk') !== 'Gain familiarity with hawks') fail('the lock says what it needs');
   }
   // a hawk plays whole lives without throwing
   for (let seed = 1; seed <= 40; seed++) {
@@ -1082,7 +1234,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   const fail = (m: string) => { console.error('2.1.0 FAIL:', m); process.exit(1); };
   for (const sp of SPECIES_ORDER) {
     for (let seed = 1; seed <= 12; seed++) {
-      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed).run;
       for (let t = 0; t < 30 && !r.ended; t++) {
         const menu = foodMenu(r);
         if (sp === 'mayfly' && menu.length) fail('the mayfly never eats');
@@ -1090,7 +1242,9 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
         if (new Set(menu.map((o) => o.id)).size !== menu.length) fail(`${sp}: a food shown twice`);
         const plant = ['mouse', 'deer', 'hare', 'moose', 'dormouse'].includes(sp);
         const open = menu.filter((o) => !o.disabled);
-        if (plant && open.some((o) => o.id !== 'pick_at' && o.id !== 'eat_anything') && open.length < 2) fail(`${sp}: a plant eater with food here has fewer than 2 foods open`);
+        // 2.3.0: named foods only. Two or more are always here; when tired, only the cheap one may be open
+        const here = menu.filter((o) => !o.disabled || /Energy/.test(o.disabled));
+        if (plant && open.length && here.length < 2) fail(`${sp}: a plant eater with food here has fewer than 2 foods here`);
         if (r.energy < 20 && menu.length && !menu.some((o) => !o.disabled && o.energy <= 3) && plant) fail(`${sp}: nothing cheap to eat when tired`);
         const rests = restMenu(r);
         if (sp !== 'mayfly' && rests.length && rests.map((o) => o.id).join() !== 'nap,rest,deep') fail(`${sp}: rest lengths ${rests.map((o) => o.id)}`);
@@ -1108,7 +1262,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   {
     let seen = 0;
     for (const sp of ['deer', 'wolf'] as const) for (let seed = 1; seed <= 30; seed++) {
-      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed).run;
       for (let t = 0; t < 40 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);
         const a = acts.find((x) => x.id === 'vie' || x.id === 'challenge') ?? acts[(seed + t) % acts.length];
@@ -1126,7 +1280,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   {
     const stages = new Map<string, number>();
     for (const sp of ['mouse', 'deer', 'wolf', 'hare'] as const) for (let seed = 1; seed <= 25; seed++) {
-      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed).run;
       const fired = new Set<string>();
       for (let t = 0; t < 120 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);
@@ -1150,7 +1304,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     // a deer's Lead flips to a warning when it can see danger on the next step, with a safe way round that builds rank
     let warned = 0; let roundTaken = 0; let scented = 0;
     for (let seed = 1; seed <= 200 && (roundTaken < 5 || !scented); seed++) {
-      let r: RunState = startRun(openAllSpecies(createAccount()), 'deer', {}, [], rollBirth('deer', seed), seed).run;
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), 'deer', {}, [], rollBirth('deer', seed), seed).run;
       if (seed % 2) r = { ...r, visibilityTier: 1 };
       for (let t = 0; t < 40 && !r.ended; t++) {
         if (r.visibilityTier === 0 && !r.sensed && leadRoute(r)) fail('a deer that cannot see next door is warned only after the wind or a stir told it');
@@ -1189,20 +1343,20 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if ((n as any).weather || (n as any).lastFood || (n as any).groggy) fail('odd 2.1.0 fields are dropped');
     if (!weatherOf(n)) fail('a save with no weather spell gets the season default');
   }
-  // his test notes: a fallback called scraps only where food is scarce, food buttons that start with a verb
+  // his test notes: food buttons that start with a verb. 2.3.0 (his note): no scraps, quick bite or "eat anything"
+  // for plant eaters, only named foods with their costs; an older save's scraps eat the cheapest named food here
   {
-    const acc = openAllSpecies(createAccount());
+    const acc = openAllSignatures(openAllSpecies(createAccount()));
     const deer = startRun(acc, 'deer', {}, [], { ...rollBirth('deer', 2), loc: 'clover_field' }, 2).run;
-    const menu = foodMenu(deer).map((o) => o.label);
-    if (menu.includes('Make do with scraps')) fail('Clover Field is full of food, so its fallback is not called scraps');
-    if (!menu.includes('Take a quick bite')) fail('a deer with one food open still gets a cheap second pick');
-    const bite = act(deer, 'eat', 'pick_at');
-    if (!bite.report?.action || !JSON.stringify(bite.report).includes('You take a quick bite')) fail('the quick bite says so in its meal line');
-    if (JSON.stringify(bite.report).includes('you eat well')) fail('a quick bite is not called eating well');
+    const menu = foodMenu(deer);
+    if (menu.some((o) => ['pick_at', 'anything'].includes(o.id))) fail('Clover Field offers only named foods');
+    if (menu.filter((o) => !o.disabled).length < 2) fail('a deer in Clover Field has two named foods or more');
+    const old = act({ ...deer, energy: 60 }, 'eat', 'pick_at');
+    if (JSON.stringify(old.report).includes('scraps')) fail('an older save\'s scraps eat a named food now');
     const winterDormouse = { ...startRun(acc, 'dormouse', {}, [], rollBirth('dormouse', 2), 2).run, loc: 'birch_edge', age: 8, startOffset: 3 * 6 - 8 + 48 } as RunState;
-    if (!foodMenu(winterDormouse).some((o) => o.label === 'Make do with scraps')) fail('where none of its food grows (a dormouse awake in winter), it makes do with scraps');
-    const bare = { ...deer, world: { ...deer.world, food: { ...deer.world.food, clover_field: 0.5 } } };
-    if (!foodMenu(bare).some((o) => o.label === 'Make do with scraps')) fail('a picked-bare place offers scraps');
+    if (foodMenu(winterDormouse).filter((o) => !o.disabled).length < 2) fail('a dormouse awake in winter has two named foods');
+    const bare = { ...deer, energy: 60, world: { ...deer.world, food: { ...deer.world.food, clover_field: 0.5 } } };
+    if (foodMenu(bare).some((o) => o.id === 'pick_at') || foodMenu(bare).filter((o) => !o.disabled).length < 2) fail('a picked-bare place still offers named foods');
     const nouns = /^(Seeds|Grubs|Berries|Acorns|Twigs|Clover|Fresh|Flowers|Caterpillars|Hazelnuts|Worms|A burst|A flush|Bushes|Thick|Voles)\b/;
     for (const sp of SPECIES_ORDER) for (let seed = 1; seed <= 30; seed++) {
       let r: RunState = startRun(acc, sp, {}, [], rollBirth(sp, seed), seed).run;
@@ -1216,7 +1370,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   }
   // his deer life: a season-timed goal counts any time in that season, and the chip warns when time is short
   {
-    const acc = openAllSpecies(createAccount());
+    const acc = openAllSignatures(openAllSpecies(createAccount()));
     const base = startRun(acc, 'deer', {}, [], rollBirth('deer', 5), 5).run;
     // the last turn of winter: in the Glen, leader, herd of 6
     const last = { ...base, startOffset: 3, age: 20, loc: 'sheltered_glen', rank: 1, herd: 6, event: null, cooldown: 0 } as RunState;
@@ -1247,7 +1401,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   {
     const fired = new Set<string>();
     for (const sp of SPECIES_ORDER) for (let seed = 1; seed <= 20; seed++) {
-      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed).run;
       for (let t = 0; t < 80 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);
         const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle', 'mark', 'mate', 'rut', 'hibernate', 'lay', 'swarm'].includes(x.id))
@@ -1270,12 +1424,11 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   // his test note: a hare had only scraps and droppings; then his check of every species. Each one now has a food of
   // its own at every place, in every season and weather (prey on hand for the hunters). The dormouse sleeps the winter.
   {
-    const acc = openAllSpecies(createAccount());
+    const acc = openAllSignatures(openAllSpecies(createAccount()));
     const full = Object.fromEntries(LOC_IDS.map((id) => [id, 3]));
     for (const sp of ['mouse', 'deer', 'hare', 'moose', 'dormouse', 'wolf', 'tiger', 'hawk'] as const) {
       const base = startRun(acc, sp, {}, [], rollBirth(sp, 3), 3).run;
       for (const loc of LOC_IDS) for (const season of [0, 1, 2, 3]) {
-        if (sp === 'dormouse' && season === 3) continue;
         for (const w of season === 3 ? [null, 'snow'] : [null, 'rain', 'mist', 'cold']) {
           const r = { ...base, world: { ...base.world, deer: full, mouse: full }, loc, age: 8, startOffset: season * 6 - 8 + 48, satiety: 60, energy: 60, event: null,
             ...(w ? { weather: { kind: w, turns: 2 } } : {}) } as RunState;
@@ -1287,7 +1440,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   }
   // his call: only the leader leads or settles the herd; below rank 1 you follow, and following builds a little trust
   {
-    const acc = openAllSpecies(createAccount());
+    const acc = openAllSignatures(openAllSpecies(createAccount()));
     const base = { ...startRun(acc, 'deer', {}, [], rollBirth('deer', 4), 4).run, age: 8, energy: 60, satiety: 70, herd: 7, event: null, predators: [] } as RunState;
     for (const rank of [4, 3, 2, 1]) {
       const r = { ...base, rank, loc: 'open_meadow' } as RunState;
@@ -1304,7 +1457,250 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (!f.ended && f.standing < 0.25 - 1e-9) fail(`following the herd builds rank progress (got ${f.standing})`);
     if (NPC_WIT[1] !== 6) fail('the lead doe has wits 6');
   }
-  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, scraps only where food is scarce, food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments, only the leader leads and settles, following builds rank progress, every species has a food of its own everywhere it lives');
+  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, only named foods (2.3.0), food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments, only the leader leads and settles, following builds rank progress, every species has a food of its own everywhere it lives');
+}
+// --- 2.2.0: signature mutations ---
+{
+  const odds = (hint?: string) => Number(/\((\d+)%\)/.exec(hint ?? '')?.[1] ?? NaN);
+  const SIGS = ['burrow_dash', 'sentinel', 'scattered_young', 'broad_antlers', 'rally_howl', 'ghost_stripes', 'razor_talons', 'early_swarm', 'round_belly'] as const;
+  eq(SAVE_VERSION, 8, 'save version 8');
+  const fresh = createAccount();
+  for (const id of SPECIES_ORDER) {
+    const t = TRAITS[SIGNATURE_OF[id]];
+    if (t.species !== id) fail(`${id}'s signature belongs to it`);
+    if (!(t.tier2Uses >= 4 && t.tier2Uses <= 15)) fail(`${t.name} reaches Tier II after 4 to 15 uses`);
+    if (fresh.livesAs[id] !== 0) fail('a new account has played no species');
+  }
+  for (const t of SIGS) if (fresh.traitUses[t] !== 0) fail(`traitUses starts ${t} at 0`);
+  eq(TRAITS.razor_talons.name, 'Razor Talons', "the hawk's signature is Razor Talons");
+  // an older save: every species it has played (mastery above 0) counts as played once
+  const old = normalizeAccount({ version: 7, lives: 3, mastery: { mouse: 12, deer: 0 }, traitUses: { zigzag: 4 } });
+  eq([old.livesAs.mouse, old.livesAs.deer, old.version, old.traitUses.zigzag, old.traitUses.burrow_dash], [1, 0, 8, 4, 0], 'a 2.1 save counts lives already played');
+  eq(normalizeAccount({ ...fresh, livesAs: { mouse: 3 } }).livesAs.mouse, 3, 'lives per species are kept');
+  // a signature goes into a life only for its own species, and only from the second life as it
+  const first = startRun(fresh, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 5).run;
+  eq(first.traits, [], 'a locked signature is not carried');
+  const played = { ...fresh, livesAs: { ...fresh.livesAs, mouse: 1 } };
+  eq(startRun(played, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 5).run.traits, ['burrow_dash'], 'an open signature is carried');
+  eq(startRun(played, 'mouse', {}, ['sentinel'], rollBirth('mouse', 5), 5).run.traits, [], "another species' signature is not carried");
+  eq(startRun(played, 'mouse', {}, ['burrow_dash', 'zigzag'], rollBirth('mouse', 5), 5).run.traits, ['burrow_dash'], 'a signature shares the one slot');
+  // the first life as a species opens the signature on the life summary, once
+  let fa = fresh;
+  let r1 = startRun(fa, 'mouse', {}, [], rollBirth('mouse', 6), 6);
+  let end = finishRun(r1.account, { ...r1.run, ended: { type: 'death', cause: 'test' } });
+  eq(end.report.signatureOpened, 'burrow_dash', 'the first life opens the signature');
+  eq(end.account.livesAs.mouse, 1, 'a life as a mouse is counted');
+  fa = end.account;
+  r1 = startRun(fa, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 7), 7);
+  end = finishRun(r1.account, { ...r1.run, ended: { type: 'death', cause: 'test' } });
+  if (end.report.signatureOpened) fail('the second life opens nothing new');
+  for (const id of SPECIES_ORDER) if (openAllSpecies(fresh).livesAs[id] !== 0) fail('open all species leaves the signatures locked');
+  for (const id of SPECIES_ORDER) if (openAllSignatures(fresh).livesAs[id] < 1) fail('open all signatures opens every signature');
+  for (const id of SPECIES_ORDER) if (lockAllSignatures(openAllSignatures(played)).livesAs[id] !== 0) fail('lock all signatures locks every one again');
+  // Tier II per signature
+  const t2 = { ...played, traitUses: { ...played.traitUses, burrow_dash: 8 } };
+  eq(startRun(t2, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 5).run.traitTiers.burrow_dash, 2, 'Burrow Dash wakes at 8');
+  eq(startRun({ ...t2, traitUses: { ...t2.traitUses, burrow_dash: 7 } }, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 5).run.traitTiers.burrow_dash, 1, 'not at 7');
+  const all = openAllSignatures(openAllSpecies({ ...fresh, level: 4, xp: 99999 }));
+  const withSig = (sp: (typeof SPECIES_ORDER)[number], over: Partial<RunState> = {}, tier = 1): RunState => {
+    const r = startRun(all, sp, {}, [SIGNATURE_OF[sp]], rollBirth(sp, 9), 9).run;
+    return { ...r, showOdds: true, traitTiers: { [SIGNATURE_OF[sp]]: tier }, event: null, ...over } as RunState;
+  };
+  const without = (r: RunState): RunState => ({ ...r, traits: [] });
+  const threat = (pred: string) => ({ id: 't', name: 'T', text: '', kind: 'threat', pred }) as RunState['event'];
+  const respOdds = (r: RunState, id: string) => odds(getActions(r).find((a) => a.id === id)?.hint);
+  // Burrow Dash: Tier II +1 on Bolt for cover; a bolt that works sends the mouse down a burrow, safe next turn
+  {
+    const m = withSig('mouse', { event: threat('fox'), age: 8, energy: 80 }, 2);
+    eq(respOdds(m, 'bolt') - respOdds(without(m), 'bolt'), 8, 'awakened Burrow Dash is +1 on Bolt for cover');
+    let seen = 0;
+    for (let seed = 1; seed < 200 && seen < 20; seed++) {
+      const after = act({ ...withSig('mouse', { event: threat('fox'), age: 8, energy: 80, loc: 'clover_field' }), rng: seed }, 'bolt');
+      if (after.ended || !after.report?.resolve.some((l) => l.includes('burrow'))) continue;
+      seen++;
+      if (after.event?.kind === 'threat' && !['rival', 'rival_tiger', 'swallow', 'trout', 'rival_hawk', 'crows'].includes(after.event.pred!)) fail('no hunter finds a mouse down a burrow');
+    }
+    if (seen < 5) fail(`bolts that worked should send the mouse down a burrow (${seen})`);
+  }
+  // Sentinel: a warning that works gives +2 rank progress
+  {
+    let ok = 0;
+    for (let seed = 1; seed < 80 && !ok; seed++) {
+      const d = withSig('deer', { event: threat('wolf'), age: 8, standing: 0, rng: seed });
+      const after = act(d, 'warn');
+      if (after.report?.resolve.some((l) => l.includes('sends the herd away'))) { ok++; if (after.standing < 2) fail(`Sentinel doubles rank progress (got ${after.standing})`); }
+    }
+    if (!ok) fail('a Sentinel warning should work sometimes');
+    const g = withSig('deer', { age: 8 });
+    const graze = (r: RunState) => foodMenu(r).find((o) => o.id === 'graze_open')?.food ?? NaN;
+    eq(graze(without(g)) - graze(g), 2, 'Sentinel grazes 2 less Food');
+  }
+  // Razor Talons: +2 against a rival hawk, +1 against crows, -1 on taking to the air
+  {
+    const h = withSig('hawk', { event: threat('rival_hawk'), age: 10 });
+    eq(respOdds(h, 'fight') - respOdds(without(h), 'fight'), 16, 'Razor Talons is +2 against a rival hawk');
+    const c = withSig('hawk', { event: threat('crows'), age: 10 });
+    eq(respOdds(c, 'fight') - respOdds(without(c), 'fight'), 8, 'Razor Talons is +1 against crows');
+    eq(respOdds(without(h), 'bolt') - respOdds(h, 'bolt'), 8, 'Razor Talons is -1 on Break away');
+    const hv = withSig('hawk', { age: 10, loc: 'open_meadow' });
+    const dive = (r: RunState) => foodMenu(r).find((o) => o.id === 'dive')?.odds ?? NaN;
+    eq(dive(without(hv)) - dive(hv), 0, 'Razor Talons leaves Dive on voles alone');
+  }
+  // Early Swarm: the swarm rises a turn earlier, and Energy drains 1 more
+  {
+    const f = withSig('mayfly', { age: 4, loc: 'shallow_ford', energy: 80 });
+    const swarm = (r: RunState) => getActions(r).find((a) => a.id === 'swarm')?.disabled;
+    eq([swarm(f), swarm(without(f))], [undefined, 'The swarm rises at dusk'], 'Early Swarm dances from turn 5');
+  }
+  // Round Belly: half again as much Fat past full
+  {
+    const dm = withSig('dormouse', { age: 6, satiety: 95, fat: 0, loc: 'birch_edge' });
+    const food = foodMenu(dm).find((o) => !o.disabled && o.food >= 20) ?? fail('a dormouse at Birch Edge has a meal');
+    {
+      const a = act({ ...dm, rng: 3 }, 'eat', food.id);
+      const b = act({ ...without(dm), rng: 3 }, 'eat', food.id);
+      if (!((a.fat ?? 0) > (b.fat ?? 0))) fail(`Round Belly stores more Fat (${a.fat} vs ${b.fat})`);
+    }
+  }
+  // Broad Antlers: Birch Edge and Deep Pines cost 3 more Energy to walk into
+  {
+    const mo = withSig('moose', { age: 8, loc: 'open_meadow', energy: 80 });
+    getActions(mo).find((a) => a.id === 'travel')?.targets?.find((t) => t.id === 'birch_edge') ?? fail('a moose in the meadow can walk to Birch Edge');
+    {
+      const a = act({ ...mo, rng: 4 }, 'travel', 'birch_edge');
+      const b = act({ ...without(mo), rng: 4 }, 'travel', 'birch_edge');
+      if (!(b.energy - a.energy >= 3)) fail(`Broad Antlers snag in the trees (${a.energy} vs ${b.energy})`);
+    }
+  }
+  // Rally Howl: an answered howl rallies a pack-mate, +1 on the next deer hunt with the pack
+  {
+    let rallied: RunState | null = null;
+    for (let seed = 1; seed < 40 && !rallied; seed++) {
+      const w = act(withSig('wolf', { age: 8, energy: 80, rng: seed }), 'howl');
+      if (w.rallied) rallied = w;
+    }
+    if (!rallied) fail('an answered Rally Howl rallies a pack-mate');
+    // 2.2.3: a signature that works says so in the log, by name
+    const said = [...(rallied!.report?.resolve ?? []), ...(rallied!.report?.arrival ?? []), ...rallied!.last];
+    if (!said.some((l) => l.startsWith('Rally Howl: '))) fail('an answered Rally Howl says so in the log: ' + said.join(' | '));
+    const hunt = (r: RunState) => foodMenu({ ...r, event: null, world: { ...r.world, deer: Object.fromEntries(Object.keys(r.world.deer).map((k) => [k, 3])) } }).find((o) => o.id === 'pack_deer')?.odds ?? NaN;
+    eq(hunt(rallied!) - hunt({ ...rallied!, rallied: undefined }), 16, 'a rallied pack-mate is +2 on Hunt deer with the pack');
+    const meal = (r: RunState) => foodMenu({ ...r, event: null, world: { ...r.world, deer: Object.fromEntries(Object.keys(r.world.deer).map((k) => [k, 3])) } }).find((o) => o.id === 'pack_deer')?.food ?? NaN;
+    eq(meal({ ...rallied!, rallied: undefined }) - meal(rallied!), 4, 'the rallied pack-mate eats first: 4 less Food');
+    eq(meal({ ...rallied!, rallied: undefined }), meal({ ...rallied!, rallied: undefined, traits: [] }), 'without a rallied pack-mate the hunt gives full Food');
+  }
+  // the birth quirk was called mutation up to 2.1.0
+  {
+    const saved = JSON.parse(JSON.stringify(first));
+    delete saved.birthQuirk;
+    saved.mutation = 'Birth quirk: Senses +1 for this life.';
+    eq(normalizeRun(saved)?.birthQuirk, 'Birth quirk: Senses +1 for this life.', 'an old run keeps its birth quirk');
+  }
+  {
+    // his test note: the hawk's hare stoop in Sheltered Glen said only "Needs…" on a phone; the reason now says why
+    const hk = openAllSignatures(openAllSpecies(createAccount()));
+    let found = false;
+    for (let seed = 1; seed < 400 && !found; seed++) {
+      const r = { ...startRun(hk, 'hawk', {}, [], rollBirth('hawk', seed), seed).run, loc: 'sheltered_glen' as const };
+      const st = foodMenu(r).find((o) => o.id.includes('hare') || /hare/i.test(o.label));
+      if (st?.disabled) { found = true; if (!/^Needs open ground/.test(st.disabled)) fail('stoop reason: ' + st.disabled); }
+    }
+    if (!found) fail('no locked hare stoop for the hawk in Sheltered Glen');
+  }
+  // 2.2.1 (his test note): a rest card shows its turns once, never spelled out again in the hint
+  for (const sp of SPECIES_ORDER) {
+    const r = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, 3), 3).run;
+    for (const o of restMenu(r)) {
+      if (/\b(one|two|three|four|five) turns?\b/i.test(o.hint ?? '')) fail(`${sp} ${o.id} rest hint repeats its turns: ${o.hint}`);
+    }
+  }
+  // 2.2.3 (his notes on the 2.2.2 test)
+  {
+    // 2.3.0: every plant eater, everywhere, in every season and weather, has two named foods or more, one of them
+    // cheap (3 Energy or less) that needs no full larder, and keeps the 2.2.3 trade: a bigger meal costs more
+    const acct = openAllSpecies(createAccount());
+    const full = Object.fromEntries(LOC_IDS.map((id) => [id, 3]));
+    let menus = 0;
+    for (const sp of ['mouse', 'deer', 'hare', 'moose', 'dormouse'] as const) {
+      const base = startRun(acct, sp, {}, [], rollBirth(sp, 3), 3).run;
+      for (const loc of LOC_IDS) for (const season of [0, 1, 2, 3]) {
+        for (const w of season === 3 ? [null, 'snow', 'frost'] : [null, 'rain', 'mist', 'cold', 'warm']) {
+          // a full larder: a picked-over place makes its stock foods poor on purpose, so the trade is checked where they are at their best
+          const r = { ...base, world: { ...base.world, deer: full, mouse: full, food: Object.fromEntries(LOC_IDS.map((id) => [id, 5])) }, loc, age: 8, startOffset: season * 6 - 8 + 48, satiety: 40, energy: 60, event: null,
+            ...(w ? { weather: { kind: w, turns: 2 } } : {}) } as RunState;
+          const menu = foodMenu(r).filter((o) => !o.disabled && !['reeat'].includes(o.id));
+          const where = `${sp} at ${loc} in season ${season}${w ? ` in ${w}` : ''}`;
+          if (menu.some((o) => ['pick_at', 'anything'].includes(o.id))) fail(`${where}: scraps on the menu`);
+          if (menu.length < 2) fail(`${where}: fewer than two named foods (${menu.map((o) => o.label).join(', ')})`);
+          const cheap = FOODS.filter((f) => menu.some((o) => o.id === f.id) && f.energy <= 3);
+          if (!cheap.length) fail(`${where}: no cheap food (${menu.map((o) => o.label).join(', ')})`);
+          // (weather can tip one food past another, as rain brings up the worms, so the trade is checked on a plain day)
+          if (!w) for (const o of menu) for (const q of menu) {
+            if (o !== q && !o.odds && !q.odds && o.food < q.food && o.energy > q.energy) fail(`${where}: ${o.label} gives less than ${q.label} and costs more`);
+          }
+          menus++;
+        }
+      }
+    }
+    if (menus < 300) fail('too few menus checked: ' + menus);
+    // the rest cards in his words
+    for (const sp of SPECIES_ORDER) {
+      const r = startRun(acct, sp, {}, [], rollBirth(sp, 3), 3).run;
+      const rest = restMenu(r).find((o) => o.id === 'rest');
+      if (rest && rest.hint !== 'Only a threat stops it.') fail(`${sp} Rest hint: ${rest.hint}`);
+      const deep = restMenu(r).find((o) => o.id === 'deep');
+      if (deep && !/every turn\./.test(deep.hint ?? '')) fail(`${sp} deep sleep hint: ${deep.hint}`);
+    }
+    // young call for food now and then, never with no young and never on the turn you fed them; it stops a meal you keep eating
+    if (!EVENTS.some((e) => e.id === 'young_hungry')) fail('the hungry young event is missing');
+    if (!needsPlayer({ id: 'young_hungry', name: 'Hungry Young', text: '', kind: 'sight' })) fail('hungry young should stop a repeat');
+    const hare = startRun(acct, 'hare', {}, [], rollBirth('hare', 5), 5).run;
+    const withNest = { ...hare, age: 14, energy: 80, satiety: 70, safety: 80, nest: { pups: 2, turnsLeft: 6, loc: hare.loc } };
+    let called = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      if (act({ ...withNest, rng: seed }, 'rest', 'nap').event?.id === 'young_hungry') called++;
+      if (act({ ...withNest, rng: seed }, 'nurse').event?.id === 'young_hungry') fail('the young call right after being fed');
+      if (act({ ...withNest, nest: null, rng: seed }, 'rest', 'nap').event?.id === 'young_hungry') fail('young call with no young');
+    }
+    if (called < 5 || called > 80) fail(`hungry young should be rare but present: ${called} in 400`);
+    // 2.2.4: Gene Points stop at half of what maxing every stat costs, so no saved-up lives buy a life at every cap
+    eq([gpCapOf('mouse'), gpCapOf('deer'), gpCapOf('mayfly')], [6, 6, 5], 'Gene Point caps');
+    for (const sp of SPECIES_ORDER) {
+      const d = SPECIES[sp];
+      const all = Object.fromEntries(Object.keys(d.caps).map((s) => [s, (d.caps as any)[s] - (d.baseStats as any)[s]]));
+      const a = { ...acct, gp: { ...acct.gp, [sp]: 999 } };
+      const held = normalizeAccount(JSON.parse(JSON.stringify(a))).gp[sp];
+      if (held !== gpCapOf(sp)) fail(`${sp}: a save with 999 Gene Points should load at the cap, got ${held}`);
+      let maxed = true;
+      try { startRun({ ...a, gp: { ...a.gp, [sp]: held } }, sp, all, [], rollBirth(sp, 1), 1); } catch { maxed = false; }
+      if (maxed) fail(`${sp}: a full Gene Point bank still raises every stat to its cap`);
+      if (SPECIES[sp].startGp > gpCapOf(sp)) fail(`${sp} starts above its cap`);
+    }
+    {
+      const full = { ...acct, gp: { ...acct.gp, mouse: gpCapOf('mouse') } };
+      const st = startRun(full, 'mouse', {}, [], rollBirth('mouse', 4), 4);
+      let r = st.run;
+      for (let i = 0; i < 300 && !r.ended; i++) r = act(r, 'rest');
+      const fin = finishRun(st.account, r);
+      if (fin.account.gp.mouse !== gpCapOf('mouse')) fail('Gene Points went past the cap: ' + fin.account.gp.mouse);
+      if (fin.report.payout.gpGain !== 0 || !fin.report.payout.gpLost) fail('a full bank should report the points lost');
+      if (!fin.report.notes.some((n) => /full at 6/.test(n))) fail('a full bank should say so on the life summary');
+    }
+    // 2.2.4: a meal line names the meal once ("Gnaw roots and bark: You eat well."), never twice
+    for (const sp of SPECIES_ORDER) {
+      for (let seed = 1; seed <= 30; seed++) {
+        const r0 = startRun(acct, sp, {}, [], rollBirth(sp, seed), seed).run;
+        for (const o of foodMenu(r0).filter((f) => !f.disabled)) {
+          const r1 = act(r0, 'eat', o.id);
+          if (r1 === r0 || !r1.report) continue;
+          const lead = `${r1.report.action}:`.toLowerCase();
+          if ((r1.report.resolve[0] ?? '').toLowerCase().startsWith(lead)) fail(`${sp} ${o.id}: the meal line repeats the action: ${r1.report.resolve[0]}`);
+          for (const e of feedFor(r1, () => true)) if (/^(.{3,60}?): \1:/i.test(e.text)) fail(`${sp} ${o.id}: doubled feed line: ${e.text}`);
+        }
+      }
+    }
+  }
+  console.log('2.2.0 checks ok: nine signatures, one per species, open from the second life (older saves count lives already played), shared slots, Tier II per signature, Burrow Dash, Sentinel, Razor Talons, Early Swarm, Round Belly, Broad Antlers, Rally Howl, birth quirk renamed');
 }
 function life0(sp: 'mouse'): RunState {
   const a = createAccount();

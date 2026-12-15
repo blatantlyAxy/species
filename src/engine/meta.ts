@@ -1,11 +1,29 @@
-import { EVENTS, LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SPECIES, TIER2_USES, TRAITS, levelForXp } from './data';
+import { EVENTS, LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SIGNATURE_OF, SPECIES, TRAITS, levelForXp } from './data';
 import { GORGES_FOR_DORMOUSE, progressOf, stageOf } from './run';
 import { coachingFor } from './tutorial';
+import { STATS } from './types';
 import type {
-  Account, CodexId, DebriefReport, HiddenId, PayoutBreakdown, RunState, SpeciesId, TipId, TraitId, TutorialState,
+  Account, CodexId, DebriefReport, HiddenId, PayoutBreakdown, RunState, SignatureId, SpeciesId, TipId, TraitId, TutorialState,
 } from './types';
 
 void LEVEL_XP;
+
+/**
+ * 2.2.4: the most Gene Points a species can hold: half of what raising every stat to its cap costs, rounded up
+ * (6 for most species, 5 for the mayfly). Points earned past it are lost, so no number of saved-up lives can buy
+ * a life with every stat at its cap. Lowering a stat still refunds a point, so the trade-offs stay.
+ */
+export function gpCapOf(species: SpeciesId): number {
+  const d = SPECIES[species];
+  return Math.ceil(STATS.reduce((a, s) => a + d.caps[s] - d.baseStats[s], 0) / 2);
+}
+
+/** Every species' Gene Points held to its cap (a save from before 2.2.4 may hold more). */
+export function capGp(gp: Record<SpeciesId, number>): Record<SpeciesId, number> {
+  const out = { ...gp };
+  for (const id of Object.keys(out) as SpeciesId[]) if (SPECIES[id]) out[id] = Math.min(out[id], gpCapOf(id));
+  return out;
+}
 
 export const CODEX_IDS: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
 
@@ -16,8 +34,10 @@ export const CODEX_IDS: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
  * 5: v1.12.0 (five new species in unlocked, mastery, gp and wins; a found hidden species is playable).
  * 6: v1.16.0 (tutorial.tourSeen: a save that has played a life skips the tour; settings.shareStats starts on).
  * 7: v1.18.0 (the hawk in unlocked, mastery, gp and wins; a save whose Hawk codex entry is already full gets it).
+ * 8: v2.2.0 (livesAs, lives per species; a species with mastery above 0 counts as played once, so its signature
+ *    mutation is open straight away. traitUses gains the nine signatures).
  */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 const zeroes = () => ({ mouse: 0, deer: 0, wolf: 0, hare: 0, moose: 0, tiger: 0, mayfly: 0, dormouse: 0, hawk: 0 });
 
@@ -32,7 +52,8 @@ export function createAccount(): Account {
     mastery: zeroes(),
     gp: { ...zeroes(), mouse: SPECIES.mouse.startGp, deer: SPECIES.deer.startGp },
     wins: zeroes(),
-    traitUses: { zigzag: 0, keen_nose: 0, thick_coat: 0 },
+    livesAs: zeroes(),
+    traitUses: Object.fromEntries(Object.keys(TRAITS).map((t) => [t, 0])) as Record<TraitId, number>,
     tutorial: createTutorial(),
   };
 }
@@ -96,6 +117,12 @@ export function normalizeAccount(raw: any): Account {
     ];
     for (const [id, ok] of early) if (ok && !unlocked[id]) { unlocked[id] = true; gp[id] = Math.max(gp[id], SPECIES[id].startGp); }
   }
+  // 2.2.0: lives per species. A save from before then counts each species it has played (mastery above 0) once,
+  // so a returning player finds those signatures open straight away.
+  const livesAs = nums(base.livesAs, raw.livesAs);
+  if (!(raw.livesAs && typeof raw.livesAs === 'object')) {
+    for (const id of Object.keys(livesAs) as SpeciesId[]) livesAs[id] = mastery[id] > 0 ? 1 : 0;
+  }
   // 1.18: the hawk opens when its codex entry is full, so a save that already filled it gets it straight away
   if (num(raw.codex?.hawk, 0) >= 100 && !unlocked.hawk) { unlocked.hawk = true; gp.hawk = Math.max(gp.hawk, SPECIES.hawk.startGp); }
   return {
@@ -107,8 +134,9 @@ export function normalizeAccount(raw: any): Account {
     settings: flags(base.settings, raw.settings),
     codex: nums(base.codex, raw.codex, 100),
     mastery,
-    gp,
+    gp: capGp(gp),
     wins,
+    livesAs,
     traitUses: nums(base.traitUses, raw.traitUses),
     tutorial: {
       introSeen: typeof saved?.introSeen === 'boolean' ? saved.introSeen : t.introSeen,
@@ -208,15 +236,27 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   acc.level = levelForXp(acc.xp);
   const newPerks = PERKS.filter((p) => p.level > levelBefore && p.level <= acc.level);
 
-  acc.gp[species] += payout.gpGain;
+  const gpBefore = acc.gp[species];
+  acc.gp[species] = Math.min(gpCapOf(species), gpBefore + payout.gpGain);
+  const gpLost = payout.gpGain - Math.max(0, acc.gp[species] - gpBefore);
+  if (gpLost > 0) {
+    payout.gpGain -= gpLost;
+    payout.gpLost = gpLost;
+    notes.push(`${SPECIES[species].name} Gene Points are full at ${gpCapOf(species)}, so ${gpLost} ${gpLost === 1 ? 'was' : 'were'} lost. Spend some on your next life.`);
+  }
   acc.lives++;
+  // 2.2.0: the first life as a species, however it ended, opens its signature mutation for the next one
+  const sigWasOpen = signatureOpen(acc, species);
+  acc.livesAs[species]++;
+  const signatureOpened = !sigWasOpen && signatureOpen(acc, species) ? SIGNATURE_OF[species] : undefined;
   if (end.type === 'win') acc.wins[species]++;
 
   // trait use and tiers
   for (const t of Object.keys(run.traitUsesRun) as TraitId[]) {
     const before = acc.traitUses[t];
     acc.traitUses[t] += run.traitUsesRun[t];
-    if (before < TIER2_USES && acc.traitUses[t] >= TIER2_USES) {
+    const need = tier2UsesOf(t);
+    if (before < need && acc.traitUses[t] >= need) {
       traitTierUps.push(`${TRAITS[t].name} has awakened (Tier II). ${TRAITS[t].tier2}`);
     }
   }
@@ -224,7 +264,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   // unlocks
   if (!acc.unlocked.wolf && (acc.codex.wolf >= 100 || acc.wins.deer >= 1)) {
     acc.unlocked.wolf = true;
-    acc.gp.wolf += SPECIES.wolf.startGp;
+    acc.gp.wolf = Math.min(gpCapOf('wolf'), acc.gp.wolf + SPECIES.wolf.startGp);
     const byCodex = acc.codex.wolf >= 100;
     unlocks.push(byCodex ? 'Wolf unlocked: you know them well enough to become one.' : 'Wolf unlocked: the herd survived, and the hunters are next.');
     newSpecies.push({
@@ -236,7 +276,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   const unlockNew = (id: SpeciesId, ok: boolean, line: string, condition: string) => {
     if (acc.unlocked[id] || !ok) return;
     acc.unlocked[id] = true;
-    acc.gp[id] += SPECIES[id].startGp;
+    acc.gp[id] = Math.min(gpCapOf(id), acc.gp[id] + SPECIES[id].startGp);
     unlocks.push(line);
     newSpecies.push({ id, condition });
   };
@@ -252,7 +292,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
     acc.hiddenFound.mayfly = true;
     hiddenSpecies.push('mayfly');
     acc.unlocked.mayfly = true;
-    acc.gp.mayfly += SPECIES.mayfly.startGp;
+    acc.gp.mayfly = Math.min(gpCapOf('mayfly'), acc.gp.mayfly + SPECIES.mayfly.startGp);
     unlocks.push('You never rested once. Your restlessness yields rewards. Something with no time to rest stirs in the margins of the codex. A mayfly lives a single day. It awaits you on the species screen.');
   }
   // the dormouse: a glutton's reward, for eating well past full again and again in one life (see eat() in run.ts)
@@ -260,7 +300,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
     acc.hiddenFound.dormouse = true;
     hiddenSpecies.push('dormouse');
     acc.unlocked.dormouse = true;
-    acc.gp.dormouse += SPECIES.dormouse.startGp;
+    acc.gp.dormouse = Math.min(gpCapOf('dormouse'), acc.gp.dormouse + SPECIES.dormouse.startGp);
     unlocks.push('You kept eating long after you were full. Your gluttony yields rewards. Something round stirs in the margins of the codex. A dormouse eats until it is plump, then sleeps the winter away. It awaits you on the species screen.');
   }
 
@@ -274,6 +314,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   const report: DebriefReport = {
     species, name: run.name, end, turns: run.age, payout, levelBefore, levelAfter: acc.level, newPerks, famChanges,
     masteryBefore, masteryAfter, unlocks, traitTierUps, notes, newSpecies, coaching,
+    ...(signatureOpened ? { signatureOpened } : {}),
     ...(hiddenSpecies.length ? { hiddenSpecies } : {}),
     ...(run.young?.length ? { young: run.young.map((y) => ({ ...y })) } : {}),
   };
@@ -290,16 +331,59 @@ export function openAllSpecies(a: Account): Account {
     unlocked[id] = true;
     gp[id] = Math.max(gp[id] ?? 0, SPECIES[id].startGp);
   }
+  // 2.2.0: signatures stay as they are, so the test copy still shows the locked card and the unlock on a life summary
   return { ...a, unlocked, gp, hiddenFound: { ...a.hiddenFound, mayfly: true, dormouse: true } };
+}
+
+/** For the dev and test copies only: every signature mutation open, as if each species had been played once. */
+export function openAllSignatures(a: Account): Account {
+  const livesAs = { ...a.livesAs };
+  for (const id of Object.keys(SPECIES) as SpeciesId[]) livesAs[id] = Math.max(1, livesAs[id] ?? 0);
+  return { ...a, livesAs };
+}
+
+/** For the dev and test copies only: every signature locked again (lives per species back to 0), so the locked card
+ *  and the "New:" card on the next life summary can be seen again. Wins, mastery and mutation uses stay. */
+export function lockAllSignatures(a: Account): Account {
+  const livesAs = { ...a.livesAs };
+  for (const id of Object.keys(SPECIES) as SpeciesId[]) livesAs[id] = 0;
+  return { ...a, livesAs };
+}
+
+/** 2.2.0: uses (counted across lives) that awaken a mutation's Tier II. */
+export function tier2UsesOf(t: TraitId): number {
+  return TRAITS[t]?.tier2Uses ?? 10;
+}
+
+/** 2.2.0: a species' signature mutation is open from the second life as it. */
+export function signatureOpen(a: Account, species: SpeciesId): boolean {
+  return (a.livesAs?.[species] ?? 0) >= 1;
+}
+
+/** 2.2.0: the mutations a species can carry: its signature first (open or not), then the shared three. */
+export function mutationsFor(species: SpeciesId): TraitId[] {
+  return [SIGNATURE_OF[species], 'zigzag', 'keen_nose', 'thick_coat'];
+}
+
+/** Whether this mutation may go into a life as this species right now. */
+export function canCarry(a: Account, species: SpeciesId, t: TraitId): boolean {
+  const def = TRAITS[t];
+  if (!def) return false;
+  if (!def.species) return true;
+  return def.species === species && signatureOpen(a, species);
+}
+
+export function signatureOf(species: SpeciesId): SignatureId {
+  return SIGNATURE_OF[species];
 }
 
 export function speciesUnlockStatus(a: Account, id: SpeciesId): string {
   if (a.unlocked[id]) return 'Unlocked';
-  if (id === 'wolf') return `Gain familiarity with wolves (Codex ${a.codex.wolf}/100), or win as a deer`;
-  if (id === 'hare') return `Win as a mouse (${a.wins.mouse}/1)`;
-  if (id === 'moose') return `Deer mastery needed - current ${Math.min(a.mastery.deer, MASTERY_STEPS[2])}/${MASTERY_STEPS[2]}`;
-  if (id === 'tiger') return `Win as a wolf (Wins ${a.wins.wolf}/1)`;
-  if (id === 'hawk') return `Gain familiarity with hawks (Codex ${a.codex.hawk}/100)`;
+  if (id === 'wolf') return 'Gain familiarity with wolves, or win as a deer';
+  if (id === 'hare') return 'Win as a mouse';
+  if (id === 'moose') return 'Needs deer mastery level 2';
+  if (id === 'tiger') return 'Win as a wolf';
+  if (id === 'hawk') return 'Gain familiarity with hawks';
   if (id === 'mayfly' || id === 'dormouse') return 'Hidden';
   return 'Locked';
 }

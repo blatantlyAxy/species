@@ -1,9 +1,11 @@
-import type { Account, RunState } from '../engine';
+import type { Account, RunState, SpeciesId } from '../engine';
+import { SIGNATURE_OF } from '../engine/data';
 import { isNativeApp } from './native';
 import { STAGE } from './stage';
 import { VERSION } from './version';
+import { phError, phForget, phSetOn, phStart, phTrack } from './posthog';
 
-// Anonymous play counts with Google Analytics 4 (1.16). Which species people play, how long a life lasts, how it
+// Anonymous play counts with Google Analytics 4 (1.16), and the same events to PostHog (2.2, see posthog.ts). Which species people play, how long a life lasts, how it
 // ends and where players stop. Nothing about the player: no name (not even the animal's), no email, no account.
 //
 // Off unless all of these hold:
@@ -86,6 +88,21 @@ function start(): Gtag | null {
 /** Follow the player's Settings switch. Turning it on starts counting from the next event. */
 export function setShareStats(on: boolean): void {
   shareStats = on;
+  phSetOn(on);
+  // PostHog starts as the game opens (page view, error tracking), not only at the first event (2.2)
+  if (on && statsAvailable()) phStart(clientId());
+}
+
+/** A detailed play event for PostHog only (2.2, see playEvents.ts and ANALYTICS.md). Never throws. */
+export function trackDetail(name: string, params: Params = {}, beacon = false): void {
+  if (!shareStats || !statsAvailable()) return;
+  phTrack(name, params, clientId(), beacon);
+}
+
+/** A crash the game's crash screen caught, to PostHog only. Never throws. */
+export function trackError(error: unknown, extra: Params = {}): void {
+  if (!shareStats || !statsAvailable()) return;
+  phError(error, extra, clientId());
 }
 
 /** Send one event, if counting is on. Never throws. */
@@ -95,6 +112,8 @@ export function track(name: string, params: Params = {}, beacon = false): void {
     const gtag = start();
     gtag?.('event', name, { ...params, app_version: VERSION, stage: STAGE || 'live', ...(STAGE ? { debug_mode: true } : {}), ...(beacon ? { transport_type: 'beacon' } : {}) });
   } catch { /* counting must never break the game */ }
+  // the same event, with the same fields, to PostHog (2.2); see posthog.ts
+  phTrack(name, params, clientId(), beacon);
 }
 
 /** The ending in a few plain words, without the animal's name. */
@@ -113,6 +132,16 @@ export function trackLifeStart(account: Account, run: RunState, traits: number):
     mutations: traits,
     place: run.loc,
   });
+  // 2.2.0: a life that carries its species' signature (how many players come back and pick it)
+  const sig = SIGNATURE_OF[run.species];
+  if (run.traits.includes(sig)) {
+    track('signature_picked', { species: run.species, signature: sig, life_as: (account.livesAs?.[run.species] ?? 0) + 1 });
+  }
+}
+
+/** 2.2.0: the first life as a species ended, so its signature is ready from the next one. */
+export function trackSignatureUnlocked(species: SpeciesId, signature: string): void {
+  track('signature_unlocked', { species, signature });
 }
 
 /** A life ends: how, after how many turns, and where. */
@@ -170,4 +199,5 @@ export function watchLeave(current: () => { run: RunState | null; screen: string
 /** Forget this device's play id (used by Erase save). */
 export function forgetStatsId(): void {
   try { localStorage.removeItem(CLIENT_KEY); } catch { /* nothing kept */ }
+  phForget();
 }

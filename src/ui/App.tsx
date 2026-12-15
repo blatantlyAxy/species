@@ -1,7 +1,9 @@
 import { Feedback, VersionFooter } from './Support';
 import { clearLogs, flushDetails, logLifeDone, logLifeStart, logShortcut, logTurn, noteTap } from './playLog';
+import { noteState, trackAbandon, trackRepeat, trackSetup, trackSummary, trackTurn } from './playEvents';
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
+import { TileMapKey } from './TileMap';
 import { ActionButtons, CornerMap, Dock, GoalPanel, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
 import { FieldGuide, TurnFeed, eventsMet, feedFor, pushFeed, type FeedEntry } from './Feed';
 import { YoungFamily, YoungMoment } from './Young';
@@ -12,29 +14,36 @@ import { EndingArt, MeterIcon, SpeciesSprite, TitleArt } from './pixel/Art';
 import { PixelHeading, PixelText } from './pixel/PixelText';
 import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
-import { turnSounds } from './sound/turnSounds';
+import { mealOf, turnSounds } from './sound/turnSounds';
+import type { MealShow } from './pixel/meal';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { PRIVACY_URL } from './native';
 import { TEST_OPEN_ALL } from './stage';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
 import { Tour, tourSteps, type TourStep } from './Tour';
-import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, watchLeave } from './analytics';
+import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, watchLeave } from './analytics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
+  CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  actWhile, exhaustionLoss, foodState, meterAlerts, needsPlayer, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, wakeEarly,
+  actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  EAT_LABEL, gpCapOf, wakeEarly,
 } from '../engine';
 import type {
-  Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
+  Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
   TutorialState, WhileResult,
 } from '../engine';
 
 type Screen =
   | 'feedback' | 'guide' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
+
+/** 2.2.0: short species words for signature cards ("Mouse only", "your second life as a mouse"). */
+const SHORT_NAME: Record<SpeciesId, string> = {
+  mouse: 'Mouse', deer: 'Deer', wolf: 'Wolf', hare: 'Hare', moose: 'Moose', tiger: 'Tiger', mayfly: 'Mayfly', dormouse: 'Dormouse', hawk: 'Hawk',
+};
+const lifeNoun = (sp: SpeciesId) => `a ${SHORT_NAME[sp].toLowerCase()}`;
 
 const PRED_EMOJI: Record<string, string> = { hawk: '🦅', fox: '🦊', wolf: '🐺', rival: '🐺', rival_hawk: '🦅', crows: '🐦' };
 
@@ -127,7 +136,7 @@ export function App() {
     setCustomising(false);
     setSpecies(id);
     setInvest({});
-    setTraits((t) => t.slice(0, traitSlots(account)));
+    setTraits((t) => t.filter((x) => canCarry(account, id, x)).slice(0, traitSlots(account)));
     setScreen('prep');
   };
 
@@ -145,6 +154,7 @@ export function App() {
       const res = startRun(account, species, invest, traits, birth, newSeed(), name);
       logLifeStart(account, res.run);
       trackLifeStart(account, res.run, traits.length);
+      trackSetup(res.run);
       setAccount(res.account);
       setRun(res.run);
       setReport(null);
@@ -161,7 +171,9 @@ export function App() {
     const res = finishRun(account, run);
     logLifeDone();
     trackLifeEnd(run);
+    trackSummary(run);
     for (const n of res.report.newSpecies ?? []) track('species_unlock', { species: n.id });
+    if (res.report.signatureOpened) trackSignatureUnlocked(run.species, res.report.signatureOpened);
     setAccount(res.account);
     setSpecies(run.species);
     setReport(res.report);
@@ -224,8 +236,9 @@ export function App() {
       {screen === 'menu' && (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
           liveLife={run && !run.ended ? { kind: SPECIES[run.species].name.toLowerCase(), name: run.name } : undefined}
-          onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) trackLifeResume(run); } setScreen('play'); }} onStart={goSelect}
+          onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) { trackLifeResume(run); noteState(run); } } setScreen('play'); }} onStart={goSelect}
           onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
+          onSignatures={TEST_OPEN_ALL ? (open) => setAccount((a) => (open ? openAllSignatures(a) : lockAllSignatures(a))) : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onFeedback={openFeedback}
           onSoundToggle={() => setAccount((a) => {
@@ -307,7 +320,7 @@ function levelProgress(a: Account): number {
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
-  onFeedback: () => void; onOpenAll?: () => void; liveLife?: { kind: string; name?: string };
+  onFeedback: () => void; onOpenAll?: () => void; onSignatures?: (open: boolean) => void; liveLife?: { kind: string; name?: string };
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
   // 2.1.0: Begin with a life still going asks first, so a life is never lost by a stray tap (Adam's note)
@@ -315,11 +328,15 @@ function Menu(p: {
   return (
     <>
       <div className="screen pad titlecard">
-        {/* 1.14.4: feedback at the top as well as in the footer, so it is in reach without scrolling */}
-        <button type="button" className="linkbtn feedbacktop" onClick={p.onFeedback}>Feedback</button>
-        <button type="button" className="linkbtn soundtoggle" aria-pressed={soundOn} onClick={p.onSoundToggle}>
-          {soundOn ? 'Sound on' : 'Sound off'}
-        </button>
+        {/* 1.14.4: feedback at the top as well as in the footer, so it is in reach without scrolling.
+            2.2.5: in a row of their own above the title art, as bordered chips like the play screen's goal pill, so the
+            text never sits on the art's pale sky (Akshay: "aren't clearly visible") */}
+        <div className="titletop">
+          <button type="button" className="topchip" onClick={p.onFeedback}>Feedback</button>
+          <button type="button" className="topchip" aria-pressed={soundOn} onClick={p.onSoundToggle}>
+            {soundOn ? 'Sound on' : 'Sound off'}
+          </button>
+        </div>
         <TitleArt />
         <PixelHeading level={1} text="Mayfly" className="logo" />
         <p className="dim" style={{ textAlign: 'center' }}>Live one life at a time. Die often. Come back stranger.</p>
@@ -335,7 +352,7 @@ function Menu(p: {
             <p id="abandon-q"><strong>Your {p.liveLife.kind}{p.liveLife.name ? `, ${p.liveLife.name},` : ''} is still alive. Abandon it?</strong></p>
             <p className="small dim">Starting a new life replaces this one for good.</p>
             <div className="row">
-              <button className="btn danger" onClick={() => { setAskAbandon(false); p.onStart(); }}>Abandon it</button>
+              <button className="btn danger" onClick={() => { setAskAbandon(false); trackAbandon(); p.onStart(); }}>Abandon it</button>
               <button className="btn" autoFocus onClick={() => setAskAbandon(false)}>Keep it</button>
             </div>
           </div>
@@ -345,6 +362,9 @@ function Menu(p: {
         {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !p.account.unlocked[id]) && (
           <button className="btn testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
         )}
+        {TEST_OPEN_ALL && p.onSignatures && (SPECIES_ORDER.some((id) => (p.account.livesAs?.[id] ?? 0) > 0)
+          ? <button className="btn testonly" data-action="lock-signatures" onClick={() => p.onSignatures!(false)}>Test copy only: lock all signatures again</button>
+          : <button className="btn testonly" data-action="open-signatures" onClick={() => p.onSignatures!(true)}>Test copy only: open all signatures</button>)}
         <button className="btn" onClick={p.onGuide}>How to play</button>
         <button className="btn" onClick={p.onCodex}>Codex</button>
         <button className="btn" onClick={p.onAccount}>Account and perks</button>
@@ -489,17 +509,15 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
   const a = p.account;
   const hints = a.tutorial.unlockHints;
   const anyLocked = SPECIES_ORDER.some((id) => !a.unlocked[id]);
-  // how far along each lock is, for its meter (0 to 100)
-  const lockMeter = (id: SpeciesId): { text: string; pct: number } | null => {
+  // how far along each lock is, for its meter (0 to 100). 2.2.0 (his words): the text says only what is needed,
+  // never the current count; the meter alone shows how far along it is.
+  const lockMeter = (id: SpeciesId): { pct: number } | null => {
     switch (id) {
-      case 'wolf': return { text: `Codex ${a.codex.wolf}/100`, pct: a.codex.wolf };
-      case 'hare': return { text: '', pct: Math.min(1, a.wins.mouse) * 100 };
-      case 'moose': {
-        const need = MASTERY_STEPS[2];
-        return { text: `Deer mastery needed - current ${Math.min(a.mastery.deer, need)}/${need}`, pct: Math.min(100, (a.mastery.deer / need) * 100) };
-      }
-      case 'tiger': return { text: `Wins ${a.wins.wolf}/1`, pct: Math.min(1, a.wins.wolf) * 100 };
-      case 'hawk': return { text: `Codex ${a.codex.hawk}/100`, pct: a.codex.hawk };
+      case 'wolf': return { pct: a.codex.wolf };
+      case 'hare': return { pct: Math.min(1, a.wins.mouse) * 100 };
+      case 'moose': return { pct: Math.min(100, (a.mastery.deer / MASTERY_STEPS[2]) * 100) };
+      case 'tiger': return { pct: Math.min(1, a.wins.wolf) * 100 };
+      case 'hawk': return { pct: a.codex.hawk };
       default: return null;
     }
   };
@@ -527,13 +545,14 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
               <div key={id} className={`card ${open ? 'pick' : 'locked'}`} onClick={() => open && p.onPick(id)}>
                 <div className="row spread">
                   <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
-                  <span className="badge">{open ? `${a.gp[id]} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
+                  <span className="badge">{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
                 </div>
                 {open ? (
                   <>
                     <div className="small dim">{d.role}. Goal: {d.goal}</div>
                     {HOW_FOUND[id] && a.wins[id] === 0 && a.mastery[id] === 0 && <div className="small dim">{HOW_FOUND[id]}</div>}
                     <div className="small dim">Mastery {masteryLevel(a.mastery[id])} &middot; {a.wins[id]} wins</div>
+                    {signatureOpen(a, id) && <div className="small dim" data-signature-line={id}>Signature: {TRAITS[signatureOf(id)].name}</div>}
                   </>
                 ) : hidden ? (
                   <div className="small dim">
@@ -542,7 +561,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
                   </div>
                 ) : (
                   <div className="small dim">
-                    {[d.unlockText, lock?.text ? `(${lock.text})` : ''].filter(Boolean).join(' ')}
+                    {d.unlockText}
                     {lock && <div className="meter"><div style={{ width: `${lock.pct}%` }} /></div>}
                     {hints && UNLOCK_HINT[id] && <div className="hinttext">Hint: {UNLOCK_HINT[id]}</div>}
                   </div>
@@ -699,6 +718,7 @@ function Prep(p: {
         <summary>How stats and Gene Points work</summary>
         <p>Raising a stat costs a Gene Point, and more Food or Energy.</p>
         <p>Lower a stat to get a point back.</p>
+        <p>A {d.name.toLowerCase()} holds up to {gpCapOf(p.species)} Gene Points. Spend them, or new ones are lost.</p>
         <p>Tap a bar to set a stat. Upkeep shows under each raised bar.</p>
       </details>
       <div className="row presets">
@@ -744,26 +764,42 @@ function Prep(p: {
       <h3 className="srhead">Mutations (pick up to {slots})</h3>
       <p className="small dim">Pick up to {slots}. Each one helps in its moment and has a price.</p>
       {full && <p className="small warnline">Slots full ({p.traits.length}/{slots}). Unpick one to swap.</p>}
-      {TRAIT_IDS.map((t) => {
+      {mutationsFor(p.species).map((t) => {
         const tr = TRAITS[t];
-        const uses = p.account.traitUses[t];
-        const awakened = uses >= TIER2_USES;
+        const uses = p.account.traitUses[t] ?? 0;
+        const need = tier2UsesOf(t);
+        const awakened = uses >= need;
         const on = p.traits.includes(t);
+        const isSig = !!tr.species;
+        if (isSig && !canCarry(p.account, p.species, t)) {
+          // 2.2.0: the signature is shown, locked, until the second life as this species
+          return (
+            <div key={t} className="card locked mutbtn sigcard" data-signature={t} aria-disabled="true">
+              <div className="row spread">
+                <b className="pickname"><SpeciesSprite id={p.species} px={2} locked /> {tr.name}</b>
+                <span className="badge">Locked</span>
+              </div>
+              <div className="small">{tr.benefit}</div>
+              <div className="small opens">Opens on your second life as {lifeNoun(p.species)}.</div>
+            </div>
+          );
+        }
         const blocked = full && !on;
         return (
-          <button key={t} type="button" className="card pick mutbtn" disabled={blocked}
+          <button key={t} type="button" className={`card pick mutbtn ${isSig ? 'sigcard' : ''}`} disabled={blocked}
+            data-signature={isSig ? t : undefined}
             title={blocked ? `Slots full (${p.traits.length}/${slots}). Unpick one to swap.` : undefined}
             style={on ? { borderColor: 'var(--accent)' } : undefined} onClick={() => toggle(t)}>
             <div className="row spread">
-              <b>{on ? '✔ ' : ''}{tr.name}</b>
-              <span className="badge">{tr.stat} &middot; {awakened ? 'Tier II' : 'Tier I'}</span>
+              <b className={isSig ? 'pickname' : undefined}>{on ? '✔ ' : ''}{isSig && <SpeciesSprite id={p.species} px={2} />}{isSig ? ' ' : ''}{tr.name}</b>
+              <span className="badge">{isSig ? `${SHORT_NAME[p.species]} only · ` : ''}{tr.stat} &middot; {awakened ? 'Tier II' : 'Tier I'}</span>
             </div>
             <div className="small">{tr.benefit}{awakened ? `. ${tr.tier2}` : ''}</div>
             <div className="small dim">Price: {tr.price}</div>
             {!awakened && (
               <>
-                <div className="small dim" style={{ marginTop: 4 }}>Upgrades at {TIER2_USES} {tr.unit} ({uses}/{TIER2_USES})</div>
-                <div className="meter"><div style={{ width: `${Math.min(100, (uses / TIER2_USES) * 100)}%` }} /></div>
+                <div className="small dim" style={{ marginTop: 4 }}>Tier II after {need} {tr.unit} ({uses}/{need})</div>
+                <div className="meter"><div style={{ width: `${Math.min(100, (uses / need) * 100)}%` }} /></div>
               </>
             )}
           </button>
@@ -994,6 +1030,9 @@ const FOE_TAG: Record<string, string> = {
 };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
+/** 2.3.0: kills big enough to leave a few dark red pixels on the ground until the next turn. */
+const BIG_PREY = new Set(['deer', 'calf', 'hare', 'kill', 'carcass']);
+
 function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string }) {
   const { view } = p;
   return (
@@ -1029,6 +1068,8 @@ function EnvironmentPanel(p: {
   run: RunState; view: RunView; classic: boolean; mapAlert: 'wary' | 'dangerous' | null; onMap: () => void; result: ReactNode;
   /** While the shortcut plays: which turn is passing (1 = the first) and how many will. */
   ff?: { turn: number; of: number };
+  /** 2.3.3: the shortcut is on (its turns or its summary): meals show only their end, with no set piece. */
+  still?: boolean;
   /** The shortcut was cut short: the stage flashes once (bad: red, warn: amber). */
   alarm?: 'bad' | 'warn';
   /** 2.1.0: the scene can be tapped: a food (first tap shows it, a second eats), your animal (Rest), the hunter. */
@@ -1046,6 +1087,12 @@ function EnvironmentPanel(p: {
   const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
   // the foods on the eat menu are drawn where you stand (2.1.0)
   const foods = (view.actions.find((a) => a.id === 'eat')?.foods ?? []).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: o.disabled }));
+  // 2.3.0: the meal just eaten shows by your mouth (or the prey runs in), with its own sound
+  const ate = mealOf(run);
+  const meal: MealShow | undefined = ate && rep ? {
+    key: `${run.turnsTaken}:${rep.target}`, sprite: ate.sprite as FoodSpriteId,
+    kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite),
+  } : undefined;
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
@@ -1058,7 +1105,7 @@ function EnvironmentPanel(p: {
               nest: !!view.nest && run.nest?.loc === run.loc,
             }}
             playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
-            foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} />
+            foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still} />
         ) : (
           <div className="sprites" data-scene="classic">
             <span className="sprite">{def.emoji}</span>
@@ -1069,7 +1116,7 @@ function EnvironmentPanel(p: {
         )}
         {p.ff && <FastForwardSky turn={p.ff.turn} biome={view.biome} season={view.seasonName} />}
         {p.alarm && <div className={`ffflash ${p.alarm}`} aria-hidden="true" />}
-        <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} />
+        <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} pixel={pixel} sprite={run.species as SpriteId} />
         {p.ff && <div className="ffbadge" aria-hidden="true">⏩ Turn {p.ff.turn} of {p.ff.of}</div>}
         <SceneBars view={view} />
         {p.result}
@@ -1159,7 +1206,9 @@ const SIGHT_HELP = [
   'Sight 3: I know the hunters next door, and the whole map.',
 ];
 
-function SurroundingsPanel(p: { view: RunView; emoji: string; canTravel: boolean; onTravel: (id: string) => void }) {
+function SurroundingsPanel(p: {
+  view: RunView; emoji: string; canTravel: boolean; onTravel: (id: string) => void; pixel?: boolean; sprite?: SpriteId;
+}) {
   const { view } = p;
   const [sightOpen, setSightOpen] = useState(false);
   return (
@@ -1174,7 +1223,8 @@ function SurroundingsPanel(p: { view: RunView; emoji: string; canTravel: boolean
       )}
       {p.canTravel && <span className="dim"> Tap a place to travel.</span>}
       </div>
-      <Minimap map={view.map} emoji={p.emoji} canTravel={p.canTravel} onTravel={p.onTravel} />
+      <Minimap map={view.map} emoji={p.emoji} canTravel={p.canTravel} onTravel={p.onTravel} pixel={p.pixel} sprite={p.sprite} />
+      {p.pixel && <TileMapKey map={view.map} canTravel={p.canTravel} />}
       <div className="nb">
         {view.tier > 0 && view.neighbours.map((n) => (
           <span key={n.id}>
@@ -1228,6 +1278,29 @@ function GoalMoment(p: { rep: TurnReport }) {
 }
 
 /**
+ * 2.3.1 (his test note: "I chose the signature ability of the mouse, but it never showed up on the screen after being
+ * triggered"): a signature mutation that worked, by name, with what it did. It wears the signature card's look (gold
+ * edge, the species' own sprite), so it reads as that card coming true. On the result card when there is one,
+ * otherwise as a short note at the top of the scene.
+ */
+function SigFired(p: { sigs: NonNullable<TurnReport['sigs']>; species: SpeciesId; toast?: boolean }) {
+  return (
+    <div className={`sigfired ${p.toast ? 'sigtoast' : ''}`} data-panel="signature-fired" role={p.toast ? 'status' : undefined}
+      aria-live={p.toast ? 'polite' : undefined}>
+      {p.sigs.map((g) => (
+        <div key={g.id} className="sigrow" data-signature={g.id}>
+          <SpeciesSprite id={p.species} px={2} />
+          <span className="sigwords"><b>{TRAITS[g.id].name}</b> {g.lines.join(' ')}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 2.3.1: how long the signature note stays on the scene after a routine turn. */
+const SIG_TOAST_MS = 3200;
+
+/**
  * The result of the action you just took, laid over the scene as a short card: what happened in one line and
  * what it did to your meters. The whole report is in the Log. From 1.15 only a moment that needs you gets one.
  */
@@ -1249,6 +1322,7 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
     <div className={`flashcard ${tone} ${p.leaving ? 'leaving' : ''}`} role="status" aria-live="polite" onClick={p.onDismiss} data-panel="result">
       <div className="flashtitle">{title}</div>
       <div className="resultline">{resultLine(rep, p.run.ended, tone)}</div>
+      {rep.sigs && <SigFired sigs={rep.sigs} species={p.run.species} />}
       {rep.young && <YoungMoment young={rep.young} />}
       <GoalMoment rep={rep} />
       <Chips a={rep.before} b={rep.afterArrival} hpCause={hpCause} />
@@ -1332,6 +1406,22 @@ function ffChanges(ff: FastForward): string {
   return `${parts.join(', ')}.`;
 }
 
+/** 2.2.3 (his test note): on an eating repeat, what the meals gave in all, before the turns' hunger took its share. */
+function ffEaten(ff: FastForward): string | undefined {
+  if (ff.res.meter !== 'satiety') return undefined;
+  const eaten = ff.res.steps.reduce((t, s) => t + (s.report ? Math.max(0, s.report.afterAction.satiety - s.report.before.satiety) : 0), 0);
+  if (eaten <= 0) return undefined;
+  return `You ate Food +${Math.round(eaten)}. Hunger costs -${hungerOf(ff.from)} food every turn.`;
+}
+
+/** 2.3.1: the signatures that worked while the shortcut played, each once, with how many turns it worked on. */
+function ffSigs(ff: FastForward): TurnReport['sigs'] {
+  const n = new Map<SignatureId, number>();
+  for (const s of ff.res.steps) for (const g of s.report?.sigs ?? []) n.set(g.id, (n.get(g.id) ?? 0) + 1);
+  if (!n.size) return undefined;
+  return [...n].map(([id, k]) => ({ id, lines: [k === 1 ? 'It worked once.' : `It worked on ${k} turns.`] }));
+}
+
 /** A goal moment among the turns the shortcut played (the last one), so the summary card pops it up too (2.1.0). */
 function ffGoal(ff: FastForward): TurnReport | undefined {
   for (let i = ff.res.steps.length - 1; i >= 0; i--) {
@@ -1368,6 +1458,8 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
       <div className="flashtitle">{cut ? `⚠ Interrupted after ${turns}` : ff.res.stop === 'paused' ? `⏸ Paused after ${turns}` : `⏩ ${turns} passed`}</div>
       {cut && why && <div className={`ffwhy ${tone}`}>{why.replace(/^Stopped( early)?: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
+      {ffEaten(ff) && <div className="ffwhy dim">{ffEaten(ff)}</div>}
+      {ffSigs(ff) && <SigFired sigs={ffSigs(ff)!} species={ff.from.species} />}
       {!cut && <div className="ffwhy">{why}</div>}
       {goal && <GoalMoment rep={goal} />}
       <div className="cardfoot">
@@ -1401,7 +1493,8 @@ const EATING_WORD: Record<string, string> = { Forage: 'Foraging', Graze: 'Grazin
 
 /** A food's numbers on its button: what it gives, what it costs, the odds of a hunt, and how exposed it leaves you. */
 function foodLine(o: FoodOption): string {
-  const parts = [`Food +${o.food}`, `Energy ${o.energy}`];
+  // 2.2.3 (his test note): costs carry their minus sign, and a food one tap keeps eating says its numbers are per turn
+  const parts = [`Food +${o.food}, Energy -${o.energy}${o.repeat ? ' each turn' : ''}`];
   if (o.odds !== undefined) parts.push(`${o.odds}% to catch`);
   if (o.exposure === 'high') parts.push('Exposed');
   else if (o.exposure === 'low') parts.push('Safer');
@@ -1440,6 +1533,8 @@ function Play(p: {
   // result card is up, so the card lands before the new turn does.
   const [held, setHeld] = useState<RunState | null>(null);
   const [leaving, setLeaving] = useState(false);
+  // 2.3.1: the turn whose signature note is on the scene (a routine turn, with no result card to carry it)
+  const [sigToast, setSigToast] = useState<number | null>(null);
   // One screen, no scrolling: the details live in sheets that open over the Play screen.
   const [sheet, setSheet] = useState<SheetId | null>(null);
   // the action whose ⓘ is pressed; a new turn starts with none
@@ -1487,7 +1582,9 @@ function Play(p: {
     const card = !!after.report && isNotable(after.report, after.ended);
     setHeld(card ? run : null);
     if (!card) setAcked(after.turnsTaken);
+    setSigToast(!card && after.report?.sigs ? after.turnsTaken : null);
     logTurn(p.account, run, after, id, target, card ? 'Shown: card' : 'Shown: log line');
+    trackTurn(run, after, id, target, card);
     setFeed((f) => pushFeed(f, feedFor(after, (e) => !!eventsSeen[e])));
     onEventsSeen(eventsMet([after]));
     const sounds = turnSounds(run, after);
@@ -1562,6 +1659,7 @@ function Play(p: {
     fed.n = upto;
     if (ff.done) {
       logShortcut(p.account, ff.from, ff.id, ff.label, ff.res);
+      trackRepeat(ff.from, ff.id, ff.res);
       onEventsSeen(eventsMet(ff.res.steps));
     }
   }, [ff, p.account, onEventsSeen]);
@@ -1655,6 +1753,13 @@ function Play(p: {
   }, [cardPending, leaving, run.turnsTaken, activeTip, onTipSeen]);
 
   useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
+
+  // 2.3.1: the signature note on the scene goes by itself
+  useEffect(() => {
+    if (sigToast === null) return;
+    const t = setTimeout(() => setSigToast(null), SIG_TOAST_MS);
+    return () => clearTimeout(t);
+  }, [sigToast]);
 
   useEffect(() => {
     if (cardPending || ff || !nextSounds.current.length) return;
@@ -1810,20 +1915,28 @@ function Play(p: {
     dockClass += ' flipmenu';
     const pick = picking.foods?.find((o) => o.id === chosen);
     head = pick ? <span><b>{pick.label}:</b> {foodLine(pick)}. {pick.note}{pick.disabled ? <span className="why"> {pick.disabled}.</span> : null} <span className="dim">Tap again to eat.</span></span>
-      : <span className="dim">{picking.menuNote ?? (picking.foods ? 'What to eat?' : 'How long?')} (Back or Esc to go back)</span>;
+      : <span className="dim">{picking.menuNote ?? (picking.foods ? 'Pick your food.' : 'How long?')} (Back or Esc to go back)</span>;
     body = (
       <>
         {picking.foods?.map((o, i) => (
           <button key={o.id} className={`btn foodopt ${o.id === chosen ? 'chosen' : ''}`} data-food={o.id} disabled={!!o.disabled} title={o.note}
             onClick={() => pickOption(o.id)}>
             <span className="key">{i + 1}</span>{o.label}
-            <span className="hint">{foodLine(o)}{o.disabled ? <span className="why"> · {o.disabled}</span> : null}</span>
+            {/* 2.2.0: a food you can't take says why first and in full, so a phone doesn't cut the reason off */}
+            {o.disabled
+              ? <span className="hint whyfirst"><span className="why">{o.disabled}.</span> Food +{o.food}</span>
+              : <span className="hint full">{foodLine(o)}</span>}
           </button>
         ))}
         {picking.rests?.map((o: RestOption, i) => (
           <button key={o.id} className="btn restopt" data-rest={o.id} disabled={!!o.disabled} onClick={() => pickOption(o.id)}>
             <span className="key">{i + 1}</span>{o.label}
-            <span className="hint">{o.turns} turn{o.turns === 1 ? '' : 's'}{o.hint ? ` · ${o.hint}` : ''}{o.disabled ? <span className="why"> · {o.disabled}</span> : null}</span>
+            {/* 2.2.3 (his test note): "5 turns. Needs more cover. Energy +40, ...": the turns, then why it is locked, then what it does */}
+            <span className="hint full">
+              {o.turns} turn{o.turns === 1 ? '' : 's'}.{' '}
+              {o.disabled ? <><span className="why">{o.disabled}.</span> </> : null}
+              {o.hint}
+            </span>
           </button>
         ))}
         <button className="btn center wide" onClick={() => openMenu(null)}>Back</button>
@@ -1869,10 +1982,12 @@ function Play(p: {
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
-          ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm}
+          ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
-            : cardPending && (
+            : cardPending ? (
               <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
+            ) : sigToast === run.turnsTaken && rep?.sigs && (
+              <SigFired key={sigToast} sigs={rep.sigs} species={run.species} toast />
             )} />
         <TurnFeed entries={feed.filter((e) => e.step <= shown.turnsTaken)} />
         {activeTip && (
@@ -1888,7 +2003,8 @@ function Play(p: {
             {sheet === 'goal' && <GoalPanel run={shown} />}
             {sheet === 'map' && (
               <SurroundingsPanel view={shownView} emoji={SPECIES[run.species].emoji} canTravel={canTravel}
-                onTravel={(id) => doAct('travel', id)} />
+                onTravel={(id) => doAct('travel', id)}
+                pixel={!p.account.settings.classicScene && canDrawPixels()} sprite={run.species as SpriteId} />
             )}
           </Sheet>
         )}
@@ -1965,7 +2081,7 @@ function Debrief(p: {
           <tr><td>Ending bonus</td><td className="num">&times;{pay.endingMult}</td></tr>
           <tr><td>Difficulty bonus</td><td className="num">&times;{pay.difficulty}</td></tr>
           <tr><td><b>Account XP</b></td><td className="num"><b className="arrow up">▲ +{pay.xp}</b></td></tr>
-          <tr><td>Gene Points ({SPECIES[p.species].name})</td><td className="num"><span className="arrow up">▲ +{pay.gpGain}</span></td></tr>
+          <tr><td>Gene Points ({SPECIES[p.species].name})</td><td className="num"><span className="arrow up">▲ +{pay.gpGain}</span>{pay.gpLost ? ' (full)' : ''}</td></tr>
         </tbody>
       </table>
       {(() => {
@@ -2022,6 +2138,13 @@ function Debrief(p: {
         </>
       )}
       {r.notes.map((n, i) => <p key={i} className="small dim">{n}</p>)}
+      {r.signatureOpened && (
+        <div className="card sigcard newsig" data-panel="signature">
+          <b className="pickname"><SpeciesSprite id={p.species} px={2} /> New: {TRAITS[r.signatureOpened].name}</b>
+          <div className="small">{TRAITS[r.signatureOpened].benefit}.</div>
+          <div className="small dim">Ready from your next life as {lifeNoun(p.species)}.</div>
+        </div>
+      )}
       {r.traitTierUps.map((t, i) => <div key={i} className="card"><b>{t}</b></div>)}
       {r.unlocks.map((u, i) => <div key={i} className="card"><b>{u}</b></div>)}
       <button className="btn primary center" onClick={p.onAgain}>Live again as {SPECIES[p.species].name}</button>
@@ -2065,7 +2188,7 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
       <h3>Perks</h3>
       {PERKS.map((perk) => (
         <div key={perk.name} className={`card ${a.level >= perk.level ? '' : 'locked'}`}>
-          <b>{perk.name}</b> <span className="badge">Level {perk.level}</span>
+          <b>{perk.name}</b> <span className="badge">{a.level >= perk.level ? `Level ${perk.level}` : `Needs level ${perk.level}`}</span>
           <div className="small dim">{perk.text}</div>
         </div>
       ))}

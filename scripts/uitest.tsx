@@ -32,6 +32,7 @@ const root = createRoot(document.getElementById('root')!);
 await act(async () => { root.render(React.createElement(App)); });
 // the live game (no stage) never shows the test copy's "open all species" switch (1.12.2)
 if (document.body.textContent!.toLowerCase().includes('open all species')) throw new Error('live build shows the test-only switch');
+if (document.body.textContent!.toLowerCase().includes('all signatures')) throw new Error('live build shows the test-only signature switch');
 
 const buttons = () => Array.from(document.querySelectorAll('button, .card.pick')) as HTMLElement[];
 const click = async (el: HTMLElement) => { await act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); }); };
@@ -205,9 +206,18 @@ const exerciseMutations = async () => {
   if (!has('Slots full (1/1). Unpick one to swap.')) throw new Error('slots-full hint missing');
   await click(traitBtns()[0]);
   if (traitBtns().some((b) => b.disabled) || has('Slots full')) throw new Error('slots did not free up after unpicking');
-  for (const w of ['Mutations (pick up to', 'Upgrades at 10', 'Raising a stat costs a Gene Point', 'Upkeep']) {
+  for (const w of ['Mutations (pick up to', 'Tier II after 10', 'Raising a stat costs a Gene Point', 'Upkeep']) {
     if (!has(w)) throw new Error('prep screen missing: ' + w);
   }
+  // 2.2.0: the species' signature is listed first, locked before the second life or pickable after it
+  const sigCard = document.querySelector('.preppane .sigcard');
+  if (!sigCard) throw new Error('signature card missing from the Mutations tab');
+  const firstMut = document.querySelector('.preppane .mutbtn');
+  if (firstMut !== sigCard) throw new Error('signature card should be listed first');
+  if (sigCard.tagName === 'BUTTON' ? !/ only /.test(sigCard.textContent ?? '') : !(sigCard.textContent ?? '').includes('Opens on your second life as')) {
+    throw new Error('signature card text wrong: ' + sigCard.textContent);
+  }
+  console.log('signature card ok (' + (sigCard.tagName === 'BUTTON' ? 'open' : 'locked') + ')');
   await clickText('Sprinter');
 };
 
@@ -221,7 +231,7 @@ if (!document.body.textContent!.includes('Send feedback') || !document.querySele
 await clickText('Bug');
 await clickText('Back to the game');
 if (!document.body.textContent!.includes('Live one life')) throw new Error('did not return to menu');
-if (!document.querySelector('.titlecard .feedbacktop')) throw new Error('the main menu should offer Feedback at its top');
+if (![...document.querySelectorAll('.titlecard .titletop .topchip')].some((b) => b.textContent === 'Feedback')) throw new Error('the main menu should offer Feedback at its top');
 console.log('feedback ok');
 {
   const { CrashScreen, buildCrashReport } = await import('../src/ui/Support');
@@ -250,7 +260,7 @@ for (const species of ['Field Mouse', 'Deer']) {
     await clickText('Done');
   } else {
     // 1.12: the species screen is grouped, and every locked species says what opens it
-    for (const w of ['Wild animals', 'Predators', 'Hidden species', 'Win as a mouse.', 'Deer mastery needed - current', 'Win as a wolf.', 'Live an unusual life'])
+    for (const w of ['Wild animals', 'Predators', 'Hidden species', 'Win as a mouse.', 'Needs deer mastery level 2.', 'Win as a wolf.', 'Live an unusual life'])
       if (!has(w)) throw new Error('species screen missing: ' + w);
     await clickText(species);
     await exerciseMutations();
@@ -314,6 +324,11 @@ for (const species of ['Field Mouse', 'Deer']) {
     if (!document.body.textContent!.includes(w)) throw new Error('debrief missing: ' + w);
   }
   if (!/Sir Squeak lived \d+ turn/.test(document.body.textContent!)) throw new Error('the debrief should say how long the named animal lived');
+  {
+    // 2.2.0: the first life as a species ends with its signature card
+    const sigPanel = q1('[data-panel="signature"]');
+    if (!sigPanel || !/^New: .+Ready from your next life as a /.test((sigPanel.textContent ?? '').trim())) throw new Error('first life should end with the signature card: ' + sigPanel?.textContent);
+  }
   {
     // 1.14.1: Time survived names the same turns as the lived line, and a level-up bar is drawn full with a note
     const lived = /Sir Squeak lived (\d+) turn/.exec(document.body.textContent!)![1];
@@ -710,8 +725,8 @@ console.log('flash screens seen:', flashes);
 
 // 1.14.1: a Wolf life of exactly 30 turns lands on mastery level 1 (30); the bar is full and says so
 {
-  const { createAccount, openAllSpecies, rollBirth, startRun } = await import('../src/engine');
-  const base = openAllSpecies(createAccount());
+  const { createAccount, openAllSpecies, openAllSignatures, rollBirth, startRun } = await import('../src/engine');
+  const base = openAllSignatures(openAllSpecies(createAccount()));
   const acc = { ...base, mastery: { ...base.mastery, wolf: 0 }, tutorial: { ...base.tutorial, coached: true }, hiddenFound: { ...(base.hiddenFound ?? {}), mayfly: true, dormouse: true } };
   const r = startRun(acc, 'wolf', {}, [], rollBirth('wolf', 7), 12, 'Kestrel').run;
   r.ended = { type: 'old_age', cause: 'You lived a full life.' };
@@ -872,8 +887,10 @@ console.log('flash screens seen:', flashes);
     gp: { mouse: 6, deer: 5, wolf: 3 }, wins: { mouse: 1, deer: 1, wolf: 0 }, traitUses: { zigzag: 11, keen_nose: 2, thick_coat: 0 },
     tutorial: { introSeen: true, tipsOff: false, coached: true, tipsSeen: { first_turn: true } } }) });
   const up = savedAccount();
-  if (up.version !== 7 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
+  if (up.version !== 8 || up.lives !== 7 || up.codex.wolf !== 100 || up.gp.mouse !== 6 || up.youthDeaths !== 0 || up.settings.actionList !== false
     || !up.unlocked.wolf || up.traitUses.zigzag !== 11 || up.tutorial.tipsSeen.first_turn !== true) throw new Error('v0.7.0 save did not migrate cleanly: ' + JSON.stringify(up));
+  // 2.2.0: species with mastery count as played once, so their signatures are open; the rest wait
+  if (up.livesAs.mouse !== 1 || up.livesAs.deer !== 1 || up.livesAs.wolf !== 0 || up.traitUses.burrow_dash !== 0) throw new Error('old save lives per species wrong: ' + JSON.stringify(up.livesAs));
   // 1.12: a mouse win already on the save opens the hare at once, with its Gene Points; Deer mastery 40 is short of the moose
   if (!up.unlocked.hare || up.gp.hare !== 3 || up.unlocked.moose || up.unlocked.tiger || up.unlocked.mayfly || up.unlocked.hawk) throw new Error('old save should open only the species it already earned: ' + JSON.stringify(up));
   console.log('v1.0 screens and saves ok');
@@ -950,6 +967,29 @@ console.log('flash screens seen:', flashes);
   if (!q1('[data-scene="pixel"] canvas')!.getAttribute('aria-label')!.includes('Fern, your Deer')) throw new Error('the scene should say which animal you are');
   if (!q1('[data-scene="pixel"]')!.closest('[data-panel="environment"]')!.querySelector('[data-panel="scene-bars"] .scenebar.hp'))
     throw new Error('the Health bar should sit on the pixel scene too');
+  // 2.3.0: with the pixel scene on, both maps are the tile map: a canvas with a tap target per place on top
+  {
+    const corner = q1('[data-panel="environment"] .cornermap [data-map="tiles"][data-panel="cornermap"]');
+    if (!corner || !corner.querySelector('canvas') || corner.querySelectorAll('[data-node]').length !== 8 || corner.querySelector('.mnode.go'))
+      throw new Error('the corner map should be the tile map, with nothing to tap on it');
+    const before = blits;
+    await openSheet('map');
+    const sheetMap = q1('[data-sheet="map"] [data-map="tiles"][data-panel="minimap"]');
+    if (!sheetMap || !sheetMap.querySelector('canvas')) throw new Error('the Map sheet should show the tile map');
+    if (blits <= before) throw new Error('the tile map never drew');
+    if (sheetMap.querySelectorAll('[data-node]').length !== 8 || sheetMap.querySelectorAll('.mnode.here').length !== 1)
+      throw new Error('the tile map needs all eight places and one "you are here"');
+    if (!/you are here$/.test(sheetMap.querySelector('.mnode.here')!.getAttribute('aria-label')!)) throw new Error('your place should say you are here');
+    const key = q1('[data-sheet="map"] .mapkey')?.textContent ?? '';
+    for (const k of ['Safe', 'Wary', 'Danger', 'Goal']) if (!key.includes(k)) throw new Error(`the map key should explain ${k}, got ${key}`);
+    const go = sheetMap.querySelector('.mnode.go') as HTMLElement | null;
+    if (go) {
+      const dest = go.getAttribute('aria-label')!.replace('Travel to ', '').split(',')[0];
+      await click(go);
+      if (q1('.flashcard')) await click(q1('.flashcard')!);
+      if (placeName() !== dest) throw new Error(`tapping ${dest} on the tile map should travel there, at ${placeName()}`);
+    } else await closeSheet('map');
+  }
   await clickLabel('Menu');
   await clickText('Settings');
   await clickText('Classic view');
@@ -957,6 +997,7 @@ console.log('flash screens seen:', flashes);
   await clickText('Back');
   await clickText('Continue your life');
   if (q1('[data-scene="pixel"]') || !q1('[data-scene="classic"] .sprite')) throw new Error('Classic view should bring the emoji scene back');
+  if (q1('[data-map="tiles"]') || !q1('.cornermap svg.minimap')) throw new Error('Classic view keeps the drawn map');
   // a browser without canvas falls back to Classic by itself
   dom.window.HTMLCanvasElement.prototype.getContext = (() => null) as any;
   resetCanvasCheck();
@@ -969,7 +1010,7 @@ console.log('flash screens seen:', flashes);
 // v1.3: one screen per turn. The Status button, the goal pill, the sheets and their focus, the ⓘ hints, threat hints, Details.
 // These lives are seeded, so their dice are fixed and every check is the same on every run.
 {
-  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun, SPECIES, act: playAct, getActions, NURSE_ALL } = await import('../src/engine');
+  const { actWhile, createAccount, foodState, getView, meterAlerts, rollBirth, startRun, SPECIES, act: playAct, getActions, NURSE_ALL, needsPlayer: needsPlayerX, openAllSpecies } = await import('../src/engine');
   type Run = ReturnType<typeof startRun>['run'];
   const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true } };
   // a young mouse in a calm turn: Forage, Rest and Travel are open, and the nest is greyed out until it is grown
@@ -1127,6 +1168,52 @@ console.log('flash screens seen:', flashes);
   await key('Escape');
   if (sheetOpen() || document.activeElement !== sheetOpener('map')) throw new Error('Esc should close the sheet and hand focus back to the map');
   console.log('sheets ok');
+
+  // 2.3.1 (his test note: Burrow Dash worked and nothing on screen said so): a signature that works shows by name,
+  // on the result card when the turn has one, and otherwise as a short note at the top of the scene
+  {
+    const sigMouse = (seed: number): Run => ({
+      ...startRun(createAccount(), 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 11).run, traits: ['burrow_dash'], age: 8, energy: 80, rng: seed,
+      event: { id: 't', name: 'Fox', text: 'A fox.', kind: 'threat', pred: 'fox' },
+    } as Run);
+    let seed = 1;
+    while (seed < 300 && !playAct(sigMouse(seed), 'bolt').report?.sigs) seed++;
+    if (seed >= 300) throw new Error('no seed where Burrow Dash works');
+    await resume(sigMouse(seed));
+    await click(actionBtn('Bolt'));
+    const stamp = q1('.flashcard [data-panel="signature-fired"]');
+    if (!stamp || !/Burrow Dash/.test(stamp.textContent!) || !/drop into a burrow/.test(stamp.textContent!)) throw new Error('Burrow Dash should show on the result card: ' + (q1('.flashcard')?.textContent ?? 'no card'));
+    if (!stamp.querySelector('.speciessprite')) throw new Error('the signature note shows the species sprite, like its card');
+    await click(q1('.flashcard')!);
+    await act(async () => { await new Promise((res) => setTimeout(res, 450)); });
+    if (!/Burrow Dash: You drop/.test(q1('[data-panel="feed"]')!.textContent!)) throw new Error('Burrow Dash gets a gold line in the feed: ' + q1('[data-panel="feed"]')!.textContent);
+    if (q1('.sigtoast')) throw new Error('a signature shown on the card does not show again on the scene');
+    // a routine turn has no card: the note sits on the scene, then goes
+    let base: Run | null = null;
+    for (let sd = 1; sd < 60 && !base; sd++) {
+      let r: Run = { ...startRun(openAllSpecies(createAccount()), 'dormouse', {}, ['round_belly'], rollBirth('dormouse', sd), sd).run, traits: ['round_belly'] } as Run;
+      for (let t = 0; t < 40 && !r.ended; t++) {
+        if (r.event && needsPlayerX(r.event)) { r = { ...r, event: null }; }
+        const eat = getActions(r).find((a) => a.id === 'eat');
+        const food = eat?.foods?.find((o) => !o.disabled);
+        if (!food) { r = playAct(r, 'rest', 'nap'); continue; }
+        const next = playAct({ ...r, world: { ...r.world, preds: [] } }, 'eat', food.id);
+        const rep = next.report!;
+        if (rep.sigs && !rep.threat && !next.ended && rep.afterArrival.hp >= rep.before.hp && !rep.young && !rep.goal) { base = { ...r, world: { ...r.world, preds: [] } }; break; }
+        r = next;
+      }
+    }
+    if (!base) throw new Error('no routine meal where Round Belly works');
+    await resume(base);
+    await click(actionBtn('Forage'));
+    await throughMenu();
+    if (q1('.flashcard')) throw new Error('a routine meal has no card');
+    const toast = q1('.scenestage > .sigtoast[data-panel="signature-fired"]');
+    if (!toast || !/Round Belly/.test(toast.textContent!)) throw new Error('Round Belly should show on the scene after a routine meal');
+    await act(async () => { await new Promise((res) => setTimeout(res, 3400)); });
+    if (q1('.sigtoast')) throw new Error('the signature note goes by itself');
+    console.log('2.3.1 signatures on screen ok');
+  }
 
   // calm turn: hints sit behind ⓘ buttons and show in the line above the actions; a greyed-out action still says why
   await resume(calmMouse);
@@ -1616,7 +1703,7 @@ console.log('flash screens seen:', flashes);
   const opts = Array.from(dock().querySelectorAll('button.foodopt')) as HTMLButtonElement[];
   if (opts.length !== eat.foods.length) throw new Error('every food on the menu gets a button');
   opts.forEach((b, i) => {
-    if (b.querySelector('.key')?.textContent !== String(i + 1) || !/Food \+\d+ · Energy \d+/.test(b.textContent!)) throw new Error('a food button gives its number, Food and Energy: ' + b.textContent);
+    if (b.querySelector('.key')?.textContent !== String(i + 1) || !/Food \+\d+, Energy -\d+/.test(b.textContent!)) throw new Error('a food button gives its number, Food and Energy: ' + b.textContent);
     if (!!eat.foods![i].disabled !== b.disabled) throw new Error('a locked food is greyed out');
   });
   await click(Array.from(dock().querySelectorAll('button')).find((b) => b.textContent === 'Back') as HTMLElement);
@@ -1701,6 +1788,75 @@ console.log('flash screens seen:', flashes);
     resetCanvasCheck();
   }
   console.log('2.1.0 food menus, rest lengths, weather chip and scene taps ok');
+}
+
+// 2.3.3 (his test note: on a tiger run the hunt "kept playing long after the turns were done" and over other turns):
+// a meal plays once for its own key; a resize never starts it again; the shortcut cuts it short at once
+{
+  const { PixelScene, resetCanvasCheck } = await import('../src/ui/pixel/PixelScene');
+  const { mealMs } = await import('../src/ui/pixel/meal');
+  const was = { raf: g.requestAnimationFrame, caf: g.cancelAnimationFrame, now: performance.now, rm: g.__reduceMotion, ctx: dom.window.HTMLCanvasElement.prototype.getContext };
+  let clock = 1000;
+  let queue: { id: number; cb: (t: number) => void }[] = [];
+  let nextId = 1;
+  g.requestAnimationFrame = (cb: (t: number) => void) => { const id = nextId++; queue.push({ id, cb }); return id; };
+  g.cancelAnimationFrame = (id: number) => { queue = queue.filter((q) => q.id !== id); };
+  (performance as any).now = () => clock;
+  g.__reduceMotion = false;
+  dom.window.HTMLCanvasElement.prototype.getContext = (() => ({
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    putImageData() {}, clearRect() {}, fillRect() {}, fillStyle: '',
+  })) as any;
+  resetCanvasCheck();
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const r2 = createRoot(host);
+  const spec = { biome: 'forest', season: 1, place: 'p', player: 'tiger' } as any;
+  const show = async (meal: any, still = false, place = 'p') => {
+    await act(async () => { r2.render(React.createElement(PixelScene, { spec: { ...spec, place }, playerTag: 'You', playerLabel: 'You', meal, still })); });
+  };
+  const run = async (ms: number) => {
+    const until = clock + ms;
+    while (clock < until) {
+      clock = Math.min(until, clock + 16);
+      const due = queue; queue = [];
+      await act(async () => { due.forEach((q) => q.cb(clock)); });
+    }
+  };
+  const tagHidden = () => (host.querySelector('.ptag.you') as HTMLElement).style.visibility === 'hidden';
+  const hunt = (n: number) => ({ key: `${n}:deer`, sprite: 'deer', kind: 'catch', big: true });
+  await show(undefined);
+  await show(hunt(1));
+  await run(400);
+  if (!queue.length || !tagHidden()) throw new Error('a new hunt should play, with you away from your spot');
+  await run(mealMs('catch') + 100);
+  if (queue.length || tagHidden()) throw new Error('a hunt should end with its set piece, with you back at your spot');
+  // the same meal again (another render, a new place drawing, a resize) never plays it again
+  await show(hunt(1));
+  await show(hunt(1), false, 'q');
+  if (queue.length || tagHidden()) throw new Error('a hunt already shown should not play again');
+  // the shortcut starting cuts a playing hunt short at once
+  await show(hunt(2));
+  await run(300);
+  if (!queue.length) throw new Error('a second hunt should play');
+  await show(hunt(2), true);
+  if (queue.length || tagHidden()) throw new Error('the shortcut should cut a playing hunt short at once');
+  // during the shortcut a hunt shows only its end, and it does not play when the shortcut ends
+  await show(hunt(3), true);
+  if (queue.length || tagHidden()) throw new Error('a hunt during the shortcut should show only its end');
+  await show(hunt(3), false);
+  if (queue.length) throw new Error('a hunt shown during the shortcut should not play once it ends');
+  // the next turn's meal-less scene clears it
+  await show(hunt(4));
+  await run(200);
+  await show(undefined);
+  if (queue.length || tagHidden()) throw new Error('the next turn should clear a hunt still playing');
+  await act(async () => { r2.unmount(); });
+  host.remove();
+  g.requestAnimationFrame = was.raf; g.cancelAnimationFrame = was.caf; (performance as any).now = was.now; g.__reduceMotion = was.rm;
+  dom.window.HTMLCanvasElement.prototype.getContext = was.ctx;
+  resetCanvasCheck();
+  console.log('2.3.3 hunt plays once and stops on time ok');
 }
 
 console.log('UI smoke test passed');

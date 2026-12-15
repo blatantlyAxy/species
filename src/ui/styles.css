@@ -131,6 +131,14 @@ p { margin: 0 0 8px; line-height: 1.45; }
   background: repeating-linear-gradient(135deg, #1a1d2b 0 6px, #1e2232 6px 12px); filter: grayscale(1);
 }
 .card.pick:disabled .badge, .card.pick:disabled .dim { color: #565c74; }
+/* 2.2.0 signature mutation: the species' own card. A gold edge marks it as this animal's alone; locked it stays
+   readable (it is the reason to come back), with a dashed frame instead of the faded look of a locked species. */
+.card.sigcard { border-left: 6px solid var(--accent); }
+.card.sigcard.locked { opacity: 0.85; border-style: dashed; border-left-style: solid; border-left-color: #8a7430; }
+.card.sigcard .pickname { gap: 6px; }
+.card.sigcard .opens { color: var(--accent); }
+.card.sigcard.newsig { background: #2c2a14; display: grid; gap: 4px; }
+.card.sigcard.newsig > b { color: var(--accent); }
 .warnline { color: var(--warn); margin: 0; }
 .upkeep { margin: 8px 0 4px; line-height: 1.35; }
 .namebox { display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed #2b2f42; }
@@ -236,7 +244,13 @@ td.num, th.num { text-align: right; }
 .seg.base::after { content: ''; position: absolute; top: -5px; bottom: -5px; right: -4px; width: 3px; background: var(--accent); border-radius: 1px; pointer-events: none; }
 
 .titlecard { position: relative; }
-.soundtoggle { position: absolute; top: 6px; right: 8px; }
+.titletop { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+/* 2.2.5: Feedback and Sound at the top of the title screen. Same look as .goalpill, a little larger for a phone:
+   gold on near-black is about 13:1, dim grey (Sound off) about 7:1, both past WCAG AA. */
+.topchip { font: inherit; font-size: 13px; font-weight: bold; min-height: 32px; padding: 4px 12px; border: 2px solid var(--bezel-hi);
+  border-radius: 10px; background: #0f111a; color: var(--accent); cursor: pointer; }
+.topchip[aria-pressed="false"] { color: var(--dim); }
+.topchip:hover, .topchip:focus-visible { border-color: var(--accent); outline: none; }
 .title-art { font-size: 56px; text-align: center; padding: 18px 0 6px; letter-spacing: 8px; }
 .pill { background: #0c0e15; border-radius: 10px; padding: 1px 8px; font-size: 11px; color: var(--accent); }
 
@@ -396,6 +410,31 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .herering { animation: ringpulse 1.6s ease-in-out infinite; }
 @keyframes ringpulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.45; } }
 .maphint { margin: 0 0 4px; }
+/* 2.3.0: the tile map. A pixel picture scaled up without blur, with an invisible layer of tap targets on top. Upright
+   for phones, and never taller than about 58% of the screen. */
+.tilemap { position: relative; width: min(100%, 420px, calc(58vh * 184 / 232)); margin: 6px auto 2px; overflow: hidden;
+  border: 2px solid #0c0e15; border-radius: 6px; background: #2b3048; line-height: 0; }
+.tilemap canvas { display: block; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; }
+.tilehits { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mhit { fill: transparent; stroke: none; }
+.tilemap .mnode.go { cursor: pointer; }
+.tilemap .mnode:focus-visible { outline: none; }
+.tilemap .mnode.go:hover .mhit:not(.plate), .tilemap .mnode.go:focus-visible .mhit:not(.plate) { stroke: #ffffff; stroke-width: 1.5; }
+.tilemap .mnode.go:focus-visible .mhit.plate { stroke: #ffffff; stroke-width: 1; }
+.mapkey { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin: 6px 0 2px; padding: 0;
+  font-size: 12px; color: var(--dim); }
+.mapkey li { display: inline-flex; align-items: center; gap: 5px; }
+.mk { display: inline-block; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid #1a1c2c; }
+.mk-calm { background: #6fdc7a; }
+.mk-wary { background: #ffd34e; }
+.mk-dangerous { background: #d9534f; }
+.mk-scant { background: #3a404f; }
+.mk-go { width: 14px; height: 6px; border: none; border-radius: 0; background: #ffd34e; box-shadow: 0 0 0 1px #1a1c2c;
+  clip-path: polygon(0 30%, 60% 30%, 60% 0, 100% 50%, 60% 100%, 60% 70%, 0 70%); }
+.mk-goal, .mk-nest, .mk-cold { width: auto; height: auto; border: none; border-radius: 0; font-size: 12px; line-height: 1; }
+.mk-goal::before { content: '★'; color: var(--accent); }
+.mk-cold::before { content: '❄'; color: #bfe6ff; }
+.mk-nest { width: 10px; height: 6px; background: #b0703f; border-radius: 0 0 5px 5px; }
 .sightbtn { padding: 2px 0; }
 .sighthelp { margin: 2px 0 4px; line-height: 1.45; }
 .actions.grid2 { grid-template-columns: 1fr 1fr; align-items: stretch; }
@@ -479,7 +518,6 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
    Halfway down, where a browser's own bars are least likely to cover it. */
 .btn.scrollhelp { position: fixed; right: 6px; top: calc(50% - 20px); z-index: 20; width: 40px; height: 40px; min-height: 0;
   padding: 0; border-radius: 50%; font-size: 15px; line-height: 1; display: grid; place-items: center; opacity: 0.92; }
-.titlecard .feedbacktop { position: absolute; top: 6px; left: 8px; }
 /* a greyed-out action that spans the row needs one line, not three */
 .playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled { padding-block: 5px; }
 .playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled .hint { -webkit-line-clamp: 1; }
@@ -554,6 +592,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .cornermap:hover, .cornermap:focus-visible { border-color: var(--accent); outline: none; }
 .cornermap .minimap { margin: 0; border: none; background: transparent; max-height: none; pointer-events: none; }
 .cornermap .mlabel, .cornermap .mcompass { display: none; }
+.cornermap .tilemap { width: 100%; margin: 0; border: none; border-radius: 3px; pointer-events: none; }
 .cornermap > .tabdot { position: absolute; top: 3px; right: 3px; margin: 0; }
 
 /* the card hangs from the top of the stage: on a tall screen it sits in the sky, and the picture and its Health and Food bars stay in view */
@@ -852,6 +891,8 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 @keyframes screenin { 0% { opacity: 0; translate: 0 6px; } 100% { opacity: 1; translate: 0 0; } }
 /* the scene: the old picture fades (and slides, after travel) over the new one; see PixelScene */
 .pixelwrap > .pixelold { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; opacity: 0; pointer-events: none; }
+/* 2.3.0: the meal set piece, over the scene */
+.pixelwrap > .pixelmeal { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; pointer-events: none; image-rendering: pixelated; }
 .ptag.foe { animation: tagin 0.3s ease-out 0.15s backwards; }
 @keyframes tagin { 0% { opacity: 0; translate: 0 4px; } 100% { opacity: 1; translate: 0 0; } }
 /* bars glide; a pale ghost of what was lost lingers, then drains (the change floating by the number is 1.15's .sbbump) */
@@ -952,3 +993,26 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .abandonask p { margin: 0; }
 .abandonask .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .abandonask .row .btn { flex: 1 1 0; }
+
+/* 2.2.0: a food you can't take shows its whole reason, never cut to two lines (his test note on the hawk's hare) */
+.playshell .actions.grid2 .btn .hint.whyfirst, .actions .btn .hint.whyfirst,
+.playshell .actions.grid2 .btn .hint.full, .actions .btn .hint.full { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled .hint.whyfirst,
+.playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled .hint.full { display: block; -webkit-line-clamp: unset; overflow: visible; }
+
+/* ---- 2.3.1: a signature mutation that worked (his test note: Burrow Dash fired and nothing on screen said so).
+   It wears the signature card's look: a gold edge and the species' own sprite, so it reads as that card coming true. ---- */
+.sigfired { display: grid; gap: 3px; padding: 5px 8px 5px 7px; border-left: 4px solid var(--accent); border-radius: 4px;
+  background: #2c2a14; font-size: 12.5px; line-height: 1.35; }
+.sigrow { display: flex; align-items: center; gap: 7px; }
+.sigrow .speciessprite { flex: none; }
+.sigwords b { color: var(--accent); margin-right: 3px; }
+/* on the scene after a routine turn: top right, clear of the corner map, and gone after a few seconds */
+.scenestage > .sigtoast { position: absolute; top: 6px; right: 6px; z-index: 3; max-width: min(64%, 300px);
+  border: 2px solid #0c0e15; border-left: 4px solid var(--accent); box-shadow: 2px 2px 0 #0c0e15;
+  animation: sigin 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both, sigout 0.4s ease-in 2.8s forwards; pointer-events: none; }
+@keyframes sigin { 0% { opacity: 0; transform: translateY(-10px) scale(0.96); } 100% { opacity: 1; transform: none; } }
+@keyframes sigout { 0% { opacity: 1; } 100% { opacity: 0; } }
+.feedline.sig { -webkit-line-clamp: 2; }
+.feedline.tone-gold .feedtext { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .scenestage > .sigtoast { animation: none; } }
