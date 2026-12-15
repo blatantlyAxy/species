@@ -9,10 +9,6 @@ call: saves must last before the store launch, and follow players across devices
   by a backend in `src/ui/saveBackend.ts`, so the store apps can change it without touching the game.
 - **Website and itch.io** (`webBackend`): the browser's localStorage, one copy per browser and per address.
   The game asks the browser not to clear it (`navigator.storage.persist`). Save codes move an account by hand.
-  On itch.io the game runs in a frame of the itch page, and a browser may clear a frame's storage by itself even so
-  (an iPhone player lost an itch save this way on Dec 15 2026; the website copy was fine). Since 2.3.5 the game on
-  itch says once, past level 1, that a save code keeps a backup, and Settings says it next to the save code
-  (`saveHint.ts`; the slot `species_itch_hint_v1` only remembers that the note was shown).
 - **Phone apps** (`appBackend`): native storage first (Capacitor Preferences: UserDefaults on iPhone,
   SharedPreferences on Android), which the phone keeps until the app is deleted. See Step 1.
 - **Three save slots**, names fixed forever: `species_account_v1` (the account), `species_account_backup_v1`
