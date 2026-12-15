@@ -7,6 +7,7 @@
 - **A food you can't take says why, in full.** The reason now comes first on the button and is never cut off on a phone. The hawk's hare stoop says "Needs open ground" and names open ground next door, such as Windy Ridge.
 - **Full means full.** When you are full, the food menu says food past 100 is wasted.
 - **One line for a small find.** The log no longer prints it twice.
+- **Rest cards say their turns once.** "1 turn · One turn." is now "1 turn · Energy +30, Health +1 (+2 fed, in cover)." A locked rest says why first, and rest and food cards are never cut off on a phone. The one-tap "eat again" card and "until weaned" cards no longer repeat their own name.
 
 ## 2.2.0 (not released yet)
 
@@ -20,6 +21,7 @@
 - **A food you can't take says why, in full.** The reason now comes first on the button and is never cut off on a phone. The hawk's hare stoop says "Needs open ground" and names open ground next door, such as Windy Ridge.
 - **Full means full.** When you are full, the food menu says food past 100 is wasted.
 - **One line for a small find.** The log no longer prints it twice.
+- **Rest cards say their turns once.** "1 turn · One turn." is now "1 turn · Energy +30, Health +1 (+2 fed, in cover)." A locked rest says why first, and rest and food cards are never cut off on a phone. The one-tap "eat again" card and "until weaned" cards no longer repeat their own name.
 - Dev and test copies only: "open all species" no longer opens the signatures too. The main menu has its own switch to open all signatures or lock them all again, so the locked card and the unlock can be tried on a save that has played everything.
 
 ## 2.1.0 (14 Dec 2026)
