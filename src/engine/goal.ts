@@ -62,12 +62,14 @@ function grownTurn(run: RunState): number {
 function youngBlocker(run: RunState): string {
   const t = grownTurn(run);
   const wait = t - (run.age + 1);
-  return `Still young. Grown in ${plural(wait, 'turn')}. Eat, rest and stay safe.`;
+  return `You need to mature, ${plural(Math.max(1, wait), 'turn')} away. Eat, rest and stay safe.`;
 }
 
-const tired = (have: number, need: number, cost?: string) =>
-  `Energy ${Math.round(have)}, and you need ${need}${cost ? ` (${cost})` : ''}. Rest first.`;
-const hungry = (have: number, need: number) => `Food ${Math.round(have)}, and you need ${need}. Eat first.`;
+// 2.2.0 (his words): never "you have x, you need y". The Goal sheet says how much more is needed, which helps plan
+// ("Need 5 more Energy"); the buttons say the bar itself ("Needs 15 Energy").
+const more = (have: number, need: number, what: string) => `Need ${Math.max(1, Math.ceil(need - have))} more ${what}`;
+const tired = (have: number, need: number, cost?: string) => `${more(have, need, 'Energy')}${cost ? ` (${cost})` : ''}. Rest first.`;
+const hungry = (have: number, need: number) => `${more(have, need, 'Food')}. Eat first.`;
 
 /** The closest place matching `ok`, by paths, and how far it is. */
 function nearest(run: RunState, ok: (id: string) => boolean): { name: string; dist: number } | null {
@@ -211,14 +213,14 @@ export function goalDetail(run: RunState): GoalDetail {
       ]);
       if (run.herd < 6) {
         outOfReach = true;
-        blockers.push(`Only ${run.herd} left, 6 needed. This life will not reach the goal, but how far you get still counts.`);
+        blockers.push(`Needs 6 herd-mates, and too few are left. This life will not reach the goal, but how far you get still counts.`);
       }
       if (!leader) {
         const target = run.rank - 1;
         const need = vieNeed(target);
         if (young) blockers.push(youngBlocker(run));
         else {
-          if (run.cooldown > 0) blockers.push(`You are recovering from your last challenge: ${plural(run.cooldown, 'more turn')}.`);
+          if (run.cooldown > 0) blockers.push(`You need to recover, ${plural(run.cooldown, 'turn')} away.`);
           if (run.energy < 15) blockers.push(tired(run.energy, 15));
           if (run.standing < need) {
             blockers.push('The herd pushes back. Gain their trust by spending time with them, following them toward the Glen, or warning them of threats.');
@@ -256,7 +258,7 @@ export function goalDetail(run: RunState): GoalDetail {
         const target = run.rank - 1;
         if (young) blockers.push(youngBlocker(run));
         else {
-          if (run.cooldown > 0) blockers.push(`You are recovering from your last challenge: ${plural(run.cooldown, 'more turn')}.`);
+          if (run.cooldown > 0) blockers.push(`You need to recover, ${plural(run.cooldown, 'turn')} away.`);
           if (run.energy < 20) blockers.push(tired(run.energy, 20, 'a challenge costs 15'));
           if (run.satiety < 30) blockers.push(hungry(run.satiety, 30));
         }
@@ -385,7 +387,7 @@ export function goalDetail(run: RunState): GoalDetail {
       }
       if (young) blockers.push(youngBlocker(run));
       if (autumn && !young) {
-        if (run.cooldown > 0) blockers.push(`You are recovering from your last clash: ${plural(run.cooldown, 'more turn')}.`);
+        if (run.cooldown > 0) blockers.push(`You need to recover, ${plural(run.cooldown, 'turn')} away.`);
         if (run.energy < 20) blockers.push(tired(run.energy, 20, 'a clash costs 15'));
         if (run.satiety < 40) blockers.push(hungry(run.satiety, 40));
         const d = RUT_STR[Math.min(run.standing, RUT_STR.length - 1)];
@@ -411,7 +413,7 @@ export function goalDetail(run: RunState): GoalDetail {
         if (!river) blockers.push(`You must lay your eggs on the river. ${riv ? `Fly to ${riv.name}, ${away(riv.dist)}.` : ''}`.trim());
         else next = 'Lay your eggs on the water.';
       } else {
-        if (young) blockers.push(`Wings not ready. Ready in ${plural(grownTurn(run) - (run.age + 1), 'turn')}. Rest and stay safe.`);
+        if (young) blockers.push(`You need to mature, ${plural(Math.max(1, grownTurn(run) - (run.age + 1)), 'turn')} away. Rest and stay safe.`);
         if (!dusk) blockers.push(`The swarm rises at dusk, ${plural(duskOf(run) - run.age, 'turn')} away. Rest for the dance.`);
         if (!river) blockers.push(`The swarm is over the river. ${riv ? `The nearest is ${riv.name}, ${away(riv.dist)}.` : ''}`.trim());
         if (dusk && run.energy < 8) blockers.push(tired(run.energy, 8, 'dancing costs 8'));
@@ -445,12 +447,12 @@ export function goalDetail(run: RunState): GoalDetail {
           blockers.push(`Hibernation starts in autumn, ${plural(toAutumn, 'turn')} away, and you have ${plural(left, 'turn')} left.`);
         } else blockers.push(`You can only hibernate in autumn or winter. Autumn starts in ${plural(toAutumn, 'turn')}.`);
       }
-      if (fat < FAT_TO_SLEEP) blockers.push(`Too thin to sleep: Fat ${fat}, and you need at least ${FAT_TO_SLEEP}. Eat past full Food to store Fat.`);
+      if (fat < FAT_TO_SLEEP) blockers.push(`${more(fat, FAT_TO_SLEEP, 'Fat')} to sleep. Eat past full Food to store Fat.`);
       else if (sleepSeason && fat < needNow) {
-        blockers.push(`Not enough Fat to reach spring (${fat}/${needNow}). Eat past full, or sleep closer to spring.`);
+        blockers.push(`${more(fat, needNow, 'Fat')} to reach spring. Eat past full, or sleep closer to spring.`);
       }
       if (!thick) blockers.push(`${loc.name}'s cover is too thin to sleep in safely.${den ? ` The nearest thick cover is ${den.name}, ${away(den.dist)}.` : ''}`);
-      if (!blockers.length) next = `Curl up and hibernate. You have ${fat} Fat, and the sleep to spring takes ${needNow}.`;
+      if (!blockers.length) next = `Curl up and hibernate. You have enough Fat to sleep to spring.`;
       if (thick && loc.cover < 4) notes.push('A fox may dig out a sleeper here. Deep Pines and Sheltered Glen are safest.');
       notes.push(`${plural(left, 'turn')} of life left.`);
       break;

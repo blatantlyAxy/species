@@ -87,7 +87,13 @@ export function feedFor(after: RunState, seen: (id: string) => boolean): FeedEnt
     });
   });
   const ev = after.event;
-  if (ev && ev.kind !== 'quiet' && !needsPlayer(ev)) { // a quiet turn adds nothing to read
+  // 2.2.0: a small find already has its line ("A small find. Food +8."), so it gets no second, title-case line
+  const snack = ev && EVENTS.find((e) => e.id === ev.id)?.effect === 'snack';
+  if (snack) {
+    const line = out.find((e) => e.kind === 'note' && e.text.startsWith('A small find'));
+    if (line) { line.tone = 'good'; line.full = `${ev!.text} ${line.text}`; }
+  }
+  if (ev && !snack && ev.kind !== 'quiet' && !needsPlayer(ev)) { // a quiet turn adds nothing to read
     const isNew = !seen(ev.id);
     out.push({
       key: k(99), step, turn: nextTurn, kind: 'event',

@@ -190,7 +190,7 @@ All run from 0 to 100. Health and Energy are better when high; Hunger is better 
 
 **Hunger** — How hungry you are. Rises every turn, falls when you eat. At 100 you starve: −2 Health per turn. The bar fills red as you get hungrier, and a Hunger chip is green when it drops. The engine still stores this as `satiety` (100 − Hunger), so saves and the sim are unchanged.
 
-**Energy** — Effort budget. Falls with actions, rises with rest. Below certain thresholds some actions are disabled ("Too tired"). At 0 you can only rest.
+**Energy** — Effort budget. Falls with actions, rises with rest. Below certain thresholds some actions are disabled ("Needs 15 Energy"). At 0 you can only rest.
 
 **Safety** — How calm your surroundings are. Starts at 90 (85 for wolves), falls 16 per threatening predator at your location, rises 4 per point of cover (not for wolves). A live threat drops it to at most 35. Low Safety makes threat events more likely.
 

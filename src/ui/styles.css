@@ -960,3 +960,7 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .abandonask p { margin: 0; }
 .abandonask .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .abandonask .row .btn { flex: 1 1 0; }
+
+/* 2.2.0: a food you can't take shows its whole reason, never cut to two lines (his test note on the hawk's hare) */
+.playshell .actions.grid2 .btn .hint.whyfirst, .actions .btn .hint.whyfirst { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled .hint.whyfirst { display: block; -webkit-line-clamp: unset; overflow: visible; }
