@@ -1914,7 +1914,7 @@ function Play(p: {
     dockClass += ' flipmenu';
     const pick = picking.foods?.find((o) => o.id === chosen);
     head = pick ? <span><b>{pick.label}:</b> {foodLine(pick)}. {pick.note}{pick.disabled ? <span className="why"> {pick.disabled}.</span> : null} <span className="dim">Tap again to eat.</span></span>
-      : <span className="dim">{picking.menuNote ?? (picking.foods ? `What to eat? Hunger takes Food -${hungerOf(run)} a turn.` : 'How long?')} (Back or Esc to go back)</span>;
+      : <span className="dim">{picking.menuNote ?? (picking.foods ? 'Pick your food.' : 'How long?')} (Back or Esc to go back)</span>;
     body = (
       <>
         {picking.foods?.map((o, i) => (
