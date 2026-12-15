@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.2 (on the test copy)
+
+- **"Pick your food."** The food menu no longer says "What to eat? Hunger takes Food -8 a turn." It now says "Pick your food." and how to go back.
+- **The map shows where you can go with gold arrow paths.** Each trail from your place to a place you can move to is a gold path with arrows pointing there. A place you know has scant food (or no prey, for a hunter) is dimmed. The food pips on the name plates and the white "can go" ring are gone, since each place's description already says what there is to eat. The key under the map says "Can go" and "Scant food" or "No prey".
+- **Hunters go to their prey.** When a hunter eats, the prey now stands at the right edge of the scene. You pounce out to it (a hawk dives down), eat it there in bites, then walk back to your spot. On a miss, the prey bolts off the edge and you come back. This is the same for every hunter. Plants still come to your mouth as before.
+
 ## 2.3.1 (on the test copy)
 
 - **Your signature shows on screen when it works.** Before, it only said so in the log, so a Burrow Dash that worked left nothing on screen. Now a gold note with your animal and the signature's name says what it did ("Burrow Dash: You drop into a burrow. No hunter finds you next turn."). It sits on the result card when the turn has one, and otherwise at the top of the scene for a few seconds. It also gets its own gold line in the feed and a short chime, and the one-tap summary card says which signature worked and on how many turns. This is the same for all nine signatures.
