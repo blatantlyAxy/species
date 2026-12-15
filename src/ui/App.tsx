@@ -19,11 +19,11 @@ import { TEST_OPEN_ALL } from './stage';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
 import { Tour, tourSteps, type TourStep } from './Tour';
-import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, watchLeave } from './analytics';
+import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, watchLeave } from './analytics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TIER2_USES, TRAITS, TRAIT_IDS, MASTERY_STEPS,
+  CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, foodState, meterAlerts, needsPlayer, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
   EAT_LABEL, wakeEarly,
@@ -35,6 +35,12 @@ import type {
 
 type Screen =
   | 'feedback' | 'guide' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
+
+/** 2.2.0: short species words for signature cards ("Mouse only", "your second life as a mouse"). */
+const SHORT_NAME: Record<SpeciesId, string> = {
+  mouse: 'Mouse', deer: 'Deer', wolf: 'Wolf', hare: 'Hare', moose: 'Moose', tiger: 'Tiger', mayfly: 'Mayfly', dormouse: 'Dormouse', hawk: 'Hawk',
+};
+const lifeNoun = (sp: SpeciesId) => `a ${SHORT_NAME[sp].toLowerCase()}`;
 
 const PRED_EMOJI: Record<string, string> = { hawk: '🦅', fox: '🦊', wolf: '🐺', rival: '🐺', rival_hawk: '🦅', crows: '🐦' };
 
@@ -127,7 +133,7 @@ export function App() {
     setCustomising(false);
     setSpecies(id);
     setInvest({});
-    setTraits((t) => t.slice(0, traitSlots(account)));
+    setTraits((t) => t.filter((x) => canCarry(account, id, x)).slice(0, traitSlots(account)));
     setScreen('prep');
   };
 
@@ -162,6 +168,7 @@ export function App() {
     logLifeDone();
     trackLifeEnd(run);
     for (const n of res.report.newSpecies ?? []) track('species_unlock', { species: n.id });
+    if (res.report.signatureOpened) trackSignatureUnlocked(run.species, res.report.signatureOpened);
     setAccount(res.account);
     setSpecies(run.species);
     setReport(res.report);
@@ -534,6 +541,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
                     <div className="small dim">{d.role}. Goal: {d.goal}</div>
                     {HOW_FOUND[id] && a.wins[id] === 0 && a.mastery[id] === 0 && <div className="small dim">{HOW_FOUND[id]}</div>}
                     <div className="small dim">Mastery {masteryLevel(a.mastery[id])} &middot; {a.wins[id]} wins</div>
+                    {signatureOpen(a, id) && <div className="small dim" data-signature-line={id}>Signature: {TRAITS[signatureOf(id)].name}</div>}
                   </>
                 ) : hidden ? (
                   <div className="small dim">
@@ -744,26 +752,42 @@ function Prep(p: {
       <h3 className="srhead">Mutations (pick up to {slots})</h3>
       <p className="small dim">Pick up to {slots}. Each one helps in its moment and has a price.</p>
       {full && <p className="small warnline">Slots full ({p.traits.length}/{slots}). Unpick one to swap.</p>}
-      {TRAIT_IDS.map((t) => {
+      {mutationsFor(p.species).map((t) => {
         const tr = TRAITS[t];
-        const uses = p.account.traitUses[t];
-        const awakened = uses >= TIER2_USES;
+        const uses = p.account.traitUses[t] ?? 0;
+        const need = tier2UsesOf(t);
+        const awakened = uses >= need;
         const on = p.traits.includes(t);
+        const isSig = !!tr.species;
+        if (isSig && !canCarry(p.account, p.species, t)) {
+          // 2.2.0: the signature is shown, locked, until the second life as this species
+          return (
+            <div key={t} className="card locked mutbtn sigcard" data-signature={t} aria-disabled="true">
+              <div className="row spread">
+                <b className="pickname"><SpeciesSprite id={p.species} px={2} locked /> {tr.name}</b>
+                <span className="badge">Locked</span>
+              </div>
+              <div className="small">{tr.benefit}</div>
+              <div className="small opens">Opens on your second life as {lifeNoun(p.species)}.</div>
+            </div>
+          );
+        }
         const blocked = full && !on;
         return (
-          <button key={t} type="button" className="card pick mutbtn" disabled={blocked}
+          <button key={t} type="button" className={`card pick mutbtn ${isSig ? 'sigcard' : ''}`} disabled={blocked}
+            data-signature={isSig ? t : undefined}
             title={blocked ? `Slots full (${p.traits.length}/${slots}). Unpick one to swap.` : undefined}
             style={on ? { borderColor: 'var(--accent)' } : undefined} onClick={() => toggle(t)}>
             <div className="row spread">
-              <b>{on ? '✔ ' : ''}{tr.name}</b>
-              <span className="badge">{tr.stat} &middot; {awakened ? 'Tier II' : 'Tier I'}</span>
+              <b className={isSig ? 'pickname' : undefined}>{on ? '✔ ' : ''}{isSig && <SpeciesSprite id={p.species} px={2} />}{isSig ? ' ' : ''}{tr.name}</b>
+              <span className="badge">{isSig ? `${SHORT_NAME[p.species]} only · ` : ''}{tr.stat} &middot; {awakened ? 'Tier II' : 'Tier I'}</span>
             </div>
             <div className="small">{tr.benefit}{awakened ? `. ${tr.tier2}` : ''}</div>
             <div className="small dim">Price: {tr.price}</div>
             {!awakened && (
               <>
-                <div className="small dim" style={{ marginTop: 4 }}>Upgrades at {TIER2_USES} {tr.unit} ({uses}/{TIER2_USES})</div>
-                <div className="meter"><div style={{ width: `${Math.min(100, (uses / TIER2_USES) * 100)}%` }} /></div>
+                <div className="small dim" style={{ marginTop: 4 }}>Tier II after {need} {tr.unit} ({uses}/{need})</div>
+                <div className="meter"><div style={{ width: `${Math.min(100, (uses / need) * 100)}%` }} /></div>
               </>
             )}
           </button>
@@ -2022,6 +2046,13 @@ function Debrief(p: {
         </>
       )}
       {r.notes.map((n, i) => <p key={i} className="small dim">{n}</p>)}
+      {r.signatureOpened && (
+        <div className="card sigcard newsig" data-panel="signature">
+          <b className="pickname"><SpeciesSprite id={p.species} px={2} /> New: {TRAITS[r.signatureOpened].name}</b>
+          <div className="small">{TRAITS[r.signatureOpened].benefit}.</div>
+          <div className="small dim">Ready from your next life as {lifeNoun(p.species)}.</div>
+        </div>
+      )}
       {r.traitTierUps.map((t, i) => <div key={i} className="card"><b>{t}</b></div>)}
       {r.unlocks.map((u, i) => <div key={i} className="card"><b>{u}</b></div>)}
       <button className="btn primary center" onClick={p.onAgain}>Live again as {SPECIES[p.species].name}</button>

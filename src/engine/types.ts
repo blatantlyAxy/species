@@ -23,7 +23,13 @@ export type CodexId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox';
  */
 export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'rival' | 'rival_tiger' | 'swallow' | 'trout' | 'rival_hawk' | 'crows';
 export type Biome = 'meadow' | 'forest' | 'river' | 'highlands';
-export type TraitId = 'zigzag' | 'keen_nose' | 'thick_coat';
+/** The three shared mutations, open to every species. */
+export type SharedTraitId = 'zigzag' | 'keen_nose' | 'thick_coat';
+/** 2.2.0: each species' own signature mutation, open from its second life as that species. */
+export type SignatureId =
+  | 'burrow_dash' | 'sentinel' | 'scattered_young' | 'broad_antlers' | 'rally_howl'
+  | 'ghost_stripes' | 'razor_talons' | 'early_swarm' | 'round_belly';
+export type TraitId = SharedTraitId | SignatureId;
 export type Stage = 'juvenile' | 'adult' | 'elder';
 
 export interface Location {
@@ -215,7 +221,8 @@ export interface RunState {
   event: ActiveEvent | null;
   world: World;
   birth: BirthRoll;
-  mutation: string | null;
+  /** The random birth quirk (12% of lives, one stat +1 or -1), as its line. Called mutation up to 2.1.0. */
+  birthQuirk: string | null;
   // goal state
   herd: number;
   rank: number;
@@ -280,6 +287,10 @@ export interface RunState {
   reeat?: number;
   /** 2.1.0, hawk: raided a songbird nest this turn, so crows are likelier. */
   raided?: boolean;
+  /** 2.2.0, Burrow Dash: down a burrow after a bolt that worked, so no hunter finds you next turn. */
+  burrowed?: boolean;
+  /** 2.2.0, Rally Howl: the pack answered, so a pack-mate joins the next deer hunt with the pack. */
+  rallied?: boolean;
   /** Every litter of the life, for the end screen (1.14). Only a record: play never reads it. */
   young?: YoungRecord[];
   /** While a turn is played: the young born, weaned or laid, moved onto the turn's report. Never saved. */
@@ -339,6 +350,8 @@ export interface Account {
   mastery: Record<SpeciesId, number>;
   gp: Record<SpeciesId, number>;
   wins: Record<SpeciesId, number>;
+  /** 2.2.0 (save 8): lives played as each species, however they ended. The second opens its signature. */
+  livesAs: Record<SpeciesId, number>;
   traitUses: Record<TraitId, number>;
   tutorial: TutorialState;
 }
@@ -498,6 +511,8 @@ export interface DebriefReport {
   notes: string[];
   /** Playable species unlocked by this run, with the condition that triggered it. */
   newSpecies?: { id: SpeciesId; condition: string }[];
+  /** 2.2.0: the species' signature mutation, when this life was the first as it and opened it. */
+  signatureOpened?: SignatureId;
   /** Hidden species this run revealed for the first time. The UI celebrates each one. */
   hiddenSpecies?: HiddenId[];
   /** One-off coaching after the first death. */

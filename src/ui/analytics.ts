@@ -1,4 +1,5 @@
-import type { Account, RunState } from '../engine';
+import type { Account, RunState, SpeciesId } from '../engine';
+import { SIGNATURE_OF } from '../engine/data';
 import { isNativeApp } from './native';
 import { STAGE } from './stage';
 import { VERSION } from './version';
@@ -117,6 +118,16 @@ export function trackLifeStart(account: Account, run: RunState, traits: number):
     mutations: traits,
     place: run.loc,
   });
+  // 2.2.0: a life that carries its species' signature (how many players come back and pick it)
+  const sig = SIGNATURE_OF[run.species];
+  if (run.traits.includes(sig)) {
+    track('signature_picked', { species: run.species, signature: sig, life_as: (account.livesAs?.[run.species] ?? 0) + 1 });
+  }
+}
+
+/** 2.2.0: the first life as a species ended, so its signature is ready from the next one. */
+export function trackSignatureUnlocked(species: SpeciesId, signature: string): void {
+  track('signature_unlocked', { species, signature });
 }
 
 /** A life ends: how, after how many turns, and where. */

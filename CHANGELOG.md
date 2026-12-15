@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0 (not released yet)
+
+- **Signature mutations.** Every species now has one mutation of its own beside Zigzag, Keen Nose and Thick Coat. It opens on your second life as that species, whether the first was a win or a death, and uses the same slots. Field Mouse: Burrow Dash. Deer: Sentinel. Hare: Scattered Young. Moose: Broad Antlers. Wolf: Rally Howl. Tiger: Ghost Stripes. Hawk: Razor Talons, which makes clashes with rival hawks easier to win. The hidden species have theirs too.
+- **Lives you already played count.** Any species you have played before opens its signature straight away.
+- **Where you see it.** The Mutations tab lists the signature first, locked with what it does until your second life. The first life as a species ends with a card naming it, and the species screen shows it once open. A short line in the log says when it works.
+- **Tier II for each signature** comes after its own count, from 4 to 15, since some moments (a mayfly's dance, a moose's rut) are rare. The shared three still need 10.
+- Saves move to version 8 and keep everything. Anonymous counts add two events, signature unlocked and signature picked.
+
 ## 2.1.0 (14 Dec 2026)
 
 - **Choose what to eat.** The eat button (Forage, Graze, Browse or Hunt) now turns over like a flashcard to a short menu of up to four foods for where you are, the season and the weather: the everyday meal, a richer but riskier one, a small safe one, and sometimes a special find. Each line shows its Food, its Energy and how exposed it leaves you, and hunts show your odds when odds are on. Your last pick sits on top, and gets its own button beside the eat button by its name, such as Strip bark or Pounce on voles. Number keys pick from the menu and Esc goes back.

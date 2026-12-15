@@ -178,7 +178,7 @@ Six stats, each with a species baseline and a species cap. Stats are set at birt
 
 **Build presets** — Optional chips on the prep screen (Balanced, Brute, Sprinter, Thinker) that set the stats in one tap. Each lowers a stat or two for a refund, then spends your Gene Points on its favourite stats up to their caps. You can still adjust afterwards.
 
-**Birth quirk** — On any life after your first, a 12% chance that one random stat shifts by 1 for that life only (60% chance it goes up). Not to be confused with [mutations](#mutations), the traits you pick on the prep screen. Not yet shown to the player.
+**Birth quirk** — On any life after your first, a 12% chance that one random stat shifts by 1 for that life only (60% chance it goes up). Not to be confused with [mutations](#mutations), the traits you pick on the prep screen. Not yet shown to the player. Called `birthQuirk` in the code from 2.2.0 (it was `mutation` before; old saved lives load either way).
 
 ---
 
@@ -253,7 +253,7 @@ All run from 0 to 100. Health and Energy are better when high; Hunger is better 
 
 ## Mutations
 
-**Mutation** — A passive ability carried into a life, tied to one stat, always with a price. Three exist now. Slots: one, or two from account level 4 (the **Second Mutation Slot** perk). When every slot is filled, the unpicked mutations grey out with "Slots full. Unpick one to swap." (Called heirloom traits before v0.5.0.)
+**Mutation** — A passive ability carried into a life, tied to one stat, always with a price. Three are shared by every species, and from 2.2.0 each species also has one [signature mutation](#mutations). Slots: one, or two from account level 4 (the **Second Mutation Slot** perk). When every slot is filled, the unpicked mutations grey out with "Slots full. Unpick one to swap." (Called heirloom traits before v0.5.0.)
 
 | Trait | Stat | Benefit | Price |
 |---|---|---|---|
@@ -261,7 +261,19 @@ All run from 0 to 100. Health and Energy are better when high; Hunger is better 
 | **Keen Nose** | Senses | Catch threats early: +1 on hide, warn and risky rolls; widens your view | +1 Energy drain every turn |
 | **Thick Coat** | Health | Ignore winter cold and the ridge wind | +1 Hunger in summer |
 
-**Tier I / Tier II (Awakened)** — A mutation starts at Tier I. After it has helped 10 times (counted across all your lives), it awakens to Tier II and gets stronger: Zigzag +2 on flee, Keen Nose +2 on first response, Thick Coat +1 maximum Health. The prep screen shows the tier badge, "Upgrades at 10 …" with the thing that counts, and a progress bar. Tier II shows no bar. Announced on the debrief.
+**Signature mutation** (2.2.0) — One mutation per species, carried only by that species. It opens on your second life as the species, whether the first was a win or a death, and stays open for good. Lives played before 2.2.0 count: a species with any mastery counts as played once. It uses the same slots as the shared three. On the Mutations tab it is listed first: before it opens, a locked card shows its name, what it does and "Opens on your second life as a mouse"; after, it is pickable with a "Mouse only" badge. The first life as a species ends with a "New: Burrow Dash. Ready from your next life as a mouse." card, and the species screen shows "Signature: Burrow Dash" once open. The test copies' "open all species" switch opens every signature too. The two hidden species have signatures of their own, kept out of player-facing text until found (see `TRAITS` in `src/engine/data.ts`).
+
+| Species | Signature | Stat | Benefit | Price | Tier II | Tier II after |
+|---|---|---|---|---|---|---|
+| Field Mouse | **Burrow Dash** | Mobility | When Bolt for cover works, you drop into a burrow: no hunter finds you next turn | Bolt for cover costs 2 more Energy | +1 on Bolt for cover | 8 dashes that worked |
+| Deer | **Sentinel** | Senses | A warning that works keeps every herd-mate safe and gives +2 rank progress, not +1 | Grazing gives 2 less Food | +1 on Call a warning | 8 warnings that worked |
+| Hare | **Scattered Young** | Senses | Leverets hide apart: hunters find them a quarter less often | Each feed costs 2 more Energy | Feeds cost no extra Energy | 12 feeds |
+| Moose | **Broad Antlers** | Strength | +1 Strength in the autumn rut and when you Stand and kick a wolf | Travel into Birch Edge or Deep Pines costs 3 more Energy | A lost rut clash costs 2 Health, not 3 | 6 rut clashes |
+| Wolf | **Rally Howl** | Intelligence | The pack answers your howl 3 times in 4, and a pack-mate joins your next pack hunt for +2 | That pack-mate eats first: the hunt it joins gives 4 less Food | You recover from a lost rank challenge a turn sooner | 12 howls answered |
+| Tiger | **Ghost Stripes** | Senses | +2 on Stalk deer from cover and Ambush at the water where cover is 3 or more | -1 on every hunt where cover is 1 | A missed stalk or ambush costs half the Energy | 10 stalks and ambushes |
+| Hawk | **Razor Talons** | Strength | +2 on Lock talons in the air against a rival hawk, +1 on Turn on them against crows | Heavy talons: -1 when you take to the air or break away | A lost talon clash costs 1 less Health | 6 talon clashes |
+
+**Tier I / Tier II (Awakened)** — A mutation starts at Tier I. After it has helped enough times (counted across all your lives), it awakens to Tier II and gets stronger: Zigzag +2 on flee, Keen Nose +2 on first response, Thick Coat +1 maximum Health. The shared three need 10 uses; each signature has its own count, from 4 to 15, because some moments are rare. The prep screen shows the tier badge, "Tier II after 10 …" with the thing that counts, and a progress bar. Tier II shows no bar. Announced on the debrief.
 
 **Use** — A moment where the mutation actually mattered. Counts toward awakening. Zigzag counts **flees**, Keen Nose counts **early warnings**, Thick Coat counts **cold blasts shrugged off**.
 

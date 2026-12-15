@@ -6,7 +6,7 @@ import {
   CAUGHT_PENALTY, CRITICAL, FOOD_FULL, NURSE_ALL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
-import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP } from '../src/engine';
+import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF } from '../src/engine';
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
 
@@ -1305,6 +1305,140 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (NPC_WIT[1] !== 6) fail('the lead doe has wits 6');
   }
   console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, scraps only where food is scarce, food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments, only the leader leads and settles, following builds rank progress, every species has a food of its own everywhere it lives');
+}
+// --- 2.2.0: signature mutations ---
+{
+  const odds = (hint?: string) => Number(/\((\d+)%\)/.exec(hint ?? '')?.[1] ?? NaN);
+  const SIGS = ['burrow_dash', 'sentinel', 'scattered_young', 'broad_antlers', 'rally_howl', 'ghost_stripes', 'razor_talons', 'early_swarm', 'round_belly'] as const;
+  eq(SAVE_VERSION, 8, 'save version 8');
+  const fresh = createAccount();
+  for (const id of SPECIES_ORDER) {
+    const t = TRAITS[SIGNATURE_OF[id]];
+    if (t.species !== id) fail(`${id}'s signature belongs to it`);
+    if (!(t.tier2Uses >= 4 && t.tier2Uses <= 15)) fail(`${t.name} reaches Tier II after 4 to 15 uses`);
+    if (fresh.livesAs[id] !== 0) fail('a new account has played no species');
+  }
+  for (const t of SIGS) if (fresh.traitUses[t] !== 0) fail(`traitUses starts ${t} at 0`);
+  eq(TRAITS.razor_talons.name, 'Razor Talons', "the hawk's signature is Razor Talons");
+  // an older save: every species it has played (mastery above 0) counts as played once
+  const old = normalizeAccount({ version: 7, lives: 3, mastery: { mouse: 12, deer: 0 }, traitUses: { zigzag: 4 } });
+  eq([old.livesAs.mouse, old.livesAs.deer, old.version, old.traitUses.zigzag, old.traitUses.burrow_dash], [1, 0, 8, 4, 0], 'a 2.1 save counts lives already played');
+  eq(normalizeAccount({ ...fresh, livesAs: { mouse: 3 } }).livesAs.mouse, 3, 'lives per species are kept');
+  // a signature goes into a life only for its own species, and only from the second life as it
+  const first = startRun(fresh, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 5).run;
+  eq(first.traits, [], 'a locked signature is not carried');
+  const played = { ...fresh, livesAs: { ...fresh.livesAs, mouse: 1 } };
+  eq(startRun(played, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 5).run.traits, ['burrow_dash'], 'an open signature is carried');
+  eq(startRun(played, 'mouse', {}, ['sentinel'], rollBirth('mouse', 5), 5).run.traits, [], "another species' signature is not carried");
+  eq(startRun(played, 'mouse', {}, ['burrow_dash', 'zigzag'], rollBirth('mouse', 5), 5).run.traits, ['burrow_dash'], 'a signature shares the one slot');
+  // the first life as a species opens the signature on the life summary, once
+  let fa = fresh;
+  let r1 = startRun(fa, 'mouse', {}, [], rollBirth('mouse', 6), 6);
+  let end = finishRun(r1.account, { ...r1.run, ended: { type: 'death', cause: 'test' } });
+  eq(end.report.signatureOpened, 'burrow_dash', 'the first life opens the signature');
+  eq(end.account.livesAs.mouse, 1, 'a life as a mouse is counted');
+  fa = end.account;
+  r1 = startRun(fa, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 7), 7);
+  end = finishRun(r1.account, { ...r1.run, ended: { type: 'death', cause: 'test' } });
+  if (end.report.signatureOpened) fail('the second life opens nothing new');
+  for (const id of SPECIES_ORDER) if (openAllSpecies(fresh).livesAs[id] < 1) fail('open all species opens every signature too');
+  // Tier II per signature
+  const t2 = { ...played, traitUses: { ...played.traitUses, burrow_dash: 8 } };
+  eq(startRun(t2, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 5).run.traitTiers.burrow_dash, 2, 'Burrow Dash wakes at 8');
+  eq(startRun({ ...t2, traitUses: { ...t2.traitUses, burrow_dash: 7 } }, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 5).run.traitTiers.burrow_dash, 1, 'not at 7');
+  const all = openAllSpecies({ ...fresh, level: 4, xp: 99999 });
+  const withSig = (sp: (typeof SPECIES_ORDER)[number], over: Partial<RunState> = {}, tier = 1): RunState => {
+    const r = startRun(all, sp, {}, [SIGNATURE_OF[sp]], rollBirth(sp, 9), 9).run;
+    return { ...r, showOdds: true, traitTiers: { [SIGNATURE_OF[sp]]: tier }, event: null, ...over } as RunState;
+  };
+  const without = (r: RunState): RunState => ({ ...r, traits: [] });
+  const threat = (pred: string) => ({ id: 't', name: 'T', text: '', kind: 'threat', pred }) as RunState['event'];
+  const respOdds = (r: RunState, id: string) => odds(getActions(r).find((a) => a.id === id)?.hint);
+  // Burrow Dash: Tier II +1 on Bolt for cover; a bolt that works sends the mouse down a burrow, safe next turn
+  {
+    const m = withSig('mouse', { event: threat('fox'), age: 8, energy: 80 }, 2);
+    eq(respOdds(m, 'bolt') - respOdds(without(m), 'bolt'), 8, 'awakened Burrow Dash is +1 on Bolt for cover');
+    let seen = 0;
+    for (let seed = 1; seed < 200 && seen < 20; seed++) {
+      const after = act({ ...withSig('mouse', { event: threat('fox'), age: 8, energy: 80, loc: 'clover_field' }), rng: seed }, 'bolt');
+      if (after.ended || !after.report?.resolve.some((l) => l.includes('burrow'))) continue;
+      seen++;
+      if (after.event?.kind === 'threat' && !['rival', 'rival_tiger', 'swallow', 'trout', 'rival_hawk', 'crows'].includes(after.event.pred!)) fail('no hunter finds a mouse down a burrow');
+    }
+    if (seen < 5) fail(`bolts that worked should send the mouse down a burrow (${seen})`);
+  }
+  // Sentinel: a warning that works gives +2 rank progress
+  {
+    let ok = 0;
+    for (let seed = 1; seed < 80 && !ok; seed++) {
+      const d = withSig('deer', { event: threat('wolf'), age: 8, standing: 0, rng: seed });
+      const after = act(d, 'warn');
+      if (after.report?.resolve.some((l) => l.includes('sends the herd away'))) { ok++; if (after.standing < 2) fail(`Sentinel doubles rank progress (got ${after.standing})`); }
+    }
+    if (!ok) fail('a Sentinel warning should work sometimes');
+    const g = withSig('deer', { age: 8 });
+    const graze = (r: RunState) => foodMenu(r).find((o) => o.id === 'graze_open')?.food ?? NaN;
+    eq(graze(without(g)) - graze(g), 2, 'Sentinel grazes 2 less Food');
+  }
+  // Razor Talons: +2 against a rival hawk, +1 against crows, -1 on taking to the air
+  {
+    const h = withSig('hawk', { event: threat('rival_hawk'), age: 10 });
+    eq(respOdds(h, 'fight') - respOdds(without(h), 'fight'), 16, 'Razor Talons is +2 against a rival hawk');
+    const c = withSig('hawk', { event: threat('crows'), age: 10 });
+    eq(respOdds(c, 'fight') - respOdds(without(c), 'fight'), 8, 'Razor Talons is +1 against crows');
+    eq(respOdds(without(h), 'bolt') - respOdds(h, 'bolt'), 8, 'Razor Talons is -1 on Break away');
+    const hv = withSig('hawk', { age: 10, loc: 'open_meadow' });
+    const dive = (r: RunState) => foodMenu(r).find((o) => o.id === 'dive')?.odds ?? NaN;
+    eq(dive(without(hv)) - dive(hv), 0, 'Razor Talons leaves Dive on voles alone');
+  }
+  // Early Swarm: the swarm rises a turn earlier, and Energy drains 1 more
+  {
+    const f = withSig('mayfly', { age: 4, loc: 'shallow_ford', energy: 80 });
+    const swarm = (r: RunState) => getActions(r).find((a) => a.id === 'swarm')?.disabled;
+    eq([swarm(f), swarm(without(f))], [undefined, 'The swarm rises at dusk'], 'Early Swarm dances from turn 5');
+  }
+  // Round Belly: half again as much Fat past full
+  {
+    const dm = withSig('dormouse', { age: 6, satiety: 95, fat: 0, loc: 'birch_edge' });
+    const food = foodMenu(dm).find((o) => !o.disabled && o.food >= 20) ?? fail('a dormouse at Birch Edge has a meal');
+    {
+      const a = act({ ...dm, rng: 3 }, 'eat', food.id);
+      const b = act({ ...without(dm), rng: 3 }, 'eat', food.id);
+      if (!((a.fat ?? 0) > (b.fat ?? 0))) fail(`Round Belly stores more Fat (${a.fat} vs ${b.fat})`);
+    }
+  }
+  // Broad Antlers: Birch Edge and Deep Pines cost 3 more Energy to walk into
+  {
+    const mo = withSig('moose', { age: 8, loc: 'open_meadow', energy: 80 });
+    getActions(mo).find((a) => a.id === 'travel')?.targets?.find((t) => t.id === 'birch_edge') ?? fail('a moose in the meadow can walk to Birch Edge');
+    {
+      const a = act({ ...mo, rng: 4 }, 'travel', 'birch_edge');
+      const b = act({ ...without(mo), rng: 4 }, 'travel', 'birch_edge');
+      if (!(b.energy - a.energy >= 3)) fail(`Broad Antlers snag in the trees (${a.energy} vs ${b.energy})`);
+    }
+  }
+  // Rally Howl: an answered howl rallies a pack-mate, +1 on the next deer hunt with the pack
+  {
+    let rallied: RunState | null = null;
+    for (let seed = 1; seed < 40 && !rallied; seed++) {
+      const w = act(withSig('wolf', { age: 8, energy: 80, rng: seed }), 'howl');
+      if (w.rallied) rallied = w;
+    }
+    if (!rallied) fail('an answered Rally Howl rallies a pack-mate');
+    const hunt = (r: RunState) => foodMenu({ ...r, event: null, world: { ...r.world, deer: Object.fromEntries(Object.keys(r.world.deer).map((k) => [k, 3])) } }).find((o) => o.id === 'pack_deer')?.odds ?? NaN;
+    eq(hunt(rallied!) - hunt({ ...rallied!, rallied: undefined }), 16, 'a rallied pack-mate is +2 on Hunt deer with the pack');
+    const meal = (r: RunState) => foodMenu({ ...r, event: null, world: { ...r.world, deer: Object.fromEntries(Object.keys(r.world.deer).map((k) => [k, 3])) } }).find((o) => o.id === 'pack_deer')?.food ?? NaN;
+    eq(meal({ ...rallied!, rallied: undefined }) - meal(rallied!), 4, 'the rallied pack-mate eats first: 4 less Food');
+    eq(meal({ ...rallied!, rallied: undefined }), meal({ ...rallied!, rallied: undefined, traits: [] }), 'without a rallied pack-mate the hunt gives full Food');
+  }
+  // the birth quirk was called mutation up to 2.1.0
+  {
+    const saved = JSON.parse(JSON.stringify(first));
+    delete saved.birthQuirk;
+    saved.mutation = 'Birth quirk: Senses +1 for this life.';
+    eq(normalizeRun(saved)?.birthQuirk, 'Birth quirk: Senses +1 for this life.', 'an old run keeps its birth quirk');
+  }
+  console.log('2.2.0 checks ok: nine signatures, one per species, open from the second life (older saves count lives already played), shared slots, Tier II per signature, Burrow Dash, Sentinel, Razor Talons, Early Swarm, Round Belly, Broad Antlers, Rally Howl, birth quirk renamed');
 }
 function life0(sp: 'mouse'): RunState {
   const a = createAccount();

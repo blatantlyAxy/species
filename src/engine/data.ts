@@ -1,4 +1,4 @@
-import type { EventDef, Location, PredatorDef, PredatorId, SpeciesDef, SpeciesId, TraitId, Perk } from './types';
+import type { EventDef, Location, PredatorDef, PredatorId, SignatureId, SpeciesDef, SpeciesId, TraitId, Perk } from './types';
 
 export const SEASON_NAMES = ['Spring', 'Summer', 'Autumn', 'Winter'];
 /** Turns in a season. 8 up to 1.7, 6 from 1.8 (a quarter fewer turns, so a life moves along). */
@@ -187,26 +187,97 @@ export const PREDATORS: Record<PredatorId, PredatorDef> = {
   crows: { id: 'crows', name: 'Crows', senses: 7, mobility: 6, strength: 4, damage: 2 },
 };
 
-export const TRAITS: Record<TraitId, { id: TraitId; name: string; stat: string; benefit: string; price: string; tier2: string; unit: string }> = {
+export interface TraitDef {
+  id: TraitId; name: string; stat: string; benefit: string; price: string; tier2: string; unit: string;
+  /** Uses (counted across lives) that awaken Tier II. 10 for the shared three; each signature has its own (2.2.0). */
+  tier2Uses: number;
+  /** 2.2.0: a signature belongs to one species and can't be carried to another. */
+  species?: SpeciesId;
+}
+
+export const TRAITS: Record<TraitId, TraitDef> = {
   zigzag: {
     id: 'zigzag', name: 'Zigzag', stat: 'Mobility',
     benefit: '+1 on flee rolls', price: 'Fleeing costs extra Energy',
-    tier2: 'Awakened: +2 on flee rolls', unit: 'flees',
+    tier2: 'Awakened: +2 on flee rolls', unit: 'flees', tier2Uses: 10,
   },
   keen_nose: {
     id: 'keen_nose', name: 'Keen Nose', stat: 'Senses',
     benefit: 'Spot threats early, and see danger further off',
     price: 'Costs extra Energy each turn',
-    tier2: 'Awakened: +2 on your first response', unit: 'early warnings',
+    tier2: 'Awakened: +2 on your first response', unit: 'early warnings', tier2Uses: 10,
   },
   thick_coat: {
     id: 'thick_coat', name: 'Thick Coat', stat: 'Health',
     benefit: 'Shrug off winter cold', price: 'Food drains faster in summer',
-    tier2: 'Awakened: +1 maximum Health', unit: 'cold blasts shrugged off',
+    tier2: 'Awakened: +1 maximum Health', unit: 'cold blasts shrugged off', tier2Uses: 10,
+  },
+  // ---- 2.2.0: signature mutations, one per species (see the design doc "Mayfly 2.2.0: signature mutations") ----
+  burrow_dash: {
+    id: 'burrow_dash', name: 'Burrow Dash', stat: 'Mobility', species: 'mouse',
+    benefit: 'When Bolt for cover works, you drop into a burrow: no hunter finds you next turn',
+    price: 'Bolt for cover costs 2 more Energy',
+    tier2: 'Awakened: +1 on Bolt for cover', unit: 'dashes that worked', tier2Uses: 8,
+  },
+  sentinel: {
+    id: 'sentinel', name: 'Sentinel', stat: 'Senses', species: 'deer',
+    benefit: 'A warning that works keeps every herd-mate safe and gives +2 rank progress, not +1',
+    price: 'Grazing gives 2 less Food: you graze with your head up',
+    tier2: 'Awakened: +1 on Call a warning', unit: 'warnings that worked', tier2Uses: 8,
+  },
+  scattered_young: {
+    id: 'scattered_young', name: 'Scattered Young', stat: 'Senses', species: 'hare',
+    benefit: 'Leverets hide apart: hunters find them a quarter less often',
+    price: 'Each feed costs 2 more Energy',
+    tier2: 'Awakened: feeds cost no extra Energy', unit: 'feeds', tier2Uses: 12,
+  },
+  broad_antlers: {
+    id: 'broad_antlers', name: 'Broad Antlers', stat: 'Strength', species: 'moose',
+    benefit: '+1 Strength in the autumn rut and when you Stand and kick at wolves',
+    price: 'Antlers snag: travel into Birch Edge or Deep Pines costs 3 more Energy',
+    tier2: 'Awakened: a lost rut clash costs 2 Health, not 3', unit: 'rut clashes', tier2Uses: 6,
+  },
+  rally_howl: {
+    id: 'rally_howl', name: 'Rally Howl', stat: 'Intelligence', species: 'wolf',
+    benefit: 'The pack answers your howl 3 times in 4, and a pack-mate joins your next pack hunt for +2',
+    price: 'That pack-mate eats first: the hunt it joins gives 4 less Food',
+    tier2: 'Awakened: you recover from a lost rank challenge one turn sooner', unit: 'howls answered', tier2Uses: 12,
+  },
+  ghost_stripes: {
+    id: 'ghost_stripes', name: 'Ghost Stripes', stat: 'Senses', species: 'tiger',
+    benefit: '+2 on Stalk deer from cover and Ambush at the water where cover is 3 or more',
+    price: 'Stripes show in the open: -1 on every hunt where cover is 1 or less',
+    tier2: 'Awakened: a missed stalk or ambush costs half the Energy', unit: 'stalks and ambushes', tier2Uses: 10,
+  },
+  razor_talons: {
+    id: 'razor_talons', name: 'Razor Talons', stat: 'Strength', species: 'hawk',
+    benefit: '+2 when you Lock talons in the air with a rival hawk, and +1 when you Turn on crows',
+    price: 'Heavy talons: -1 when you take to the air or break away',
+    tier2: 'Awakened: a lost talon clash costs 1 less Health', unit: 'talon clashes', tier2Uses: 6,
+  },
+  early_swarm: {
+    id: 'early_swarm', name: 'Early Swarm', stat: 'Mobility', species: 'mayfly',
+    benefit: 'The swarm rises one turn earlier for you: one more try to find a mate',
+    price: 'Wings beat harder: Energy drains 1 more each turn',
+    tier2: 'Awakened: +1 on Dance in the swarm', unit: 'dances', tier2Uses: 4,
+  },
+  round_belly: {
+    id: 'round_belly', name: 'Round Belly', stat: 'Health', species: 'dormouse',
+    benefit: 'Food eaten past full stores half again as much Fat',
+    price: 'A heavy body: -1 on Scurry up a tree while Fat is 20 or more',
+    tier2: 'Awakened: hibernation burns 4 Fat a turn, not 5', unit: 'meals past full', tier2Uses: 15,
   },
 };
 
-export const TRAIT_IDS = Object.keys(TRAITS) as TraitId[];
+/** The species each signature belongs to, the other way round. */
+export const SIGNATURE_OF: Record<SpeciesId, SignatureId> = {
+  mouse: 'burrow_dash', deer: 'sentinel', hare: 'scattered_young', moose: 'broad_antlers', wolf: 'rally_howl',
+  tiger: 'ghost_stripes', hawk: 'razor_talons', mayfly: 'early_swarm', dormouse: 'round_belly',
+};
+
+/** The three shared mutations, in menu order. Signatures are listed by species (SIGNATURE_OF). */
+export const TRAIT_IDS: TraitId[] = ['zigzag', 'keen_nose', 'thick_coat'];
+export const SIGNATURE_IDS = Object.values(SIGNATURE_OF);
 
 /** The first life is always the lowest species in the roster. */
 export const FIRST_SPECIES: SpeciesId = 'mouse';
@@ -217,6 +288,7 @@ export const INTRO_CARDS: { title: string; emoji: string; text: string }[] = [
   { title: 'Dying makes me stronger', emoji: '🧬', text: 'When I die, what I learned stays. The next life starts stronger: Gene Points to spend, mutations to carry, a codex that fills.' },
   { title: 'Read the world', emoji: '👁️', text: 'Watch my Food, Energy and Safety. Every choice costs something, and danger shows its odds before I act.' },
 ];
+/** Uses that awaken a shared mutation's Tier II. A signature has its own count (TRAITS[id].tier2Uses, 2.2.0). */
 export const TIER2_USES = 10;
 
 export const MASTERY_STEPS = [0, 30, 80, 160];
