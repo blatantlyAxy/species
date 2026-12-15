@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.4 (not released yet)
+
+- **Gene Points stop at a cap.** Each species holds at most half of what raising every stat to its cap would cost: 6 Gene Points, 5 for the mayfly. Points earned past that are lost, and the life summary says so. No number of saved-up lives can buy a life with every stat maxed any more. A save holding more is brought down to the cap. The species screen shows "4/6 Gene Points".
+- The log names a meal once: "Gnaw roots and bark: You eat well." instead of "Gnaw roots and bark: Gnaw roots and bark: you eat well."
+
 ## 2.2.3 (not released yet)
 
 - **Food cards are honest about each turn.** A food that one tap keeps eating reads "Food +10, Energy -2 each turn", and the food menu says what each turn's hunger takes ("Hunger takes Food -8 a turn"). A cut-short meal's card says what you ate in all ("You ate Food +10"), so Food +10 that shows as +2 is no longer a mystery. Costs carry their minus sign everywhere.
