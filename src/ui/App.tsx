@@ -1,5 +1,6 @@
 import { Feedback, VersionFooter } from './Support';
 import { clearLogs, flushDetails, logLifeDone, logLifeStart, logShortcut, logTurn, noteTap } from './playLog';
+import { noteState, trackAbandon, trackRepeat, trackSetup, trackSummary, trackTurn } from './playEvents';
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
 import { ActionButtons, CornerMap, Dock, GoalPanel, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
@@ -151,6 +152,7 @@ export function App() {
       const res = startRun(account, species, invest, traits, birth, newSeed(), name);
       logLifeStart(account, res.run);
       trackLifeStart(account, res.run, traits.length);
+      trackSetup(res.run);
       setAccount(res.account);
       setRun(res.run);
       setReport(null);
@@ -167,6 +169,7 @@ export function App() {
     const res = finishRun(account, run);
     logLifeDone();
     trackLifeEnd(run);
+    trackSummary(run);
     for (const n of res.report.newSpecies ?? []) track('species_unlock', { species: n.id });
     if (res.report.signatureOpened) trackSignatureUnlocked(run.species, res.report.signatureOpened);
     setAccount(res.account);
@@ -231,7 +234,7 @@ export function App() {
       {screen === 'menu' && (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
           liveLife={run && !run.ended ? { kind: SPECIES[run.species].name.toLowerCase(), name: run.name } : undefined}
-          onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) trackLifeResume(run); } setScreen('play'); }} onStart={goSelect}
+          onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) { trackLifeResume(run); noteState(run); } } setScreen('play'); }} onStart={goSelect}
           onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
           onSignatures={TEST_OPEN_ALL ? (open) => setAccount((a) => (open ? openAllSignatures(a) : lockAllSignatures(a))) : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
@@ -343,7 +346,7 @@ function Menu(p: {
             <p id="abandon-q"><strong>Your {p.liveLife.kind}{p.liveLife.name ? `, ${p.liveLife.name},` : ''} is still alive. Abandon it?</strong></p>
             <p className="small dim">Starting a new life replaces this one for good.</p>
             <div className="row">
-              <button className="btn danger" onClick={() => { setAskAbandon(false); p.onStart(); }}>Abandon it</button>
+              <button className="btn danger" onClick={() => { setAskAbandon(false); trackAbandon(); p.onStart(); }}>Abandon it</button>
               <button className="btn" autoFocus onClick={() => setAskAbandon(false)}>Keep it</button>
             </div>
           </div>
@@ -1516,6 +1519,7 @@ function Play(p: {
     setHeld(card ? run : null);
     if (!card) setAcked(after.turnsTaken);
     logTurn(p.account, run, after, id, target, card ? 'Shown: card' : 'Shown: log line');
+    trackTurn(run, after, id, target, card);
     setFeed((f) => pushFeed(f, feedFor(after, (e) => !!eventsSeen[e])));
     onEventsSeen(eventsMet([after]));
     const sounds = turnSounds(run, after);
@@ -1590,6 +1594,7 @@ function Play(p: {
     fed.n = upto;
     if (ff.done) {
       logShortcut(p.account, ff.from, ff.id, ff.label, ff.res);
+      trackRepeat(ff.from, ff.id, ff.res);
       onEventsSeen(eventsMet(ff.res.steps));
     }
   }, [ff, p.account, onEventsSeen]);

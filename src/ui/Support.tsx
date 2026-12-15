@@ -6,6 +6,7 @@ import { STAGE_TAG } from './stage';
 import { removeNativeCopy } from './native';
 import { LOG_LIVES, clearLogs, formatLife, lifeTitle, logFileName, loggedLives, markLogSent } from './playLog';
 import { uploadLog } from './logUpload';
+import { trackError } from './analytics';
 
 export const RUN_STORAGE_KEY = 'species_run_v1';
 export const ACCOUNT_STORAGE_KEY = 'species_account_v1';
@@ -301,6 +302,7 @@ export function CrashScreen(p: { error: unknown; onDiscardRun: () => void }) {
 export class CrashBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
   state = { error: null as unknown };
   static getDerivedStateFromError(error: unknown) { return { error }; }
+  componentDidCatch(error: unknown) { trackError(error, { caught_by: 'crash_screen' }); }
   componentDidMount() {
     window.addEventListener('error', this.onWin);
     window.addEventListener('unhandledrejection', this.onRej);
@@ -309,6 +311,7 @@ export class CrashBoundary extends Component<{ children: ReactNode }, { error: u
     window.removeEventListener('error', this.onWin);
     window.removeEventListener('unhandledrejection', this.onRej);
   }
+  // uncaught errors and failed promises also reach PostHog through its own error tracking (posthog.ts)
   onWin = (e: ErrorEvent) => this.setState({ error: e.error ?? new Error(e.message) });
   onRej = (e: PromiseRejectionEvent) => this.setState({ error: e.reason });
   discard = async () => {
