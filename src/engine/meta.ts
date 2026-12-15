@@ -1,11 +1,29 @@
 import { EVENTS, LEVEL_XP, MASTERY_STEPS, PERKS, SEASON_LEN, SIGNATURE_OF, SPECIES, TRAITS, levelForXp } from './data';
 import { GORGES_FOR_DORMOUSE, progressOf, stageOf } from './run';
 import { coachingFor } from './tutorial';
+import { STATS } from './types';
 import type {
   Account, CodexId, DebriefReport, HiddenId, PayoutBreakdown, RunState, SignatureId, SpeciesId, TipId, TraitId, TutorialState,
 } from './types';
 
 void LEVEL_XP;
+
+/**
+ * 2.2.4: the most Gene Points a species can hold: half of what raising every stat to its cap costs, rounded up
+ * (6 for most species, 5 for the mayfly). Points earned past it are lost, so no number of saved-up lives can buy
+ * a life with every stat at its cap. Lowering a stat still refunds a point, so the trade-offs stay.
+ */
+export function gpCapOf(species: SpeciesId): number {
+  const d = SPECIES[species];
+  return Math.ceil(STATS.reduce((a, s) => a + d.caps[s] - d.baseStats[s], 0) / 2);
+}
+
+/** Every species' Gene Points held to its cap (a save from before 2.2.4 may hold more). */
+export function capGp(gp: Record<SpeciesId, number>): Record<SpeciesId, number> {
+  const out = { ...gp };
+  for (const id of Object.keys(out) as SpeciesId[]) if (SPECIES[id]) out[id] = Math.min(out[id], gpCapOf(id));
+  return out;
+}
 
 export const CODEX_IDS: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
 
@@ -116,7 +134,7 @@ export function normalizeAccount(raw: any): Account {
     settings: flags(base.settings, raw.settings),
     codex: nums(base.codex, raw.codex, 100),
     mastery,
-    gp,
+    gp: capGp(gp),
     wins,
     livesAs,
     traitUses: nums(base.traitUses, raw.traitUses),
@@ -218,7 +236,14 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   acc.level = levelForXp(acc.xp);
   const newPerks = PERKS.filter((p) => p.level > levelBefore && p.level <= acc.level);
 
-  acc.gp[species] += payout.gpGain;
+  const gpBefore = acc.gp[species];
+  acc.gp[species] = Math.min(gpCapOf(species), gpBefore + payout.gpGain);
+  const gpLost = payout.gpGain - Math.max(0, acc.gp[species] - gpBefore);
+  if (gpLost > 0) {
+    payout.gpGain -= gpLost;
+    payout.gpLost = gpLost;
+    notes.push(`${SPECIES[species].name} Gene Points are full at ${gpCapOf(species)}, so ${gpLost} ${gpLost === 1 ? 'was' : 'were'} lost. Spend some on your next life.`);
+  }
   acc.lives++;
   // 2.2.0: the first life as a species, however it ended, opens its signature mutation for the next one
   const sigWasOpen = signatureOpen(acc, species);
@@ -239,7 +264,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   // unlocks
   if (!acc.unlocked.wolf && (acc.codex.wolf >= 100 || acc.wins.deer >= 1)) {
     acc.unlocked.wolf = true;
-    acc.gp.wolf += SPECIES.wolf.startGp;
+    acc.gp.wolf = Math.min(gpCapOf('wolf'), acc.gp.wolf + SPECIES.wolf.startGp);
     const byCodex = acc.codex.wolf >= 100;
     unlocks.push(byCodex ? 'Wolf unlocked: you know them well enough to become one.' : 'Wolf unlocked: the herd survived, and the hunters are next.');
     newSpecies.push({
@@ -251,7 +276,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
   const unlockNew = (id: SpeciesId, ok: boolean, line: string, condition: string) => {
     if (acc.unlocked[id] || !ok) return;
     acc.unlocked[id] = true;
-    acc.gp[id] += SPECIES[id].startGp;
+    acc.gp[id] = Math.min(gpCapOf(id), acc.gp[id] + SPECIES[id].startGp);
     unlocks.push(line);
     newSpecies.push({ id, condition });
   };
@@ -267,7 +292,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
     acc.hiddenFound.mayfly = true;
     hiddenSpecies.push('mayfly');
     acc.unlocked.mayfly = true;
-    acc.gp.mayfly += SPECIES.mayfly.startGp;
+    acc.gp.mayfly = Math.min(gpCapOf('mayfly'), acc.gp.mayfly + SPECIES.mayfly.startGp);
     unlocks.push('You never rested once. Your restlessness yields rewards. Something with no time to rest stirs in the margins of the codex. A mayfly lives a single day. It awaits you on the species screen.');
   }
   // the dormouse: a glutton's reward, for eating well past full again and again in one life (see eat() in run.ts)
@@ -275,7 +300,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
     acc.hiddenFound.dormouse = true;
     hiddenSpecies.push('dormouse');
     acc.unlocked.dormouse = true;
-    acc.gp.dormouse += SPECIES.dormouse.startGp;
+    acc.gp.dormouse = Math.min(gpCapOf('dormouse'), acc.gp.dormouse + SPECIES.dormouse.startGp);
     unlocks.push('You kept eating long after you were full. Your gluttony yields rewards. Something round stirs in the margins of the codex. A dormouse eats until it is plump, then sleeps the winter away. It awaits you on the species screen.');
   }
 

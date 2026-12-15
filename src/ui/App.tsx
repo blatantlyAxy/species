@@ -27,7 +27,7 @@ import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, wakeEarly,
+  EAT_LABEL, gpCapOf, wakeEarly,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -540,7 +540,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
               <div key={id} className={`card ${open ? 'pick' : 'locked'}`} onClick={() => open && p.onPick(id)}>
                 <div className="row spread">
                   <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
-                  <span className="badge">{open ? `${a.gp[id]} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
+                  <span className="badge">{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
                 </div>
                 {open ? (
                   <>
@@ -713,6 +713,7 @@ function Prep(p: {
         <summary>How stats and Gene Points work</summary>
         <p>Raising a stat costs a Gene Point, and more Food or Energy.</p>
         <p>Lower a stat to get a point back.</p>
+        <p>A {d.name.toLowerCase()} holds up to {gpCapOf(p.species)} Gene Points. Spend them, or new ones are lost.</p>
         <p>Tap a bar to set a stat. Upkeep shows under each raised bar.</p>
       </details>
       <div className="row presets">
@@ -2015,7 +2016,7 @@ function Debrief(p: {
           <tr><td>Ending bonus</td><td className="num">&times;{pay.endingMult}</td></tr>
           <tr><td>Difficulty bonus</td><td className="num">&times;{pay.difficulty}</td></tr>
           <tr><td><b>Account XP</b></td><td className="num"><b className="arrow up">▲ +{pay.xp}</b></td></tr>
-          <tr><td>Gene Points ({SPECIES[p.species].name})</td><td className="num"><span className="arrow up">▲ +{pay.gpGain}</span></td></tr>
+          <tr><td>Gene Points ({SPECIES[p.species].name})</td><td className="num"><span className="arrow up">▲ +{pay.gpGain}</span>{pay.gpLost ? ' (full)' : ''}</td></tr>
         </tbody>
       </table>
       {(() => {

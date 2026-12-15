@@ -1181,7 +1181,8 @@ function eatFood(run: RunState, id: string) {
       : f.id === 'reeat' ? 'You curl up in your hollow and eat your soft droppings, to get the last goodness out of your food'
       : f === PICK_AT ? 'You make do with scraps'
       : f === QUICK_BITE ? 'You take a quick bite'
-      : `${f.act ?? f.label}: ${mealWords(gain, f).toLowerCase()}`;
+      // 2.2.4: the feed and the log already name the meal (the button's words), so the line starts with how it went
+      : mealWords(gain, f);
     sayMeal(run, `${words}${f.windfall ? ' (a windfall!)' : ''}. ${ate.sum}${extra}, Energy -${energy}.`, ate);
     if (f.id === 'anything' && chanceRoll(run, 0.1, 'Sick from bad food')) {
       run.hp -= 2;
