@@ -26,7 +26,9 @@ export type SfxId =
   | 'threat_hawk' | 'threat_fox' | 'threat_wolf' | 'threat_rival' | 'threat_rival_tiger' | 'threat_swallow' | 'threat_trout'
   | 'windfall' | 'rain' | 'wind' | 'sick' | 'matecall' | 'distanthowl'
   | 'death' | 'victory' | 'oldage' | 'levelup' | 'unlock' | 'mayfly'
-  | 'whoosh' | 'interrupt' | 'notice';
+  | 'whoosh' | 'interrupt' | 'notice'
+  // 2.3.0: each kind of named food sounds like itself
+  | 'eat_crunch' | 'eat_munch' | 'eat_squish' | 'eat_squirm' | 'eat_splash' | 'eat_tear';
 
 /** Note frequency, counted in semitones from A4 (440 Hz). */
 export const nt = (semi: number) => +(440 * Math.pow(2, semi / 12)).toFixed(2);
@@ -68,6 +70,26 @@ export const SFX: Record<SfxId, Voice[]> = {
 
   // ---- what you do ----
   eat: bursts([0, 0.09, 0.18], 0.045, 0.22, { type: 'bandpass', f: [2400], q: 1.2 }),
+  // 2.3.0: the meal's own sound. Seeds, nuts and bark crack; leaves and grass are chewed; berries burst; worms
+  // wriggle; fish come out of the water; meat is torn
+  eat_crunch: bursts([0, 0.1, 0.2, 0.3], 0.035, 0.24, { type: 'bandpass', f: [3200], q: 1.6 }),
+  eat_munch: bursts([0, 0.16, 0.32], 0.08, 0.18, { type: 'lowpass', f: [900, 600] }),
+  eat_squish: [
+    ...[0, 0.14].map((at) => ({ wave: 'sine' as const, at, f: [520, 180], dur: 0.09, vol: 0.14 })),
+    ...bursts([0.03, 0.17], 0.05, 0.1, { type: 'lowpass', f: [1400] }),
+  ],
+  eat_squirm: [
+    { wave: 'triangle', f: [700, 900, 650, 880, 600], dur: 0.32, vol: 0.06 },
+    ...bursts([0.34], 0.05, 0.16, { type: 'lowpass', f: [800] }),
+  ],
+  eat_splash: [
+    { wave: 'noise', dur: 0.3, vol: 0.16, attack: 0.01, filter: { type: 'bandpass', f: [1800, 700], q: 0.8 } },
+    ...[0.18, 0.27].map((at) => ({ wave: 'sine' as const, at, f: [900, 1400], dur: 0.05, vol: 0.08 })),
+  ],
+  eat_tear: [
+    { wave: 'noise', dur: 0.22, vol: 0.17, filter: { type: 'bandpass', f: [500, 1600], q: 1.1 } },
+    ...bursts([0.28, 0.4], 0.06, 0.15, { type: 'lowpass', f: [700] }),
+  ],
   hunt: [
     { wave: 'noise', dur: 0.18, vol: 0.18, filter: { type: 'highpass', f: [600, 3000] } },
     { wave: 'square', at: 0.12, f: [330, 110], dur: 0.12, vol: 0.08 },

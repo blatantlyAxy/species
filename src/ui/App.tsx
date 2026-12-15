@@ -13,7 +13,8 @@ import { EndingArt, MeterIcon, SpeciesSprite, TitleArt } from './pixel/Art';
 import { PixelHeading, PixelText } from './pixel/PixelText';
 import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
-import { turnSounds } from './sound/turnSounds';
+import { mealOf, turnSounds } from './sound/turnSounds';
+import type { MealShow } from './pixel/meal';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun } from './storage';
 import { PRIVACY_URL } from './native';
 import { TEST_OPEN_ALL } from './stage';
@@ -1028,6 +1029,9 @@ const FOE_TAG: Record<string, string> = {
 };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
+/** 2.3.0: kills big enough to leave a few dark red pixels on the ground until the next turn. */
+const BIG_PREY = new Set(['deer', 'calf', 'hare', 'kill', 'carcass']);
+
 function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string }) {
   const { view } = p;
   return (
@@ -1080,6 +1084,12 @@ function EnvironmentPanel(p: {
   const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
   // the foods on the eat menu are drawn where you stand (2.1.0)
   const foods = (view.actions.find((a) => a.id === 'eat')?.foods ?? []).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: o.disabled }));
+  // 2.3.0: the meal just eaten shows by your mouth (or the prey runs in), with its own sound
+  const ate = mealOf(run);
+  const meal: MealShow | undefined = ate && rep ? {
+    key: `${run.turnsTaken}:${rep.target}`, sprite: ate.sprite as FoodSpriteId,
+    kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite),
+  } : undefined;
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
@@ -1092,7 +1102,7 @@ function EnvironmentPanel(p: {
               nest: !!view.nest && run.nest?.loc === run.loc,
             }}
             playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
-            foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} />
+            foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} />
         ) : (
           <div className="sprites" data-scene="classic">
             <span className="sprite">{def.emoji}</span>

@@ -3,7 +3,7 @@ import { SPECIES, LOCATIONS } from '../data';
 import { clamp } from '../rng';
 import { seasonOf } from '../world';
 import type { RunState, Stat, FoodOption } from '../types';
-import { PICK_AT, FOODS, QUICK_BITE, EAT_ANYTHING, FOOD_BY_ID } from '../food';
+import { PICK_AT, FOODS, EAT_ANYTHING, FOOD_BY_ID } from '../food';
 import type { FoodDef, Exposure } from '../food';
 import { isFlyer, isHunter } from './species';
 import { chanceRoll, say, spreadRoll } from './dice';
@@ -82,6 +82,8 @@ export function foodYield(run: RunState, f: FoodDef): number {
   if (f.stock) food *= 0.4 + 0.6 * Math.min(run.world.food[run.loc], 5) / 5;
   if (f.id === 'seed_heads' && run.loc === 'clover_field') food *= 1.15;
   const w = weatherOf(run);
+  // 2.3.0: a store in your burrow is out of the weather
+  if (f.stored) return Math.max(1, Math.round(food));
   const grassy = f.cls === 'seed' || f.cls === 'grass';
   if (w === 'rain') { if (grassy) food *= 0.8; if (f.cls === 'grub') food *= 1.5; }
   if (w === 'cold') { if (PLANT.has(f.cls)) food *= 0.8; if (f.cls === 'grub') food *= 0.5; }
@@ -98,7 +100,8 @@ function foodEnergy(run: RunState, f: FoodDef): number {
   let e = f.energy;
   if (f.stock && f.id !== PICK_AT.id) e += foragingCost(run.world.food[run.loc]) - 4;
   if (f.hunt === 'pack') e += moveExtra(run);
-  if (weatherOf(run) === 'cold' && f.id !== PICK_AT.id && !hasTrait(run, 'thick_coat')) e += 2;
+  // 2.3.0: the cheapest foods (2 Energy or less) stay cheap in the cold, as the old scraps did, so there is always one
+  if (weatherOf(run) === 'cold' && f.energy > 2 && !f.stored && !hasTrait(run, 'thick_coat')) e += 2;
   return e;
 }
 
@@ -146,6 +149,8 @@ function huntContest(run: RunState, f: FoodDef): { a: number; d: number; label: 
     case 'stoop': a = Math.floor((st('mobility') + st('strength')) / 2) + track; d = 7; label = 'Stoop'; break;
     case 'perch': a = st('senses'); d = 5; label = 'Perch'; break;
     case 'nest': a = st('mobility'); d = 4; label = 'Raid'; break;
+    // 2.3.0: fish in the shallows, for the hawk and the tiger; they rise in the warm
+    case 'fish': a = Math.floor((st('senses') + st('mobility')) / 2) + (w === 'warm' ? 1 : 0); d = 5; label = 'Fish'; break;
     default: return null;
   }
   // scent washes away in the rain for anything that hunts on the ground
@@ -181,34 +186,32 @@ function foodOption(run: RunState, f: FoodDef, why?: string): FoodOption {
 }
 
 /**
- * The fallback food: "Make do with scraps" only where food really is scarce (the place is picked bare, or none of
- * this animal's own food is here), otherwise "Take a quick bite" (2.1.0, his test note: scraps in Clover Field).
+ * What an older save's "scraps" (or quick bite) eats now: the cheapest of this animal's own foods here (2.3.0, his
+ * note: always a named food with its costs). The old scraps only if there is none at all, which no plant eater meets.
  */
 export function pickAtFor(run: RunState): FoodDef {
-  const ownFood = FOODS.some((f) => { const a = foodAvail(run, f); return !!a && !a.why; });
-  return run.world.food[run.loc] < 1 || !ownFood ? PICK_AT : QUICK_BITE;
+  const own = FOODS.filter((f) => { const a = foodAvail(run, f); return !!a && !a.why && !f.hunt && f.id !== 'reeat'; });
+  return own.sort((x, y) => foodEnergy(run, x) - foodEnergy(run, y) || x.food - y.food)[0] ?? PICK_AT;
 }
 
 /**
  * Every food this animal could eat right now, as menu lines: at most MENU_MAX, your last pick first, then by Food.
- * Starving puts "Eat anything" on top; a list with fewer than two gets the fallback (a quick bite, or scraps where food is scarce); low on Energy, one
- * food of 3 Energy or less is always there.
+ * 2.3.0 (his note): only named foods, each with its Food and Energy. A starving hunter gets an old carcass on top; low
+ * on Energy, one food of 3 Energy or less is always there (every plant eater has one of its own everywhere).
  */
 export function foodMenu(run: RunState): FoodOption[] {
   if (run.species === 'mayfly') return [];
-  let all = FOODS.map((f) => ({ f, a: foodAvail(run, f) })).filter((x) => x.a).map((x) => foodOption(run, x.f, x.a!.why));
+  const all = FOODS.map((f) => ({ f, a: foodAvail(run, f) })).filter((x) => x.a).map((x) => foodOption(run, x.f, x.a!.why));
   const plantEater = !isHunter(run.species) && !isFlyer(run.species);
-  // a plant eater always has a second, poorer choice: pick at what is here
-  if (plantEater && all.filter((o) => !o.disabled).length < 2) all.push(foodOption(run, pickAtFor(run)));
   all.sort((x, y) => (x.disabled ? 1 : 0) - (y.disabled ? 1 : 0) || y.food - x.food);
   const last = all.findIndex((o) => o.id === run.lastFood);
   if (last > 0) all.unshift(...all.splice(last, 1));
   if (last >= 0) all[0].again = true;
-  if (run.satiety < STARVING) all.unshift(foodOption(run, EAT_ANYTHING));
+  if (run.satiety < STARVING && !plantEater) all.unshift(foodOption(run, EAT_ANYTHING));
   let shown = all.slice(0, MENU_MAX);
   // always something cheap to eat when Energy is low
   if (run.energy < LOW_ENERGY && !shown.some((o) => !o.disabled && o.energy <= 3)) {
-    const cheap = all.find((o) => !o.disabled && o.energy <= 3) ?? (plantEater ? foodOption(run, pickAtFor(run)) : undefined);
+    const cheap = all.find((o) => !o.disabled && o.energy <= 3);
     if (cheap) shown = [...shown.filter((o) => o.id !== cheap.id).slice(0, MENU_MAX - 1), cheap];
   }
   return shown;
@@ -246,10 +249,9 @@ export function eatFood(run: RunState, id: string) {
     let extra = '';
     if (f.id === 'acorns') { const h = heal(run, 1); if (h) extra = `, Health +${h}`; }
     if (f.id === 'reeat') run.reeat = run.age;
-    const words = f.id === 'anything' ? 'You eat whatever you can find'
+    const words = f.id === 'anything' ? 'You tear what you can from an old carcass'
       : f.id === 'reeat' ? 'You curl up in your hollow and eat your soft droppings, to get the last goodness out of your food'
       : f === PICK_AT ? 'You make do with scraps'
-      : f === QUICK_BITE ? 'You take a quick bite'
       // 2.2.4: the feed and the log already name the meal (the button's words), so the line starts with how it went
       : mealWords(gain, f);
     sayMeal(run, `${words}${f.windfall ? ' (a windfall!)' : ''}. ${ate.sum}${extra}, Energy -${energy}.`, ate);
@@ -313,6 +315,7 @@ export function eatFood(run: RunState, id: string) {
       case 'stoop': line = 'You fold your wings and fall like a stone. The hare never sees you.'; break;
       case 'perch': line = 'You wait on a branch, still as bark, and drop on a mouse below.'; break;
       case 'nest': run.raided = true; line = 'You tear a songbird nest open. The crows have seen you.'; break;
+      case 'fish': line = run.species === 'hawk' ? 'You skim the water and lift out a fish.' : 'One swipe, and a fish flaps on the bank.'; break;
       default: break;
     }
     sayMeal(run, `${line} ${ate.sum}, Energy -${energy}.`, ate);
@@ -345,6 +348,7 @@ export function eatFood(run: RunState, id: string) {
     case 'nest': run.raided = true; say(run, `The parents mob you off the nest. The crows have seen you. Energy -${energy}.`); break;
     case 'stalk': say(run, `A twig snaps. The deer is gone before you spring. Energy -${energy}.`); break;
     case 'dive': say(run, `You drop, but it is under a tussock before your talons close. Energy -${energy}.`); break;
+    case 'fish': say(run, `The fish slips away under the surface. Energy -${energy}.`); break;
     default: say(run, `It gets away. Energy -${energy}.`); break;
   }
 }

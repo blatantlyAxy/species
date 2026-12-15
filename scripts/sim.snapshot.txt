@@ -1,15 +1,15 @@
 
 MOUSE  (300 lives)
   win 16%  death 3%  old age 81%
-  first-life win rate (fresh account): 21%
-  avg turns 22.9  avg xp 130
-  killers: {"You succumbed to sickness.":2,"hawk":2,"You starved.":1,"fox":1,"wolf":2,"You froze.":1}
+  first-life win rate (fresh account): 16%
+  avg turns 23.0  avg xp 130
+  killers: {"wolf":3,"You succumbed to sickness.":2,"hawk":1,"fox":1,"You collapsed from exhaustion.":1}
 
 DEER  (300 lives)
-  win 30%  death 12%  old age 58%
+  win 30%  death 10%  old age 60%
   first-life win rate (fresh account): 35%
   avg turns 25.2  avg xp 115
-  killers: {"You collapsed from exhaustion.":14,"wolf":15,"You starved.":5,"You froze.":1}
+  killers: {"You collapsed from exhaustion.":14,"wolf":15,"You starved.":2}
 
 WOLF  (300 lives)
   win 25%  death 0%  old age 75%
@@ -18,16 +18,16 @@ WOLF  (300 lives)
   killers: {"You starved.":1}
 
 HARE  (300 lives)
-  win 50%  death 7%  old age 42%
-  first-life win rate (fresh account): 49%
-  avg turns 26.8  avg xp 186
-  killers: {"hawk":6,"You collapsed from exhaustion.":5,"wolf":3,"fox":3,"You froze.":2,"You succumbed to sickness.":1,"You froze on the ridge.":1,"You starved.":1}
+  win 51%  death 7%  old age 42%
+  first-life win rate (fresh account): 50%
+  avg turns 26.8  avg xp 187
+  killers: {"wolf":4,"You collapsed from exhaustion.":5,"fox":3,"hawk":5,"You froze.":1,"You succumbed to sickness.":1,"You froze on the ridge.":1}
 
 MOOSE  (300 lives)
-  win 46%  death 9%  old age 46%
+  win 46%  death 8%  old age 47%
   first-life win rate (fresh account): 47%
-  avg turns 24.5  avg xp 158
-  killers: {"wolf":19,"You starved.":5,"You collapsed from exhaustion.":2}
+  avg turns 24.6  avg xp 159
+  killers: {"wolf":20,"You collapsed from exhaustion.":2,"You starved.":1}
 
 TIGER  (300 lives)
   win 56%  death 4%  old age 40%
@@ -42,10 +42,10 @@ MAYFLY  (300 lives)
   killers: {"A swallow killed you.":4,"You succumbed to sickness.":2,"A trout killed you.":2}
 
 DORMOUSE  (300 lives)
-  win 62%  death 14%  old age 24%
-  first-life win rate (fresh account): 63%
-  avg turns 24.8  avg xp 211
-  killers: {"fox":21,"Your fat ran out before spring. You never woke.":16,"You starved.":3,"You succumbed to sickness.":2}
+  win 72%  death 12%  old age 16%
+  first-life win rate (fresh account): 71%
+  avg turns 23.9  avg xp 231
+  killers: {"fox":24,"Your fat ran out before spring. You never woke.":12}
 
 HAWK  (300 lives)
   win 44%  death 28%  old age 28%
