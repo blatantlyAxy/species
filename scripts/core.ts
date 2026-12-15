@@ -729,9 +729,8 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
 {
   const native = await import('../src/ui/native');
   if (native.isNativeApp()) throw new Error('outside the phone apps isNativeApp must be false');
-  native.mirrorToNative('species_test_key', 'x'); // must not throw without Capacitor
-  await native.restoreFromNative(['species_test_key']);
-  await native.removeNativeCopy('species_test_key');
+  const { saveBackend } = await import('../src/ui/saveBackend');
+  if (saveBackend().name !== 'web') throw new Error('outside the phone apps saves must use the web backend');
   native.celebrateBuzz(); // no navigator here: must not throw
   console.log('phone app helpers ok on the web');
 }
