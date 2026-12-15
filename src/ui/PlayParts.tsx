@@ -4,6 +4,7 @@ import { foodState, goalDetail, meterAlerts, SPECIES } from '../engine';
 import type { Action, MeterAlert, RunState, RunView } from '../engine';
 import { Minimap } from './Minimap';
 import { MeterIcon } from './pixel/Art';
+import type { SpriteId } from './pixel/art';
 
 // Pieces of the one-screen Play screen (v1.3): the Status button, the bars and map drawn over the scene,
 // the sheets that hold the details, and the action dock.
@@ -111,12 +112,14 @@ function SceneBar(p: { cls: string; label: string; value: number; max: number; t
 }
 
 /** A small copy of the map in the corner of the scene. Tapping it opens the full map. */
-export function CornerMap(p: { view: RunView; emoji: string; alert: 'wary' | 'dangerous' | null; onOpen: () => void }) {
+export function CornerMap(p: {
+  view: RunView; emoji: string; alert: 'wary' | 'dangerous' | null; onOpen: () => void; pixel?: boolean; sprite?: SpriteId | null;
+}) {
   const label = p.alert ? `Open the map. A neighbouring place is ${p.alert}.` : 'Open the map';
   return (
     <button type="button" className="cornermap" aria-label={label} title={label} onClick={p.onOpen}>
       <span className="cornermapart" aria-hidden="true">
-        <Minimap map={p.view.map} emoji={p.emoji} canTravel={false} onTravel={() => {}} panel="cornermap" />
+        <Minimap map={p.view.map} emoji={p.emoji} canTravel={false} onTravel={() => {}} panel="cornermap" pixel={p.pixel} sprite={p.sprite} />
       </span>
       {p.alert && <span className={`tabdot ${p.alert}`} aria-hidden="true" />}
     </button>

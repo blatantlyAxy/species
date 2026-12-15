@@ -3,6 +3,7 @@ import { clearLogs, flushDetails, logLifeDone, logLifeStart, logShortcut, logTur
 import { noteState, trackAbandon, trackRepeat, trackSetup, trackSummary, trackTurn } from './playEvents';
 import { Guide } from './Guide';
 import { Minimap } from './Minimap';
+import { TileMapKey } from './TileMap';
 import { ActionButtons, CornerMap, Dock, GoalPanel, SceneBars, Sheet, StatusButton, cardLine, hintLine } from './PlayParts';
 import { FieldGuide, TurnFeed, eventsMet, feedFor, pushFeed, type FeedEntry } from './Feed';
 import { YoungFamily, YoungMoment } from './Young';
@@ -1114,7 +1115,7 @@ function EnvironmentPanel(p: {
         )}
         {p.ff && <FastForwardSky turn={p.ff.turn} biome={view.biome} season={view.seasonName} />}
         {p.alarm && <div className={`ffflash ${p.alarm}`} aria-hidden="true" />}
-        <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} />
+        <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} pixel={pixel} sprite={run.species as SpriteId} />
         {p.ff && <div className="ffbadge" aria-hidden="true">⏩ Turn {p.ff.turn} of {p.ff.of}</div>}
         <SceneBars view={view} />
         {p.result}
@@ -1204,7 +1205,9 @@ const SIGHT_HELP = [
   'Sight 3: I know the hunters next door, and the whole map.',
 ];
 
-function SurroundingsPanel(p: { view: RunView; emoji: string; canTravel: boolean; onTravel: (id: string) => void }) {
+function SurroundingsPanel(p: {
+  view: RunView; emoji: string; canTravel: boolean; onTravel: (id: string) => void; pixel?: boolean; sprite?: SpriteId;
+}) {
   const { view } = p;
   const [sightOpen, setSightOpen] = useState(false);
   return (
@@ -1219,7 +1222,8 @@ function SurroundingsPanel(p: { view: RunView; emoji: string; canTravel: boolean
       )}
       {p.canTravel && <span className="dim"> Tap a place to travel.</span>}
       </div>
-      <Minimap map={view.map} emoji={p.emoji} canTravel={p.canTravel} onTravel={p.onTravel} />
+      <Minimap map={view.map} emoji={p.emoji} canTravel={p.canTravel} onTravel={p.onTravel} pixel={p.pixel} sprite={p.sprite} />
+      {p.pixel && <TileMapKey map={view.map} canTravel={p.canTravel} />}
       <div className="nb">
         {view.tier > 0 && view.neighbours.map((n) => (
           <span key={n.id}>
@@ -1953,7 +1957,8 @@ function Play(p: {
             {sheet === 'goal' && <GoalPanel run={shown} />}
             {sheet === 'map' && (
               <SurroundingsPanel view={shownView} emoji={SPECIES[run.species].emoji} canTravel={canTravel}
-                onTravel={(id) => doAct('travel', id)} />
+                onTravel={(id) => doAct('travel', id)}
+                pixel={!p.account.settings.classicScene && canDrawPixels()} sprite={run.species as SpriteId} />
             )}
           </Sheet>
         )}
