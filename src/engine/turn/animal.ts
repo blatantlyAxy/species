@@ -1,7 +1,7 @@
 // The animal itself: its stage, stats, upkeep and signatures; eating, healing, hurting and dying; its young.
 import { LOCATIONS, SPECIES, TRAITS, CODEX_NOTES } from '../data';
 import { clamp } from '../rng';
-import type { RunState, YoungKind, Stage, Stat, TraitId, SignatureId, SpeciesId, CodexId } from '../types';
+import type { RunState, YoungKind, Stage, Stat, TraitId, SignatureId, SpeciesId, CodexId, TurnReport } from '../types';
 import { DUSK, FAT_PER_SLEEP, HARE_NURSE_TURNS } from './species';
 import { note, rnd, say } from './dice';
 
@@ -57,6 +57,21 @@ export function useTrait(run: RunState, t: TraitId) {
 /** 2.2.3 (his test note): a signature that just worked says so in the log, by name, so you know it did something. */
 export function sigSay(run: RunState, t: SignatureId, s: string) {
   say(run, `${TRAITS[t].name}: ${s}`);
+  // 2.3.1 (his test note: Burrow Dash worked and nothing on screen said so): the turn report carries it too
+  (run.sigHits ??= []).push({ id: t, text: s });
+}
+
+/** 2.3.1: the signatures that worked, grouped by signature in the order they first worked, with each line once. */
+export function sigsOf(hits: { id: SignatureId; text: string }[] | undefined): TurnReport['sigs'] {
+  if (!hits?.length) return undefined;
+  const out: NonNullable<TurnReport['sigs']> = [];
+  for (const h of hits) {
+    const text = h.text.replace(/^./, (c) => c.toUpperCase());
+    const g = out.find((o) => o.id === h.id);
+    if (!g) out.push({ id: h.id, lines: [text] });
+    else if (!g.lines.includes(text)) g.lines.push(text);
+  }
+  return out;
 }
 /** 2.2.0: the signature mutation is carried this life, and at Tier II (awakened) or not. */
 /** 2.2.0 signature numbers, tuned in the simulator (scripts/sigsim.ts, 15 Dec). */
