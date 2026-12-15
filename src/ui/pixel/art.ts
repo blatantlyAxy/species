@@ -306,6 +306,8 @@ export interface SceneSpec {
   foods?: FoodSpriteId[];
   /** 0 or 1: the two steps of the idle bob. */
   frame: number;
+  /** 2.3.2: leave you (and your shadow) out, while the meal layer draws you away on a hunt. */
+  away?: boolean;
 }
 
 export interface Frame { w: number; h: number; px: Uint32Array }
@@ -650,8 +652,10 @@ function drawPicture(spec: SceneSpec): Frame {
   }
   if (spec.nest) c.sprite('nest', PLAYER_X + 30, GROUND_Y - 16, 1);
   // the player, two scene pixels per sprite pixel; a flyer hangs in the air over its shadow
-  c.rect(PLAYER_X + 4, GROUND_Y - 1, 24, 2, shadow);
-  c.sprite(spec.player, PLAYER_X, GROUND_Y - SPRITE_PX - bob - (isFlying(spec.player) ? PLAYER_LIFT : 0), 2);
+  if (!spec.away) {
+    c.rect(PLAYER_X + 4, GROUND_Y - 1, 24, 2, shadow);
+    c.sprite(spec.player, PLAYER_X, GROUND_Y - SPRITE_PX - bob - (isFlying(spec.player) ? PLAYER_LIFT : 0), 2);
+  }
   if (spec.foe) {
     const flying = isFlying(spec.foe);
     const rival = spec.foe === spec.player;

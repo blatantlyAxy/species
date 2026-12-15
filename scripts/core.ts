@@ -450,6 +450,45 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   console.log('2.3.0 tile map ok');
 }
 
+// --- 2.3.2 (his note on the tiger: "Show the prey on the edge of the screen and Tiger going, then eating and coming
+// back"): on a hunt you go out to the prey at the edge, eat it there, and come back; a plant still comes to you ---
+{
+  const { mealAt, mealMs, PREY_X, AT_PREY_X, MOUTH_X } = await import('../src/ui/pixel/meal');
+  const { PLAYER_X, drawScene } = await import('../src/ui/pixel/art');
+  const catchM = { key: 'c', sprite: 'deer' as const, kind: 'catch' as const, big: true };
+  const missM = { key: 'm', sprite: 'hare' as const, kind: 'miss' as const, big: false };
+  const plantM = { key: 'p', sprite: 'berries' as const, kind: 'plant' as const, big: false };
+  for (const flyer of [false, true]) {
+    const at0 = mealAt(catchM, 0, flyer);
+    if (at0.hunter) fail('a hunt starts with you at your spot');
+    eq(at0.item?.x, PREY_X, 'the prey starts at the edge of the scene');
+    let far = 0;
+    for (let t = 0; t <= mealMs('catch'); t += 25) {
+      const d = mealAt(catchM, t, flyer);
+      if (d.item && d.item.x !== PREY_X) fail('a caught prey stays where it stood');
+      if (d.hunter) far = Math.max(far, d.hunter.x);
+    }
+    eq(far, AT_PREY_X, 'you go all the way to the prey');
+    const end = mealAt(catchM, mealMs('catch'), flyer);
+    if (end.hunter || end.item) fail('at the end of a catch you are back and the prey is eaten');
+    if (!end.specks.length || end.specks.some((sp) => sp.x < PREY_X)) fail('a big kill leaves its specks where it was eaten');
+    if (mealAt(missM, 900, flyer).item) fail('a prey that got away is gone');
+    if (mealAt(missM, mealMs('miss'), flyer).hunter) fail('after a miss you come back');
+    if (!mealAt(missM, 700, flyer).hunter) fail('on a miss you still go after it');
+  }
+  for (let t = 0; t <= mealMs('plant'); t += 50) {
+    const d = mealAt(plantM, t);
+    if (d.hunter) fail('you do not move for a plant');
+    if (d.item && d.item.x !== MOUTH_X) fail('a plant sits by your mouth');
+  }
+  if (mealAt(catchM, 400).hunter!.x <= PLAYER_X) fail('you move out toward the prey');
+  // while you are away the scene leaves you out, so you are not drawn twice
+  const spec = { biome: 'forest', season: 1, place: 'p', player: 'tiger', frame: 0 } as Parameters<typeof drawScene>[0];
+  const home = drawScene(spec); const out = drawScene({ ...spec, away: true });
+  if (!home.px.some((v, i) => v !== out.px[i])) fail('the scene should leave you out while you are away on a hunt');
+  console.log('2.3.2 hunt ok');
+}
+
 // --- 2.3.1 (his test note: "I chose the signature ability of the mouse, but it never showed up on the screen after
 // being triggered"): every signature that works is on the turn report by name, for the screen, not only in the log ---
 {
