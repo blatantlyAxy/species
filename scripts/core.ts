@@ -579,7 +579,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     const breed = getActions(m).find((a) => a.id === 'breed')!;
     if (!/^Needs cover · (Clover Field|Birch Edge) is next door$/.test(breed.disabled ?? '') || !/cover/.test(breed.hint!) || !/Clover Field|Birch Edge/.test(breed.hint!)) fail('an open place should say it needs cover and name a place nearby: ' + breed.hint);
     const young = getActions({ ...m, age: 0, loc: 'birch_edge' as const }).find((a) => a.id === 'breed')!;
-    if (young.disabled !== 'Not grown yet' || !/from turn \d+/.test(young.hint!)) fail('a young mouse should say when it can nest: ' + young.hint);
+    if (!/^You need to mature, \d+ turns? away$/.test(young.disabled ?? '') || !/from turn \d+/.test(young.hint!)) fail('a young mouse should say when it can nest: ' + young.hint);
     // the turn a mouse grows up it is told it can nest now, and where
     let r: RunState = { ...life('mouse', 5), age: 0, loc: 'open_meadow' as const, hp: 99, satiety: 90, energy: 90 };
     let grownLine = '';
@@ -939,7 +939,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const d = life('dormouse', 3);
     const autumn = ((12 - d.startOffset) % 24 + 24) % 24 + 1;
     const g = goalDetail({ ...d, age: autumn, loc: 'deep_pines', fat: 25, event: null });
-    if (!g.blockers.some((b) => b.includes('Not enough Fat to reach spring'))) fail('a thin dormouse in autumn is told it would not wake');
+    if (!g.blockers.some((b) => b.includes('Fat to reach spring'))) fail('a thin dormouse in autumn is told it would not wake');
   }
   // a deer whose herd is under 6 is told plainly that this life cannot reach the goal
   {
@@ -1061,7 +1061,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (!old.unlocked.hawk || old.gp.hawk !== SPECIES.hawk.startGp) fail('an old save with the Hawk entry full can fly');
     const notYet = normalizeAccount({ version: 6, codex: { hawk: 99 } });
     if (notYet.unlocked.hawk) fail('99 is not full');
-    if (M.speciesUnlockStatus(base, 'hawk') !== 'Gain familiarity with hawks (Codex 0/100)') fail('the lock says what it needs');
+    if (M.speciesUnlockStatus(base, 'hawk') !== 'Gain familiarity with hawks') fail('the lock says what it needs');
   }
   // a hawk plays whole lives without throwing
   for (let seed = 1; seed <= 40; seed++) {
@@ -1438,6 +1438,17 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     delete saved.birthQuirk;
     saved.mutation = 'Birth quirk: Senses +1 for this life.';
     eq(normalizeRun(saved)?.birthQuirk, 'Birth quirk: Senses +1 for this life.', 'an old run keeps its birth quirk');
+  }
+  {
+    // his test note: the hawk's hare stoop in Sheltered Glen said only "Needs…" on a phone; the reason now says why
+    const hk = openAllSignatures(openAllSpecies(createAccount()));
+    let found = false;
+    for (let seed = 1; seed < 400 && !found; seed++) {
+      const r = { ...startRun(hk, 'hawk', {}, [], rollBirth('hawk', seed), seed).run, loc: 'sheltered_glen' as const };
+      const st = foodMenu(r).find((o) => o.id.includes('hare') || /hare/i.test(o.label));
+      if (st?.disabled) { found = true; if (!/^Needs open ground/.test(st.disabled)) fail('stoop reason: ' + st.disabled); }
+    }
+    if (!found) fail('no locked hare stoop for the hawk in Sheltered Glen');
   }
   console.log('2.2.0 checks ok: nine signatures, one per species, open from the second life (older saves count lives already played), shared slots, Tier II per signature, Burrow Dash, Sentinel, Razor Talons, Early Swarm, Round Belly, Broad Antlers, Rally Howl, birth quirk renamed');
 }

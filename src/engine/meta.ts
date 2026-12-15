@@ -354,11 +354,11 @@ export function signatureOf(species: SpeciesId): SignatureId {
 
 export function speciesUnlockStatus(a: Account, id: SpeciesId): string {
   if (a.unlocked[id]) return 'Unlocked';
-  if (id === 'wolf') return `Gain familiarity with wolves (Codex ${a.codex.wolf}/100), or win as a deer`;
-  if (id === 'hare') return `Win as a mouse (${a.wins.mouse}/1)`;
-  if (id === 'moose') return `Deer mastery needed - current ${Math.min(a.mastery.deer, MASTERY_STEPS[2])}/${MASTERY_STEPS[2]}`;
-  if (id === 'tiger') return `Win as a wolf (Wins ${a.wins.wolf}/1)`;
-  if (id === 'hawk') return `Gain familiarity with hawks (Codex ${a.codex.hawk}/100)`;
+  if (id === 'wolf') return 'Gain familiarity with wolves, or win as a deer';
+  if (id === 'hare') return 'Win as a mouse';
+  if (id === 'moose') return 'Needs deer mastery level 2';
+  if (id === 'tiger') return 'Win as a wolf';
+  if (id === 'hawk') return 'Gain familiarity with hawks';
   if (id === 'mayfly' || id === 'dormouse') return 'Hidden';
   return 'Locked';
 }
