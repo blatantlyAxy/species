@@ -10,7 +10,7 @@ export const MAP_H = 232;
 /** The small map in the corner of the scene shows this much of the big one, centred on you. */
 export const CORNER_W = 120;
 export const CORNER_H = 67;
-/** Marker radius, and the gold "can go" ring around it. */
+/** Marker radius, and the room kept clear around it (taps, trails, plates). */
 export const MARK_R = 5;
 export const RING_R = 9;
 
@@ -21,6 +21,8 @@ export interface TileNode {
   danger?: 'calm' | 'wary' | 'dangerous'; exposed: boolean; nest?: boolean;
   food?: number; foodKind?: 'plants' | 'prey';
 }
+/** 2.3.2 (his design): a place with scant food (as far as you can see) is drawn dimmed. Your own place never is. */
+export const scant = (n: TileNode): boolean => !n.here && n.known && n.food === 0;
 export interface Rect { x: number; y: number; w: number; h: number }
 
 /** Where each place sits, laid out for a phone held upright (the engine's x and y are for a wide map). */
@@ -83,13 +85,12 @@ export const textW = (s: string) => [...s.toUpperCase()].reduce((w, ch) => w + (
 const K = hex(PAL.k);
 export const DANGER_RGB = { calm: 0x6fdc7a, wary: hex(PAL.y), dangerous: hex(PAL.r) };
 const PLATE = 0x12141d;
-/** The ring on places you can go. The trails that lead there turn gold. */
-const GO = hex(PAL.w);
+/** 2.3.2 (his design): the trails to places you can go are a gold path with arrows pointing the way. */
+const GO = hex(PAL.y);
 
-/** The marks that sit on a place's name plate, in order, with their widths. */
-function plateIcons(n: TileNode): { k: 'food' | 'goal' | 'cold' | 'nest'; w: number }[] {
-  const out: { k: 'food' | 'goal' | 'cold' | 'nest'; w: number }[] = [];
-  if (n.food !== undefined) out.push({ k: 'food', w: 11 });
+/** The marks that sit on a place's name plate, in order, with their widths. Food has none: scant places are dimmed. */
+function plateIcons(n: TileNode): { k: 'goal' | 'cold' | 'nest'; w: number }[] {
+  const out: { k: 'goal' | 'cold' | 'nest'; w: number }[] = [];
   if (n.goal) out.push({ k: 'goal', w: 5 });
   if (n.exposed) out.push({ k: 'cold', w: 5 });
   if (n.nest) out.push({ k: 'nest', w: 5 });
@@ -317,22 +318,21 @@ export function paintMap(
       if (!isKnown(land.own[ny * W + nx]) && h2(x, y, 31) < (Math.abs(dx) + Math.abs(dy) === 1 ? 0.7 : 0.35)) { px[y * W + x] = rim; break; }
     }
   }
-  // the trails out of your place turn gold when you can take them
+  // the trails out of your place become a gold path with arrows when you can take them
   if (here && opts.canTravel) {
     for (const [a, b] of paths) {
       const other = a === here.id ? b : b === here.id ? a : null;
-      if (other && byId[other]?.adjacent) dotted(px, mapSite(here), mapSite(byId[other]), hex(PAL.y));
+      if (other && byId[other]?.adjacent) goldPath(px, mapSite(here), mapSite(byId[other]));
     }
   }
   // markers
   const GREY = hex(PAL.G);
   for (const n of nodes) {
     const [x, y] = mapSite(n);
-    if (n.adjacent && opts.canTravel && !n.here) { circle(x, y, RING_R - 1, GO, true); circle(x, y, RING_R, K, true); circle(x, y, RING_R - 2, K, true); }
     circle(x, y, MARK_R, K);
     if (!n.known) { circle(x, y, MARK_R - 1, hex(PAL.D)); text('?', x - 2, y - 3, hex(PAL.w)); continue; }
     if (n.here) { circle(x, y, MARK_R - 1, hex(PAL.w)); circle(x, y, MARK_R - 2, hex(PAL.y)); continue; }
-    const c = n.danger ? DANGER_RGB[n.danger] : GREY;
+    const c = dim(n, n.danger ? DANGER_RGB[n.danger] : GREY);
     circle(x, y, MARK_R - 1, c);
     if (n.danger === 'wary' || n.danger === 'dangerous') text('!', x - 2, y - 3, K);
     else rect(x - 1, y - 2, 3, 1, shade(c, 1.35));
@@ -350,16 +350,15 @@ export function paintMap(
     }
   }
   if (!opts.labels) return { w: W, h: H, px };
-  // name plates, with marks for food, the goal, frost and a nest
+  // name plates, with marks for the goal, frost and a nest; dimmed where food is scant
   for (const n of nodes) {
     const r = plateRect(n);
     if (!r) continue;
     rect(r.x, r.y, r.w, r.h, K); rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, PLATE);
-    text(n.name, r.x + 3, r.y + 2, n.here ? hex(PAL.y) : hex(PAL.w));
+    text(n.name, r.x + 3, r.y + 2, n.here ? hex(PAL.y) : scant(n) ? hex(PAL.D) : hex(PAL.w));
     let ix = r.x + 3 + textW(n.name) + 3;
     for (const ic of plateIcons(n)) {
       const iy = r.y + 3;
-      if (ic.k === 'food') for (let k = 0; k < 3; k++) foodPip(set, rect, ix + k * 4, iy, k < (n.food ?? 0), n.foodKind ?? 'plants');
       if (ic.k === 'goal') star(set, ix, iy - 1);
       if (ic.k === 'cold') flake(set, ix, iy - 1);
       if (ic.k === 'nest') nestMark(set, rect, ix, iy);
@@ -371,11 +370,32 @@ export function paintMap(
 
 type SetFn = (x: number, y: number, c: number) => void;
 type RectFn = (x: number, y: number, w: number, h: number, c: number) => void;
-/** One food pip: a seed for plant eaters, a red morsel for hunters. Lit when there is that much to eat. */
-export function foodPip(set: SetFn, rect: RectFn, x: number, y: number, lit: boolean, kind: 'plants' | 'prey') {
-  if (!lit) { rect(x, y + 1, 3, 3, 0x2e3346); return; }
-  const c = hex(kind === 'prey' ? PAL.r : PAL.t); const d = hex(kind === 'prey' ? '#8e2f2c' : PAL.b);
-  set(x + 1, y, c); rect(x, y + 1, 3, 3, c); set(x + 2, y + 3, d); set(x + 1, y + 4, c);
+/** A marker colour, dimmed where food is scant. */
+function dim(n: TileNode, c: number): number { return scant(n) ? shade(c, 0.45) : c; }
+/**
+ * A trail you can take: a solid gold path with a dark edge, and arrows along it pointing away from you, one about
+ * every 16 pixels, kept clear of both places' markers.
+ */
+function goldPath(px: Uint32Array, a: readonly number[], b: readonly number[]) {
+  const put = (x: number, y: number, c: number) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H) px[y * MAP_W + x] = c; };
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const ux = (b[0] - a[0]) / len; const uy = (b[1] - a[1]) / len; const nx = -uy; const ny = ux;
+  const from = RING_R; const to = len - RING_R;
+  // the path: dark edge first, then gold down the middle
+  for (const [w, c] of [[2, K], [1, GO]] as const) {
+    for (let t = from; t <= to; t += 0.5) for (let s = -w; s <= w; s += 0.5) put(a[0] + ux * t + nx * s, a[1] + uy * t + ny * s, c);
+  }
+  // arrows: a gold chevron with a dark rim, tip toward the place you would go
+  const count = Math.max(1, Math.floor((to - from - 6) / 16));
+  for (let i = 0; i < count; i++) {
+    const t = from + ((to - from) * (i + 1)) / (count + 1) + 3;
+    for (let back = 0; back <= 6; back += 0.5) for (let s = -6; s <= 6; s += 0.5) {
+      const half = 0.5 + back * 0.8; // a point at the tip, wide at the back
+      if (Math.abs(s) > half + 1) continue;
+      const edge = Math.abs(s) > half - 0.5 || back > 5;
+      put(a[0] + ux * (t - back) + nx * s, a[1] + uy * (t - back) + ny * s, edge ? K : GO);
+    }
+  }
 }
 function star(set: SetFn, x: number, y: number) {
   const c = hex(PAL.y);

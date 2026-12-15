@@ -432,6 +432,13 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   if (!diff(paintMap({ ...m, season: 3 }, { labels: true, canTravel: true, sprite: 'deer' }))) fail('winter should change the map');
   if (!diff(paintMap(m, { labels: true, canTravel: true, sprite: null }))) fail('your animal should stand on its place');
   if (!diff(paintMap({ ...m, nodes: m.nodes.map((n) => ({ ...n, known: n.here || n.adjacent })) }, { labels: true, canTravel: true, sprite: 'deer' }))) fail('fog should hide unknown places');
+  // 2.3.2 (his design): gold paths with arrows to places you can go; a place with scant food is dimmed; no food marks
+  if (!diff(paintMap(m, { labels: true, canTravel: false, sprite: 'deer' }))) fail('places you can go should get a gold path');
+  const next = m.nodes.find((n) => n.adjacent && !n.here)!;
+  const withFood = (f: number) => paintMap({ ...m, nodes: m.nodes.map((n) => (n.id === next.id ? { ...n, known: true, food: f } : n)) }, { labels: true, canTravel: true, sprite: 'deer' });
+  const f0 = withFood(0); const f1 = withFood(1); const f3 = withFood(3);
+  if (!f0.px.some((v, i) => v !== f1.px[i])) fail('a place with scant food should be dimmed');
+  if (f1.px.some((v, i) => v !== f3.px[i])) fail('food above scant should not change the map (no food marks)');
   // the corner map's window holds you and stays on the map
   for (const n of m.nodes) {
     const nodes = m.nodes.map((o) => ({ ...o, here: o.id === n.id }));
