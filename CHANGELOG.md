@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.3 (on the test copy)
+
+- **The fast-forward summary says hunger plainly.** It now reads "You ate Food +12. Hunger costs -8 food every turn." instead of "Hunger takes Food -8 a turn."
+
 ## 2.3.2 (on the test copy)
 
 - **"Pick your food."** The food menu no longer says "What to eat? Hunger takes Food -8 a turn." It now says "Pick your food." and how to go back.
