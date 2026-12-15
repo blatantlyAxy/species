@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.4 (on the test copy)
+
+- **A hunt plays once and stops on time.** After a hunt, the animation could keep playing after its turn and over later turns, because it started again whenever the scene changed size and on every turn of a shortcut. Now it plays once for its own turn. During a shortcut, meals show only their end, and a hunt already playing stops at once. This is the same for every hunter.
+
 ## 2.3.3 (on the test copy)
 
 - **The fast-forward summary says hunger plainly.** It now reads "You ate Food +12. Hunger costs -8 food every turn." instead of "Hunger takes Food -8 a turn."
