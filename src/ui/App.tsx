@@ -1409,7 +1409,7 @@ function ffEaten(ff: FastForward): string | undefined {
   if (ff.res.meter !== 'satiety') return undefined;
   const eaten = ff.res.steps.reduce((t, s) => t + (s.report ? Math.max(0, s.report.afterAction.satiety - s.report.before.satiety) : 0), 0);
   if (eaten <= 0) return undefined;
-  return `You ate Food +${Math.round(eaten)}. Hunger takes Food -${hungerOf(ff.from)} a turn.`;
+  return `You ate Food +${Math.round(eaten)}. Hunger costs -${hungerOf(ff.from)} food every turn.`;
 }
 
 /** 2.3.1: the signatures that worked while the shortcut played, each once, with how many turns it worked on. */
