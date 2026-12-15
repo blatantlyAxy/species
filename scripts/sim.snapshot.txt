@@ -1,15 +1,15 @@
 
 MOUSE  (300 lives)
-  win 16%  death 2%  old age 82%
-  first-life win rate (fresh account): 20%
-  avg turns 22.9  avg xp 131
-  killers: {"You succumbed to sickness.":2,"hawk":2,"You froze.":1,"wolf":1}
+  win 16%  death 3%  old age 81%
+  first-life win rate (fresh account): 21%
+  avg turns 22.9  avg xp 130
+  killers: {"You succumbed to sickness.":2,"hawk":2,"You starved.":1,"fox":1,"wolf":2,"You froze.":1}
 
 DEER  (300 lives)
-  win 29%  death 10%  old age 61%
-  first-life win rate (fresh account): 33%
-  avg turns 25.4  avg xp 115
-  killers: {"You collapsed from exhaustion.":13,"wolf":14,"You starved.":2,"You froze.":1}
+  win 30%  death 12%  old age 58%
+  first-life win rate (fresh account): 35%
+  avg turns 25.2  avg xp 115
+  killers: {"You collapsed from exhaustion.":14,"wolf":15,"You starved.":5,"You froze.":1}
 
 WOLF  (300 lives)
   win 25%  death 0%  old age 75%
@@ -18,16 +18,16 @@ WOLF  (300 lives)
   killers: {"You starved.":1}
 
 HARE  (300 lives)
-  win 51%  death 6%  old age 43%
-  first-life win rate (fresh account): 48%
-  avg turns 26.9  avg xp 187
-  killers: {"hawk":6,"You collapsed from exhaustion.":4,"wolf":2,"fox":2,"You froze.":2,"You succumbed to sickness.":1,"You froze on the ridge.":1,"You starved.":1}
+  win 50%  death 7%  old age 42%
+  first-life win rate (fresh account): 49%
+  avg turns 26.8  avg xp 186
+  killers: {"hawk":6,"You collapsed from exhaustion.":5,"wolf":3,"fox":3,"You froze.":2,"You succumbed to sickness.":1,"You froze on the ridge.":1,"You starved.":1}
 
 MOOSE  (300 lives)
-  win 47%  death 9%  old age 44%
+  win 46%  death 9%  old age 46%
   first-life win rate (fresh account): 47%
-  avg turns 24.3  avg xp 161
-  killers: {"wolf":19,"You starved.":5,"You collapsed from exhaustion.":3}
+  avg turns 24.5  avg xp 158
+  killers: {"wolf":19,"You starved.":5,"You collapsed from exhaustion.":2}
 
 TIGER  (300 lives)
   win 56%  death 4%  old age 40%
@@ -42,13 +42,13 @@ MAYFLY  (300 lives)
   killers: {"A swallow killed you.":4,"You succumbed to sickness.":2,"A trout killed you.":2}
 
 DORMOUSE  (300 lives)
-  win 64%  death 13%  old age 23%
-  first-life win rate (fresh account): 65%
-  avg turns 24.8  avg xp 214
-  killers: {"hawk":2,"fox":22,"Your fat ran out before spring. You never woke.":14,"You collapsed from exhaustion.":1,"You starved.":1}
+  win 62%  death 14%  old age 24%
+  first-life win rate (fresh account): 63%
+  avg turns 24.8  avg xp 211
+  killers: {"fox":21,"Your fat ran out before spring. You never woke.":16,"You starved.":3,"You succumbed to sickness.":2}
 
 HAWK  (300 lives)
-  win 44%  death 26%  old age 30%
-  first-life win rate (fresh account): 44%
-  avg turns 21.4  avg xp 183
-  killers: {"You starved.":37,"fox":2,"You succumbed to sickness.":4,"The crows mobbed you until you fell.":2,"hawk":13,"You collapsed from exhaustion.":9,"You froze on the ridge.":9,"You froze.":2}
+  win 44%  death 28%  old age 28%
+  first-life win rate (fresh account): 41%
+  avg turns 21.2  avg xp 182
+  killers: {"You starved.":41,"You collapsed from exhaustion.":10,"fox":3,"hawk":17,"You succumbed to sickness.":5,"You froze on the ridge.":7,"You froze.":2}

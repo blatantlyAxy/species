@@ -26,6 +26,11 @@
 - **Full means full.** When you are full, the food menu says food past 100 is wasted.
 - **One line for a small find.** The log no longer prints it twice.
 - **Rest cards say their turns once.** "1 turn · One turn." is now "1 turn · Energy +30, Health +1 (+2 fed, in cover)." A locked rest says why first, and rest and food cards are never cut off on a phone. The one-tap "eat again" card and "until weaned" cards no longer repeat their own name.
+- **Food cards are honest about each turn.** A food that one tap keeps eating reads "Food +10, Energy -2 each turn", and the food menu says what each turn's hunger takes ("Hunger takes Food -8 a turn"). A cut-short meal's card says what you ate in all ("You ate Food +10"), so Food +10 that shows as +2 is no longer a mystery. Costs carry their minus sign everywhere.
+- **The quick bite is the least, and bigger meals cost more.** The quick bite and scraps give Food 6 for Energy 1 (were 9 for 2); Eat anything gives 6 (was 8). Richer meals cost more Energy: seed heads, clover (deer and hare), hazelnuts 6 (were 4 to 5); open grazing and willow browsing 5 (were 4). Poorer ones cost less: twigs (deer and hare) 2 (were 3), meadow grazing for a moose and scrub for a dormouse 3 (were 4).
+- **Rest cards, reworded.** "3 turns. Only a threat stops it." and "5 turns. Needs more cover. Energy +40, Health +2 every turn. Slows food consumption."
+- **Signatures say when they work.** Every signature now names itself in the log when it does something, such as "Burrow Dash: you drop into a burrow. No hunter finds you next turn." or "Scattered Young: a hunter passes close, but your leverets are hidden apart."
+- **Your young get hungry.** With young to feed, now and then they call for you (about 1 turn in 20, never on a turn you fed them). It stops a meal you keep eating, so you can go and feed them.
 - Dev and test copies only: "open all species" no longer opens the signatures too. The main menu has its own switch to open all signatures or lock them all again, so the locked card and the unlock can be tried on a save that has played everything.
 
 ## 2.1.0 (14 Dec 2026)
