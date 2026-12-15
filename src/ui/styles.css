@@ -865,6 +865,8 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 @keyframes screenin { 0% { opacity: 0; translate: 0 6px; } 100% { opacity: 1; translate: 0 0; } }
 /* the scene: the old picture fades (and slides, after travel) over the new one; see PixelScene */
 .pixelwrap > .pixelold { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; opacity: 0; pointer-events: none; }
+/* 2.3.0: the meal set piece, over the scene */
+.pixelwrap > .pixelmeal { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; pointer-events: none; image-rendering: pixelated; }
 .ptag.foe { animation: tagin 0.3s ease-out 0.15s backwards; }
 @keyframes tagin { 0% { opacity: 0; translate: 0 4px; } 100% { opacity: 1; translate: 0 0; } }
 /* bars glide; a pale ghost of what was lost lingers, then drains (the change floating by the number is 1.15's .sbbump) */

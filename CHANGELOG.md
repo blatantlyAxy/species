@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0 (not released yet)
+
+- **Every meal is a named food with its costs.** "Make do with scraps", "Take a quick bite" and "Eat anything" are gone for plant eaters. Each animal eats things that fit it, the place and the season: a mouse digs for earthworms by the river, eats bilberries on the heath and its seed store in winter; a deer nibbles herbs in spring, rose hips in autumn and ivy in a winter wood; a moose wades for water plants; a dormouse awake in winter finds ivy berries. Every place has two or more foods, one of them cheap (Energy 3 or less), and a bigger meal still costs more Energy.
+- **Fish.** The hawk snatches fish from the shallows and the tiger swipes them onto the bank, by the river in spring to autumn. A hawk can also pick at a carcass. A starving hunter can tear at an old carcass where Eat anything was.
+- **You see what you eat.** The food appears by your mouth and goes in a few bites, with crumbs. A hunt's prey runs in and is caught, or runs off; a big kill leaves a few dark red pixels on the ground until the next turn. Tap to skip it; with reduced motion it shows only the end.
+- **Meals sound like the food.** Seeds and nuts crack, leaves are chewed, berries burst, worms wriggle, fish splash and meat is torn.
+- A saved life that was about to eat scraps eats the cheapest named food there instead.
+
 ## 2.2.4 (not released yet)
 
 - **Gene Points stop at a cap.** Each species holds at most half of what raising every stat to its cap would cost: 6 Gene Points, 5 for the mayfly. Points earned past that are lost, and the life summary says so. No number of saved-up lives can buy a life with every stat maxed any more. A save holding more is brought down to the cap. The species screen shows "4/6 Gene Points".

@@ -510,7 +510,9 @@ function backdrop(c: Canvas, spec: SceneSpec) {
  * you open the menu. 8 by 8 grids, drawn at scale 2 (16 scene pixels), on the same palette as the animals.
  */
 export type FoodSpriteId = 'seeds' | 'seedheads' | 'grubs' | 'berries' | 'roots' | 'grass' | 'clover' | 'acorns' | 'twigs'
-  | 'reeds' | 'flowers' | 'nuts' | 'vole' | 'hare' | 'deer' | 'calf' | 'kill' | 'worms' | 'nest' | 'pellet';
+  | 'reeds' | 'flowers' | 'nuts' | 'vole' | 'hare' | 'deer' | 'calf' | 'kill' | 'worms' | 'nest' | 'pellet'
+  | 'beetle' | 'heather' | 'bilberries' | 'buds' | 'cache' | 'stalks' | 'cone' | 'herbs' | 'straw' | 'hips' | 'leaves'
+  | 'ivy' | 'lily' | 'bramble' | 'fish' | 'carcass' | 'bark';
 export const FOOD_PX = 16;
 export const FOOD_SPRITES: Record<FoodSpriteId, string[]> = {
   seeds: ['........', '........', '........', '........', '..t...t.', '.tb.t.bt', '...tb...', '.t....t.'],
@@ -533,6 +535,24 @@ export const FOOD_SPRITES: Record<FoodSpriteId, string[]> = {
   worms: ['........', '........', '........', '........', '.pp..pp.', 'p..pp..p', 'BBBBBBBB', 'BbBBBbBB'],
   nest: ['........', '........', '........', '..wgw...', '.wgwgw..', 'bBbBbBb.', '.bBbBb..', '........'],
   pellet: ['........', '........', '........', '........', '...bb...', '..bBBb.b', '.bBb.bBb', '........'],
+  // 2.3.0: every named food has its own look
+  beetle: ['........', '........', '........', '..k..k..', '...kk...', '..kDDk..', '.kDkkDk.', '..kDDk..'],
+  heather: ['........', '.p..p.p.', 'ppp.ppp.', '.p.p.p..', '.V.V.V..', '.VvVvV..', 'VvVVVvV.', 'VVVVVVVV'],
+  bilberries: ['........', '...v....', '..vVv...', '.D.v.D..', 'DDD.DDD.', 'DuD.DDD.', '.D.D..D.', '..DDD...'],
+  buds: ['........', '..y...y.', '.vvv.vvv', '..y...y.', '..b...b.', '...b.b..', '....b...', '....b...'],
+  cache: ['........', '........', '..t.y...', '.tyt.t..', 'BtytytB.', 'BBtttBB.', '.BBBBB..', '........'],
+  stalks: ['.t...t..', '.y.t.y..', '.t.y.t..', '.t.t.t..', '.t.t.t..', '.t.t.t..', 'tt.t.tt.', 't.ttt.t.'],
+  cone: ['...V....', '..BbB...', '.BbBbB..', '.bBbBb..', '.BbBbB..', '.bBbBb..', '..BbB...', '...B....'],
+  herbs: ['........', '.v...v..', 'vvv.vvv.', '.vyv.v..', '.v.vvv..', '.v..v...', '.vv.v...', 'VVVVVVVV'],
+  straw: ['........', '........', 't.....t.', '.t.t.t..', 'tttytttt', 'ytttytty', 'tytttytt', 'bbbbbbbb'],
+  hips: ['........', '..B.....', '.B..B...', '..rB.B..', '.rOr.rr.', '.rrr.rOr', '..r..rrr', '......r.'],
+  leaves: ['........', '..vv....', '.vVvv.v.', '.vvVv.vv', '..vv.vVv', '...b.vv.', '...b..b.', '....bb..'],
+  ivy: ['........', '.V..V...', 'VVV.VVV.', '.VbVVb..', '..b.b...', '..VbV.V.', '.VVVbVVV', '...b..V.'],
+  lily: ['........', '........', '...p....', '..pwp...', '.vvpvv..', 'vvvvvvvu', 'uuvvvuuu', 'uuuuuuuu'],
+  bramble: ['........', '.k.k....', 'kVkVk.k.', '.V.kVk..', '..k.Vk..', '.kV.k.k.', 'k..Vk...', '..k..V..'],
+  fish: ['........', '........', '..gg....', '.gGGg..g', 'gGwGGggG', '.gGGg..g', '..gg....', 'uuuuuuuu'],
+  carcass: ['........', '........', '........', '..w.w.w.', '.wgwgwg.', 'rwrwrwrr', '.r.r..r.', '........'],
+  bark: ['........', '........', '........', '.BbBbB..', 'BbBBbBbB', 'bBbBBbBb', '.BBbBB..', '........'],
 };
 /** Where the foods sit on the ground, in the order of the menu (at most four), clear of you and of a hunter. */
 export const FOOD_SPOTS = [88, 144, 20, 2] as const;

@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FOE_X, FOOD_PX, FOOD_SPOTS, GROUND_Y, PLAYER_LIFT, PLAYER_X, SCENE_H, SCENE_W, SKY_MAX, SPRITE_PX, drawScene, foeTop, foodTop, isFlying } from './art';
+import { FOE_X, FOOD_PX, FOOD_SPOTS, FOOD_SPRITES, GROUND_Y, PAL, PLAYER_LIFT, PLAYER_X, SCENE_H, SCENE_W, SKY_MAX, SPRITE_PX, drawScene, foeTop, foodTop, isFlying } from './art';
+import { MEAL_MS, SPECK, mealAt } from './meal';
+import type { MealShow } from './meal';
 import type { FoodSpriteId, SceneSpec, SpriteId } from './art';
 
 /** True when this browser can draw the pixel scene. Checked once. */
@@ -15,6 +17,32 @@ export function resetCanvasCheck(): void { canvasOk = null; }
 
 /** How long the old picture takes to fade away when the scene changes (1.16). */
 export const SCENE_FADE_MS = 380;
+
+/** 2.3.0: draw one moment of the meal set piece on its own layer (cleared first). */
+function paintMeal(cv: HTMLCanvasElement, m: MealShow | undefined, t: number, sky: number) {
+  const ctx = cv.getContext('2d');
+  if (!ctx || typeof ctx.clearRect !== 'function') return;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!m) return;
+  const d = mealAt(m, t);
+  ctx.fillStyle = SPECK;
+  d.specks.forEach((s) => ctx.fillRect(s.x, sky + s.y, 1, 1));
+  d.crumbs.forEach((c) => { ctx.fillStyle = PAL[c.ch] ?? PAL.b; ctx.fillRect(Math.round(c.x), sky + c.y, 1, 1); });
+  if (!d.item) return;
+  const g = FOOD_SPRITES[m.sprite];
+  const { x, y, flip, firstCol, flash } = d.item;
+  for (let r = 0; r < 8; r++) {
+    for (let col = firstCol; col < 8; col++) {
+      const ch = g[r][flip ? 7 - col : col];
+      if (!ch || ch === '.') continue;
+      ctx.fillStyle = flash ? '#ffffff' : PAL[ch];
+      ctx.fillRect(Math.round(x) + col * 2, sky + y + r * 2, 2, 2);
+    }
+  }
+}
+
+/** Some test browsers (jsdom) have no animation frames. */
+const stopRaf = (id: number) => { if (id > 0 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id); };
 
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -59,6 +87,8 @@ export function PixelScene(p: {
   /** Tapping your animal (opens Rest) and the hunter (says what it is and your odds). */
   onPlayer?: () => void;
   onFoe?: () => void;
+  /** 2.3.0: the meal just eaten, for its set piece. A new key plays it once; tap to skip; reduced motion shows the end. */
+  meal?: MealShow;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // 1.16: the picture before a change (a new place, a predator arriving, a new season) is copied here and fades
@@ -67,6 +97,9 @@ export function PixelScene(p: {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState(0);
   const [sky, setSky] = useState(0);
+  const mealRef = useRef<HTMLCanvasElement>(null);
+  // the meal on show and when it started; null start means it is over (or was there before this scene opened)
+  const mealAnim = useRef<{ key?: string; start: number | null; raf: number }>({ start: null, raf: 0 });
 
   // measure the box this scene fills, and again whenever it changes size (a rotation, the dock growing or shrinking)
   useLayoutEffect(() => {
@@ -130,11 +163,50 @@ export function PixelScene(p: {
     ctx.putImageData(img, 0, 0);
   }, [biome, season, place, player, foe, companions, nest, foodKey, frame, sky]);
 
+  // 2.3.0: play the meal set piece when a new meal comes in. A meal already there when the scene opens (a saved
+  // life coming back) shows only its end state.
+  const mealKey = p.meal?.key;
+  const mealNow = useRef(p.meal);
+  mealNow.current = p.meal;
+  useEffect(() => {
+    const a = mealAnim.current;
+    const cv = mealRef.current;
+    const first = a.key === undefined && a.start === null && a.raf === 0;
+    a.key = mealKey ?? '';
+    stopRaf(a.raf);
+    a.raf = -1;
+    if (!cv) return;
+    if (!mealKey || first || reducedMotion() || typeof requestAnimationFrame !== 'function') {
+      a.start = null;
+      paintMeal(cv, mealNow.current, MEAL_MS, sky);
+      return;
+    }
+    a.start = performance.now();
+    const step = (now: number) => {
+      if (a.start === null) return;
+      const t = now - a.start;
+      paintMeal(cv, mealNow.current, Math.min(t, MEAL_MS), sky);
+      if (t < MEAL_MS) a.raf = requestAnimationFrame(step); else a.start = null;
+    };
+    a.raf = requestAnimationFrame(step);
+    return () => stopRaf(a.raf);
+  }, [mealKey, sky]);
+  /** A tap during the set piece skips to its end, and does nothing else. */
+  const skipMeal = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+    const a = mealAnim.current;
+    if (a.start === null || !mealRef.current) return;
+    a.start = null;
+    stopRaf(a.raf);
+    paintMeal(mealRef.current, mealNow.current, MEAL_MS, sky);
+    e.stopPropagation(); e.preventDefault();
+  };
+
   return (
-    <div ref={wrapRef} className={`pixelwrap${p.fill ? ' fill' : ''}`} data-scene="pixel" data-sky={sky}>
+    <div ref={wrapRef} onClickCapture={skipMeal} className={`pixelwrap${p.fill ? ' fill' : ''}`} data-scene="pixel" data-sky={sky}>
       <canvas ref={ref} className="pixelscene" width={SCENE_W} height={SCENE_H + sky} role="img"
         aria-label={`${p.playerLabel}${p.foeTag ? `, facing ${p.foeTag}` : ''}`} />
       <canvas ref={oldRef} className="pixelscene pixelold" width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
+      <canvas ref={mealRef} className="pixelscene pixelmeal" data-meal={mealKey ?? ''} width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
       <span className="ptag you" aria-hidden="true" style={{ left: `${((PLAYER_X + 16) / SCENE_W) * 100}%`, ...tagAboveStanding(sky) }}>{p.playerTag}</span>
       {p.foeTag && foe && <span key={foe} className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe, sky) }}>{p.foeTag}</span>}
       {/* 2.1.0: taps on the scene. The numbered buttons and keys do the same, so these stay out of the tab order */}
