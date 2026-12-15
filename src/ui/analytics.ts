@@ -2,8 +2,9 @@ import type { Account, RunState } from '../engine';
 import { isNativeApp } from './native';
 import { STAGE } from './stage';
 import { VERSION } from './version';
+import { phForget, phSetOn, phTrack } from './posthog';
 
-// Anonymous play counts with Google Analytics 4 (1.16). Which species people play, how long a life lasts, how it
+// Anonymous play counts with Google Analytics 4 (1.16), and the same events to PostHog (2.2, see posthog.ts). Which species people play, how long a life lasts, how it
 // ends and where players stop. Nothing about the player: no name (not even the animal's), no email, no account.
 //
 // Off unless all of these hold:
@@ -86,6 +87,7 @@ function start(): Gtag | null {
 /** Follow the player's Settings switch. Turning it on starts counting from the next event. */
 export function setShareStats(on: boolean): void {
   shareStats = on;
+  phSetOn(on);
 }
 
 /** Send one event, if counting is on. Never throws. */
@@ -95,6 +97,8 @@ export function track(name: string, params: Params = {}, beacon = false): void {
     const gtag = start();
     gtag?.('event', name, { ...params, app_version: VERSION, stage: STAGE || 'live', ...(STAGE ? { debug_mode: true } : {}), ...(beacon ? { transport_type: 'beacon' } : {}) });
   } catch { /* counting must never break the game */ }
+  // the same event, with the same fields, to PostHog (2.2); see posthog.ts
+  phTrack(name, params, clientId(), beacon);
 }
 
 /** The ending in a few plain words, without the animal's name. */
@@ -170,4 +174,5 @@ export function watchLeave(current: () => { run: RunState | null; screen: string
 /** Forget this device's play id (used by Erase save). */
 export function forgetStatsId(): void {
   try { localStorage.removeItem(CLIENT_KEY); } catch { /* nothing kept */ }
+  phForget();
 }
