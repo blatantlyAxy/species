@@ -63,7 +63,10 @@ export function feedFor(after: RunState, seen: (id: string) => boolean): FeedEnt
   const k = (i: number) => `${step}.${i}`;
   if (rep.turn > 0) {
     const first = rep.resolve[0];
-    const words = first !== undefined ? cardLine(first) : '';
+    let words = first !== undefined ? cardLine(first) : '';
+    // 2.2.4: never name the action twice ("Gnaw roots and bark: Gnaw roots and bark: ...")
+    const named = `${rep.action}: `.toLowerCase();
+    if (words.toLowerCase().startsWith(named)) words = words.slice(named.length).replace(/^./, (c) => c.toUpperCase());
     const tone = rep.threat ? (rep.threat.outcome === 'safe' ? 'good' : 'bad') : rep.afterAction.hp < rep.before.hp ? 'bad' : 'plain';
     out.push({
       key: k(0), step, turn: rep.turn, kind: 'act',
