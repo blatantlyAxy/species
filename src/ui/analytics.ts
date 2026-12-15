@@ -3,7 +3,7 @@ import { SIGNATURE_OF } from '../engine/data';
 import { isNativeApp } from './native';
 import { STAGE } from './stage';
 import { VERSION } from './version';
-import { phForget, phSetOn, phTrack } from './posthog';
+import { phError, phForget, phSetOn, phStart, phTrack } from './posthog';
 
 // Anonymous play counts with Google Analytics 4 (1.16), and the same events to PostHog (2.2, see posthog.ts). Which species people play, how long a life lasts, how it
 // ends and where players stop. Nothing about the player: no name (not even the animal's), no email, no account.
@@ -89,6 +89,20 @@ function start(): Gtag | null {
 export function setShareStats(on: boolean): void {
   shareStats = on;
   phSetOn(on);
+  // PostHog starts as the game opens (page view, error tracking), not only at the first event (2.2)
+  if (on && statsAvailable()) phStart(clientId());
+}
+
+/** A detailed play event for PostHog only (2.2, see playEvents.ts and ANALYTICS.md). Never throws. */
+export function trackDetail(name: string, params: Params = {}, beacon = false): void {
+  if (!shareStats || !statsAvailable()) return;
+  phTrack(name, params, clientId(), beacon);
+}
+
+/** A crash the game's crash screen caught, to PostHog only. Never throws. */
+export function trackError(error: unknown, extra: Params = {}): void {
+  if (!shareStats || !statsAvailable()) return;
+  phError(error, extra, clientId());
 }
 
 /** Send one event, if counting is on. Never throws. */
