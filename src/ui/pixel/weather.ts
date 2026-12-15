@@ -53,11 +53,11 @@ export const FLASH_MS = 80;
 /** A jagged bolt from the clouds down to the horizon, away from your animal. */
 export function makeBolt(at: number, sky: number, r: () => number = Math.random): Bolt {
   const x0 = PLAYER_X + 48 + Math.floor(r() * 70);
-  const top = Math.max(0, sky - 6);
+  const top = 12;
   const bottom = sky + 34;
   const pts = [{ x: x0, y: top }];
   let x = x0;
-  const steps = 6;
+  const steps = Math.max(6, Math.round((sky + 34 - 12) / 10));
   for (let i = 1; i <= steps; i++) {
     x += Math.round((r() - 0.5) * 9);
     pts.push({ x, y: Math.round(top + ((bottom - top) * i) / steps) });
@@ -92,10 +92,10 @@ export function paintWeather(ctx: CanvasRenderingContext2D, look: WeatherLook, t
     ctx.fillStyle = `rgba(30,36,50,${0.25 * dark})`;
     ctx.fillRect(0, horizon, w, h - horizon);
     // clouds roll in along the top
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 12; i++) {
       const cw = 22 + hash(i, 1) * 26;
       const x = ((hash(i, 2) * (w + cw) + t * (0.004 + hash(i, 3) * 0.004)) % (w + cw)) - cw;
-      const y = Math.max(0, sky - 8) + hash(i, 4) * 10 - (1 - dark) * 14;
+      const y = 3 + hash(i, 4) * 10 - (1 - dark) * 14;
       ctx.fillStyle = `rgba(${52 + i * 3},${58 + i * 3},${74 + i * 3},${0.9 * dark})`;
       ctx.fillRect(Math.round(x), Math.round(y), Math.round(cw), 5);
       ctx.fillRect(Math.round(x + 4), Math.round(y - 3), Math.round(cw - 8), 3);
