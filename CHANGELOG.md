@@ -1,12 +1,13 @@
 # Changelog
 
-## 2.3.0 (not released yet)
+## 2.3.0 (on the test copy)
 
 - **Every meal is a named food with its costs.** "Make do with scraps", "Take a quick bite" and "Eat anything" are gone for plant eaters. Each animal eats things that fit it, the place and the season: a mouse digs for earthworms by the river, eats bilberries on the heath and its seed store in winter; a deer nibbles herbs in spring, rose hips in autumn and ivy in a winter wood; a moose wades for water plants; a dormouse awake in winter finds ivy berries. Every place has two or more foods, one of them cheap (Energy 3 or less), and a bigger meal still costs more Energy.
 - **Fish.** The hawk snatches fish from the shallows and the tiger swipes them onto the bank, by the river in spring to autumn. A hawk can also pick at a carcass. A starving hunter can tear at an old carcass where Eat anything was.
 - **You see what you eat.** The food appears by your mouth and goes in a few bites, with crumbs. A hunt's prey runs in and is caught, or runs off; a big kill leaves a few dark red pixels on the ground until the next turn. Tap to skip it; with reduced motion it shows only the end.
 - **Meals sound like the food.** Seeds and nuts crack, leaves are chewed, berries burst, worms wriggle, fish splash and meat is torn.
 - A saved life that was about to eat scraps eats the cheapest named food there instead.
+- **Feedback and Sound are easy to read.** On the title screen they are now chips above the art instead of faint text.
 - **A new map: a pixel-art tile map.** The Map sheet is now an upright picture that fills a phone: meadow grass, birch and pine woods, the river with its ford and reeds, the ridge's peaks and the glen, changing with each season. Each place has a dot for its danger (green safe, yellow wary, red dangerous, grey not known), a white ring when you can move there, and a name plate with pips for how much there is to eat (here, and next door from Sight 2), plus the goal star, the winter snowflake and a mouse's nest. Your animal stands on your place, and places you have not seen are under cloud. A key under the map explains the marks. The small map on the scene shows the land around you and the places one move away. Classic view keeps the old map.
 
 ## 2.2.4 (not released yet)
