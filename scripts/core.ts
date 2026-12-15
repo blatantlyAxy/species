@@ -2,7 +2,7 @@
 import {
   LOCATIONS, LOC_IDS, PATHS, SAVE_VERSION, act, buildMap, createAccount, decodeSave, encodeSave,
   NAME_IDEAS, NAME_MAX, cleanName, exhaustionLoss, finishRun, getActions, getView, meterAlerts, normalizeAccount, normalizeRun, rollBirth, startRun,
-  suggestName, triggeredTips, openAllSpecies, SPECIES_ORDER, stageOf,
+  suggestName, triggeredTips, openAllSpecies, openAllSignatures, lockAllSignatures, SPECIES_ORDER, stageOf,
   CAUGHT_PENALTY, CRITICAL, FOOD_FULL, NURSE_ALL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
@@ -341,7 +341,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   // and every sound a turn asks for exists, for every species, over many lives
   for (const sp of SPECIES_ORDER) {
     for (let seed = 1; seed <= 40; seed++) {
-      let run = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed * 7919, 'T').run;
+      let run = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed * 7919, 'T').run;
       for (let i = 0; i < 80 && !run.ended; i++) {
         const acts = getActions(run).filter((a) => !a.disabled);
         const next = act(run, acts[(seed + i) % acts.length].id);
@@ -561,7 +561,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     eq(actWhile({ ...life('mouse', 7), energy: 80 }, 'nurse').stop, 'unavailable', 'a plain Nurse does not repeat');
     // every animal: Rest has its three-turn length, and something to eat repeats (the mayfly only naps and does not eat)
     for (const sp of SPECIES_ORDER) {
-      const r = { ...startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, 5), 5).run, event: null, energy: 30, satiety: 40, safety: 90 };
+      const r = { ...startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, 5), 5).run, event: null, energy: 30, satiety: 40, safety: 90 };
       const rest = getActions(r).find((a) => a.id === 'rest')!;
       if (sp === 'mayfly') { if (rest.rests) fail('a mayfly only naps'); continue; }
       if (!rest.rests?.some((o) => o.id === 'rest' && !o.disabled)) fail(`${sp}: Rest should have its three-turn length`);
@@ -1082,7 +1082,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   const fail = (m: string) => { console.error('2.1.0 FAIL:', m); process.exit(1); };
   for (const sp of SPECIES_ORDER) {
     for (let seed = 1; seed <= 12; seed++) {
-      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed).run;
       for (let t = 0; t < 30 && !r.ended; t++) {
         const menu = foodMenu(r);
         if (sp === 'mayfly' && menu.length) fail('the mayfly never eats');
@@ -1108,7 +1108,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   {
     let seen = 0;
     for (const sp of ['deer', 'wolf'] as const) for (let seed = 1; seed <= 30; seed++) {
-      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed).run;
       for (let t = 0; t < 40 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);
         const a = acts.find((x) => x.id === 'vie' || x.id === 'challenge') ?? acts[(seed + t) % acts.length];
@@ -1126,7 +1126,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   {
     const stages = new Map<string, number>();
     for (const sp of ['mouse', 'deer', 'wolf', 'hare'] as const) for (let seed = 1; seed <= 25; seed++) {
-      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed).run;
       const fired = new Set<string>();
       for (let t = 0; t < 120 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);
@@ -1150,7 +1150,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     // a deer's Lead flips to a warning when it can see danger on the next step, with a safe way round that builds rank
     let warned = 0; let roundTaken = 0; let scented = 0;
     for (let seed = 1; seed <= 200 && (roundTaken < 5 || !scented); seed++) {
-      let r: RunState = startRun(openAllSpecies(createAccount()), 'deer', {}, [], rollBirth('deer', seed), seed).run;
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), 'deer', {}, [], rollBirth('deer', seed), seed).run;
       if (seed % 2) r = { ...r, visibilityTier: 1 };
       for (let t = 0; t < 40 && !r.ended; t++) {
         if (r.visibilityTier === 0 && !r.sensed && leadRoute(r)) fail('a deer that cannot see next door is warned only after the wind or a stir told it');
@@ -1191,7 +1191,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   }
   // his test notes: a fallback called scraps only where food is scarce, food buttons that start with a verb
   {
-    const acc = openAllSpecies(createAccount());
+    const acc = openAllSignatures(openAllSpecies(createAccount()));
     const deer = startRun(acc, 'deer', {}, [], { ...rollBirth('deer', 2), loc: 'clover_field' }, 2).run;
     const menu = foodMenu(deer).map((o) => o.label);
     if (menu.includes('Make do with scraps')) fail('Clover Field is full of food, so its fallback is not called scraps');
@@ -1216,7 +1216,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   }
   // his deer life: a season-timed goal counts any time in that season, and the chip warns when time is short
   {
-    const acc = openAllSpecies(createAccount());
+    const acc = openAllSignatures(openAllSpecies(createAccount()));
     const base = startRun(acc, 'deer', {}, [], rollBirth('deer', 5), 5).run;
     // the last turn of winter: in the Glen, leader, herd of 6
     const last = { ...base, startOffset: 3, age: 20, loc: 'sheltered_glen', rank: 1, herd: 6, event: null, cooldown: 0 } as RunState;
@@ -1247,7 +1247,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   {
     const fired = new Set<string>();
     for (const sp of SPECIES_ORDER) for (let seed = 1; seed <= 20; seed++) {
-      let r: RunState = startRun(openAllSpecies(createAccount()), sp, {}, [], rollBirth(sp, seed), seed).run;
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed).run;
       for (let t = 0; t < 80 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);
         const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle', 'mark', 'mate', 'rut', 'hibernate', 'lay', 'swarm'].includes(x.id))
@@ -1270,7 +1270,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   // his test note: a hare had only scraps and droppings; then his check of every species. Each one now has a food of
   // its own at every place, in every season and weather (prey on hand for the hunters). The dormouse sleeps the winter.
   {
-    const acc = openAllSpecies(createAccount());
+    const acc = openAllSignatures(openAllSpecies(createAccount()));
     const full = Object.fromEntries(LOC_IDS.map((id) => [id, 3]));
     for (const sp of ['mouse', 'deer', 'hare', 'moose', 'dormouse', 'wolf', 'tiger', 'hawk'] as const) {
       const base = startRun(acc, sp, {}, [], rollBirth(sp, 3), 3).run;
@@ -1287,7 +1287,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   }
   // his call: only the leader leads or settles the herd; below rank 1 you follow, and following builds a little trust
   {
-    const acc = openAllSpecies(createAccount());
+    const acc = openAllSignatures(openAllSpecies(createAccount()));
     const base = { ...startRun(acc, 'deer', {}, [], rollBirth('deer', 4), 4).run, age: 8, energy: 60, satiety: 70, herd: 7, event: null, predators: [] } as RunState;
     for (const rank of [4, 3, 2, 1]) {
       const r = { ...base, rank, loc: 'open_meadow' } as RunState;
@@ -1341,12 +1341,14 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   r1 = startRun(fa, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 7), 7);
   end = finishRun(r1.account, { ...r1.run, ended: { type: 'death', cause: 'test' } });
   if (end.report.signatureOpened) fail('the second life opens nothing new');
-  for (const id of SPECIES_ORDER) if (openAllSpecies(fresh).livesAs[id] < 1) fail('open all species opens every signature too');
+  for (const id of SPECIES_ORDER) if (openAllSpecies(fresh).livesAs[id] !== 0) fail('open all species leaves the signatures locked');
+  for (const id of SPECIES_ORDER) if (openAllSignatures(fresh).livesAs[id] < 1) fail('open all signatures opens every signature');
+  for (const id of SPECIES_ORDER) if (lockAllSignatures(openAllSignatures(played)).livesAs[id] !== 0) fail('lock all signatures locks every one again');
   // Tier II per signature
   const t2 = { ...played, traitUses: { ...played.traitUses, burrow_dash: 8 } };
   eq(startRun(t2, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 5).run.traitTiers.burrow_dash, 2, 'Burrow Dash wakes at 8');
   eq(startRun({ ...t2, traitUses: { ...t2.traitUses, burrow_dash: 7 } }, 'mouse', {}, ['burrow_dash'], rollBirth('mouse', 5), 5).run.traitTiers.burrow_dash, 1, 'not at 7');
-  const all = openAllSpecies({ ...fresh, level: 4, xp: 99999 });
+  const all = openAllSignatures(openAllSpecies({ ...fresh, level: 4, xp: 99999 }));
   const withSig = (sp: (typeof SPECIES_ORDER)[number], over: Partial<RunState> = {}, tier = 1): RunState => {
     const r = startRun(all, sp, {}, [SIGNATURE_OF[sp]], rollBirth(sp, 9), 9).run;
     return { ...r, showOdds: true, traitTiers: { [SIGNATURE_OF[sp]]: tier }, event: null, ...over } as RunState;
