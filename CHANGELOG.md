@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.1 (not released yet)
+
+- Every locked option now says only what it needs, never where you are now: "Needs 15 Energy", "Needs 40 Food", "Needs 8 Fat", "You need to mature, 3 turns away", "You need to recover, 2 turns away". The Goal sheet says how much more is needed ("Need 5 more Energy. Rest first.").
+- Species locks: the text says only what opens the species (the meter shows how far along). Locked perks say "Needs level N".
+- **A food you can't take says why, in full.** The reason now comes first on the button and is never cut off on a phone. The hawk's hare stoop says "Needs open ground" and names open ground next door, such as Windy Ridge.
+- **Full means full.** When you are full, the food menu says food past 100 is wasted.
+- **One line for a small find.** The log no longer prints it twice.
+
 ## 2.2.0 (not released yet)
 
 - Every locked option now says only what it needs, never where you are now: "Needs 15 Energy", "Needs 40 Food", "Needs 8 Fat", "You need to mature, 3 turns away", "You need to recover, 2 turns away". The Goal sheet says how much more is needed ("Need 5 more Energy. Rest first.").
