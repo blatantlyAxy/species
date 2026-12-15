@@ -249,7 +249,7 @@ export const FOODS: FoodDef[] = [
   { id: 'insects_dm', species: ['dormouse'], label: 'Catch insects in the grass', short: 'Insects', kind: 'safe', cls: 'grub', food: 12, energy: 2, exposure: 'normal',
     note: 'Quick bites between the stems.', sprite: 'beetle', biomes: ['meadow', 'river', 'highlands'], seasons: GROW, repeat: true },
   { id: 'ivy_dm', species: ['dormouse'], label: 'Eat ivy berries', short: 'Ivy berries', kind: 'special', cls: 'fruit', food: 14, energy: 3, exposure: 'normal',
-    note: 'Ivy fruits in the dead of winter.', sprite: 'ivy', biomes: ['forest'], seasons: [3], repeat: true },
+    note: 'Ivy fruits in the dead of winter, on trees, hedges and rocks.', sprite: 'ivy', seasons: [3], repeat: true },
   { id: 'stalk_seeds_dm', species: ['dormouse'], label: 'Pick seeds off dry stalks', short: 'Dry stalks', kind: 'rich', cls: 'seed', food: 14, energy: 3, exposure: 'high',
     note: 'Out on the frozen ground.', sprite: 'stalks', biomes: ['meadow', 'river', 'highlands'], seasons: [3], notIn: ['snow'], repeat: true, stock: true },
   // ---- windfalls: a rich food for two turns at the place where it came ----

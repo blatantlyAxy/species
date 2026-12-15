@@ -6,9 +6,10 @@ import {
   CAUGHT_PENALTY, CRITICAL, FOOD_FULL, NURSE_ALL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
-import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF } from '../src/engine';
+import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF, foodDef } from '../src/engine';
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
+import { FOODS } from '../src/engine/food';
 import { gpCapOf, mergeAccounts } from '../src/engine';
 import { feedFor } from '../src/ui/Feed';
 
@@ -296,7 +297,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
 // --- sound: every effect is defined, short and quiet, and each turn asks for the right ones ---
 {
   const { SFX, sfxLength } = await import('../src/ui/sound/recipes');
-  const { turnSounds } = await import('../src/ui/sound/turnSounds');
+  const { turnSounds, MEAL_SFX } = await import('../src/ui/sound/turnSounds');
   for (const [id, voices] of Object.entries(SFX)) {
     if (!voices.length) fail(`sound ${id} has no voices`);
     for (const v of voices) {
@@ -315,12 +316,16 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(rested.report?.actionId, 'rest', 'the turn report names the action taken');
   eq(turnSounds(calm, rested).now[0], 'rest', 'resting sounds like resting');
   const forage = getActions(calm).find((a) => a.id === 'eat')!;
-  eq(turnSounds(calm, act(calm, forage.id)).now[0], 'eat', 'foraging sounds like eating');
+  // 2.3.0: a meal sounds like its food (berries burst, seeds crack); every food look has a sound
+  const ate = act(calm, forage.id);
+  const sprite = foodDef(ate.report!.target!)!.sprite;
+  eq(turnSounds(calm, ate).now[0], MEAL_SFX[sprite], 'foraging sounds like the food eaten');
+  for (const f of FOODS) if (!MEAL_SFX[f.sprite]) fail(`${f.id} has no eating sound`);
   eq(turnSounds(calm, calm), { now: [], next: [] }, 'no turn, no sound');
   // a life that ends plays its ending and nothing after
   const dying: RunState = { ...calm, hp: 1, energy: 0, exhaustion: 3 };
   const dead = act(dying, 'forage');
-  if (dead.ended?.type === 'death') eq(turnSounds(dying, dead), { now: ['eat', 'death'], next: [] }, 'death plays after the action');
+  if (dead.ended?.type === 'death') eq(turnSounds(dying, dead).now.slice(-1), ['death'], 'death plays after the action');
   else fail('the exhausted mouse should collapse');
   // a predator that arrives cries out once its turn shows, not with the result
   let r = calm; let found = false;
@@ -1091,7 +1096,9 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
         if (new Set(menu.map((o) => o.id)).size !== menu.length) fail(`${sp}: a food shown twice`);
         const plant = ['mouse', 'deer', 'hare', 'moose', 'dormouse'].includes(sp);
         const open = menu.filter((o) => !o.disabled);
-        if (plant && open.some((o) => o.id !== 'pick_at' && o.id !== 'eat_anything') && open.length < 2) fail(`${sp}: a plant eater with food here has fewer than 2 foods open`);
+        // 2.3.0: named foods only. Two or more are always here; when tired, only the cheap one may be open
+        const here = menu.filter((o) => !o.disabled || /Energy/.test(o.disabled));
+        if (plant && open.length && here.length < 2) fail(`${sp}: a plant eater with food here has fewer than 2 foods here`);
         if (r.energy < 20 && menu.length && !menu.some((o) => !o.disabled && o.energy <= 3) && plant) fail(`${sp}: nothing cheap to eat when tired`);
         const rests = restMenu(r);
         if (sp !== 'mayfly' && rests.length && rests.map((o) => o.id).join() !== 'nap,rest,deep') fail(`${sp}: rest lengths ${rests.map((o) => o.id)}`);
@@ -1190,20 +1197,20 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if ((n as any).weather || (n as any).lastFood || (n as any).groggy) fail('odd 2.1.0 fields are dropped');
     if (!weatherOf(n)) fail('a save with no weather spell gets the season default');
   }
-  // his test notes: a fallback called scraps only where food is scarce, food buttons that start with a verb
+  // his test notes: food buttons that start with a verb. 2.3.0 (his note): no scraps, quick bite or "eat anything"
+  // for plant eaters, only named foods with their costs; an older save's scraps eat the cheapest named food here
   {
     const acc = openAllSignatures(openAllSpecies(createAccount()));
     const deer = startRun(acc, 'deer', {}, [], { ...rollBirth('deer', 2), loc: 'clover_field' }, 2).run;
-    const menu = foodMenu(deer).map((o) => o.label);
-    if (menu.includes('Make do with scraps')) fail('Clover Field is full of food, so its fallback is not called scraps');
-    if (!menu.includes('Take a quick bite')) fail('a deer with one food open still gets a cheap second pick');
-    const bite = act(deer, 'eat', 'pick_at');
-    if (!bite.report?.action || !JSON.stringify(bite.report).includes('You take a quick bite')) fail('the quick bite says so in its meal line');
-    if (JSON.stringify(bite.report).includes('you eat well')) fail('a quick bite is not called eating well');
+    const menu = foodMenu(deer);
+    if (menu.some((o) => ['pick_at', 'anything'].includes(o.id))) fail('Clover Field offers only named foods');
+    if (menu.filter((o) => !o.disabled).length < 2) fail('a deer in Clover Field has two named foods or more');
+    const old = act({ ...deer, energy: 60 }, 'eat', 'pick_at');
+    if (JSON.stringify(old.report).includes('scraps')) fail('an older save\'s scraps eat a named food now');
     const winterDormouse = { ...startRun(acc, 'dormouse', {}, [], rollBirth('dormouse', 2), 2).run, loc: 'birch_edge', age: 8, startOffset: 3 * 6 - 8 + 48 } as RunState;
-    if (!foodMenu(winterDormouse).some((o) => o.label === 'Make do with scraps')) fail('where none of its food grows (a dormouse awake in winter), it makes do with scraps');
-    const bare = { ...deer, world: { ...deer.world, food: { ...deer.world.food, clover_field: 0.5 } } };
-    if (!foodMenu(bare).some((o) => o.label === 'Make do with scraps')) fail('a picked-bare place offers scraps');
+    if (foodMenu(winterDormouse).filter((o) => !o.disabled).length < 2) fail('a dormouse awake in winter has two named foods');
+    const bare = { ...deer, energy: 60, world: { ...deer.world, food: { ...deer.world.food, clover_field: 0.5 } } };
+    if (foodMenu(bare).some((o) => o.id === 'pick_at') || foodMenu(bare).filter((o) => !o.disabled).length < 2) fail('a picked-bare place still offers named foods');
     const nouns = /^(Seeds|Grubs|Berries|Acorns|Twigs|Clover|Fresh|Flowers|Caterpillars|Hazelnuts|Worms|A burst|A flush|Bushes|Thick|Voles)\b/;
     for (const sp of SPECIES_ORDER) for (let seed = 1; seed <= 30; seed++) {
       let r: RunState = startRun(acc, sp, {}, [], rollBirth(sp, seed), seed).run;
@@ -1276,7 +1283,6 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     for (const sp of ['mouse', 'deer', 'hare', 'moose', 'dormouse', 'wolf', 'tiger', 'hawk'] as const) {
       const base = startRun(acc, sp, {}, [], rollBirth(sp, 3), 3).run;
       for (const loc of LOC_IDS) for (const season of [0, 1, 2, 3]) {
-        if (sp === 'dormouse' && season === 3) continue;
         for (const w of season === 3 ? [null, 'snow'] : [null, 'rain', 'mist', 'cold']) {
           const r = { ...base, world: { ...base.world, deer: full, mouse: full }, loc, age: 8, startOffset: season * 6 - 8 + 48, satiety: 60, energy: 60, event: null,
             ...(w ? { weather: { kind: w, turns: 2 } } : {}) } as RunState;
@@ -1305,7 +1311,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (!f.ended && f.standing < 0.25 - 1e-9) fail(`following the herd builds rank progress (got ${f.standing})`);
     if (NPC_WIT[1] !== 6) fail('the lead doe has wits 6');
   }
-  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, scraps only where food is scarce, food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments, only the leader leads and settles, following builds rank progress, every species has a food of its own everywhere it lives');
+  console.log('2.1.0 checks ok: menus stay at 4 or fewer, plant eaters always get a second pick, three rest lengths, weather on every turn, rank and herd changes are goal moments, each goal stage pops up once with a checklist, Lead warns of danger with a way round, old saves load, only named foods (2.3.0), food buttons start with a verb, a winter goal counts all winter and warns when time is short, one-tap runs pop up goal moments, only the leader leads and settles, following builds rank progress, every species has a food of its own everywhere it lives');
 }
 // --- 2.2.0: signature mutations ---
 {
@@ -1464,28 +1470,33 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   }
   // 2.2.3 (his notes on the 2.2.2 test)
   {
-    // the quick bite (or scraps) is the least food and the least Energy on any menu it is on
+    // 2.3.0: every plant eater, everywhere, in every season and weather, has two named foods or more, one of them
+    // cheap (3 Energy or less) that needs no full larder, and keeps the 2.2.3 trade: a bigger meal costs more
     const acct = openAllSpecies(createAccount());
+    const full = Object.fromEntries(LOC_IDS.map((id) => [id, 3]));
     let menus = 0;
     for (const sp of ['mouse', 'deer', 'hare', 'moose', 'dormouse'] as const) {
-      for (let seed = 1; seed <= 6; seed++) {
-        const base = startRun(acct, sp, {}, [], rollBirth(sp, seed), seed).run;
-        for (const loc of LOC_IDS) {
-          for (const age of [2, 12, 20, 30]) {
-            const r = { ...base, loc, age, event: null, energy: 15, satiety: 40 };
-            const menu = foodMenu(r).filter((o) => !o.disabled);
-            const fb = menu.find((o) => o.id === 'pick_at');
-            if (!fb) continue;
-            menus++;
-            for (const o of menu) {
-              if (o.id === 'pick_at' || o.id === 'anything') continue;
-              if (o.food < fb.food || o.energy <= fb.energy) fail(`${sp} at ${loc}: ${o.label} (Food +${o.food}, Energy -${o.energy}) is not clearly more than the fallback (Food +${fb.food}, Energy -${fb.energy})`);
-            }
+      const base = startRun(acct, sp, {}, [], rollBirth(sp, 3), 3).run;
+      for (const loc of LOC_IDS) for (const season of [0, 1, 2, 3]) {
+        for (const w of season === 3 ? [null, 'snow', 'frost'] : [null, 'rain', 'mist', 'cold', 'warm']) {
+          // a full larder: a picked-over place makes its stock foods poor on purpose, so the trade is checked where they are at their best
+          const r = { ...base, world: { ...base.world, deer: full, mouse: full, food: Object.fromEntries(LOC_IDS.map((id) => [id, 5])) }, loc, age: 8, startOffset: season * 6 - 8 + 48, satiety: 40, energy: 60, event: null,
+            ...(w ? { weather: { kind: w, turns: 2 } } : {}) } as RunState;
+          const menu = foodMenu(r).filter((o) => !o.disabled && !['reeat'].includes(o.id));
+          const where = `${sp} at ${loc} in season ${season}${w ? ` in ${w}` : ''}`;
+          if (menu.some((o) => ['pick_at', 'anything'].includes(o.id))) fail(`${where}: scraps on the menu`);
+          if (menu.length < 2) fail(`${where}: fewer than two named foods (${menu.map((o) => o.label).join(', ')})`);
+          const cheap = FOODS.filter((f) => menu.some((o) => o.id === f.id) && f.energy <= 3);
+          if (!cheap.length) fail(`${where}: no cheap food (${menu.map((o) => o.label).join(', ')})`);
+          // (weather can tip one food past another, as rain brings up the worms, so the trade is checked on a plain day)
+          if (!w) for (const o of menu) for (const q of menu) {
+            if (o !== q && !o.odds && !q.odds && o.food < q.food && o.energy > q.energy) fail(`${where}: ${o.label} gives less than ${q.label} and costs more`);
           }
+          menus++;
         }
       }
     }
-    if (menus < 20) fail('too few menus with the fallback food checked: ' + menus);
+    if (menus < 300) fail('too few menus checked: ' + menus);
     // the rest cards in his words
     for (const sp of SPECIES_ORDER) {
       const r = startRun(acct, sp, {}, [], rollBirth(sp, 3), 3).run;
