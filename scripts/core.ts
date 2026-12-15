@@ -10,7 +10,7 @@ import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS,
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
 import { FOODS } from '../src/engine/food';
-import { gpCapOf } from '../src/engine';
+import { gpCapOf, mergeAccounts } from '../src/engine';
 import { feedFor } from '../src/ui/Feed';
 import { pickForTrace } from './policy';
 import { turnSounds } from '../src/ui/sound/turnSounds';
@@ -835,9 +835,8 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
 {
   const native = await import('../src/ui/native');
   if (native.isNativeApp()) throw new Error('outside the phone apps isNativeApp must be false');
-  native.mirrorToNative('species_test_key', 'x'); // must not throw without Capacitor
-  await native.restoreFromNative(['species_test_key']);
-  await native.removeNativeCopy('species_test_key');
+  const { saveBackend } = await import('../src/ui/saveBackend');
+  if (saveBackend().name !== 'web') throw new Error('outside the phone apps saves must use the web backend');
   native.celebrateBuzz(); // no navigator here: must not throw
   console.log('phone app helpers ok on the web');
 }
@@ -1639,6 +1638,8 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
       if (fin.account.gp.mouse !== gpCapOf('mouse')) fail('Gene Points went past the cap: ' + fin.account.gp.mouse);
       if (fin.report.payout.gpGain !== 0 || !fin.report.payout.gpLost) fail('a full bank should report the points lost');
       if (!fin.report.notes.some((n) => /full at 6/.test(n))) fail('a full bank should say so on the life summary');
+      const merged = mergeAccounts(createAccount(), { ...createAccount(), unlocked: { ...createAccount().unlocked, hare: true }, gp: { ...createAccount().gp, hare: 40 } });
+      if (merged.gp.hare !== gpCapOf('hare')) fail('a merged copy should not bring Gene Points past the cap');
     }
     // 2.2.4: a meal line names the meal once ("Gnaw roots and bark: You eat well."), never twice
     for (const sp of SPECIES_ORDER) {
