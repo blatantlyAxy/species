@@ -231,7 +231,7 @@ if (!document.body.textContent!.includes('Send feedback') || !document.querySele
 await clickText('Bug');
 await clickText('Back to the game');
 if (!document.body.textContent!.includes('Live one life')) throw new Error('did not return to menu');
-if (!document.querySelector('.titlecard .feedbacktop')) throw new Error('the main menu should offer Feedback at its top');
+if (![...document.querySelectorAll('.titlecard .titletop .topchip')].some((b) => b.textContent === 'Feedback')) throw new Error('the main menu should offer Feedback at its top');
 console.log('feedback ok');
 {
   const { CrashScreen, buildCrashReport } = await import('../src/ui/Support');
