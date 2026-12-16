@@ -472,10 +472,14 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .appbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; padding: 4px 6px 0; }
 .appbar > .barbtn { justify-self: start; }
 .appright { justify-self: end; display: flex; gap: 6px; }
-.appname { text-align: center; font-size: 13px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; color: var(--accent);
+/* 2.3.7: the place you are in, centred between the buttons */
+.appname { min-width: 0; text-align: center; font-size: 14px; font-weight: bold; color: var(--accent);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.playbar .place { font-size: 14px; font-weight: bold; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
-.playbar .when { font-size: 11px; color: var(--dim); white-space: nowrap; }
+/* 2.3.7: the turn on top, the season and weather under it */
+.playbar .when { min-width: 0; line-height: 1.2; white-space: nowrap; }
+.playbar .turnline { font-size: 13px; font-weight: bold; color: var(--ink); }
+.playbar .turnmax { color: var(--dim); font-weight: normal; }
+.playbar .seasonline { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
 .barbtn { width: 34px; height: 30px; border: 2px solid var(--bezel-hi); border-radius: 6px; background: var(--panel-2); color: var(--ink);
   font: inherit; font-size: 15px; font-weight: bold; cursor: pointer; padding: 0; }
 .barbtn:hover, .barbtn:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
@@ -543,8 +547,6 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 /* the stage takes the spare height, so the sky grows above the picture instead of an empty gap opening under the event */
 .playmain > .scene > .scenestage { flex: 1 1 auto; }
 
-.playbar .where { min-width: 0; line-height: 1.2; }
-.playbar .when { overflow: hidden; text-overflow: ellipsis; }
 .goalpill { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: inherit; font-size: 11px; font-weight: bold; white-space: nowrap;
   padding: 3px 7px; border: 2px solid var(--bezel-hi); border-radius: 10px; background: #0f111a; color: var(--accent); cursor: pointer; }
 .goalpill:hover, .goalpill:focus-visible { border-color: var(--accent); outline: none; }
@@ -912,7 +914,7 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .scenebar { position: relative; }
 .bar .fill { transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
 /* the top bar: a new place name and turn number ease in; the goal counter bumps when it moves */
-.playbar .place { animation: placein 0.35s ease-out; }
+.appbar .place { animation: placein 0.35s ease-out; }
 @keyframes placein { 0% { opacity: 0; translate: 6px 0; } 100% { opacity: 1; translate: 0 0; } }
 .turntick { display: inline-block; animation: turntick 0.25s ease-out; }
 @keyframes turntick { 0% { opacity: 0.2; translate: 0 -40%; } 100% { opacity: 1; translate: 0 0; } }
@@ -936,7 +938,7 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .sheet.leaving { animation: sheetout 0.14s ease-in both; pointer-events: none; }
 @keyframes sheetout { 0% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 14px; } }
 @media (prefers-reduced-motion: reduce) {
-  .console > .screen:not(.flash):not(.reveal), .ptag.foe, .sbfill.rise, .playbar .place, .turntick, .goalnow .gline,
+  .console > .screen:not(.flash):not(.reveal), .ptag.foe, .sbfill.rise, .appbar .place, .turntick, .goalnow .gline,
   .scene > .eventbox, .playshell .actions > *, .sheet, .sheet.leaving { animation: none; }
   .sbfill, .sbghost, .bar .fill, .statusbtn { transition: none; }
 }

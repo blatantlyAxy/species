@@ -17,8 +17,10 @@ export function tourSteps(name: string | undefined, doc: Pick<Document, 'querySe
   const all: TourStep[] = [
     { target: '[data-panel="environment"] .scenestage', title: name ? `This is ${name}` : 'This is you',
       text: 'Your animal lives here. Predators, mates and weather show up in this scene.' },
-    { target: '[data-panel="topbar"] .where', title: 'Where and when',
-      text: 'The place you are in, the season, and how many turns this life can last.' },
+    { target: '[data-panel="topbar"] .place', title: 'Where you are',
+      text: 'The place you are in now. The map below shows where you can go.' },
+    { target: '[data-panel="topbar"] .when', title: 'When',
+      text: 'The turn, out of how many this life can last, then the season and the weather.' },
     { target: '[data-panel="topbar"] .goalpill', title: 'Your goal',
       text: 'What this species has to do to win. Tap it to see each step and what is in your way.' },
     { target: '[data-panel="status"]', title: 'Status',
