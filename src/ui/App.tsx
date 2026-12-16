@@ -22,7 +22,7 @@ import { weatherLook, weatherMood } from './pixel/weather';
 import type { WeatherLook } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
 import { PRIVACY_URL, TERMS_URL, hitBuzz, setVibration } from './native';
-import { TEST_CLOUD_ON_KEY, takeLaunchNews, agoText, cloudProvider, cloudStatus, pretendOtherDevice, seatCloud, setCloudProvider, syncCloud, syncOnForeground, testCloudProvider, watchCloudStatus } from './cloudSync';
+import { TEST_CLOUD_ON_KEY, takeLaunchNews, agoText, cloudProvider, cloudStatus, pretendOtherDevice, seatCloud, setCloudProvider, syncCloud, syncCloudFresh, syncOnForeground, testCloudProvider, watchCloudStatus } from './cloudSync';
 import type { CloudStatus, SyncReason } from './cloudSync';
 import { reducedMotion, setReduceMotion } from './motion';
 import { TEST_OPEN_ALL } from './stage';
@@ -602,21 +602,27 @@ function TestCloudControls(p: { on: boolean }) {
     setOffline(v);
     void syncCloud('foreground');
   };
-  const pretend = () => {
+  // 2.5.0 preview fix: say right here what arrived. On a phone the notice at the top of the page is out of view this far down
+  // Settings, so the button looked as if it did nothing.
+  const pretend = async () => {
     const opened = pretendOtherDevice();
-    setSaid(`The test cloud now has 2 more lives${opened ? ` and the ${SPECIES[opened as SpeciesId].name.toLowerCase()} opened` : ''}, as if another device saved. Checking it now.`);
-    void syncCloud('change');
+    const what = `2 more lives, 150 more XP${opened ? ` and the ${SPECIES[opened as SpeciesId].name.toLowerCase()} opened` : ''}`;
+    setSaid(`Another device saved ${what}. Checking the test cloud…`);
+    const r = await syncCloudFresh('change');
+    if (!r) setSaid(`Another device saved ${what}, but the test cloud can't be reached. It arrives once the cloud is back.`);
+    else if (r.from === 'cloud' || r.from === 'merged') setSaid(`Loaded here: ${what}. You now have ${r.account.lives} lives lived and ${r.account.xp} XP.`);
+    else setSaid(`Another device saved ${what}, but this device kept its own progress.`);
   };
   return (
     <>
       <Switch testOnly label="Test copy only: pretend cloud save" on={p.on} onChange={turn} />
       {p.on && (
         <>
-          <button className="btn testonly" data-action="pretend-device" onClick={pretend}>Test copy only: another device saves</button>
+          <button className="btn testonly" data-action="pretend-device" onClick={() => { void pretend(); }}>Test copy only: another device saves</button>
           <Switch testOnly label="Test copy only: cloud unreachable" on={offline} onChange={goOffline} />
         </>
       )}
-      {said && <p className="small dim">{said}</p>}
+      {said && <p className="small" role="status" data-pretend>{said}</p>}
     </>
   );
 }

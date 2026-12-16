@@ -114,6 +114,14 @@ await act(async () => { root.unmount(); });
   if (!text().includes('Progress from your other device was added here.') && !text().includes('is loaded here')) fail('settings: arriving progress should show a notice');
   const acc = JSON.parse(localStorage.getItem('species_account_v1') ?? '{}');
   if (acc.lives !== 2 || !acc.unlocked?.hare) fail(`settings: the other device's 2 lives and the hare should be saved here (lives ${acc.lives})`);
+  // the result shows next to the button too: on a phone the notice at the top is out of view this far down Settings
+  const said = box.querySelector('[data-pretend]')?.textContent ?? '';
+  if (!said.includes('Loaded here') || !said.includes('2 lives lived')) fail(`settings: the pretend button should say what arrived, not "${said}"`);
+  // pressing again still brings more in
+  await click(inBox('another device saves') ?? fail('settings: no pretend device button'));
+  await wait();
+  const acc2 = JSON.parse(localStorage.getItem('species_account_v1') ?? '{}');
+  if (acc2.lives !== 4) fail(`settings: a second pretend save should bring 2 more lives (lives ${acc2.lives})`);
   await click(inBox('cloud unreachable') ?? fail('settings: no unreachable switch'));
   await wait();
   if (!line().includes("Can't reach Test cloud right now")) fail(`settings: an unreachable cloud should say so, not "${line()}"`);
@@ -122,4 +130,20 @@ await act(async () => { root.unmount(); });
   await act(async () => { r3.unmount(); });
   setCloudProvider(null); seatCloud(null);
   console.log('2.5.0 pretend cloud save in Settings ok');
+}
+
+// 2.5.0 preview fix: a bare "Script error." (another site's script failing, details hidden by the browser) used to
+// throw the whole game onto the crash screen. It no longer does; a real error from the game still does.
+{
+  const { CrashBoundary, isForeignScriptError } = await import('../src/ui/Support');
+  if (!isForeignScriptError('Script error.') || isForeignScriptError('TypeError: x is undefined')) fail('crash: foreign script errors are told apart');
+  const box = document.createElement('div'); document.body.appendChild(box);
+  const r4 = createRoot(box);
+  await act(async () => { r4.render(React.createElement(CrashBoundary, null, React.createElement('p', null, 'game here'))); });
+  await act(async () => { window.dispatchEvent(new window.ErrorEvent('error', { message: 'Script error.' })); });
+  if (!(box.textContent ?? '').includes('game here') || (box.textContent ?? '').includes('Something broke')) fail('crash: a foreign "Script error." should not open the crash screen');
+  await act(async () => { window.dispatchEvent(new window.ErrorEvent('error', { message: 'boom', error: new Error('boom') })); });
+  if (!(box.textContent ?? '').includes('Something broke')) fail('crash: a real error should still open the crash screen');
+  await act(async () => { r4.unmount(); });
+  console.log('foreign script error leaves the game running ok');
 }

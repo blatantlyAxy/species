@@ -6,7 +6,7 @@ import { setSaveBackend, webBackend } from '../src/ui/saveBackend';
 import type { WebStore } from '../src/ui/saveBackend';
 import { eraseAll, loadAccount, saveAccount, syncMeta } from '../src/ui/storage';
 import {
-  TEST_CLOUD_KEY, agoText, cloudStatus, pretendOtherDevice, seatCloud, setCloudProvider, syncCloud, takeLaunchNews, testCloudProvider, watchCloudStatus,
+  TEST_CLOUD_KEY, agoText, cloudStatus, pretendOtherDevice, seatCloud, setCloudProvider, syncCloud, syncCloudFresh, takeLaunchNews, testCloudProvider, watchCloudStatus,
 } from '../src/ui/cloudSync';
 import type { CloudProvider, CloudStatus } from '../src/ui/cloudSync';
 
@@ -217,6 +217,42 @@ setSaveBackend(webBackend(() => s));
   setCloudProvider(null);
   seatCloud(null);
   console.log('pretend cloud ok');
+}
+
+// ---- the pretend device when this device is ahead of the cloud copy (Akshay, Dec 16: "the pretend save does
+// nothing"). It used to build on the cloud copy alone, so a device further along kept its own progress and nothing
+// arrived. Now it starts from whichever copy is ahead, and its lives always come in. ----
+{
+  const browser = memoryStore();
+  const test = testCloudProvider(browser);
+  let onScreen: Account = { ...createAccount(), lives: 1 };
+  seatCloud({ current: () => onScreen, apply: (a) => { onScreen = a; } });
+  setCloudProvider(test);
+  await syncCloud('launch');
+  // this device plays on while the cloud copy stays behind (here: five lives the cloud never heard about)
+  onScreen = { ...onScreen, lives: 6, xp: onScreen.xp + 400 };
+  const xpBefore = onScreen.xp;
+  pretendOtherDevice(browser);
+  const r = await syncCloudFresh('change');
+  if (!r || r.from === 'local') fail(`a pretend device should always bring something in, not "${r?.from}"`);
+  if (onScreen.lives !== 8 || onScreen.xp !== xpBefore + 150) fail(`the pretend device should add 2 lives and 150 XP to the copy that was ahead (lives ${onScreen.lives}, xp ${onScreen.xp})`);
+  // while the cloud is unreachable the pretend save waits there, and arrives once the cloud is back
+  test.offline = true;
+  pretendOtherDevice(browser);
+  if ((await syncCloudFresh('change')) !== null) fail('an unreachable cloud brings nothing in');
+  if (onScreen.lives !== 8) fail('nothing should arrive while the cloud is unreachable');
+  test.offline = false;
+  await syncCloudFresh('foreground');
+  if (onScreen.lives !== 10) fail(`the waiting pretend save should arrive once the cloud is back (lives ${onScreen.lives})`);
+  // a fresh sync waits for the one already running, so its answer is about the cloud as it is now
+  const first = syncCloud('foreground');
+  pretendOtherDevice(browser);
+  const fresh = await syncCloudFresh('change');
+  await first;
+  if (!fresh || fresh.from === 'local' || onScreen.lives !== 12) fail(`syncCloudFresh should run after the running sync (lives ${onScreen.lives}, ${fresh?.from})`);
+  setCloudProvider(null);
+  seatCloud(null);
+  console.log('pretend device ahead of the cloud ok');
 }
 
 // ---- the Settings line's times ----
