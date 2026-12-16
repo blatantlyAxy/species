@@ -23,6 +23,17 @@ const keyAnswer = () => new Response(JSON.stringify({ kid: sealPair.kid, pub: se
 const isKeyUrl = (url: unknown) => String(url).endsWith('/api/log-key');
 g.fetch = async (url: unknown) => { if (isKeyUrl(url)) return keyAnswer(); throw new TypeError('no network in tests: ' + String(url)); };
 
+// The test plays real lives, and the game's dice and the test's own random taps both come from Math.random. Left
+// unseeded, about one run in fifteen drew a life that never had a calm turn, or won as a mouse early and changed the
+// species screen, and failed at random. A fixed seed makes every run play the same lives. To try other lives, run
+// with UITEST_SEED=<number>.
+{
+  const seed = Number(process.env.UITEST_SEED ?? 1) >>> 0;
+  const { seededRand } = await import('../src/engine/rng');
+  Math.random = seededRand(seed);
+  console.log(`dice seed ${seed}`);
+}
+
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
@@ -260,8 +271,13 @@ for (const species of ['Field Mouse', 'Deer']) {
     await clickText('Done');
   } else {
     // 1.12: the species screen is grouped, and every locked species says what opens it
-    for (const w of ['Wild animals', 'Predators', 'Hidden species', 'Win as a mouse.', 'Needs deer mastery level 2.', 'Win as a wolf.', 'Live an unusual life'])
-      if (!has(w)) throw new Error('species screen missing: ' + w);
+    // A hint goes once its species is open, and the first life may have opened one (a won mouse life opens the hare,
+    // an unusual one finds a hidden species), so each hint is checked only while its species is still locked.
+    const open = (savedAccount().unlocked ?? {}) as Record<string, boolean>;
+    const hints: [string, boolean][] = [['Wild animals', true], ['Predators', true], ['Hidden species', true],
+      ['Win as a mouse.', !open.hare], ['Needs deer mastery level 2.', !open.moose], ['Win as a wolf.', !open.tiger],
+      ['Live an unusual life', !(open.mayfly && open.dormouse)]];
+    for (const [w, shown] of hints) if (shown && !has(w)) throw new Error('species screen missing: ' + w);
     await clickText(species);
     await exerciseMutations();
     await clickText('Be born');
