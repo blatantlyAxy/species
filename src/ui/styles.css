@@ -610,6 +610,10 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .flashcard .resultline { font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .flashcard .cardfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .flashcard .cardfoot .cardhint { text-align: left; margin: 0; }
+/* 2.4.3: a hurt or a close call has no heading; its one line leads, in the card's colour */
+.flashcard .resultline.lead { font-size: 14px; font-weight: bold; flex: 1 1 auto; min-width: 0; }
+.flashcard.bad .resultline.lead { color: var(--bad); } .flashcard.good .resultline.lead { color: var(--good); }
+.flashcard .cardfoot > .linkbtn { flex: none; }
 
 .dock { border-top: 3px solid var(--bezel); background: var(--panel); }
 .dockhead { display: flex; align-items: center; gap: 8px; padding: 4px 10px 0; min-height: 22px; font-size: 11.5px; line-height: 1.3; }

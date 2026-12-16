@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.3 (on the test copy)
+
+- **A shorter card after every encounter.** When a hunter or a rival comes for you, the card over the scene is now one line that says what it did and what it did to you, like "Hawk dived: you were hurt." or "Fox pounced: you weren't hurt." The big heading ("That hurt", "Close call, survived", "Life over" when a hunter kills you) is gone; a kill shows its cause, like "A rival tiger killed you." Details stays beside the line.
+- **The meters show what changed.** The Health, Food and Energy chips are gone from every result card. The meters on the scene already move, with the change floating up beside each number.
+- **No "Tap or press Enter" line.** The Continue button under the scene is the way on, and tapping the card or pressing Enter still works.
+
 ## 2.4.2 (on the test copy)
 
 - **Every place sounds like itself.** Each of the eight places has its own background now, in place of one for each kind of place. Open Meadow has a light breeze and larks. Clover Field hums with bees in spring and summer. Birch Edge has leaves stirring and a woodpecker drumming. Deep Pines has low wind in the needles and creaking trunks. Shallow Ford has water running fast over stones. Reed Bank has slow water, swishing reeds and ducks. Windy Ridge has strong gusts with a whistle, and the Sheltered Glen is quiet, with a small stream and soft wind.

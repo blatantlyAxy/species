@@ -1352,13 +1352,18 @@ function SurroundingsPanel(p: {
   );
 }
 
+/** 2.4.3: what each hunter or rival did, for the one line on a threat's result card. It matches what the scene plays. */
+const THREAT_ACT: Record<NonNullable<TurnReport['threat']>['pred'], string> = {
+  hawk: 'Hawk dived', fox: 'Fox pounced', wolf: 'Wolves attacked', swallow: 'Swallows swooped', trout: 'Trout leapt',
+  crows: 'Crows swooped', rival: 'Pack-mate challenged you', rival_tiger: 'Rival tiger challenged you',
+  rival_hawk: 'Rival hawk challenged you',
+};
+
 /** One line for the result card: the threat's verdict, how a life ended, or the first thing that happened. */
 function resultLine(r: TurnReport, ended: RunState['ended'], tone: ReturnType<typeof reportTone>): string {
   if (ended) return ended.cause;
-  if (r.threat) {
-    const verdict = r.threat.outcome === 'safe' ? 'you came through unharmed' : r.threat.outcome === 'hurt' ? 'you were hurt' : 'you did not survive';
-    return `${r.threat.name}: ${verdict}.`;
-  }
+  // 2.4.3 (his note: "Hawk dived: you were hurt"): what the hunter did, then what it did to you
+  if (r.threat) return `${THREAT_ACT[r.threat.pred]}: ${r.threat.outcome === 'safe' ? 'you weren\'t hurt' : 'you were hurt'}.`;
   // the line that cost Health, not the routine 'Time passes' line ahead of it (1.15)
   if (tone === 'warn') return r.arrival.find((l) => /Health/.test(l)) ?? r.arrival.find((l) => !/ over time\.$/.test(l)) ?? r.arrival[0] ?? '';
   return r.resolve[0] !== undefined ? cardLine(r.resolve[0]) : r.arrival[0] ?? '';
@@ -1419,31 +1424,29 @@ const SIG_TOAST_MS = 3200;
 function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismiss: () => void; onDetails: () => void }) {
   const rep = p.run.report!;
   const tone = reportTone(rep, p.run.ended);
+  // 2.4.3 (his note, then "every encounter"): a hunter's or rival's result (hurt, close call or killed) is one line,
+  // with no heading over it; the meters on the scene show
+  // what changed, so the card has no stat chips, and the dock's Continue button is the way on, so no hint either.
   const title =
     tone === 'gold' ? 'Victory'
-      : tone === 'bad' ? (p.run.ended ? 'Life over' : 'That hurt')
-        : tone === 'good' ? 'Close call, survived'
+      : tone === 'bad' ? (p.run.ended && rep.threat?.outcome !== 'killed' ? 'Life over' : null)
+        : tone === 'good' ? null
           : tone === 'warn' ? worldHeading(rep)
             : rep.goal ? (rep.goal.some((g) => g.good) ? 'A step up' : 'A setback')
               : rep.action;
-  // The chip covers the whole turn, so it names a cause only when the world, not your action, took the Health.
-  const hpCause = rep.afterAction.hp === rep.before.hp ? hpCauseOf(rep) : undefined;
+  const line = resultLine(rep, p.run.ended, tone);
+  const details = <button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); p.onDetails(); }}>Details</button>;
   return (
     // Tapping anywhere on the card goes on. For the keyboard and screen readers it is a live region, and the
     // dock's Continue button and the Details button are the controls.
     <div className={`flashcard ${tone} ${p.leaving ? 'leaving' : ''}`} role="status" aria-live="polite" onClick={p.onDismiss} data-panel="result">
-      <div className="flashtitle">{title}</div>
-      <div className="resultline">{resultLine(rep, p.run.ended, tone)}</div>
+      {title && <div className="flashtitle">{title}</div>}
+      {/* with no heading, the line and Details share one row, so a hurt or a close call is a single short strip */}
+      {title ? <div className="resultline">{line}</div> : <div className="cardfoot"><div className="resultline lead">{line}</div>{details}</div>}
       {rep.sigs && <SigFired sigs={rep.sigs} species={p.run.species} />}
       {rep.young && <YoungMoment young={rep.young} />}
       <GoalMoment rep={rep} />
-      <Chips a={rep.before} b={rep.afterArrival} hpCause={hpCause} />
-      <div className="cardfoot">
-        <span className="cardhint small dim">
-          {p.hold ? (p.run.ended ? 'Tap or press Enter to continue' : `Tap or press Enter to continue to turn ${rep.turn + 1}`) : null}
-        </span>
-        <button type="button" className="linkbtn" onClick={(e) => { e.stopPropagation(); p.onDetails(); }}>Details</button>
-      </div>
+      {title && <div className="cardfoot"><span />{details}</div>}
       {!p.hold && <div className="cardtimer" style={{ animationDuration: `${CARD_AUTO_MS}ms` }} />}
     </div>
   );
