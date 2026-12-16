@@ -1026,6 +1026,25 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .feedline.tone-gold .feedtext { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .scenestage > .sigtoast { animation: none; } }
 
+/* 2.4.0: the Reduce motion switch in Settings ends every CSS animation and transition at once, like the phone's own setting */
+html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
+  animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important; transition-delay: 0s !important;
+}
 /* 2.3.6: the speaker button on the play screen's top bar */
 .barbtn.mute { font-size: 15px; padding: 0; }
 .barbtn.mute[aria-pressed="false"] { color: var(--dim); }
+
+/* 2.4.0, dev and test copies only: the Test sheet (TestPanel.tsx) and its 🧪 button on the top bar */
+.barbtn.testonly { border-style: dashed; border-color: #f2b544; }
+.testpanel { padding: 8px 12px 16px; }
+.testpanel h3 { margin: 12px 0 6px; font-size: 13px; color: var(--accent); }
+.testpanel .testnote { margin: 0 0 6px; font-size: 12px; color: var(--dim); }
+.testpanel .testrow { display: flex; flex-wrap: wrap; gap: 6px; }
+.testpanel .testgroup { margin: 8px 0 4px; }
+.testpanel .testgrouphead { font-size: 11.5px; color: var(--ink); margin-bottom: 4px; }
+.testbtn { min-height: 34px; padding: 4px 10px; border: 2px solid var(--bezel-hi); border-radius: 6px; background: var(--panel-2);
+  color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; }
+.testbtn.small { min-height: 30px; font-size: 12px; padding: 3px 8px; }
+.testbtn.on { border-color: #f2b544; color: #f2b544; }
+.testbtn:hover, .testbtn:focus-visible { border-color: var(--accent); outline: none; }

@@ -3,10 +3,12 @@ name: Deploy dev and test
 # This deploys the two other copies of the game, each to its own Worker with its own address and log store:
 #   push to `dev`  -> species-dev  -> https://species-dev.startswithakshay.workers.dev   (Claude's working copy)
 #   push to `test` -> species-test -> https://species-test.startswithakshay.workers.dev  (Akshay's acceptance testing)
+#   push to `next` -> species-next -> https://species-next.startswithakshay.workers.dev  (2.4.0 preview, built while
+#                     2.3.x fixes keep going dev -> test -> live; built like dev, with the DEV label)
 # See ENVIRONMENTS.md for how a build moves from dev to test to prod.
 on:
   push:
-    branches: [dev, test]
+    branches: [dev, test, next]
 permissions:
   contents: read
 concurrency:
@@ -38,7 +40,8 @@ jobs:
       - name: Build the ${{ github.ref_name }} copy
         run: npm run build
         env:
-          SPECIES_STAGE: ${{ github.ref_name }}
+          # the `next` preview has no stage of its own: it builds as dev (DEV label, open-all button)
+          SPECIES_STAGE: ${{ github.ref_name == 'next' && 'dev' || github.ref_name }}
       # --name deploys the same wrangler.jsonc under another Worker name, so prod's config stays exactly as it is.
       # A new name is a new Worker: its own workers.dev address, its own Durable Object (so its own player logs)
       # and its own secrets. The first deploy creates it.

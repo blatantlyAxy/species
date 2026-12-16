@@ -29,10 +29,67 @@ export const PAL: Record<string, string> = {
 };
 
 export type SpriteId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox' | 'nest' | 'mayfly' | 'dormouse'
-  | 'hare' | 'moose' | 'tiger' | 'swallow' | 'trout' | 'crow';
+  | 'hare' | 'moose' | 'tiger' | 'swallow' | 'trout' | 'crow'
+  // 2.4.0: poses for the set pieces: a hawk with its wings folded for the dive, a wolf crouched to spring, a deer running
+  | 'hawk_dive' | 'wolf_crouch' | 'deer_run';
 
 /** All sprites face right. Foes are mirrored when drawn. */
 export const SPRITES: Record<SpriteId, string[]> = {
+  hawk_dive: [
+    '................',
+    '................',
+    '....kk..........',
+    '...kBBk.........',
+    '....kBBk........',
+    '.....kBBkk......',
+    '......kBBBkk....',
+    '......kBbbBBk...',
+    '.......kbbbBBk..',
+    '........kbbbwk..',
+    '.........kbwwk..',
+    '..........kwky..',
+    '...........kyy..',
+    '............y...',
+    '................',
+    '................',
+  ],
+  wolf_crouch: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '...........k..k.',
+    '..........kGkkGk',
+    'k.........kGGGGG',
+    'Gk.kkkkkkkGGkGGw',
+    'kGkGGGGGGGGGGGkk',
+    '.kGGGGGGGGGGGGk.',
+    '..kGGgggggggGk..',
+    '.kGkkkkkkkkkGk..',
+    'kGk.......kGGk..',
+    'kkk.......kkkk..',
+  ],
+  deer_run: [
+    '................',
+    '.........t...t..',
+    '.........tt.tt..',
+    '..........ttt...',
+    '..........kbbk..',
+    '.........kbbkbk.',
+    '.........kbbbbbk',
+    '..........kbbkk.',
+    '.wkkkkkkkkbbk...',
+    'wkbbbbbbbbbbk...',
+    '.kbbbbbbbbbbk...',
+    '.kbbtttttttbk...',
+    'kbkkkkkkkkkkbk..',
+    'kbk........kbk..',
+    'Bk..........kBk.',
+    'k............kk.',
+  ],
+
   mouse: [
     '................',
     '................',
@@ -304,8 +361,14 @@ export interface SceneSpec {
   nest?: boolean;
   /** 2.1.0: the foods on the eat menu, in menu order; the first four are drawn at FOOD_SPOTS. */
   foods?: FoodSpriteId[];
-  /** 0 or 1: the two steps of the idle bob. */
+  /** The idle tick: frame % 2 is the two steps of the bob; since 2.4.0 it counts to 7 for a circling hawk. */
   frame: number;
+  /** 2.4.0: which hunter the foe is, for how it waits: a wolf pack crouches three strong, a hawk circles. */
+  pred?: string;
+  /** 2.4.0: a set piece is drawing the foe, you, or one of your herd on its own layer, so the scene leaves them out. */
+  hideFoe?: boolean;
+  hidePlayer?: boolean;
+  hideMates?: number;
   /** 2.3.2: leave you (and your shadow) out, while the meal layer draws you away on a hunt. */
   away?: boolean;
 }
@@ -374,6 +437,28 @@ export const isFlying = (foe: SpriteId): boolean => foe === 'hawk' || foe === 's
 export const PLAYER_LIFT = 12;
 /** Top edge of the foe sprite, before the idle bob. Sprites are 32 px tall at scale 2. */
 export const foeTop = (foe: SpriteId): number => (isFlying(foe) ? GROUND_Y - 50 : GROUND_Y - SPRITE_PX);
+
+/** 2.4.0: a wolf pack waits as three crouched wolves: the lead one at FOE_X, two behind it. */
+export const PACK_X = [FOE_X, FOE_X + 18, FOE_X + 32];
+/** 2.4.0: a waiting hawk circles over its spot: eight points round an ellipse, one a tick. */
+const CIRCLE = [[0, 0], [-7, 2], [-13, 3], [-18, 2], [-20, 0], [-16, -2], [-10, -3], [-4, -2]];
+/** True for a wolf pack lying in wait (not a single rival wolf). */
+export const isPack = (pred?: string): boolean => pred === 'wolf';
+/** True for a hawk circling over you while it chooses. */
+export const isCircling = (pred?: string): boolean => pred === 'hawk' || pred === 'rival_hawk';
+/**
+ * 2.4.0: where the waiting foe is drawn this tick (its left edge and top, scene pixels) and which way it faces.
+ * The tap box over it follows the same spot. Foes face left (towards you) except a circling hawk heading right.
+ */
+export function foeSpot(foe: SpriteId, pred: string | undefined, frame: number): { x: number; y: number; flip: boolean; sprite: SpriteId } {
+  if (isCircling(pred) && foe === 'hawk') {
+    const i = ((frame % 8) + 8) % 8;
+    const [dx, dy] = CIRCLE[i];
+    return { x: FOE_X + dx, y: foeTop(foe) + dy, flip: i < 4, sprite: 'hawk' };
+  }
+  if (isPack(pred) && foe === 'wolf') return { x: FOE_X, y: GROUND_Y - SPRITE_PX, flip: true, sprite: 'wolf_crouch' };
+  return { x: FOE_X, y: foeTop(foe) + (frame % 2), flip: true, sprite: foe };
+}
 
 /** The ground colours (light, dark) and accent for a biome and season, so the map matches the scene. */
 export function groundLook(biome: Biome, season: number): { light: string; dark: string; accent: string } {
@@ -473,7 +558,7 @@ function backdrop(c: Canvas, spec: SceneSpec) {
     const water = accent; const lite = rgb('#bfe6ff');
     for (let y = 56; y < c.h; y++) for (let x = 0; x < c.w; x++) c.set(x, y, water);
     for (let i = 0; i < 14; i++) {
-      const rx = (Math.floor(r() * 150) + spec.frame * 2) % 156; const ry = 57 + Math.floor(r() * 6);
+      const rx = (Math.floor(r() * 150) + (spec.frame % 2) * 2) % 156; const ry = 57 + Math.floor(r() * 6);
       c.rect(rx, ry, 4, 1, winter ? rgb('#f4f4f4') : lite);
     }
     // reeds
@@ -500,7 +585,7 @@ function backdrop(c: Canvas, spec: SceneSpec) {
   if (winter) {
     // falling snow, shifted on the second frame
     for (let i = 0; i < 40; i++) {
-      const sx = Math.floor(r() * c.w); const sy = (Math.floor(r() * c.h) + spec.frame * 2) % c.h;
+      const sx = Math.floor(r() * c.w); const sy = (Math.floor(r() * c.h) + (spec.frame % 2) * 2) % c.h;
       c.set(sx, sy, rgb('#ffffff'));
     }
   }
@@ -614,7 +699,7 @@ function upperSky(c: Canvas, spec: SceneSpec, rows: number) {
   }
   if (winter) {
     for (let i = 0; i < Math.floor(rows * 0.6); i++) {
-      const sx = Math.floor(r() * c.w); const sy = (Math.floor(r() * rows) + spec.frame * 2) % rows;
+      const sx = Math.floor(r() * c.w); const sy = (Math.floor(r() * rows) + (spec.frame % 2) * 2) % rows;
       c.set(sx, sy, white);
     }
   }
@@ -647,21 +732,33 @@ function drawPicture(spec: SceneSpec): Frame {
   // companions stand behind, small
   const mates = Math.min(4, Math.max(0, spec.companions ?? 0));
   for (let i = 0; i < mates; i++) {
+    if (i < (spec.hideMates ?? 0)) continue;
     const mx = 1 + i * 8; const my = GROUND_Y - 22 - (i % 2) * 4;
     c.sprite(spec.player, mx, my + ((i + bob) % 2), 1, i % 2 === 1);
   }
   if (spec.nest) c.sprite('nest', PLAYER_X + 30, GROUND_Y - 16, 1);
   // the player, two scene pixels per sprite pixel; a flyer hangs in the air over its shadow
-  if (!spec.away) {
+  if (!spec.away && !spec.hidePlayer) {
     c.rect(PLAYER_X + 4, GROUND_Y - 1, 24, 2, shadow);
     c.sprite(spec.player, PLAYER_X, GROUND_Y - SPRITE_PX - bob - (isFlying(spec.player) ? PLAYER_LIFT : 0), 2);
   }
-  if (spec.foe) {
+  if (spec.foe && !spec.hideFoe) {
     const flying = isFlying(spec.foe);
     const rival = spec.foe === spec.player;
-    const fy = foeTop(spec.foe);
-    if (!flying) c.rect(FOE_X + 4, GROUND_Y - 1, 24, 2, shadow);
-    c.sprite(spec.foe, FOE_X, fy + bob, 2, true, rival ? { G: 'D', g: 'G' } : undefined);
+    const shade = rival ? { G: 'D', g: 'G' } : undefined;
+    // 2.4.0: a pack waits as three crouched wolves, the two behind drawn first and a little higher
+    if (isPack(spec.pred) && spec.foe === 'wolf') {
+      for (let i = PACK_X.length - 1; i >= 0; i--) {
+        const x = PACK_X[i] + ((bob + i) % 2);
+        c.rect(x + 4, GROUND_Y - 1 - (i ? 2 : 0), 24, 2, shadow);
+        c.sprite('wolf_crouch', x, GROUND_Y - SPRITE_PX - (i ? 2 : 0), 2, true, i ? { G: 'D', g: 'G' } : shade);
+      }
+    } else {
+      const at = foeSpot(spec.foe, spec.pred, spec.frame);
+      if (!flying) c.rect(FOE_X + 4, GROUND_Y - 1, 24, 2, shadow);
+      else if (isCircling(spec.pred)) c.rect(at.x + 8, GROUND_Y - 1, 14, 1, shadow); // its shadow slides over the ground
+      c.sprite(at.sprite, at.x, at.y, 2, at.flip, shade);
+    }
   }
   return { w: c.w, h: c.h, px: c.px };
 }
