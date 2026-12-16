@@ -2,13 +2,13 @@
 import {
   act, createAccount, finishRun, getActions, getView, rollBirth, startRun,
 } from '../src/engine';
-import type { Account, RunState, SpeciesId, Stat, TraitId } from '../src/engine';
+import type { Account, RunState, Sex, SpeciesId, Stat, TraitId } from '../src/engine';
 import { pickForTrace as pick } from './policy';
 
 type Policy = (run: RunState) => { id: string; target?: string };
 
 
-function playLife(acc: Account, species: SpeciesId, seed: number, policy: Policy, traits: TraitId[]) {
+function playLife(acc: Account, species: SpeciesId, seed: number, policy: Policy, traits: TraitId[], sex?: Sex) {
   const birth = rollBirth(species, seed);
   // spend GP on the species' signature stats
   const invest: Partial<Record<Stat, number>> = {};
@@ -21,7 +21,7 @@ function playLife(acc: Account, species: SpeciesId, seed: number, policy: Policy
   };
   const prefs = PREFS[species];
   for (let i = 0; i < gp; i++) invest[prefs[i % prefs.length]] = (invest[prefs[i % prefs.length]] ?? 0) + 1;
-  const started = startRun(acc, species, invest, traits, birth, seed * 7 + 1);
+  const started = startRun(acc, species, invest, traits, birth, seed * 7 + 1, undefined, sex);
   let run = started.run;
   let guard = 0;
   while (!run.ended && guard++ < 200) {
@@ -36,7 +36,10 @@ function playLife(acc: Account, species: SpeciesId, seed: number, policy: Policy
 const N = Number(process.argv[2] ?? 300);
 // the 1.12 species come after the first three, so the first three's lines (and the RNG they use) stay as they were
 const species: SpeciesId[] = ['mouse', 'deer', 'wolf', 'hare', 'moose', 'tiger', 'mayfly', 'dormouse', 'hawk'];
-for (const sp of species.filter((s) => !process.env.ONLY || process.env.ONLY.split(',').includes(s))) {
+// 2.6.0: the tiger and the wolf play each sex as its own line
+const lines: [SpeciesId, Sex | undefined][] = species.flatMap((s): [SpeciesId, Sex | undefined][] =>
+  s === 'tiger' || s === 'wolf' ? [[s, 'female'], [s, 'male']] : [[s, undefined]]);
+for (const [sp, sex] of lines.filter(([s]) => !process.env.ONLY || process.env.ONLY.split(',').includes(s))) {
   let acc = createAccount();
   acc.unlocked.wolf = true;
   acc.gp.wolf = 3;
@@ -50,7 +53,7 @@ for (const sp of species.filter((s) => !process.env.ONLY || process.env.ONLY.spl
   for (let i = 0; i < N; i++) {
     // fresh account for the first 100 lives to measure first-life odds, then keep the account
     const a = i < 100 ? (() => { const f = createAccount(); f.unlocked.wolf = true; f.gp.wolf = 3; f.unlocked[sp] = true; return f; })() : acc;
-    const res = playLife(a, sp, i + 11, pick, traits);
+    const res = playLife(a, sp, i + 11, pick, traits, sex);
     if (i >= 100) acc = res.account;
     tally[res.report.end.type]++;
     turns += res.run.age;
@@ -60,7 +63,7 @@ for (const sp of species.filter((s) => !process.env.ONLY || process.env.ONLY.spl
     if (res.report.end.type === 'death') killers[k] = (killers[k] ?? 0) + 1;
   }
   const pct = (n: number) => `${Math.round((n / N) * 100)}%`;
-  console.log(`\n${sp.toUpperCase()}  (${N} lives)`);
+  console.log(`\n${sp.toUpperCase()}${sex ? ` (${sex})` : ''}  (${N} lives)`);
   console.log(`  win ${pct(tally.win)}  death ${pct(tally.death)}  old age ${pct(tally.old_age)}`);
   console.log(`  first-life win rate (fresh account): ${Math.round((firstLifeTally.win / firstLifeTally.n) * 100)}%`);
   console.log(`  avg turns ${(turns / N).toFixed(1)}  avg xp ${(xp / N).toFixed(0)}`);

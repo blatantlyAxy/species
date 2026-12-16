@@ -21,14 +21,16 @@ export function youngBorn(run: RunState, kind: YoungKind, count: number) {
   // pups and leverets count as raised once weaned, chicks once fledged; cubs (their mother raises them), eggs and
   // calves once born
   const nursed = kind === 'pups' || kind === 'leverets' || kind === 'chicks';
-  (run.young ??= []).push({ kind, born: count, ...(nursed ? {} : { raised: count }), place, turn: run.age + 1 });
-  run.youngNote = { kind, count, place, moment: kind === 'eggs' ? 'laid' : 'born' };
+  // 2.6.0: a tigress's cubs and a wolf's pups are born in a den the player raises them in
+  const den = (run.species === 'tiger' || run.species === 'wolf') && run.breed?.stage === 'den';
+  (run.young ??= []).push({ kind, born: count, ...(nursed || den ? {} : { raised: count }), place, turn: run.age + 1, ...(den ? { den } : {}) });
+  run.youngNote = { kind, count, place, moment: kind === 'eggs' ? 'laid' : 'born', species: run.species, ...(den ? { den } : {}) };
 }
 
 export function youngWeaned(run: RunState, count: number) {
   const rec = run.young?.[run.young.length - 1];
   if (rec && rec.raised === undefined) rec.raised = count;
-  run.youngNote = { kind: rec?.kind ?? (run.species === 'hare' ? 'leverets' : run.species === 'hawk' ? 'chicks' : 'pups'), count, place: LOCATIONS[run.loc].name, moment: 'weaned' };
+  run.youngNote = { kind: rec?.kind ?? (run.species === 'hare' ? 'leverets' : run.species === 'hawk' ? 'chicks' : 'pups'), count, place: LOCATIONS[run.loc].name, moment: 'weaned', species: run.species, ...(rec?.den ? { den: true } : {}) };
 }
 
 export function stageOf(run: RunState): Stage {

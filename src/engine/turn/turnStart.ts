@@ -11,6 +11,7 @@ import {
   SCATTER_FIND, WELL_FED, addFam, clash, die, effStat, energyCost, envHit, exhaustionLoss, gainSatiety, hasTrait,
   heal, maxHpOf, sig, sigSay, stageOf, upkeepOf, useTrait, wellFedEvery,
 } from './animal';
+import { familyHunger, familyTick } from './family';
 
 /** What one turn passing takes from Food and Energy, here and now. */
 function drainsOf(run: RunState, rest?: RestKind): { food: number; energy: number } {
@@ -20,6 +21,7 @@ function drainsOf(run: RunState, rest?: RestKind): { food: number; energy: numbe
   let food = def.drain.satiety + upkeep.hunger;
   if (season === 3) food += 2;
   if (hasTrait(run, 'thick_coat') && season === 1) food += 1;
+  food += familyHunger(run);
   let energy = def.drain.energy + upkeep.energy;
   if (hasTrait(run, 'keen_nose')) energy += 1;
   if (sig(run, 'early_swarm')) energy += 1;
@@ -139,6 +141,8 @@ export function beginTurn(run: RunState, first = false, rest?: RestKind, exposur
       say(run, run.species === 'hawk' ? 'You have too little to share. A chick weakens from hunger.' : 'A pup weakens from hunger.');
       if (run.nest.pups <= 0) { run.nest = null; say(run, 'The nest is empty.'); }
     }
+    // 2.6.0: a tiger's or wolf's family life moves on: carrying, fading marks, a tigress's scent, hungry young
+    if (run.species === 'tiger' || run.species === 'wolf') familyTick(run);
     // the rut is one autumn's contest: outside autumn a moose's rut wins count for nothing (1.12)
     if (run.species === 'moose' && season !== 2 && run.standing > 0) {
       run.standing = 0;
@@ -217,6 +221,8 @@ function eligibleEvents(run: RunState, exposure?: Exposure, nursed?: boolean): {
     // the young call only when there are young, and not on the turn you just fed them
     if (e.id === YOUNG_HUNGRY && (!run.nest || nursed)) continue;
     if (e.pred === 'rival_tiger' && !(run.territory ?? []).length) continue;
+    // wild dogs only come for a tigress's cubs, while she is at the den with them
+    if (e.pred === 'dholes' && !(run.breed?.stage === 'den' && run.breed.loc === run.loc && run.sex === 'female')) continue;
     // a soaring hawk is out of reach of anything on the ground (1.18)
     if (run.aloft && e.kind === 'threat' && e.pred && !AMBIENT.has(e.pred)) continue;
     // down a burrow after Burrow Dash: no hunter finds you this turn (2.2.0)

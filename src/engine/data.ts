@@ -91,7 +91,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   },
   wolf: {
     id: 'wolf', name: 'Wolf', emoji: '🐺', role: 'Pack predator',
-    goal: 'Become pack alpha.',
+    goal: 'Leave your family, find a mate, and raise pups to their first hunt.',
     difficulty: 2.0,
     baseStats: { mobility: 7, strength: 8, health: 6, stamina: 8, intelligence: 6, senses: 7 },
     caps: { mobility: 9, strength: 10, health: 8, stamina: 10, intelligence: 8, senses: 9 },
@@ -125,7 +125,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   },
   tiger: {
     id: 'tiger', name: 'Tiger', emoji: '🐅', role: 'Lone predator',
-    goal: 'Mark a territory, then mate three times in it.',
+    goal: 'Hold a territory and carry your line on: raise cubs as a tigress, or father them as a male.',
     difficulty: 2.2,
     baseStats: { mobility: 7, strength: 9, health: 7, stamina: 6, intelligence: 6, senses: 7 },
     caps: { mobility: 9, strength: 11, health: 9, stamina: 8, intelligence: 8, senses: 9 },
@@ -177,9 +177,11 @@ export const PREDATORS: Record<PredatorId, PredatorDef> = {
   hawk: { id: 'hawk', name: 'Hawk', senses: 6, mobility: 8, strength: 3, damage: 4 },
   fox: { id: 'fox', name: 'Fox', senses: 6, mobility: 6, strength: 4, damage: 4 },
   wolf: { id: 'wolf', name: 'Wolf pack', senses: 7, mobility: 7, strength: 8, damage: 6 },
-  rival: { id: 'rival', name: 'Pack-mate', senses: 6, mobility: 6, strength: 7, damage: 3 },
+  rival: { id: 'rival', name: 'Strange wolf', senses: 6, mobility: 6, strength: 7, damage: 3 },
   // 1.12: hunters and rivals that come only with their own events, never roaming the map
   rival_tiger: { id: 'rival_tiger', name: 'Rival tiger', senses: 7, mobility: 7, strength: 9, damage: 5 },
+  // 2.6.0: dholes, the wild dogs that hunt in packs where tigers live, come near a tigress's den
+  dholes: { id: 'dholes', name: 'Wild dogs', senses: 8, mobility: 9, strength: 7, damage: 4 },
   swallow: { id: 'swallow', name: 'Swallow', senses: 6, mobility: 9, strength: 2, damage: 3 },
   trout: { id: 'trout', name: 'Trout', senses: 5, mobility: 6, strength: 3, damage: 3 },
   // 1.18: what troubles a hawk. Neither roams the map: they come with their own events.
@@ -239,9 +241,9 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   rally_howl: {
     id: 'rally_howl', name: 'Rally Howl', stat: 'Intelligence', species: 'wolf',
-    benefit: 'The pack answers your howl 3 times in 4, and a pack-mate joins your next pack hunt for +2',
-    price: 'That pack-mate eats first: the hunt it joins gives 4 less Food',
-    tier2: 'Awakened: you recover from a lost rank challenge one turn sooner', unit: 'howls answered', tier2Uses: 12,
+    benefit: 'Your howl is answered more often, and a family wolf or your mate joins your next deer hunt for +2',
+    price: 'That wolf eats first: the hunt it joins gives 4 less Food',
+    tier2: 'Awakened: the den is easier: a she-wolf guards it for free, a male brings 3 less Food', unit: 'howls answered', tier2Uses: 12,
   },
   ghost_stripes: {
     id: 'ghost_stripes', name: 'Ghost Stripes', stat: 'Senses', species: 'tiger',
@@ -364,8 +366,8 @@ export const EVENTS: EventDef[] = [
   { id: 'wolf_river', name: 'Wolves in the Reeds', kind: 'threat', pred: 'wolf', weight: 6, species: ['deer'],
     biomes: ['river'],
     text: 'Grey shapes wait in the reeds near the water at {loc}.' },
-  { id: 'rival_wolf', name: 'A Pack-mate Bristles', kind: 'threat', pred: 'rival', weight: 4, species: ['wolf'],
-    minAge: 3, text: 'A pack-mate blocks your path, hackles up, testing your place in the order.' },
+  { id: 'rival_wolf', name: 'A Strange Wolf', kind: 'threat', pred: 'rival', weight: 4, species: ['wolf'],
+    minAge: 3, text: 'A wolf from another pack blocks your path at {loc}, hackles up.' },
   // 1.12: the new species' hunters and rivals
   { id: 'hawk_hare', name: 'Hawk Overhead', kind: 'threat', pred: 'hawk', weight: 7, species: ['hare'],
     biomes: ['meadow', 'river', 'highlands'], maxCover: 3,
@@ -383,6 +385,9 @@ export const EVENTS: EventDef[] = [
     text: 'Wolves are circling you at {loc}, testing you for weakness.' },
   { id: 'wolf_tiger', name: 'Wolves Crowding In', kind: 'threat', pred: 'wolf', weight: 2, species: ['tiger'],
     text: 'A wolf pack closes in at {loc}, trying to drive you off.' },
+  // 2.6.0: his pick for the den threat was another animal, not a strange male tiger. Wild dogs come near the den.
+  { id: 'dholes_den', name: 'Wild Dogs Near the Den', kind: 'threat', pred: 'dholes', weight: 2, species: ['tiger'],
+    text: 'A pack of wild dogs is working toward your den at {loc}, whistling to each other.' },
   { id: 'rival_tiger', name: 'A Rival Tiger', kind: 'threat', pred: 'rival_tiger', weight: 3, species: ['tiger'], minAge: 6,
     text: 'Another tiger has come into {loc} and is marking over your scent.' },
   { id: 'swallow_dart', name: 'Swallows Skimming', kind: 'threat', pred: 'swallow', weight: 5, species: ['mayfly'], minAge: 2,

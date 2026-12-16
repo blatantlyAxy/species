@@ -43,3 +43,6 @@ export {
 export {
   normalizeRun,
 } from './turn/saves';
+export {
+  MALE_MARKS, MARK_FADE, LITTERS_NEED, DEN_COVER, DEN_TURNS, WOLF_DEN, BOND_NEED, TEACH_KILLS, denMoveTo,
+} from './turn/family';

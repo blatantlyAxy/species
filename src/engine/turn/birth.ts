@@ -4,8 +4,9 @@ import { LOCATIONS, START_OFFSETS, SPECIES, MASTERY_STEPS, TRAITS, RULES_VERSION
 import { seededRand, weightedPick, clamp } from '../rng';
 import { initWorld } from '../world';
 import { STATS, STAT_LABEL } from '../types';
-import type { BirthRoll, SpeciesId, Account, Stat, TraitId, RunState } from '../types';
-import { MATE_NEED } from './species';
+import type { BirthRoll, SpeciesId, Account, Stat, TraitId, RunState, Sex } from '../types';
+import { splitsBySex } from '../sexes';
+import { startFamily } from './family';
 import { rnd, say, withNotes } from './dice';
 import { maxHpOf } from './animal';
 import { beginTurn } from './turnStart';
@@ -125,6 +126,7 @@ export function startRun(
   birth: BirthRoll,
   seed: number,
   name?: string,
+  sex?: Sex,
 ): { account: Account; run: RunState } {
   const def = SPECIES[species];
   if (!account.unlocked[species]) throw new Error('Species is locked.');
@@ -155,6 +157,8 @@ export function startRun(
   };
   if (species === 'mayfly') { run.satiety = 100; run.mated = false; }
   if (species === 'tiger') run.territory = [];
+  // 2.6.0: a tiger or wolf is the sex the player picked; the build screen always passes one; a caller that passes none gets a male, as before 2.6.0
+  if (splitsBySex(species)) { run.sex = sex ?? 'male'; startFamily(run); }
   if (species === 'dormouse') run.fat = birth.litter === 'strong' ? 10 : 0;
   const given = cleanName(name);
   if (given) run.name = given;
@@ -171,7 +175,10 @@ export function startRun(
   run.world = initWorld(() => rnd(run), birth, species);
   run.visibilityTier = visibilityFor(acc, species, run.stats, run.traits);
   say(run, `${SPECIES[species].name}, ${birth.lines[0].charAt(0).toLowerCase()}${birth.lines[0].slice(1)}`);
-  if (species === 'tiger') say(run, `Once grown, mark one place as your territory, then mate ${MATE_NEED} times there.`);
+  if (species === 'tiger') say(run, run.sex === 'male'
+    ? 'Once grown, mark two places as your territory, away from your mother\'s ground, and father two litters.'
+    : 'Once grown, mark a territory, raise cubs in a den there, and teach them to hunt.');
+  if (species === 'wolf') say(run, 'Once grown, leave your family, find a mate, and raise pups of your own.');
   const bornLines = run.last;
   run.last = [];
   const snap0 = snapOf(run);

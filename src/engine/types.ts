@@ -21,7 +21,7 @@ export type CodexId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox';
  * rival_hawk and crows don't: they come only with their own events (see AMBIENT in run.ts). Since 1.12 for
  * rival_tiger, swallow and trout; 1.18 for rival_hawk and crows.
  */
-export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'rival' | 'rival_tiger' | 'swallow' | 'trout' | 'rival_hawk' | 'crows';
+export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'rival' | 'rival_tiger' | 'swallow' | 'trout' | 'rival_hawk' | 'crows' | 'dholes';
 export type Biome = 'meadow' | 'forest' | 'river' | 'highlands';
 /** The three shared mutations, open to every species. */
 export type SharedTraitId = 'zigzag' | 'keen_nose' | 'thick_coat';
@@ -152,6 +152,8 @@ export interface YoungRecord {
   place: string;
   /** The turn they were born on, as the top bar counts. */
   turn: number;
+  /** 2.6.0: born in a den the player raised them in (a tigress's cubs, a wolf's pups), so grown means hunting. */
+  den?: boolean;
 }
 
 export interface TurnReport {
@@ -171,7 +173,7 @@ export interface TurnReport {
   /** Every roll made this turn, in order, for the player's log. Missing on reports saved before 1.9. */
   rolls?: RollNote[];
   /** Young born, weaned or laid this turn, for the card that shows them (1.14). */
-  young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid' };
+  young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid'; species?: SpeciesId; den?: boolean };
   /** 2.1.0: a step toward or away from the goal this turn (a rank won or lost, a herd-mate lost), for the main screen. */
   goal?: { line: string; good: boolean }[];
   /** 2.1.0: the goal's stages as a checklist, shown with a goal moment; `fresh` marks a stage this turn completed. */
@@ -207,8 +209,36 @@ export interface EnvHit {
   hp: number;
 }
 
+/** 2.6.0: the animal's sex, for the species whose lives differ by it (tiger and wolf). */
+export type Sex = 'female' | 'male';
+
+/** 2.6.0: where a tiger or wolf is in its family life. */
+export type BreedStage = 'home' | 'alone' | 'paired' | 'carrying' | 'ready' | 'den' | 'teach';
+
+export interface BreedState {
+  stage: BreedStage;
+  /** Turns left while carrying, or nursing turns left at the den. */
+  left?: number;
+  /** The den, as a place id. */
+  loc?: string;
+  /** Cubs or pups. */
+  young?: number;
+  /** Wolf: a male has shared a kill with his mate. */
+  shared?: boolean;
+  /** Kills made with the young (tigress lessons). */
+  hunts?: number;
+}
+
 export interface RunState {
   species: SpeciesId;
+  /** 2.6.0: tiger and wolf only. Missing on runs saved before 2.6.0, which play as male. */
+  sex?: Sex;
+  /** 2.6.0: tiger and wolf family life. */
+  breed?: BreedState;
+  /** 2.6.0, male tiger: each marked place and the turn its mark was last renewed. */
+  marks?: Record<string, number>;
+  /** 2.6.0, male tiger: the scent of a tigress in heat, where and for how many more turns. */
+  scent?: { loc: string; left: number };
   rng: number;
   age: number; // completed turns
   turnsTaken: number;

@@ -8,7 +8,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'loop', title: 'The loop', items: [
     ['One life at a time', 'You live as one animal from birth until it wins, dies, or grows old. Most lives are 24 to 36 turns.'],
     ['Dying is progress', 'Every life pays out: account XP, Gene Points for that species, mastery, and codex knowledge. The next life starts with more options.'],
-    ['Goals', 'Each species wins differently.\n\nMouse: raise two litters under cover. Deer: rise to lead the herd, then bring at least 6 of them to the Sheltered Glen in winter. Wolf: become pack alpha.\n\nThe others are under Species.'],
+    ['Goals', 'Each species wins differently.\n\nMouse: raise two litters under cover. Deer: rise to lead the herd, then bring at least 6 of them to the Sheltered Glen in winter. Wolf: leave your family, find a mate and raise pups to their first hunt.\n\nThe others are under Species.'],
     ['Your legacy', 'The screen after a life ends. It shows what you earned and what changed.'],
   ] },
   { id: 'turn', title: 'A turn', items: [
@@ -49,7 +49,7 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'species', title: 'Species', items: [
     ['Hare', 'A fast grazer of the open meadow.\n\nRaise one litter and live a full year to win.\n\nLeverets are born anywhere and hide while you roam. Come back to feed them.\n\nLying flat works best in winter, when your coat matches the snow.'],
     ['Moose', 'The biggest browser in the forest. Slow, and always hungry.\n\nWin the autumn rut: beat two rivals in one autumn.\n\nKick away a lone wolf, but avoid packs. At the river, swim to escape.'],
-    ['Tiger', 'A lone hunter of the forest.\n\nClaim a place as your territory, then mate there three times to win.\n\nBe well fed and rested before calling. Mates often refuse, and every call costs Energy.\n\nHunt deer from cover. Rival tigers will test you: give way and you lose your territory.'],
+    ['Tiger', 'A lone hunter of the forest. Pick a tigress or a male.\n\nTigress: mark a territory and call for a mate there. Carry the cubs, make a den in thick cover, nurse them, then make two kills with them to win. Wild dogs may come near the den: stand your ground or move the cubs.\n\nMale: mark two places away from your mother\'s ground, and walk through them to keep them. When a tigress\'s scent turns up there, court her. Two litters win.\n\nHunt deer from cover. Rival tigers will test you: give way and you lose your territory.'],
     ['Hawk', 'A hunter in the sky.\n\nFly far and fast, and take to the air when danger is on the ground.\n\nHunt small prey on open ground, or stoop on a hare for a big meal.\n\nSoar to see every hunter around and line up your next dive.\n\nOn the ground a fox can catch you. In the air, rival hawks and crows come for you.\n\nTo win, nest high in spring or summer, then feed your chicks until they fledge. Stay close: a rival may raid the nest.'],
     ['Mayfly (hidden)', 'One day of life, and no eating.\n\nRest through the day: resting gives back only half the Energy.\n\nAt dusk the swarm rises over the river. Dance to find a mate, then lay your eggs on the water.\n\nSwallows and trout hunt the swarm.'],
     ['Dormouse (hidden)', 'A round, sleepy forager.\n\nEat past full to store Fat, then hibernate under thick cover in autumn or winter.\n\nStore enough to reach spring, or you never wake. Wake in spring to win.'],

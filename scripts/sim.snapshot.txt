@@ -11,11 +11,17 @@ DEER  (300 lives)
   avg turns 25.2  avg xp 115
   killers: {"You collapsed from exhaustion.":14,"wolf":15,"You starved.":2}
 
-WOLF  (300 lives)
-  win 25%  death 0%  old age 75%
-  first-life win rate (fresh account): 18%
-  avg turns 28.3  avg xp 218
-  killers: {"You starved.":1}
+WOLF (female)  (300 lives)
+  win 23%  death 1%  old age 76%
+  first-life win rate (fresh account): 22%
+  avg turns 29.0  avg xp 212
+  killers: {"You starved.":4}
+
+WOLF (male)  (300 lives)
+  win 18%  death 1%  old age 81%
+  first-life win rate (fresh account): 16%
+  avg turns 29.2  avg xp 201
+  killers: {"You starved.":3}
 
 HARE  (300 lives)
   win 51%  death 7%  old age 42%
@@ -29,11 +35,17 @@ MOOSE  (300 lives)
   avg turns 24.6  avg xp 159
   killers: {"wolf":20,"You collapsed from exhaustion.":2,"You starved.":1}
 
-TIGER  (300 lives)
-  win 56%  death 4%  old age 40%
-  first-life win rate (fresh account): 50%
-  avg turns 27.6  avg xp 329
-  killers: {"You starved.":9,"You collapsed from exhaustion.":1,"You froze.":2}
+TIGER (female)  (300 lives)
+  win 54%  death 10%  old age 36%
+  first-life win rate (fresh account): 47%
+  avg turns 28.5  avg xp 315
+  killers: {"You starved.":28,"You collapsed from exhaustion.":2,"You froze.":1}
+
+TIGER (male)  (300 lives)
+  win 47%  death 6%  old age 46%
+  first-life win rate (fresh account): 48%
+  avg turns 28.5  avg xp 298
+  killers: {"You starved.":14,"You collapsed from exhaustion.":1,"You succumbed to sickness.":4}
 
 MAYFLY  (300 lives)
   win 65%  death 3%  old age 32%

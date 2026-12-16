@@ -15,6 +15,11 @@ const word = (kind: YoungKind, n: number) => `${n.toLocaleString('en-GB')} ${n =
 /** One warm line for the card. */
 export function youngLine(y: NonNullable<TurnReport['young']>): string {
   const n = y.count;
+  // 2.6.0: a tigress's cubs and a wolf's pups, raised in a den
+  if (y.den) {
+    if (y.moment === 'weaned') return y.kind === 'cubs' ? `${word('cubs', n)} have learned to hunt. Soon they will go their own way.` : `${word('pups', n)} ran on their first hunt. They are wolves now.`;
+    return y.kind === 'cubs' ? `${word('cubs', n)}, blind and small, in the den at ${y.place}.` : `${word('pups', n)}, deaf and blind, in the den at ${y.place}.`;
+  }
   if (y.moment === 'weaned') {
     if (y.kind === 'chicks') return `${word('chicks', n)} fledged and gone over the trees.`;
     return y.kind === 'leverets'
@@ -32,8 +37,9 @@ export function youngLine(y: NonNullable<TurnReport['young']>): string {
 }
 
 /** The young themselves: a row of little sprites, or for eggs a scatter of pale dots. */
-export function YoungPics(p: { kind: YoungKind; count: number; px?: number }) {
-  const sprite = SPRITE[p.kind];
+export function YoungPics(p: { kind: YoungKind; count: number; px?: number; species?: SpeciesId }) {
+  // 2.6.0: a wolf's pups are wolves, not mice
+  const sprite = p.kind === 'pups' && p.species === 'wolf' ? 'wolf' : SPRITE[p.kind];
   if (!sprite) {
     return <span className="youngeggs" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i} className="egg" />)}</span>;
   }
@@ -51,7 +57,7 @@ export function YoungMoment(p: { young: NonNullable<TurnReport['young']> }) {
   const y = p.young;
   return (
     <div className={`youngmoment ${y.moment}`} data-panel="young">
-      <YoungPics kind={y.kind} count={y.count} />
+      <YoungPics kind={y.kind} count={y.count} species={y.species} />
       <div className="youngline">{youngLine(y)}</div>
     </div>
   );
@@ -72,7 +78,8 @@ export function youngSummary(species: SpeciesId, ys: YoungRecord[]): string {
     return `${ys.length === 1 ? 'A litter was' : `${ys.length} litters were`} born, but none grew up this time.`;
   }
   const litters = `${raised.length} ${raised.length === 1 ? 'litter' : 'litters'}`;
-  if (species === 'tiger') return `You fathered ${litters} of cubs, ${young} young in all.`;
+  if (species === 'tiger' && !ys[0].den) return `You fathered ${litters} of cubs, ${young} young in all.`;
+  if (ys[0].den) return `You raised ${litters} of ${kind}, ${young} young, and taught them to hunt.`;
   return `You raised ${litters}, ${young} young.`;
 }
 
@@ -80,6 +87,7 @@ export function youngSummary(species: SpeciesId, ys: YoungRecord[]): string {
 function recordLine(y: YoungRecord): string {
   const where = `Turn ${y.turn}, ${y.place}`;
   if (y.kind === 'eggs') return `${where}: about ${word('eggs', y.born)} laid.`;
+  if (y.den) return y.raised ? `${where}: ${word(y.kind, y.born)} born, ${y.raised} grew up to hunt.` : `${where}: ${word(y.kind, y.born)} born, not grown yet.`;
   if (y.kind === 'calves' || y.kind === 'cubs') return `${where}: ${word(y.kind, y.born)}.`;
   if (y.raised === undefined) return `${where}: ${word(y.kind, y.born)} born, not weaned.`;
   if (y.raised === y.born) return `${where}: ${word(y.kind, y.born)} born, all weaned.`;
@@ -93,7 +101,7 @@ export function YoungFamily(p: { species: SpeciesId; young: YoungRecord[] }) {
   return (
     <div className="card youngfamily" data-panel="young-family">
       <b>{youngSummary(p.species, p.young)}</b>
-      {total > 0 && <YoungPics kind={kind} count={total} px={2} />}
+      {total > 0 && <YoungPics kind={kind} count={total} px={2} species={p.species} />}
       {p.young.length > 1 || kind === 'pups' || kind === 'leverets'
         ? <ul className="younglist">{p.young.map((y, i) => <li key={i}>{recordLine(y)}</li>)}</ul>
         : null}

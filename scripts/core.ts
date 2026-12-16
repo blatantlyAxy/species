@@ -1028,26 +1028,68 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const thin = act({ ...autumn, fat: E.FAT_TO_SLEEP }, 'hibernate');
     if (thin.ended?.type !== 'death') fail('a sleeper whose fat runs out never wakes');
   }
-  // the tiger (1.13.4): marks one place as its territory, then mates three times there
+  // the tiger (2.6.0): a tigress marks, calls a mate, carries, dens in thick cover, nurses, then teaches on two kills;
+  // a male marks two places away from his mother's ground, keeps them fresh, and courts two tigresses
   {
-    let r = grown(life('tiger', 9));
+    const a = createAccount(); a.unlocked.tiger = true;
+    const she0 = startRun(a, 'tiger', {}, [], rollBirth('tiger', 9), 9, undefined, 'female').run;
+    let r: RunState = { ...grown(she0), event: null, world: { ...she0.world, preds: [] } };
+    if (r.sex !== 'female' || r.breed) fail('a tigress starts with no family');
     if ((r.territory ?? []).length !== 0) fail('a tiger is born with no territory');
-    r = { ...r, satiety: 90, energy: 90, event: null };
-    if (ok(r, 'mate')) fail('no mating before a territory');
+    r = { ...r, satiety: 90, energy: 90 };
+    if (ok(r, 'mate')) fail('no calling for a mate before a territory');
     r = act(r, 'mark');
     if ((r.territory ?? []).length !== 1) fail('marking makes a territory');
     r = { ...r, event: null, satiety: 90, energy: 90, cooldown: 0 };
-    if (!ok(r, 'mate')) fail('a tiger in its territory can mate');
+    if (!ok(r, 'mate')) fail('a tigress in her territory can call for a mate');
     const away = LOC_IDS.find((id) => !(r.territory ?? []).includes(id))!;
-    if (ok({ ...r, loc: away }, 'mate')) fail('mating must be in the territory');
+    if (ok({ ...r, loc: away }, 'mate')) fail('calling must be in the territory');
     let calls = 0;
-    while (!r.ended && calls++ < 60) {
-      const before = r.litters;
-      r = act({ ...r, event: null, satiety: 90, energy: 90, hp: 50, cooldown: 0 }, 'mate');
-      if (!r.ended && r.litters > before && r.cooldown < 1) fail('a mating is followed by a wait');
+    while (!r.breed && calls++ < 40) r = act({ ...r, event: null, satiety: 90, energy: 90, hp: 50, cooldown: 0 }, 'mate');
+    if (r.breed?.stage !== 'carrying') fail('a male who answers leaves her carrying cubs');
+    for (let k = 0; k < 6 && r.breed?.stage === 'carrying'; k++) r = act({ ...r, event: null, satiety: 90, energy: 90, hp: 50 }, 'rest');
+    if (r.breed?.stage !== 'ready') fail('after carrying, the cubs are ready to come');
+    const open = LOC_IDS.find((id) => LOCATIONS[id].cover < 3)!;
+    const thick = LOC_IDS.find((id) => LOCATIONS[id].cover >= 3)!;
+    if (ok({ ...r, loc: open }, 'den')) fail('no den in the open');
+    r = act({ ...r, loc: thick, event: null, satiety: 90, energy: 90 }, 'den');
+    if (r.breed?.stage !== 'den' || !(r.breed.young! > 0)) fail('a den in thick cover brings the cubs');
+    // wild dogs at the den: standing ground or moving the cubs
+    const dogs = { ...r, event: { id: 'dholes_den', name: 'Wild dogs', kind: 'threat', pred: 'dholes', text: '' } } as RunState;
+    if (!ids(dogs).includes('fight') || !ids(dogs).includes('submit')) fail('wild dogs at the den: stand your ground or move the cubs');
+    const to = E.denMoveTo(dogs);
+    if (to) {
+      const moved = act(dogs, 'submit');
+      if (moved.breed?.loc !== to || moved.loc !== to) fail('moving the cubs takes the den next door');
+      if ((moved.breed?.left ?? 0) !== (r.breed!.left ?? 0) + 1) fail('a moved den takes a turn more of nursing');
     }
-    if (r.ended?.type !== 'win' || r.litters !== 3) fail('three matings win for a tiger: ' + JSON.stringify(r.ended) + ' ' + r.litters);
-    if (calls < 4) fail('a mate should not answer every call');
+    for (let k = 0; k < 6 && r.breed?.stage === 'den'; k++) r = act({ ...r, event: null, satiety: 90, energy: 90, hp: 50 }, 'tend');
+    if (r.breed?.stage !== 'teach') fail('nursing ends in lessons');
+    if (r.ended) fail('nursing alone does not win');
+    // a tigress's 'wild dogs' never come to a male or away from the den
+    const male0 = startRun(a, 'tiger', {}, [], rollBirth('tiger', 9), 9).run;
+    if (male0.sex !== 'male') fail('a tiger with no sex picked is a male (old saves)');
+    let m: RunState = { ...grown(male0), event: null, world: { ...male0.world, preds: [] }, satiety: 90, energy: 90 };
+    if (ok(m, 'mark')) fail('a male does not mark his mother\'s ground');
+    const p1 = LOC_IDS.find((id) => id !== m.loc)!;
+    const p2 = LOC_IDS.find((id) => id !== m.loc && id !== p1)!;
+    m = act({ ...m, loc: p1 }, 'mark');
+    m = act({ ...m, loc: p2, event: null, satiety: 90, energy: 90 }, 'mark');
+    if ((m.territory ?? []).length !== 2) fail('a male holds two places');
+    if (ok({ ...m, event: null, scent: undefined }, 'court')) fail('no courting without a tigress\'s scent');
+    let fathered = 0;
+    for (let k = 0; k < 60 && !m.ended; k++) {
+      m = { ...m, event: null, satiety: 90, energy: 90, hp: 50, cooldown: 0, scent: { loc: m.loc, left: 3 } };
+      const before = m.litters;
+      m = act(m, 'court');
+      if (m.litters > before) fathered++;
+    }
+    if (m.ended?.type !== 'win' || fathered !== 2) fail('two litters fathered win for a male tiger: ' + JSON.stringify(m.ended));
+    // marks fade when he stays away, once both are held
+    let f: RunState = { ...m, ended: null, territory: [p1, p2], marks: { [p1]: 0, [p2]: 0 }, age: 20, loc: p2, litters: 0, event: null };
+    f = act({ ...f, satiety: 90, energy: 90 }, 'rest');
+    if ((f.territory ?? []).includes(p1)) fail('a mark not walked for a long time fades');
+    if (!(f.territory ?? []).includes(p2)) fail('the mark he stands on stays');
   }
   // the moose: the rut only in autumn, two wins in one autumn; it swims to escape wolves at the river
   {

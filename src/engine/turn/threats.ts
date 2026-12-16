@@ -10,6 +10,7 @@ import {
   hasTrait, moveExtra, sayMeal, sig, sig2, sigSay, tierOf, useTrait,
 } from './animal';
 import { foodAvail, foodDef, foodYield, mealWords } from './eating';
+import { denRaided, moveDen } from './family';
 
 /** How much worse every response is when the animal was caught resting. */
 export const CAUGHT_PENALTY = 2;
@@ -82,10 +83,11 @@ function takeHit(run: RunState, pred: PredatorDef, softer = 0) {
     if (run.nest.pups <= 0) { run.nest = null; say(run, 'The nest is empty.'); }
   }
   if (run.hp <= 0) {
-    if (pred.id === 'rival') die(run, 'A pack-mate killed you in a challenge.');
+    if (pred.id === 'rival') die(run, 'A strange wolf killed you.');
     else if (pred.id === 'rival_tiger') die(run, 'A rival tiger killed you.');
     else if (pred.id === 'rival_hawk') die(run, 'A rival hawk killed you in the air.', 'hawk');
     else if (pred.id === 'crows') die(run, 'The crows mobbed you until you fell.');
+    else if (pred.id === 'dholes') die(run, 'The wild dogs pulled you down at your den.');
     else die(run, `A ${pred.name.toLowerCase()} killed you.`, codexOf(pred) ?? undefined);
   }
 }
@@ -172,15 +174,16 @@ export function resolveThreat(run: RunState, resp: string) {
       if (c.ok) {
         say(run, pred.id === 'crows' ? 'You turn on the crows and scatter them.' : `You drive off the ${pred.name.toLowerCase()}.`);
         if (codex) addFam(run, codex, 20, 'beat it');
-        if (pred.id === 'rival') {
+        // 2.6.0: a mate who sees you hold your ground trusts you more
+        if (pred.id === 'rival' && run.breed?.stage === 'paired') {
           run.standing += 1;
-          say(run, 'Your rank progress grows.');
+          say(run, 'Your mate saw you hold your ground. Your bond grows.');
         }
         if (pred.id === 'rival_tiger') say(run, 'Your territory holds.');
+        if (pred.id === 'dholes') say(run, 'The pack scatters into the trees. Your cubs are safe.');
       } else {
         hit = true;
         herdP = 1;
-        if (pred.id === 'rival') run.standing = Math.max(0, run.standing - 0.5);
       }
       break;
     }
@@ -239,6 +242,7 @@ export function resolveThreat(run: RunState, resp: string) {
         say(run, `You drop your catch and slide away low over the trees. The other hawk takes ${LOCATIONS[run.loc].name}'s sky for now. Food -10.`);
         break;
       }
+      if (pred.id === 'dholes') { moveDen(run); break; }
       if (run.species === 'tiger') {
         if (pred.id === 'rival_tiger') {
           const terr = run.territory ?? [];
@@ -258,6 +262,7 @@ export function resolveThreat(run: RunState, resp: string) {
     default: break;
   }
   if (hit) takeHit(run, pred, softer);
+  if (hit && pred.id === 'dholes' && !run.ended) denRaided(run);
   if (hit && softer && run.hp > 0) sigSay(run, 'razor_talons', 'you lose 1 less Health in the clash.');
   if (!run.ended && wolfOnDeer && run.herd > 1) {
     const p = (hit ? 1 : herdP) * (run.cohesion ? 0.5 : 1) * keep(run);

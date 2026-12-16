@@ -11,6 +11,8 @@ import {
 } from './run';
 import { pathStep, seasonAt, seasonOf } from './world';
 import type { RunState } from './types';
+import { runGoal } from './sexes';
+import { familyBlockers, familySteps } from './turn/family';
 
 export type GoalStepState = 'done' | 'now' | 'later';
 
@@ -162,7 +164,7 @@ export function goalDetail(run: RunState): GoalDetail {
   if (run.ended) {
     const won = run.ended.type === 'win';
     return {
-      goal: def.goal, steps: [], blockers: [], notes: [],
+      goal: runGoal(run), steps: [], blockers: [], notes: [],
       next: won ? `Done: ${run.ended.cause}` : `This life is over: ${run.ended.cause}`,
     };
   }
@@ -244,36 +246,6 @@ export function goalDetail(run: RunState): GoalDetail {
       break;
     }
 
-    case 'wolf': {
-      const alpha = run.rank <= 1;
-      steps = markNow([
-        { label: 'Grow up', done: !young },
-        ...[4, 3, 2, 1].map((t) => ({
-          label: t === 1 ? 'Become the alpha (rank 1)' : `Rise to rank ${t}`,
-          done: run.rank <= t,
-          note: t === run.rank - 1 ? `their Strength ${NPC_STR[t] ?? 7}` : undefined,
-        })),
-      ]);
-      if (!alpha) {
-        const target = run.rank - 1;
-        if (young) blockers.push(youngBlocker(run));
-        else {
-          if (run.cooldown > 0) blockers.push(`You need to recover, ${plural(run.cooldown, 'turn')} away.`);
-          if (run.energy < 20) blockers.push(tired(run.energy, 20, 'a challenge costs 15'));
-          if (run.satiety < 30) blockers.push(hungry(run.satiety, 30));
-        }
-        const bonus = Math.min(2, Math.floor(run.standing / 3));
-        const a = effStat(run, 'strength') + bonus;
-        const d = NPC_STR[target] ?? 7;
-        if (!blockers.length) {
-          next = `Challenge rank ${target}: your Strength ${a} against theirs ${d}. Losing hurts.`;
-        }
-        notes.push('Howl with the pack and share kills to earn rank. Higher rank, stronger challenges.');
-      }
-      notes.push(`${plural(left, 'turn')} of life left.`);
-      break;
-    }
-
     case 'hare': {
       const raised = run.litters >= 1;
       const nest = run.nest;
@@ -339,31 +311,16 @@ export function goalDetail(run: RunState): GoalDetail {
       break;
     }
 
-    case 'tiger': {
-      const terr = run.territory ?? [];
-      const has = terr.length >= TERRITORY_NEED;
-      const home = terr[0];
-      steps = markNow([
-        { label: 'Grow up', done: !young },
-        { label: 'Mark a territory', done: has, note: has ? LOCATIONS[home].name : undefined },
-        ...Array.from({ length: MATE_NEED }, (_, i) => ({ label: `Mate in your territory (${i + 1}/${MATE_NEED})`, done: run.litters > i })),
-      ]);
+    case 'tiger':
+    case 'wolf': {
+      // 2.6.0: male and female lives (turn/family.ts)
+      steps = markNow(familySteps(run, young));
       if (young) blockers.push(youngBlocker(run));
-      else if (!has) {
-        if (run.energy < 10) blockers.push(tired(run.energy, 10, 'marking costs 6'));
-        if (!blockers.length) next = `Mark ${loc.name} as your territory, or travel first to a place you want to hold. Any one place will do.`;
-      } else {
-        if (!terr.includes(run.loc)) {
-          const d = pathStep(run.loc, home).dist;
-          blockers.push(`You are away from your territory. Go back to ${LOCATIONS[home].name}, ${away(d)}.`);
-        }
-        if (run.cooldown > 0) blockers.push(`No mate is near yet. One may come by in ${plural(run.cooldown, 'turn')}.`);
-        if (run.satiety < 50) blockers.push(hungry(run.satiety, 50));
-        if (run.energy < 20) blockers.push(tired(run.energy, 20, 'mating costs 10'));
-        if (!blockers.length) {
-          next = `Find a mate. Mates often refuse calls. After mating, ${plural(MATE_REST, 'turn')} before another comes by.`;
-        }
-        notes.push('Rivals may test you. Giving way loses your territory.');
+      else {
+        const f = familyBlockers(run);
+        blockers.push(...f.blockers);
+        next = f.next;
+        notes.push(...f.notes);
       }
       notes.push(`${plural(left, 'turn')} of life left.`);
       break;
@@ -470,6 +427,6 @@ export function goalDetail(run: RunState): GoalDetail {
   const clock = outOfReach ? undefined : goalClock(run);
   if (clock) notes.unshift(clock.line);
 
-  return { goal: def.goal, steps, blockers, next, notes, outOfReach: outOfReach || undefined };
+  return { goal: runGoal(run), steps, blockers, next, notes, outOfReach: outOfReach || undefined };
 }
 
