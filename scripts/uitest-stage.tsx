@@ -88,3 +88,38 @@ await act(async () => { root.unmount(); });
   await act(async () => { r2.unmount(); });
   console.log('test sheet place and season sounds ok');
 }
+
+// 2.5.0: the pretend cloud save in Settings, end to end on the real App: switch it on, another device saves and its
+// progress arrives with a notice, the cloud goes unreachable and Settings says so, and Erase warns about the cloud
+{
+  const { setCloudProvider, seatCloud } = await import('../src/ui/cloudSync');
+  localStorage.clear();
+  const box = document.createElement('div'); document.body.appendChild(box);
+  const r3 = createRoot(box);
+  await act(async () => { r3.render(React.createElement(App)); });
+  const wait = async () => { for (let i = 0; i < 5; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+  const text = () => box.textContent ?? '';
+  const inBox = (t: string) => (Array.from(box.querySelectorAll('button')) as HTMLElement[]).find((b) => (b.textContent ?? '').includes(t));
+  // a fresh save may open on the intro
+  for (let i = 0; i < 6 && !inBox('Settings'); i++) await click(inBox('Skip') ?? fail('settings: no way past the intro'));
+  await click(inBox('Settings') ?? fail('settings: no Settings button'));
+  if (!text().includes('Progress is kept on this device only')) fail('settings: with no cloud, progress is on this device only');
+  await click(inBox('pretend cloud save') ?? fail('settings: no pretend cloud switch on the test copy'));
+  await wait();
+  const line = () => box.querySelector('[data-cloud]')?.textContent ?? '';
+  if (!line().includes('Cloud save: Test cloud, saved just now')) fail(`settings: the cloud line should say saved just now, not "${line()}"`);
+  if (!localStorage.getItem('species_testcloud_v1') || !localStorage.getItem('species_testcloud_on')) fail('settings: the pretend cloud should keep the save and stay on');
+  await click(inBox('another device saves') ?? fail('settings: no pretend device button'));
+  await wait();
+  if (!text().includes('Progress from your other device was added here.') && !text().includes('is loaded here')) fail('settings: arriving progress should show a notice');
+  const acc = JSON.parse(localStorage.getItem('species_account_v1') ?? '{}');
+  if (acc.lives !== 2 || !acc.unlocked?.hare) fail(`settings: the other device's 2 lives and the hare should be saved here (lives ${acc.lives})`);
+  await click(inBox('cloud unreachable') ?? fail('settings: no unreachable switch'));
+  await wait();
+  if (!line().includes("Can't reach Test cloud right now")) fail(`settings: an unreachable cloud should say so, not "${line()}"`);
+  await click(inBox('Erase save') ?? fail('settings: no Erase save'));
+  if (!text().includes('and in your Test cloud')) fail('settings: the erase warning should mention the cloud save');
+  await act(async () => { r3.unmount(); });
+  setCloudProvider(null); seatCloud(null);
+  console.log('2.5.0 pretend cloud save in Settings ok');
+}

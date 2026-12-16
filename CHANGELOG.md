@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0 (preview copy, not on dev or test yet)
+
+- **Cloud saves are ready to plug in.** The game can now keep your progress in a cloud copy and settle it with your other devices: at launch (never waiting more than 3 seconds, so playing offline still starts at once), at the end of each life, when the app comes back to the front and when another device saves. If two devices played apart, the one with more lives goes on and nothing either one unlocked is lost. Erase save and loading a save code start over everywhere. A save from a newer version of Mayfly is left alone. Nothing changes for players yet: iCloud and Google Play Games come once the developer accounts exist (SAVES.md).
+- **Settings shows where your progress is kept.** With a cloud save on, Your save says so and shows when it last saved, or that the cloud can't be reached right now and your progress is safe on this device. The Erase save warning says it clears the cloud save too.
+- **Test copy only: try cloud saves in the browser.** Settings has a pretend cloud save switch, a button that makes another device save (2 more lives and one more species), and a switch that makes the cloud unreachable.
+- **Draft privacy policy and new terms of use**, for review. The main menu links Terms of use beside the Privacy policy. On dev, test and preview copies both links open that copy's own pages, so the drafts can be read there. A live build refuses to ship while either page is still marked as a draft.
+
 ## 2.4.2 (on the test copy)
 
 - **Every place sounds like itself.** Each of the eight places has its own background now, in place of one for each kind of place. Open Meadow has a light breeze and larks. Clover Field hums with bees in spring and summer. Birch Edge has leaves stirring and a woodpecker drumming. Deep Pines has low wind in the needles and creaking trunks. Shallow Ford has water running fast over stones. Reed Bank has slow water, swishing reeds and ducks. Windy Ridge has strong gusts with a whistle, and the Sheltered Glen is quiet, with a small stream and soft wind.

@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
+import { STAGE } from './stage';
 
 // The few places where the iPhone and Android apps behave differently from the website.
 // On the website every function here falls back to the browser and never throws.
@@ -10,8 +11,15 @@ export const isNativeApp = (): boolean => {
   try { return Capacitor.isNativePlatform(); } catch { return false; }
 };
 
+/** The live site. The apps open its pages in the phone's browser. */
+const LIVE_SITE = 'https://species.startswithakshay.workers.dev';
+/** 2.5.0: dev, test and preview copies link to their own pages, so draft legal pages can be read there first. */
+const SITE = STAGE ? '' : LIVE_SITE;
+
 /** Where the privacy policy lives. Opened in the phone's browser from the apps. */
-export const PRIVACY_URL = 'https://species.startswithakshay.workers.dev/privacy';
+export const PRIVACY_URL = `${SITE}/privacy`;
+/** 2.5.0: where the terms of use live. */
+export const TERMS_URL = `${SITE}/terms`;
 
 /** A short celebratory buzz. iPhone ignores navigator.vibrate, so the apps use native haptics. */
 export function celebrateBuzz(): void {

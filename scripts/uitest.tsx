@@ -938,6 +938,15 @@ console.log('flash screens seen:', flashes);
   const privacy = credit.querySelector('a[data-link="privacy"]') as HTMLAnchorElement | null;
   if (!privacy || privacy.getAttribute('href') !== 'https://species.startswithakshay.workers.dev/privacy' || privacy.target !== '_blank')
     throw new Error('the menu needs a Privacy policy link that opens the hosted page');
+  // 2.5.0: Terms of use sits beside it, on the live site too
+  const terms = credit.querySelector('a[data-link="terms"]') as HTMLAnchorElement | null;
+  if (!terms || terms.getAttribute('href') !== 'https://species.startswithakshay.workers.dev/terms' || terms.target !== '_blank')
+    throw new Error('the menu needs a Terms of use link that opens the hosted page');
+  {
+    const { readFileSync } = await import('node:fs');
+    const t = readFileSync(new URL('../public/terms.html', import.meta.url), 'utf8');
+    for (const must of ['not affiliated', 'Feedback and ideas', './privacy']) if (!t.includes(must)) throw new Error(`the terms should mention "${must}"`);
+  }
   {
     // the policy must keep up with what leaves the device: Send log, the 90-day keep, and no stored network address
     const { readFileSync } = await import('node:fs');

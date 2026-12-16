@@ -93,6 +93,9 @@ One value, a JSON envelope around the account:
 1. Dev, no accounts needed (done): native-first app backend, the envelope and `resolveSync` / `mergeAccounts`
    in `src/engine/sync.ts`, the epoch (raised on erase and on loading a save code), with tests in
    `scripts/storage.ts`. Not yet wired to any cloud, so players see no change.
+   2.5.0 (preview branch `mayfly-2.5.0`): the sync loop that calls these (`src/ui/cloudSync.ts`, `CloudProvider`
+   with get, put and onChange), the Settings line, and a pretend cloud on dev and test. Tests in `scripts/cloud.ts`.
+   See `epics/2.5.0.md`.
 2. Android plugin and Play Games Saved Games, tested on two phones with one Google account.
 3. iPhone plugin and iCloud key-value store, tested on two devices with one Apple ID (needs a Mac with Xcode).
 4. Privacy page line: cloud saves live in the player's own iCloud or Google account, not with Mayfly.
