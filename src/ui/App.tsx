@@ -17,7 +17,7 @@ import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from
 import { mealOf, turnSounds } from './sound/turnSounds';
 import type { MealShow } from './pixel/meal';
 import { mealMs } from './pixel/meal';
-import type { PieceSpec } from './pixel/piece';
+import type { PieceSpec, Outcome } from './pixel/piece';
 import { weatherLook, weatherMood } from './pixel/weather';
 import type { WeatherLook } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
@@ -1092,6 +1092,33 @@ const TEST_WEATHER: WeatherLook | null = (() => {
   const w = new URLSearchParams(location.search).get('weather');
   return w && ['storm', 'rain', 'drizzle', 'mist', 'cold', 'snow', 'warm', 'thermal'].includes(w) ? (w as WeatherLook) : null;
 })();
+/**
+ * 2.4.0, dev and test copies only: ?piece=hawk (or rival_hawk, wolf, fox, rival, rival_tiger, swallow, trout, crows,
+ * hide, bolt) plays that set piece with its sounds on every turn, to check it without waiting for the hunter.
+ * &outcome=safe|hurt|killed picks how the attack ends (hurt if left out), &mate=1 has it take a herd-mate instead.
+ * Rest to play it again. Changes nothing in the game, and the live build leaves it out.
+ */
+const TEST_PIECE: { pred?: string; move?: 'hide' | 'bolt'; outcome: Outcome; mate: boolean } | null = (() => {
+  if (!TEST_OPEN_ALL || typeof location === 'undefined') return null;
+  const q = new URLSearchParams(location.search);
+  const id = q.get('piece');
+  if (!id) return null;
+  const o = q.get('outcome');
+  const outcome: Outcome = o === 'safe' || o === 'killed' ? o : 'hurt';
+  if (id === 'hide' || id === 'bolt') return { move: id, outcome, mate: false };
+  return FOE_SPRITE[id] ? { pred: id, outcome, mate: q.get('mate') === '1' } : null;
+})();
+function testPiece(latest: RunState): PieceSpec | undefined {
+  if (!TEST_PIECE) return undefined;
+  const player = latest.species as SpriteId;
+  const key = `test:${latest.turnsTaken}`;
+  if (TEST_PIECE.move) return { key, player, move: TEST_PIECE.move };
+  const pred = TEST_PIECE.pred!;
+  const foe = FOE_SPRITE[pred];
+  const mateLost = TEST_PIECE.mate;
+  const marks = TEST_PIECE.outcome !== 'safe' || mateLost ? (mateLost ? 'mate' as const : 'you' as const) : undefined;
+  return { key, player, arrive: { pred, foe }, result: { pred, foe, outcome: TEST_PIECE.outcome, mateLost }, marks };
+}
 const sceneWeather = (run: RunState, season: number): WeatherLook => TEST_WEATHER ?? weatherLook(run.event?.id, weatherOf(run), season);
 
 /** The place's background sound, with the weather in it (2.4.0: rain hiss in a storm, muffled mist, no birds in still air). */
@@ -1170,7 +1197,7 @@ function EnvironmentPanel(p: {
     key: `${run.turnsTaken}:${rep.target}`, sprite: ate.sprite as FoodSpriteId,
     kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite), style: huntStyle(run),
   } : undefined;
-  const piece = p.latest && !p.still ? scenePiece(p.latest, !!p.holding) : undefined;
+  const piece = p.latest && !p.still ? (TEST_PIECE && !p.holding ? testPiece(p.latest) : scenePiece(p.latest, !!p.holding)) : undefined;
   // a meal eaten this turn plays first, then the hunter arrives
   const pieceDelay = meal && piece && !p.holding && rep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
   return (
