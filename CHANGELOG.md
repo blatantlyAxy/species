@@ -6,6 +6,7 @@
 - **Settings shows where your progress is kept.** With a cloud save on, Your save says so and shows when it last saved, or that the cloud can't be reached right now and your progress is safe on this device. The Erase save warning says it clears the cloud save too.
 - **Test copy only: try cloud saves in the browser.** Settings has a pretend cloud save switch, a button that makes another device save (2 more lives and one more species), and a switch that makes the cloud unreachable.
 - **Draft privacy policy and new terms of use**, for review. The main menu links Terms of use beside the Privacy policy. On dev, test and preview copies both links open that copy's own pages, so the drafts can be read there. A live build refuses to ship while either page is still marked as a draft.
+- Preview fixes after Akshay tried it on his phone: "Test copy only: another device saves" now says right under the button what arrived (on a phone the notice at the top was out of view, so it looked as if nothing happened), and the pretend device starts from whichever copy is ahead, so its lives always come in. A bare "Script error." from another site's script no longer sends the whole game to the crash screen.
 
 ## 2.4.2 (on the test copy)
 

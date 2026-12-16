@@ -1,4 +1,4 @@
-import { SPECIES, SPECIES_ORDER, readCloudSave, resolveSync, wrapCloudSave } from '../engine';
+import { SPECIES, SPECIES_ORDER, aheadOf, readCloudSave, resolveSync, wrapCloudSave } from '../engine';
 import type { Account, SyncResult } from '../engine';
 import { loadAccount, saveAccount, setEpoch, syncMeta } from './storage';
 
@@ -145,6 +145,15 @@ export function syncCloud(reason: SyncReason, limitMs = reason === 'launch' ? 30
   return running;
 }
 
+/**
+ * Like syncCloud, but when a sync is already running it waits for that one and then runs its own, so the result
+ * it resolves to is about the cloud as it is now. For a button that wants to say what its own sync brought in.
+ */
+export async function syncCloudFresh(reason: SyncReason): Promise<SyncResult | null> {
+  while (running) await running;
+  return syncCloud(reason);
+}
+
 /** In the apps, sync again whenever the game comes back to the front. Returns a function that stops it. */
 export function syncOnForeground(doc: Document = document): () => void {
   const on = () => { if (doc.visibilityState === 'visible') void syncCloud('foreground'); };
@@ -189,13 +198,16 @@ export function testCloudProvider(store: Pick<Storage, 'getItem' | 'setItem'> = 
 }
 
 /**
- * Pretend another device played on: the cloud copy gets two more lives, more XP and one more species opened,
- * as if a phone had saved after this device last synced. Returns the species it opened, or null if all are open. Hidden species are left to be found.
+ * Pretend another device played on: it starts from whichever copy is further along, this device's or the cloud's,
+ * and saves two more lives, more XP and one more species opened, so the next sync always has something to bring in.
+ * (The first 2.5.0 preview built it on the cloud copy alone: when this device was ahead of that, nothing arrived.) Returns the
+ * species it opened, or null if all are open. Hidden species are left to be found.
  */
 export function pretendOtherDevice(store: Pick<Storage, 'getItem' | 'setItem'> = localStorage): string | null {
   const read = readCloudSave(store.getItem(TEST_CLOUD_KEY));
-  const meta = syncMeta();
-  const base = read.kind === 'ok' ? read.save : wrapCloudSave(loadAccount().account, meta);
+  const here = wrapCloudSave(seat.current(), syncMeta());
+  const cloud = read.kind === 'ok' ? read.save : null;
+  const base = !cloud || cloud.epoch < here.epoch ? here : cloud.epoch > here.epoch ? cloud : aheadOf(here, cloud);
   const account: Account = structuredClone(base.account);
   account.lives += 2;
   account.xp += 150;

@@ -288,6 +288,9 @@ export function CrashScreen(p: { error: unknown; onDiscardRun: () => void }) {
   );
 }
 
+/** The message browsers give an error from another site's script, with its details hidden. */
+export const isForeignScriptError = (message: string | undefined): boolean => /^\s*Script error\.?\s*$/i.test(message ?? '');
+
 export class CrashBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
   state = { error: null as unknown };
   static getDerivedStateFromError(error: unknown) { return { error }; }
@@ -301,7 +304,13 @@ export class CrashBoundary extends Component<{ children: ReactNode }, { error: u
     window.removeEventListener('unhandledrejection', this.onRej);
   }
   // uncaught errors and failed promises also reach PostHog through its own error tracking (posthog.ts)
-  onWin = (e: ErrorEvent) => this.setState({ error: e.error ?? new Error(e.message) });
+  onWin = (e: ErrorEvent) => {
+    // 2.5.0 preview fix: a bare "Script error." with no error is a script from another site (Google's analytics, a content
+    // blocker) failing. Browsers hide what went wrong, and the game itself is fine, so it no longer takes the whole
+    // game down to the crash screen. PostHog still records it.
+    if (!e.error && isForeignScriptError(e.message)) return;
+    this.setState({ error: e.error ?? new Error(e.message) });
+  };
   onRej = (e: PromiseRejectionEvent) => this.setState({ error: e.reason });
   discard = async () => {
     // in the apps the native copy goes too, or the crashing life would be restored at the next launch
