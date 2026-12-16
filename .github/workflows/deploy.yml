@@ -3,8 +3,8 @@ name: Deploy dev and test
 # This deploys the two other copies of the game, each to its own Worker with its own address and log store:
 #   push to `dev`  -> species-dev  -> https://species-dev.startswithakshay.workers.dev   (Claude's working copy)
 #   push to `test` -> species-test -> https://species-test.startswithakshay.workers.dev  (Akshay's acceptance testing)
-#   push to `next` -> species-next -> https://species-next.startswithakshay.workers.dev  (2.4.0 preview, built while
-#                     2.3.x fixes keep going dev -> test -> live; built like dev, with the DEV label)
+#   push to `next` -> species-next -> https://species-next.startswithakshay.workers.dev  (preview of the next minor, now 2.5.0, built while
+#                     patches keep going dev -> test -> live; built like dev, with the DEV label)
 # See ENVIRONMENTS.md for how a build moves from dev to test to prod.
 on:
   push:
