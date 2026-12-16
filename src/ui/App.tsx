@@ -81,6 +81,11 @@ export function App() {
   useEffect(() => setRunSaved(saveRun(run)), [run]);
   useEffect(() => requestPersistence(), []);
   useEffect(() => setSoundPrefs(account.settings.sound, account.settings.music), [account.settings.sound, account.settings.music]);
+  // one switch for all sound: the main menu's Sound chip and, since 2.3.6, the speaker button on the play screen's top bar
+  const toggleAllSound = () => setAccount((a) => {
+    const on = !(a.settings.sound || a.settings.music);
+    return { ...a, settings: { ...a.settings, sound: on, music: on } };
+  });
   // What plays in the background: the sound of the place during a life, quiet for endings and finds, menu music elsewhere.
   const backdrop: Backdrop = screen === 'play' && run
     ? (run.ended ? { kind: 'none' } : { kind: 'place', biome: LOCATIONS[run.loc].biome, winter: getView(run).seasonName === 'Winter' })
@@ -241,10 +246,7 @@ export function App() {
           onSignatures={TEST_OPEN_ALL ? (open) => setAccount((a) => (open ? openAllSignatures(a) : lockAllSignatures(a))) : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onFeedback={openFeedback}
-          onSoundToggle={() => setAccount((a) => {
-            const on = !(a.settings.sound || a.settings.music);
-            return { ...a, settings: { ...a.settings, sound: on, music: on } };
-          })}
+          onSoundToggle={toggleAllSound}
           onGuide={openGuide} />
       )}
       {screen === 'intro' && (introReplay
@@ -267,7 +269,7 @@ export function App() {
           error={startError} onBegin={begin} onBack={() => setScreen(account.lives === 0 ? 'menu' : 'prep')} />
       )}
       {screen === 'play' && run && (
-        <Play account={account} run={run} onRun={setRun} onFinish={finish} onMenu={() => setScreen('menu')}
+        <Play account={account} run={run} onRun={setRun} onFinish={finish} onMenu={() => setScreen('menu')} onSoundToggle={toggleAllSound}
           onTipSeen={(id) => setTutorial((t) => (t.tipsSeen[id] ? t : { ...t, tipsSeen: { ...t.tipsSeen, [id]: true } }))}
           onEventsSeen={(met) => setTutorial((t) => {
             const fresh = Object.entries(met).filter(([id]) => !t.eventsSeen[id]);
@@ -1033,29 +1035,43 @@ const FOE_TAG: Record<string, string> = {
 /** 2.3.0: kills big enough to leave a few dark red pixels on the ground until the next turn. */
 const BIG_PREY = new Set(['deer', 'calf', 'hare', 'kill', 'carcass']);
 
-function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string }) {
+function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string; soundOn: boolean; onSound: () => void }) {
   const { view } = p;
   return (
-    <div className="playbar" data-panel="topbar">
-      <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
-      <div className="where">
-        <div key={view.locName} className="place" title={view.blurb}>{view.locName}</div>
-        <div className="when">
-          {view.seasonName}
-          {/* 2.1.0: the weather now; a spell of rain, mist, cold or snow lasts a few turns and changes what there is to eat */}
-          <span key={view.weather.id} className={`wxchip ${view.weather.id}`} data-panel="weather" title={`${view.weather.name}: ${view.weather.line}`}>
-            <span aria-hidden="true">{view.weather.icon}</span> {view.weather.name}
-          </span>
-          {' '}&middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span>/{view.maxTurns}
+    // Two bars (2.3.6). The top one holds the menu, the place you are in (2.3.7), the speaker and How to play. The one
+    // under it is this life's: the turn, the season and weather, the goal and Status.
+    <div className="topbars" data-panel="topbar">
+      <div className="appbar">
+        <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
+        {/* 2.3.7: the place you are in, where the game's name was */}
+        <div key={view.locName} className="appname place" title={view.blurb}>{view.locName}</div>
+        <div className="appright">
+        {/* 2.3.6: one tap mutes every sound; tap again for the two switches as they were set in Settings, both on */}
+        <button type="button" className="barbtn mute" aria-label="Sound" aria-pressed={p.soundOn} title={p.soundOn ? 'Mute all sound' : 'Turn sound back on'} onClick={p.onSound}>
+          <span aria-hidden="true">{p.soundOn ? '🔊' : '🔇'}</span>
+        </button>
+        <button className="barbtn" aria-label="Guide" title="How to play" onClick={p.onGuide}>?</button>
         </div>
       </div>
-      {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
-      <button type="button" key={p.goalPulse ?? 'goal'} className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''} ${view.goalTight ? 'tight' : ''} ${p.goalPulse ? (p.goalPulse.endsWith('up') ? 'goalpulse up' : 'goalpulse down') : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
-        <span key={view.goalShort} className="goalnow" aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
-        <span className="srhead">Goal: {view.goalLine}</span>
-      </button>
-      {p.status}
-      <button className="barbtn" aria-label="Guide" title="How to play" onClick={p.onGuide}>?</button>
+      <div className="playbar">
+        {/* 2.3.7: the turn first, then the season and the weather, on two short lines */}
+        <div className="when">
+          <div className="turnline">Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span><span className="turnmax">/{view.maxTurns}</span></div>
+          <div className="seasonline">
+            {view.seasonName}
+            {/* 2.1.0: the weather now; a spell of rain, mist, cold or snow lasts a few turns and changes what there is to eat */}
+            <span key={view.weather.id} className={`wxchip ${view.weather.id}`} data-panel="weather" title={`${view.weather.name}: ${view.weather.line}`}>
+              <span aria-hidden="true">{view.weather.icon}</span> {view.weather.name}
+            </span>
+          </div>
+        </div>
+        {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
+        <button type="button" key={p.goalPulse ?? 'goal'} className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''} ${view.goalTight ? 'tight' : ''} ${p.goalPulse ? (p.goalPulse.endsWith('up') ? 'goalpulse up' : 'goalpulse down') : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
+          <span key={view.goalShort} className="goalnow" aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
+          <span className="srhead">Goal: {view.goalLine}</span>
+        </button>
+        {p.status}
+      </div>
     </div>
   );
 }
@@ -1508,7 +1524,7 @@ function foeLine(name: string, actions: Action[]): ReactNode {
 }
 
 function Play(p: {
-  account: Account; run: RunState; onRun: (r: RunState) => void; onFinish: () => void; onMenu: () => void;
+  account: Account; run: RunState; onRun: (r: RunState) => void; onFinish: () => void; onMenu: () => void; onSoundToggle: () => void;
   onTipSeen: (id: TipId) => void; onHideTips: () => void; onGuide: () => void;
   /** Events met this turn (or in a shortcut), with their text, for the field guide and the short repeat lines. */
   onEventsSeen: (met: Record<string, string>) => void;
@@ -1977,6 +1993,7 @@ function Play(p: {
   return (
     <div className="screen playshell">
       <PlayBar view={shownView} goalPulse={!cardPending && !ff && rep?.goal ? `${rep.turn}-${rep.goal.some((g) => g.good) ? 'up' : 'down'}` : undefined} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} rolling={!!ff && !ff.done}
+        soundOn={p.account.settings.sound || p.account.settings.music} onSound={p.onSoundToggle}
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
