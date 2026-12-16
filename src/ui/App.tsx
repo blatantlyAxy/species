@@ -1109,7 +1109,8 @@ function testPiece(run: RunState, scene: TestScene): PieceSpec {
   const foe = FOE_SPRITE[pred];
   const mateLost = scene.mate;
   const marks = scene.outcome !== 'safe' || mateLost ? (mateLost ? 'mate' as const : 'you' as const) : undefined;
-  return { key, player, arrive: { pred, foe }, result: { pred, foe, outcome: scene.outcome, mateLost }, marks };
+  // the hunter comes in and stalks first, then strikes (2.4.1: it used to strike before it had arrived)
+  return { key, player, arrive: { pred, foe }, result: { pred, foe, outcome: scene.outcome, mateLost }, marks, approachFirst: true };
 }
 /** The weather on the scene: the turn's own, or (dev and test copies) the one picked in the Test sheet. */
 const sceneWeather = (run: RunState, season: number): WeatherLook => getTestTools().weather ?? weatherLook(run.event?.id, weatherOf(run), season);
