@@ -312,7 +312,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   const acc = createAccount();
   eq([acc.settings.sound, acc.settings.music], [true, true], 'sound and music start on');
   eq(normalizeAccount({ version: 3, settings: { actionList: true, classicScene: false } }).settings,
-    { actionList: true, classicScene: false, sound: true, music: true, shareStats: true }, 'a 1.5 save gains the sound switches, on');
+    { actionList: true, classicScene: false, sound: true, music: true, shareStats: true, vibration: true, reduceMotion: false }, 'a 1.5 save gains the sound switches, on');
   const calm: RunState = { ...startRun(acc, 'mouse', {}, [], rollBirth('mouse', 5), 11).run, event: null };
   const rested = act(calm, 'rest');
   eq(rested.report?.actionId, 'rest', 'the turn report names the action taken');
@@ -361,6 +361,37 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     }
   }
   console.log('1.12.3 sounds ok: every hunter and every turn sound has a recipe');
+}
+
+// --- 2.4.0: set pieces, weather and the new sounds ---
+{
+  const { ARRIVE_PREDS, RESULT_PREDS, pieceAt, pieceMs, pieceSounds } = await import('../src/ui/pixel/piece');
+  const { SFX } = await import('../src/ui/sound/recipes');
+  const { weatherLook, weatherMood } = await import('../src/ui/pixel/weather');
+  const { HUNT_SFX, YOUNG_SFX, LOSS_SFX } = await import('../src/ui/sound/turnSounds');
+  // every hunter has an arrival and a result move, so no attack falls back to a plain cut
+  for (const id of Object.keys(PREDATORS)) {
+    if (!ARRIVE_PREDS.includes(id)) fail(`hunter ${id} has no arrival move`);
+    if (!RESULT_PREDS.includes(id)) fail(`hunter ${id} has no result move`);
+    for (const outcome of ['safe', 'hurt', 'killed'] as const) {
+      const spec = { key: 'k', player: 'deer' as const, result: { pred: id, foe: 'wolf' as const, outcome }, arrive: { pred: id, foe: 'wolf' as const } };
+      const ms = pieceMs(spec);
+      if (!(ms > 0 && ms <= 4000)) fail(`${id} ${outcome}: the piece runs ${ms} ms`);
+      for (const s of pieceSounds(spec)) if (!SFX[s.id]?.length) fail(`${id} ${outcome}: piece sound ${s.id} has no recipe`);
+      const end = pieceAt(spec, ms + 1);
+      if (outcome === 'killed' && !end.hidePlayer) fail(`${id}: a kill leaves you on the scene`);
+    }
+  }
+  // a pack that takes a calf leaves you standing and one fewer in the herd
+  const took = pieceAt({ key: 'k', player: 'deer', result: { pred: 'wolf', foe: 'wolf', outcome: 'safe', mateLost: true }, marks: 'mate' }, 5000);
+  const youThere = !took.hidePlayer || took.actors.some((x) => x.sprite === 'deer' && x.scale !== 1);
+  if (!youThere || took.hideMates !== 1 || !took.specks.length) fail('the pack takes one of the herd and leaves its mark');
+  for (const m of [HUNT_SFX, YOUNG_SFX, LOSS_SFX]) for (const id of Object.values(m)) if (id && !SFX[id]?.length) fail(`sound ${id} has no recipe`);
+  // a summer Rain Storm thunders; spring and autumn ones are rain only
+  eq([weatherLook('rain_storm', 'rain', 1), weatherLook('rain_storm', 'rain', 0), weatherLook('rain_storm', 'rain', 2)], ['storm', 'rain', 'rain'], 'only summer storms thunder');
+  eq([weatherLook('mist', 'fair', 0), weatherLook('cold_snap', 'cold', 3), weatherLook(undefined, 'snow', 3), weatherLook(undefined, 'fair', 1)], ['mist', 'cold', 'snow', 'none'], 'weather looks');
+  eq([weatherMood('storm'), weatherMood('none', 'still_air'), weatherMood('none')], ['storm', 'still', undefined], 'weather sounds');
+  console.log('2.4.0 checks ok: every hunter arrives and strikes on screen, kills and losses leave the scene right, summer storms thunder');
 }
 
 // --- v1.6.1: the illustrated map ---
