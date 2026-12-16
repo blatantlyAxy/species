@@ -48,7 +48,8 @@ The App Store and Google Play builds wrap the same game with [Capacitor 8](https
 - `npm run app:sync` builds the site and copies it into `ios/` and `android/`. Run it before opening either project.
 - Android: open `android/` in Android Studio 2025.2.1 or newer (JDK 21). Targets API 36. Before each upload, raise `versionCode` in `android/app/build.gradle` (scheme: 1.9.2 is 10902) and set `versionName`.
 - iPhone: needs macOS with Xcode 26 or newer. Open `ios/App/App.xcodeproj`, pick your team under Signing, then Product > Archive. Set the version in the target's General tab. iPhone only and portrait only; `ITSAppUsesNonExemptEncryption` is false.
-- App-only code is in `src/ui/native.ts`: save mirroring to native storage, haptics, the privacy link. On the website it all falls back to the browser.
+- App-only code is in `src/ui/native.ts`: haptics, the privacy link. On the website it all falls back to the browser.
+- Saves: `src/ui/storage.ts` is the only code that reads or writes them; `src/ui/saveBackend.ts` decides where they live (localStorage on the web, mirrored to native storage in the apps). `SAVES.md` has the plan for native-first storage and cloud saves.
 - Icons and splash screens come from `assets/` (1024 px sources). Change those, then `npm run app:icons`.
 - The privacy policy is `public/privacy.html`, served at `/privacy`. Both stores require its URL. It covers Send log; update it before shipping anything else that sends data off the device.
 
@@ -60,7 +61,7 @@ The App Store and Google Play builds wrap the same game with [Capacitor 8](https
   - `run.ts` the turn loop: upkeep, event draw, actions, threat rolls, goals, the view and the minimap
   - `meta.ts` account, save schema and migration, death payout, codex, unlocks
   - `save.ts` save codes; `tutorial.ts` tips and first-death coaching; `alerts.ts` meter warnings (for the Status button and the Meter low tip)
-- `src/ui/` React UI. `App.tsx` screens, `PlayParts.tsx` (the Play screen's Status button, scene bars, corner map, sheets and action dock), `pixel/art.ts` (sprites, palette and scene drawing as pure functions) and `pixel/PixelScene.tsx` (the canvas), `Minimap.tsx`, `Guide.tsx` (How to play), `storage.ts` (local saves and backup), `Support.tsx` (feedback, crash screen)
+- `src/ui/` React UI. `App.tsx` screens, `PlayParts.tsx` (the Play screen's Status button, scene bars, corner map, sheets and action dock), `pixel/art.ts` (sprites, palette and scene drawing as pure functions) and `pixel/PixelScene.tsx` (the canvas), `Minimap.tsx`, `Guide.tsx` (How to play), `storage.ts` (saves and backup, the only way in) and `saveBackend.ts` (where saves live), `Support.tsx` (feedback, crash screen)
 - `public/` manifest, icons and `sw.js` (network first, cache as the offline fallback)
 - `worker/` the Cloudflare Worker: `index.ts` (serves the game, the log upload and the private `/logs` page), `logic.ts` (limits and checks, tested by `scripts/worker.ts`), `admin.ts` (the reader page), `seal.ts` (sealing and opening the log's detail, shared with the game)
 - `scripts/` `sim.ts` balance bot and `sim.snapshot.txt` (its expected output), `core.ts` engine checks, `tutorial.ts`, `uitest.tsx`, `trace.ts` (prints one life)

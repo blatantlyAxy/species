@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.2 (on the test copy)
+
+- **Every place sounds like itself.** Each of the eight places has its own background now, in place of one for each kind of place. Open Meadow has a light breeze and larks. Clover Field hums with bees in spring and summer. Birch Edge has leaves stirring and a woodpecker drumming. Deep Pines has low wind in the needles and creaking trunks. Shallow Ford has water running fast over stones. Reed Bank has slow water, swishing reeds and ducks. Windy Ridge has strong gusts with a whistle, and the Sheltered Glen is quiet, with a small stream and soft wind.
+- **Every season sounds like itself.** Spring brings more birdsong and frogs by the river, summer brings crickets and a hum of insects, and autumn brings gusts of falling leaves and a moose bellowing far off. Winter stays muffled and cold, with no birds, as before.
+- **The weather goes over both.** Rain's hiss takes the place of the background, mist muffles the whole place, and still air all but silences it. Birds, insects, frogs and ducks go quiet in rain, cold and still air.
+- **Test copy only: hear any place or season.** The Test sheet has a Place sound row and a Season sound row. Pick one to hear its background while you play, and pick Where you are or Real season to go back.
+
 ## 2.4.1 (on the test copy)
 
 - **Test copy only: the Test sheet plays a hunter's attack in order.** The fox shows its tail and slinks out, the swallows swoop in, the pack creeps up, and only then does the attack land, with the sounds in the same order. Before, the strike came first and the approach after it. A real life was not affected: a hunter arrives on one turn and strikes on the next.

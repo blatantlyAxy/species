@@ -10,7 +10,7 @@ import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS,
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
 import { FOODS } from '../src/engine/food';
-import { gpCapOf } from '../src/engine';
+import { gpCapOf, mergeAccounts } from '../src/engine';
 import { feedFor } from '../src/ui/Feed';
 import { pickForTrace } from './policy';
 import { turnSounds } from '../src/ui/sound/turnSounds';
@@ -308,6 +308,31 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
       if (v.wave !== 'noise' && !(v.f?.length && v.f.every((f) => f > 20 && f < 12000))) fail(`sound ${id} has a pitch out of hearing`);
     }
     if (sfxLength(id as keyof typeof SFX) > 3) fail(`sound ${id} runs over 3 seconds`);
+  }
+  // 2.4.2: every place has its own background sound, and every call in it (and in each season) is short and quiet
+  {
+    const { PLACE_SOUNDS, SEASON_SOUNDS, SEASONS } = await import('../src/ui/sound/places');
+    const { LOC_IDS: ids } = await import('../src/engine');
+    for (const id of ids) if (!PLACE_SOUNDS[id]) fail(`place ${id} has no background sound`);
+    const scapes = [...Object.entries(PLACE_SOUNDS), ...SEASONS.map((s) => [s, { bed: null, ...SEASON_SOUNDS[s] }] as const)];
+    for (const [id, sc] of scapes) {
+      for (const L of [...(sc.bed ? [sc.bed] : []), ...sc.loops]) {
+        if (!(L.vol > 0 && L.vol <= 0.13)) fail(`${id} has a loop too loud or silent: ${L.vol}`);
+        if (!(L.ff > 20 && L.ff < 12000)) fail(`${id} has a loop filtered out of hearing`);
+      }
+      for (const k of sc.calls) {
+        if (!(k.every[0] > 0 && k.every[1] >= k.every[0])) fail(`${id} ${k.name} has no sensible gap`);
+        for (let n = 0; n < 20; n++) {
+          const vs = k.make();
+          if (!vs.length) fail(`${id} ${k.name} makes no sound`);
+          for (const v of vs) {
+            if (!(v.vol > 0 && v.vol <= 0.06)) fail(`${id} ${k.name} is too loud or silent: ${v.vol}`);
+            if ((v.at ?? 0) + v.dur > 3.5) fail(`${id} ${k.name} runs too long`);
+            if (v.wave !== 'noise' && !(v.f?.length && v.f.every((f) => f > 20 && f < 12000))) fail(`${id} ${k.name} has a pitch out of hearing`);
+          }
+        }
+      }
+    }
   }
   const acc = createAccount();
   eq([acc.settings.sound, acc.settings.music], [true, true], 'sound and music start on');
@@ -927,9 +952,8 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
 {
   const native = await import('../src/ui/native');
   if (native.isNativeApp()) throw new Error('outside the phone apps isNativeApp must be false');
-  native.mirrorToNative('species_test_key', 'x'); // must not throw without Capacitor
-  await native.restoreFromNative(['species_test_key']);
-  await native.removeNativeCopy('species_test_key');
+  const { saveBackend } = await import('../src/ui/saveBackend');
+  if (saveBackend().name !== 'web') throw new Error('outside the phone apps saves must use the web backend');
   native.celebrateBuzz(); // no navigator here: must not throw
   console.log('phone app helpers ok on the web');
 }
@@ -1731,6 +1755,8 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
       if (fin.account.gp.mouse !== gpCapOf('mouse')) fail('Gene Points went past the cap: ' + fin.account.gp.mouse);
       if (fin.report.payout.gpGain !== 0 || !fin.report.payout.gpLost) fail('a full bank should report the points lost');
       if (!fin.report.notes.some((n) => /full at 6/.test(n))) fail('a full bank should say so on the life summary');
+      const merged = mergeAccounts(createAccount(), { ...createAccount(), unlocked: { ...createAccount().unlocked, hare: true }, gp: { ...createAccount().gp, hare: 40 } });
+      if (merged.gp.hare !== gpCapOf('hare')) fail('a merged copy should not bring Gene Points past the cap');
     }
     // 2.2.4: a meal line names the meal once ("Gnaw roots and bark: You eat well."), never twice
     for (const sp of SPECIES_ORDER) {
