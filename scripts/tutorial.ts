@@ -72,7 +72,8 @@ for (const id of TIP_IDS) if (id !== 'flashcard' && !seen.has(id)) fail('tip nev
   eq(mk('You froze on the ridge.'), 'The cold killed me.', 'cold coaching');
   eq(mk('You succumbed to sickness.'), 'Sickness killed me.', 'sickness coaching');
   eq(mk("A deer's kick killed you."), 'A deer kicked me dead.', 'kick coaching');
-  eq(mk('A pack-mate killed you in a challenge.'), 'A pack-mate beat me in a challenge.', 'pack-mate coaching');
+  eq(mk('A pack-mate killed you in a challenge.'), 'A strange wolf beat me.', 'pack-mate coaching');
+  eq(mk('A strange wolf killed you.'), 'A strange wolf beat me.', 'strange wolf coaching');
   const win = startRun(acc, FIRST_SPECIES, {}, [], rollBirth(FIRST_SPECIES, 3), 9).run;
   win.ended = { type: 'win', cause: 'Two litters weaned.' };
   if (finishRun(acc, win).report.coaching) fail('no coaching on a win');

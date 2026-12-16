@@ -37,10 +37,10 @@ import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef,
+  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexName, splitsBySex, traitText,
 } from '../engine';
 import type {
-  Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
+  Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Sex, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
   TutorialState, WhileResult,
 } from '../engine';
 
@@ -78,6 +78,8 @@ export function App() {
   const [species, setSpecies] = useState<SpeciesId>('mouse');
   const [invest, setInvest] = useState<Partial<Record<Stat, number>>>({});
   const [traits, setTraits] = useState<TraitId[]>([]);
+  /** 2.6.0: the sex picked on the build screen, for a tiger or wolf. Female unless the player picks male. */
+  const [sex, setSex] = useState<Sex>('female');
   const [birth, setBirth] = useState<BirthRoll | null>(null);
   const [rerolled, setRerolled] = useState(false);
   /** What the player has typed for the newborn's name. Starts empty for every new life. */
@@ -168,7 +170,7 @@ export function App() {
   const begin = () => {
     if (!birth || !cleanName(name)) return;
     try {
-      const res = startRun(account, species, invest, traits, birth, newSeed(), name);
+      const res = startRun(account, species, invest, traits, birth, newSeed(), name, splitsBySex(species) ? sex : undefined);
       logLifeStart(account, res.run);
       trackLifeStart(account, res.run, traits.length);
       trackSetup(res.run);
@@ -271,12 +273,12 @@ export function App() {
         onOpenAll={TEST_OPEN_ALL ? () => setAccount((a) => openAllSpecies(a)) : undefined} />}
       {screen === 'prep' && (
         <Prep account={account} species={species} invest={invest} setInvest={setInvest}
-          traits={traits} setTraits={setTraits} customising={customising}
+          traits={traits} setTraits={setTraits} customising={customising} sex={sex} setSex={setSex}
           onBorn={() => (customising ? setScreen('birth') : beBorn())}
           onBack={() => (customising ? setScreen('birth') : goSelect())} />
       )}
       {screen === 'birth' && birth && (
-        <Birth account={account} birth={birth} species={species} rerolled={rerolled} name={name} onName={setName}
+        <Birth account={account} birth={birth} species={species} sex={splitsBySex(species) ? sex : undefined} rerolled={rerolled} name={name} onName={setName}
           onReroll={() => { setBirth(rollBirth(species, newSeed())); setRerolled(true); }}
           onCustomise={account.lives === 0 ? () => { setCustomising(true); setScreen('prep'); } : undefined}
           error={startError} onBegin={begin} onBack={() => setScreen(account.lives === 0 ? 'menu' : 'prep')} />
@@ -705,8 +707,11 @@ function Prep(p: {
   account: Account; species: SpeciesId; invest: Invest;
   setInvest: (v: Invest) => void; traits: TraitId[]; setTraits: (t: TraitId[]) => void;
   customising?: boolean; onBorn: () => void; onBack: () => void;
+  sex: Sex; setSex: (s: Sex) => void;
 }) {
   const d = SPECIES[p.species];
+  const split = splitsBySex(p.species);
+  const sexNow = split ? p.sex : undefined;
   const gp = p.account.gp[p.species];
   const spent = STATS.reduce((a, s) => a + (p.invest[s] ?? 0), 0);
   const left = gp - spent;
@@ -729,7 +734,15 @@ function Prep(p: {
   return (
     <div className="screen pad stack prep">
       <PixelHeading text={d.name}><SpeciesSprite id={p.species} px={2} className="headsprite" /></PixelHeading>
-      <p className="small dim">Goal: {d.goal}</p>
+      {split && (
+        <div className="tabs sexpick" role="radiogroup" aria-label="Female or male">
+          {(['female', 'male'] as Sex[]).map((s) => (
+            <button key={s} type="button" role="radio" aria-checked={p.sex === s} data-sex={s}
+              className={`tab ${p.sex === s ? 'on' : ''}`} onClick={() => p.setSex(s)}>{sexName(p.species, s)}</button>
+          ))}
+        </div>
+      )}
+      <p className="small dim">Goal: {goalOf(p.species, sexNow)}</p>
       <div className="tabs preptabs" role="tablist" aria-label="Stats or mutations">
         <button type="button" role="tab" aria-selected={ptab === 'stats'} className={`tab ${ptab === 'stats' ? 'on' : ''}`} onClick={() => setPtab('stats')}>Stats &middot; {left} left</button>
         <button type="button" role="tab" aria-selected={ptab === 'mutations'} className={`tab ${ptab === 'mutations' ? 'on' : ''}`} onClick={() => setPtab('mutations')}>Mutations &middot; {p.traits.length}/{slots}</button>
@@ -787,7 +800,7 @@ function Prep(p: {
       <p className="small dim">Pick up to {slots}. Each one helps in its moment and has a price.</p>
       {full && <p className="small warnline">Slots full ({p.traits.length}/{slots}). Unpick one to swap.</p>}
       {mutationsFor(p.species).map((t) => {
-        const tr = TRAITS[t];
+        const tr = { ...TRAITS[t], ...traitText(t, sexNow) };
         const uses = p.account.traitUses[t] ?? 0;
         const need = tier2UsesOf(t);
         const awakened = uses >= need;
@@ -845,12 +858,12 @@ const BIRTH_ROW_HELP: Record<string, string> = {
 };
 
 function Birth(p: {
-  account: Account; birth: BirthRoll; species: SpeciesId; rerolled: boolean; onReroll: () => void;
+  account: Account; birth: BirthRoll; species: SpeciesId; sex?: Sex; rerolled: boolean; onReroll: () => void;
   name: string; onName: (n: string) => void;
   onCustomise?: () => void; onBegin: () => void; onBack: () => void; error?: string | null;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  const kind = SPECIES[p.species].name.toLowerCase();
+  const kind = (p.sex ? sexName(p.species, p.sex) : SPECIES[p.species].name).toLowerCase();
   const named = cleanName(p.name);
   const canReroll = p.account.level >= 3 && !p.rerolled;
   const firstLife = p.account.lives === 0;
@@ -1044,11 +1057,11 @@ const NEST_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'Nest', hare: 'Le
 const YOUNG_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'pups', hare: 'leverets', tiger: 'cubs', hawk: 'chicks' };
 const FOE_SPRITE: Record<string, SpriteId> = {
   hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf', rival_tiger: 'tiger', swallow: 'swallow', trout: 'trout',
-  rival_hawk: 'hawk', crows: 'crow',
+  rival_hawk: 'hawk', crows: 'crow', dholes: 'wolf',
 };
 const FOE_TAG: Record<string, string> = {
   hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival', rival_tiger: 'Rival tiger', swallow: 'Swallow', trout: 'Trout',
-  rival_hawk: 'Rival hawk', crows: 'Crows',
+  rival_hawk: 'Rival hawk', crows: 'Crows', dholes: 'Wild dogs',
 };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
@@ -1357,8 +1370,8 @@ function SurroundingsPanel(p: {
 /** 2.4.3: what each hunter or rival did, for the one line on a threat's result card. It matches what the scene plays. */
 const THREAT_ACT: Record<NonNullable<TurnReport['threat']>['pred'], string> = {
   hawk: 'Hawk dived', fox: 'Fox pounced', wolf: 'Wolves attacked', swallow: 'Swallows swooped', trout: 'Trout leapt',
-  crows: 'Crows swooped', rival: 'Pack-mate challenged you', rival_tiger: 'Rival tiger challenged you',
-  rival_hawk: 'Rival hawk challenged you',
+  crows: 'Crows swooped', rival: 'A strange wolf challenged you', rival_tiger: 'Rival tiger challenged you',
+  rival_hawk: 'Rival hawk challenged you', dholes: 'Wild dogs came at the den',
 };
 
 /** One line for the result card: the threat's verdict, how a life ended, or the first thing that happened. */

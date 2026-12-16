@@ -51,7 +51,7 @@ export const STOOP_ENERGY = 12;
 /** A dive on a vole or mouse. */
 export const DIVE_ENERGY = 6;
 /** Hunters and rivals that are not on the map: their events are not weighted by how many are present. */
-export const AMBIENT = new Set(['rival', 'rival_tiger', 'swallow', 'trout', 'rival_hawk', 'crows']);
+export const AMBIENT = new Set(['rival', 'rival_tiger', 'swallow', 'trout', 'rival_hawk', 'crows', 'dholes']);
 /** Species that raise young in a nest or den, and how many litters the goal needs. */
 export const LITTER_GOAL: Partial<Record<SpeciesId, number>> = { mouse: 2, hare: 1, hawk: 1 };
 /** Is this a hunter (no grazing, threats answered by standing ground)? */

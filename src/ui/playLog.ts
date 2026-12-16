@@ -189,8 +189,15 @@ function goalState(run: RunState): string {
     parts.push(`litters ${run.litters}/2`);
     if (run.nest) parts.push(`nest at ${place(run.nest.loc)}: ${run.nest.pups} ${run.nest.pups === 1 ? 'pup' : 'pups'}, ${run.nest.turnsLeft} ${run.nest.turnsLeft === 1 ? 'turn' : 'turns'} to wean`);
     if (run.mateCall) parts.push('a mate is calling');
-  } else if (run.species === 'tiger') {
-    parts.push(`matings ${run.litters}/3`, `territory ${(run.territory ?? []).map(place).join(', ') || 'none'}`);
+  } else if (run.species === 'tiger' || run.species === 'wolf') {
+    // 2.6.0: male and female lives
+    parts.push(run.sex ?? 'male');
+    if (run.species === 'tiger') parts.push(`territory ${(run.territory ?? []).map(place).join(', ') || 'none'}`);
+    if (run.species === 'tiger' && run.sex !== 'female') parts.push(`litters ${run.litters}/3`);
+    if (run.scent) parts.push(`tigress scent at ${place(run.scent.loc)}`);
+    const b = run.breed;
+    if (b) parts.push(`family: ${b.stage}${b.left !== undefined ? ` (${b.left} left)` : ''}${b.loc ? ` at ${place(b.loc)}` : ''}${b.young ? `, ${b.young} young` : ''}${b.hunts !== undefined ? `, ${b.hunts} hunts` : ''}`);
+    if (run.species === 'wolf' && b?.stage === 'paired') parts.push(`bond ${run.standing.toFixed(1)}`);
   } else if (run.species === 'hare') {
     parts.push(`litters ${run.litters}/1`);
     if (run.nest) parts.push(`young at ${place(run.nest.loc)}: ${run.nest.pups}, ${run.nest.turnsLeft} ${run.nest.turnsLeft === 1 ? 'turn' : 'turns'} to wean`);

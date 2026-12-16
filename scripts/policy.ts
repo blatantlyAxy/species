@@ -146,24 +146,49 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
     if (has('forage')) return choose('forage');
     return { id: 'rest' };
   }
-  if (run.species === 'tiger') {
-    const terr = run.territory ?? [];
-    if (view.satiety < 55) {
-      if (has('scavenge')) return { id: 'scavenge' };
-      if (has('stalk')) return choose('stalk');
-      if (has('hunt_small')) return choose('hunt_small');
+  const feedBig = () => (has('scavenge') ? { id: 'scavenge' } : has('stalk') ? choose('stalk') : has('hunt_small') ? choose('hunt_small') : null);
+  const b = run.breed;
+  const denCover = (id: string) => LOCATIONS[id as keyof typeof LOCATIONS].cover >= 3;
+  // 2.6.0: a den, then nursing at it, then (tigress) lessons on big kills or (wolf) the pups' first deer hunt
+  const denPlay = (): { id: string; target?: string } | null => {
+    if (b?.stage === 'ready') {
+      if (has('den')) return { id: 'den' };
+      return travelTo(denCover) ?? null;
     }
+    if (b?.stage === 'den') {
+      if (b.loc !== run.loc) return travelTo((id) => id === b.loc) ?? { id: 'rest' };
+      if (has('tend') && view.satiety >= 15) return { id: 'tend' };
+      if (view.satiety < 30) return (run.species === 'wolf' ? (has('hunt_deer') ? choose('hunt_deer') : has('hunt_small') ? choose('hunt_small') : null) : feedBig()) ?? { id: 'rest' };
+      if (has('tend')) return { id: 'tend' };
+    }
+    return null;
+  };
+  if (run.species === 'tiger' && run.sex === 'female') {
+    const terr = run.territory ?? [];
+    const d = denPlay();
+    if (d) return d;
+    if (b?.stage === 'teach') {
+      if (has('stalk') && view.satiety < 92) return choose('stalk');
+      if (has('hunt_small') && view.satiety < 60) return choose('hunt_small');
+      if ((run.world.deer[run.loc] ?? 0) < 1) {
+        const t = getActions(run).find((a) => a.id === 'travel');
+        if (t?.targets && has('travel')) {
+          const best = t.targets.slice().sort((x, y) => (run.world.deer[y.id] ?? 0) - (run.world.deer[x.id] ?? 0))[0];
+          return { id: 'travel', target: best.id };
+        }
+      }
+      return { id: 'rest' };
+    }
+    if (view.satiety < 55) { const f = feedBig(); if (f) return f; }
     if (has('mate')) return { id: 'mate' };
-    // 2.2.0: with Ghost Stripes the tiger makes its territory where the cover is deep (if it can reach one)
     const ghost = (run.traits as string[]).includes('ghost_stripes');
-    const deepNext = ghost && LOCATIONS[run.loc].cover < 3 && view.energy > 30
-      ? travelTo((id) => LOCATIONS[id as keyof typeof LOCATIONS].cover >= 3) : null;
+    const deepNext = ghost && LOCATIONS[run.loc].cover < 3 && view.energy > 30 ? travelTo(denCover) : null;
     if (deepNext && terr.length < 1) return deepNext;
     if (has('mark') && terr.length < 1) return { id: 'mark' };
     if (terr.length < 1) {
       const go = travelTo((id) => !terr.includes(id));
       if (go && view.energy > 30) return go;
-    } else if (!terr.includes(run.loc)) {
+    } else if (!terr.includes(run.loc) && !b) {
       const go = travelTo((id) => terr.includes(id));
       if (go) return go;
     }
@@ -171,7 +196,37 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
     if (has('hunt_small') && view.satiety < 85) return choose('hunt_small');
     return { id: 'rest' };
   }
+  if (run.species === 'tiger') {
+    const terr = run.territory ?? [];
+    if (view.satiety < 55) { const f = feedBig(); if (f) return f; }
+    if (has('court')) return { id: 'court' };
+    if (run.scent && run.scent.loc !== run.loc && view.energy > 20) {
+      const go = travelTo((id) => id === run.scent!.loc) ?? travelTo((id) => LOCATIONS[id as keyof typeof LOCATIONS].adj.includes(run.scent!.loc));
+      if (go) return go;
+    }
+    if (has('mark') && terr.length < 2) return { id: 'mark' };
+    if (terr.length < 2 && view.energy > 18) {
+      const go = travelTo((id) => !terr.includes(id) && id !== run.birth.loc);
+      if (go) return go;
+    }
+    // patrol: walk to the mark that is oldest
+    if (terr.length >= 2 && run.marks && view.energy > 30) {
+      const stale = terr.filter((id) => id !== run.loc).sort((x, y) => (run.marks![x] ?? 0) - (run.marks![y] ?? 0))[0];
+      if (stale && run.age - (run.marks[stale] ?? run.age) >= 6) {
+        const go = travelTo((id) => id === stale) ?? travelTo((id) => LOCATIONS[id as keyof typeof LOCATIONS].adj.includes(stale));
+        if (go) return go;
+      }
+    }
+    if (has('stalk') && view.satiety < 85) return choose('stalk');
+    if (has('hunt_small') && view.satiety < 85) return choose('hunt_small');
+    return { id: 'rest' };
+  }
   // wolf
+  {
+    const d = denPlay();
+    if (d) return d;
+  }
+  if (b?.stage === 'alone' && has('howl') && view.satiety >= 35 && view.energy >= 10) return { id: 'howl' };
   if (view.satiety < 60) {
     if (has('scavenge')) return { id: 'scavenge' };
     if (has('hunt_deer')) return choose('hunt_deer');
@@ -182,7 +237,19 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
     }
     if (has('hunt_small')) return choose('hunt_small');
   }
-  if (has('challenge') && view.hp > 7 && run.standing >= (5 - run.rank) * 0.8) return { id: 'challenge' };
+  if (has('mate')) return { id: 'mate' };
+  if (has('share')) return { id: 'share' };
+  if (has('leave')) return { id: 'leave' };
+  if (b?.stage === 'teach') {
+    if (has('hunt_deer')) return choose('hunt_deer');
+    const t = getActions(run).find((a) => a.id === 'travel');
+    if (t?.targets && has('travel') && (run.world.deer[run.loc] ?? 0) < 1) {
+      const best = t.targets.slice().sort((x, y) => (run.world.deer[y.id] ?? 0) - (run.world.deer[x.id] ?? 0))[0];
+      return { id: 'travel', target: best.id };
+    }
+  }
+  if (b?.stage === 'alone' && has('howl')) return { id: 'howl' };
+  if (b?.stage === 'paired' && run.standing < 3 && has('howl') && view.energy > 30) return { id: 'howl' };
   if (has('hunt_deer') && view.satiety < 85) return choose('hunt_deer');
   if (has('howl')) return { id: 'howl' };
   return { id: 'rest' };

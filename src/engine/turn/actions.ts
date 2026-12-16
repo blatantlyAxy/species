@@ -22,6 +22,7 @@ import { restMenu, restTurn } from './rest';
 import { FOOD_FULL, NURSE_ALL, repeatOf } from './repeat';
 import { NPC_WIT, hibernate, resolveThreat, threatParams, vieNeed } from './threats';
 import { leadRoute } from './turn';
+import { denMoveTo, familyActions, familyPerform, familyProgress, familyWin } from './family';
 
 export function getActions(run: RunState): Action[] {
   if (run.ended) return [];
@@ -49,6 +50,17 @@ export function getActions(run: RunState): Action[] {
       if (canRun) acts.push({ id: 'bolt', label: BOLT, hint: odds('bolt', pred), disabled: tired ? needs(10, 'Energy') : undefined });
       acts.push({ id: 'fight', label: FIGHT, hint: odds('fight', pred) });
       if (rival) acts.push({ id: 'submit', label: 'Give way', hint: 'Drop your catch and leave it the sky. Food -10.' });
+      return acts;
+    }
+    if (pred.id === 'dholes') {
+      // 2.6.0: wild dogs at a tigress's den. Stand over the cubs, or carry them away to other thick cover.
+      const to = denMoveTo(run);
+      acts.push({ id: 'fight', label: 'Stand your ground over the cubs', hint: `${odds('fight', pred)} Lose, and a cub may be taken.` });
+      acts.push({
+        id: 'submit', label: 'Move the cubs',
+        hint: to ? `Carry them one by one to ${LOCATIONS[to].name}. Nursing there takes a turn more. Energy -8.` : 'No thick cover next door to take them to.',
+        disabled: !to ? 'No thick cover next door' : run.energy < 8 ? needs(8, 'Energy') : undefined,
+      });
       return acts;
     }
     if (isHunter(run.species)) {
@@ -265,34 +277,8 @@ export function getActions(run: RunState): Action[] {
       });
     }
   }
-  if (run.species === 'tiger') {
-    const terr = run.territory ?? [];
-    if (terr.length < TERRITORY_NEED || !terr.includes(run.loc)) {
-      let why: string | undefined;
-      if (terr.includes(run.loc)) why = 'Already yours';
-      else if (terr.length >= TERRITORY_NEED) why = 'You already have a territory';
-      else if (stage === 'juvenile') why = matureIn(run);
-      else if (run.energy < 10) why = needs(10, 'Energy');
-      acts.push({
-        id: 'mark', label: 'Mark this place as your territory',
-        hint: 'Claim this place as yours. Rival tigers may come to test you.', disabled: why,
-      });
-    }
-    if (run.litters < MATE_NEED) {
-      let why: string | undefined;
-      if (stage === 'juvenile') why = matureIn(run);
-      else if (terr.length < TERRITORY_NEED) why = 'Mark a territory first';
-      else if (!terr.includes(run.loc)) why = 'Go to your territory';
-      else if (run.cooldown > 0) why = `No mate near yet (${run.cooldown})`;
-      else if (run.satiety < 50) why = needs(50, 'Food');
-      else if (run.energy < 20) why = needs(20, 'Energy');
-      acts.push({
-        id: 'mate', label: `Find a mate (${run.litters}/${MATE_NEED})`,
-        hint: 'Mating needs: well fed and rested. Mates often refuse calls. Mating and being refused both cost Energy.',
-        disabled: why,
-      });
-    }
-  }
+  // 2.6.0: the tiger's and the wolf's lives differ by sex (family.ts)
+  if (run.species === 'tiger' || run.species === 'wolf') familyActions(run, acts);
   if (run.species === 'moose') {
     let why: string | undefined;
     if (season !== 2) why = 'Only in autumn';
@@ -351,19 +337,6 @@ export function getActions(run: RunState): Action[] {
       disabled: why,
     });
   }
-  if (run.species === 'wolf') {
-    const target = run.rank > 1 ? run.rank - 1 : 0;
-    let why: string | undefined;
-    if (run.rank <= 1) why = 'You are the alpha';
-    else if (stage === 'juvenile') why = matureIn(run);
-    else if (run.cooldown > 0) why = recoverIn(run.cooldown);
-    else if (run.energy < 20) why = needs(20, 'Energy');
-    else if (run.satiety < 30) why = needs(30, 'Food');
-    acts.push({
-      id: 'challenge', label: target ? `Challenge rank ${target} (Strength ${NPC_STR[target] ?? 7})` : 'Challenge', hint: 'Goal: rise to alpha', disabled: why,
-    });
-    acts.push({ id: 'howl', label: 'Howl with the pack', hint: 'Bond. A little rank progress.' });
-  }
   void def;
   for (const a of acts) {
     const r = repeatOf(run, a);
@@ -379,6 +352,7 @@ export function perform(run: RunState, id: string, target?: string) {
   if (run.aloft && id !== 'soar') delete run.aloft;
   // a deep sleep ends on anything but more deep sleep (2.1.0)
   if (run.sleep && !(id === 'rest' && target === 'deep')) delete run.sleep;
+  if ((run.species === 'tiger' || run.species === 'wolf') && familyPerform(run, id)) return;
   switch (id) {
     case 'hide': case 'bolt': case 'fight': case 'warn': case 'risky': case 'submit': case 'swim':
       resolveThreat(run, id);
@@ -388,31 +362,6 @@ export function perform(run: RunState, id: string, target?: string) {
       delete run.sleep;
       say(run, 'You lift your head and keep watch.');
       break;
-    case 'mark': {
-      energyCost(run, 6);
-      (run.territory ??= []).push(run.loc);
-      const n = run.territory.length;
-      say(run, n >= TERRITORY_NEED
-        ? `You mark ${loc.name} as your territory. Call for a mate here. Energy -6.`
-        : `You mark ${loc.name} as yours (${n}/${TERRITORY_NEED}). Energy -6.`);
-      break;
-    }
-    case 'mate': {
-      if (rnd(run) >= MATE_CHANCE) {
-        run.cooldown = 1;
-        energyCost(run, 6);
-        say(run, `You call and call at ${loc.name}, but no mate answers. Energy -6.`);
-        break;
-      }
-      run.litters++;
-      run.cooldown = MATE_REST;
-      energyCost(run, NEST_ENERGY);
-      youngBorn(run, 'cubs', quietCount(run, run.litters, 2, 4));
-      say(run, run.litters >= MATE_NEED
-        ? `A mate answers at ${loc.name}. ${MATE_NEED} matings: your line carries on here.`
-        : `A mate answers your call at ${loc.name} (${run.litters}/${MATE_NEED}), then moves on.`);
-      break;
-    }
     case 'rut': {
       const d = RUT_STR[Math.min(run.standing, RUT_STR.length - 1)];
       // Broad Antlers: +1 Strength in the rut, and awakened, a lost clash costs 2 Health (2.2.0)
@@ -590,39 +539,6 @@ export function perform(run: RunState, id: string, target?: string) {
       } else say(run, `You keep the pups warm and fed. Energy -${NURSE_ENERGY}.`);
       break;
     }
-    case 'challenge': {
-      const target = run.rank - 1;
-      const d = NPC_STR[target] ?? 7;
-      const a = effStat(run, 'strength') + Math.min(2, Math.floor(run.standing / 3));
-      const c = clash(run, a, d, 'Challenge');
-      energyCost(run, 15);
-      if (c.ok) {
-        run.rank = target;
-        say(run, `You win the challenge and rise to rank ${run.rank}.`);
-      } else {
-        run.hp -= 3;
-        run.cooldown = sig2(run, 'rally_howl') ? 1 : 2;
-        run.standing = Math.max(0, run.standing - 1);
-        say(run, 'You lose the challenge. -3 Health.');
-        if (run.hp <= 0) die(run, 'A pack-mate killed you in a challenge.');
-      }
-      break;
-    }
-    case 'howl': {
-      energyCost(run, 3);
-      // Rally Howl: answered 3 times in 4, and a pack-mate joins the next deer hunt with the pack (2.2.0)
-      const rally = sig(run, 'rally_howl');
-      if (chanceRoll(run, rally ? 0.75 : 0.5, 'Pack answers the howl')) {
-        run.standing += 0.7;
-        if (rally) {
-          useTrait(run, 'rally_howl');
-          run.rallied = true;
-          sigSay(run, 'rally_howl', 'the pack answers. A pack-mate will run with you on the next deer hunt.');
-        } else say(run, 'The pack answers. Your bond grows.');
-      }
-      else say(run, 'Your howl fades into the dark.');
-      break;
-    }
     default: break;
   }
 }
@@ -634,14 +550,12 @@ export function checkWin(run: RunState) {
     run.ended = { type: 'win', cause: 'Two litters weaned.' };
   } else if (run.species === 'deer' && run.loc === GLEN && run.herd >= 6 && season === 3 && run.age >= 6 && run.rank <= 1) {
     run.ended = { type: 'win', cause: 'You lead the herd to the winter range.' };
-  } else if (run.species === 'wolf' && run.rank <= 1) {
-    run.ended = { type: 'win', cause: 'You are the pack alpha.' };
+  } else if ((run.species === 'wolf' || run.species === 'tiger') && familyWin(run)) {
+    run.ended = { type: 'win', cause: familyWin(run)! };
   } else if (run.species === 'hare' && run.litters >= 1 && run.age + 1 >= HARE_YEAR) {
     run.ended = { type: 'win', cause: 'A litter raised, and a full year lived.' };
   } else if (run.species === 'hawk' && run.litters >= 1) {
     run.ended = { type: 'win', cause: 'Your chicks have fledged.' };
-  } else if (run.species === 'tiger' && run.litters >= MATE_NEED) {
-    run.ended = { type: 'win', cause: `You held a territory and mated ${MATE_NEED} times in it.` };
   } else if (run.species === 'moose' && run.standing >= RUT_NEED) {
     run.ended = { type: 'win', cause: 'You won the autumn rut.' };
     youngBorn(run, 'calves', quietCount(run, 5, 1, 2));
@@ -663,9 +577,7 @@ export function progressOf(run: RunState): number {
     const nestPart = run.nest ? 0.3 * (1 - run.nest.turnsLeft / hareNurseTurns(run)) : 0;
     return clamp(0.5 * Math.min(1, run.litters + nestPart) + 0.5 * Math.min(1, (run.age + 1) / HARE_YEAR) - 0.05, 0, 0.95);
   }
-  if (run.species === 'tiger') {
-    return clamp(0.4 * Math.min(1, (run.territory ?? []).length / TERRITORY_NEED) + 0.6 * Math.min(1, run.litters / MATE_NEED), 0, 0.95);
-  }
+  if (run.species === 'tiger' || run.species === 'wolf') return clamp(familyProgress(run), 0, 0.95);
   if (run.species === 'moose') return clamp(run.standing / RUT_NEED, 0, 0.95);
   if (run.species === 'hawk') {
     const grown = stageOf(run) === 'juvenile' ? 0 : 0.2;

@@ -25,7 +25,7 @@ export const THREAT_SFX: Record<PredatorId, SfxId> = {
   hawk: 'threat_hawk', fox: 'threat_fox', wolf: 'threat_wolf', rival: 'threat_rival',
   rival_tiger: 'threat_rival_tiger', swallow: 'threat_swallow', trout: 'threat_trout',
   // 1.18: the hawk's own threats; 2.4.0: the crows caw instead of growling
-  rival_hawk: 'threat_hawk', crows: 'crow_caws',
+  rival_hawk: 'threat_hawk', crows: 'crow_caws', dholes: 'threat_wolf',
 };
 
 /** 2.3.0: the sound of each food being eaten. A Record, so a new food look without a sound fails the typecheck. */

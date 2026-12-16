@@ -12,6 +12,7 @@ import {
 import { duskOf, effStat, maxHpOf, stageOf } from './animal';
 import { weatherOf } from './turnStart';
 import { getActions } from './actions';
+import { familyGoalLine } from './family';
 
 function foodLabel(stock: number, max: number): string {
   const r = stock / Math.max(1, max);
@@ -54,18 +55,10 @@ export function getView(run: RunState): RunView {
     goalLine = `Current Rank ${run.rank}. Herd ${run.herd}/8. Minimum 6 should reach Glen under your lead in winter.`;
     goalShort = `Rank ${run.rank} · Herd ${run.herd}/8`;
   }
-  if (run.species === 'wolf') {
-    goalLine = `Pack rank ${run.rank} of 6. Rank progress ${run.standing.toFixed(1)}.`;
-    goalShort = `Rank ${run.rank}/6`;
-  }
+  if (run.species === 'wolf' || run.species === 'tiger') ({ goalLine, goalShort } = familyGoalLine(run));
   if (run.species === 'hare') {
     goalLine = `Litter raised: ${Math.min(1, run.litters)}/1. Turns lived: ${run.age + 1}/${HARE_YEAR}.`;
     goalShort = `Litter ${Math.min(1, run.litters)}/1 · Year ${Math.min(run.age + 1, HARE_YEAR)}/${HARE_YEAR}`;
-  }
-  if (run.species === 'tiger') {
-    const t = (run.territory ?? []).length;
-    goalLine = `Territory: ${t >= TERRITORY_NEED ? 'marked' : 'not yet'}. Matings: ${run.litters}/${MATE_NEED}.`;
-    goalShort = `Territory ${Math.min(t, TERRITORY_NEED)}/${TERRITORY_NEED} · Mated ${run.litters}/${MATE_NEED}`;
   }
   if (run.species === 'moose') {
     goalLine = `Rut wins this autumn: ${run.standing}/${RUT_NEED}. The rut is only in autumn.`;
@@ -97,8 +90,8 @@ export function getView(run: RunState): RunView {
     stats: Object.fromEntries(STATS.map((s) => [s, effStat(run, s)])) as Record<Stat, number>,
     event: run.event, actions: getActions(run), neighbours, tier,
     herd: run.species === 'deer' ? run.herd : undefined,
-    rank: run.species === 'wolf' ? run.rank : undefined,
-    standing: run.species === 'wolf' ? run.standing : undefined,
+    rank: undefined,
+    standing: run.species === 'wolf' && run.breed?.stage === 'paired' ? run.standing : undefined,
     nest: LITTER_GOAL[run.species] ? (run.nest ? { pups: run.nest.pups, turnsLeft: run.nest.turnsLeft } : null) : undefined,
     litters: LITTER_GOAL[run.species] ? run.litters : undefined,
     weather: (() => {

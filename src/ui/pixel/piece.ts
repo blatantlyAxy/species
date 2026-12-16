@@ -226,6 +226,8 @@ const ARRIVE: Record<string, { ms: number; play: Play; sounds: { at: number; id:
   swallow: { ms: 700, play: swoopArrive, sounds: [] },
   trout: { ms: 900, play: troutArrive, sounds: [] },
   crows: { ms: 1200, play: crowsArrive, sounds: [] },
+  // 2.6.0: wild dogs come as a pack, like wolves (they use the wolf sprite for now)
+  dholes: { ms: 1500, play: packArrive, sounds: [{ at: 200, id: 'growl' }] },
 };
 
 // ---------------- results ----------------
@@ -473,7 +475,7 @@ const POUNCE_RESULT: ResultPlay = {
 /** Each predator's result move. A Record, so a new predator without one fails the typecheck (the tests check it too). */
 const RESULT: Record<string, ResultPlay> = {
   hawk: HAWK_RESULT, rival_hawk: HAWK_RESULT,
-  wolf: PACK_RESULT,
+  wolf: PACK_RESULT, dholes: PACK_RESULT,
   fox: POUNCE_RESULT, rival: { ...POUNCE_RESULT, sounds: (o) => [{ at: 450, id: 'snarl' }, ...POUNCE_RESULT.sounds(o, false)] },
   rival_tiger: { ...POUNCE_RESULT, sounds: (o) => [{ at: 500, id: 'hunt_swipe' }, ...POUNCE_RESULT.sounds(o, false)] },
   swallow: POUNCE_RESULT, trout: { ...POUNCE_RESULT, sounds: (o) => [{ at: 200, id: 'splash' }, ...POUNCE_RESULT.sounds(o, false)] },

@@ -14,3 +14,4 @@ export * from './sync';
 export * from './names';
 export { WEATHER, REST_TURNS, DEEP_SLEEP, EAT_LABEL } from './food';
 export type { WeatherId, FoodSprite, RestKind } from './food';
+export * from './sexes';
