@@ -1,0 +1,54 @@
+name: Deploy the Godot tile test
+# The Godot version of the tile movement side app, on its own Worker:
+#   push to `proto-phaser` -> species-proto-godot -> https://species-proto-godot.startswithakshay.workers.dev
+# It never deploys the game: dev, test and live are untouched.
+on:
+  push:
+    branches: [proto-phaser]
+    paths: ['proto/godot/**', '.github/workflows/proto-godot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-proto-godot
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: proto/godot
+    env:
+      CLOUDFLARE_ACCOUNT_ID: c4ec4ff88720275b11386041ea9b9374
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the latest stable Godot and its web export templates
+        run: |
+          TAG=$(gh release view --repo godotengine/godot --json tagName --jq .tagName)
+          echo "Godot $TAG"
+          cd "$RUNNER_TEMP"
+          gh release download "$TAG" --repo godotengine/godot --pattern "Godot_v${TAG}_linux.x86_64.zip" --pattern "Godot_v${TAG}_export_templates.tpz"
+          unzip -q "Godot_v${TAG}_linux.x86_64.zip"
+          mv "Godot_v${TAG}_linux.x86_64" godot
+          DIR="$HOME/.local/share/godot/export_templates/${TAG/-/.}"
+          mkdir -p "$DIR"
+          unzip -q -j "Godot_v${TAG}_export_templates.tpz" 'templates/web_*' -d "$DIR"
+          ls "$DIR"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import the project
+        run: godot --headless --import --path . 2>&1 | tee import.log || godot --headless --editor --quit --path . 2>&1 | tee import.log
+      - name: Check the scripts for errors
+        run: |
+          godot --headless --path . --quit-after 90 2>&1 | tee run.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" run.log import.log; then exit 1; fi
+      - name: Export for the web
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-release "Web" build/index.html 2>&1 | tee export.log
+          ls -la build
+          test -f build/index.wasm
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > build/_headers
+      - name: Deploy to species-proto-godot
+        run: npx --yes wrangler@4 deploy

@@ -1,0 +1,6 @@
+{
+  // The Godot tile movement test. Static files only, on its own Worker, apart from Mayfly's dev, test and live.
+  "name": "species-proto-godot",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "./build" }
+}

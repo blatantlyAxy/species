@@ -103,7 +103,7 @@ function Panel() {
       </div>
       <footer>
         <button className="link" disabled={walking} onClick={() => void store.reset()}>Start over with a new deer</button>
-        <span>Tile movement test for Mayfly 2.8.0. Nothing here is saved.</span>
+        <span>Phaser tile test for Mayfly 2.8.0. Nothing here is saved.</span>
       </footer>
     </section>
   );
