@@ -50,8 +50,24 @@ jobs:
           ls -la build
           test -f build/index.wasm
           printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > build/_headers
+      - name: Play it in a browser and look for script errors
+        run: |
+          cd tools && npm init -y >/dev/null && npm i --no-save playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null && cd ..
+          (cd build && python3 -m http.server 8060 >/dev/null 2>&1 &) ; sleep 2
+          set +e
+          (cd tools && node check-web.mjs http://localhost:8060/index.html); rc=$?
+          for f in tools/shots/*.png; do echo "SHOT $f"; base64 -w0 "$f"; echo; done
+          exit $rc
+        working-directory: proto/godot
+      - name: Pack the engine for Cloudflare
+        run: |
           # One static file may be at most 25 MiB, so ship the engine gzipped; worker.js unpacks it.
           gzip -9 build/index.wasm
           ls -la build/index.wasm.gz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: godot-shots
+          path: proto/godot/tools/shots
       - name: Deploy to species-proto-godot
         run: npx --yes wrangler@4 deploy
