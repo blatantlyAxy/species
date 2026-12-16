@@ -1,0 +1,35 @@
+name: Deploy the Phaser tile test
+# The tile movement side app in proto/phaser, on its own Worker:
+#   push to `proto-phaser` -> species-proto -> https://species-proto.startswithakshay.workers.dev
+# It never deploys the game: dev, test and live are untouched.
+on:
+  push:
+    branches: [proto-phaser]
+    paths: ['proto/phaser/**', 'src/engine/**', 'src/ui/pixel/**', 'src/ui/sound/**', '.github/workflows/proto.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-proto
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: proto/phaser
+    env:
+      CLOUDFLARE_ACCOUNT_ID: c4ec4ff88720275b11386041ea9b9374
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: proto/phaser/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Deploy to species-proto
+        run: npx --yes wrangler@4 deploy

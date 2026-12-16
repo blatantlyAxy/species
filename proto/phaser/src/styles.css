@@ -1,0 +1,107 @@
+/* Mayfly's own palette and type, so the test feels like the game it is for. */
+:root {
+  --bg: #14161f;
+  --panel: #1d2030;
+  --panel-2: #262a3f;
+  --bezel: #2b2f42;
+  --bezel-hi: #3d4260;
+  --ink: #e9ecf5;
+  --dim: #9aa0b8;
+  --accent: #ffd34e;
+  --good: #6fdc7a;
+  --bad: #ff6b6b;
+  --warn: #ffb04e;
+  --en: #5ec2ff;
+  --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Courier New', monospace;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--mono); overscroll-behavior: none; }
+button { font-family: inherit; touch-action: manipulation; }
+
+/* Phone first: the meadow takes what the panel leaves. On a wide screen the panel moves to the side. */
+.shell { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; max-width: 1100px; margin: 0 auto; }
+.meadow { min-height: 0; position: relative; overflow: hidden; touch-action: none; border-bottom: 3px solid #0c0e15; }
+.meadow canvas { display: block; }
+
+.panel {
+  background: var(--panel);
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  display: grid; gap: 7px;
+  font-size: 12px;
+}
+
+.when { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.when b { color: var(--accent); font-size: 14px; }
+.when span { color: var(--dim); }
+
+.bar { display: grid; grid-template-columns: 64px 1fr 32px; gap: 8px; align-items: center; }
+.bar .track {
+  height: 12px; background: #0c0e15; border-radius: 3px; overflow: hidden; border: 2px solid #0c0e15;
+}
+.bar .fill {
+  display: block; height: 100%;
+  background-image: repeating-linear-gradient(90deg, currentColor 0 7px, rgba(0,0,0,0.5) 7px 8px);
+  transition: width 0.25s steps(8);
+}
+.bar.en { color: var(--en); }
+.bar.food { color: var(--good); }
+.bar.low { color: var(--warn); }
+.bar > span:first-child { color: var(--ink); }
+.bar .num { text-align: right; color: var(--dim); }
+
+.steps { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; color: var(--dim); }
+.pips { display: flex; gap: 4px; justify-content: flex-end; }
+.pips i { width: 10px; height: 10px; border: 2px solid var(--bezel-hi); background: transparent; }
+.pips i.on { background: var(--accent); border-color: var(--accent); }
+
+.plan { background: #0f111a; border-radius: 6px; padding: 8px 10px; height: 108px; overflow-y: auto; line-height: 1.45; color: #c8ccdf; }
+.plan p { margin: 0; }
+.plan p + p { margin-top: 3px; }
+.plan .to { color: var(--ink); }
+.plan .warn { color: var(--bad); font-weight: normal; }
+.plan .key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--dim); }
+.plan .key i { width: 8px; height: 8px; display: inline-block; margin-left: 4px; }
+.plan .key i:first-child { margin-left: 0; }
+.note.good { color: var(--good); }
+.note.warn { color: var(--warn); }
+.note.plain { color: var(--dim); }
+
+.actions { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; padding-top: 4px; }
+.btn {
+  background: linear-gradient(#323752, #262a3f);
+  color: var(--ink);
+  border: 3px solid var(--bezel-hi);
+  border-radius: 8px;
+  padding: 11px 8px;
+  font-size: 14px;
+  min-height: 48px;
+  cursor: pointer;
+  box-shadow: 0 5px 0 #0c0e15, inset 0 1px 0 rgba(255,255,255,0.12);
+  transition: transform 0.06s, box-shadow 0.06s, border-color 0.1s;
+}
+.btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 #0c0e15; }
+.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn.primary { background: linear-gradient(#5a5016, #3a3510); border-color: var(--accent); color: var(--accent); font-weight: bold; }
+.btn:disabled {
+  cursor: not-allowed; color: #6a7088; border: 3px dashed #343954; box-shadow: none; transform: translateY(3px);
+  background: repeating-linear-gradient(135deg, #1a1d2b 0 6px, #1e2232 6px 12px);
+}
+
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-top: 6px; color: #6a7088; font-size: 11px; }
+.link { background: none; border: 0; padding: 0; color: var(--dim); text-decoration: underline; font-size: 11px; cursor: pointer; }
+.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.link:disabled { opacity: 0.5; }
+
+@media (min-width: 820px) {
+  .shell { grid-template-rows: 100%; grid-template-columns: minmax(0, 1fr) 340px; }
+  .meadow { border-bottom: 0; border-right: 3px solid #0c0e15; }
+  .panel { align-content: start; padding-top: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar .fill, .btn { transition: none; }
+}

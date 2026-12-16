@@ -1,0 +1,27 @@
+{
+  "name": "mayfly-phaser-proto",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Side app: one deer walking tile by tile in one meadow, drawn by Phaser, using Mayfly's own rules and art. Not the game.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "tsx scripts/check.ts",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "phaser": "4.3.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "18.3.33",
+    "@types/react-dom": "18.3.7",
+    "@vitejs/plugin-react": "4.7.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vite": "6.4.6"
+  }
+}
