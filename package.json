@@ -16,12 +16,13 @@
     "test:tutorial": "tsx scripts/tutorial.ts",
     "test:ui": "tsx scripts/uitest.tsx",
     "test:stageui": "tsx scripts/uitest-stage.tsx",
-    "test": "npm run typecheck && npm run test:sim && npm run test:core && npm run test:worker && npm run test:stage && npm run test:tutorial && npm run test:ui && npm run test:stageui",
+    "test": "npm run typecheck && npm run test:sim && npm run test:core && npm run test:storage && npm run test:worker && npm run test:stage && npm run test:tutorial && npm run test:ui && npm run test:stageui",
     "release-check": "npm test && npm run build",
     "test:worker": "tsx scripts/worker.ts",
     "test:stage": "tsx scripts/stage.ts",
     "app:sync": "npm run build && cap sync",
-    "app:icons": "npx @capacitor/assets@4 generate --iconBackgroundColor \"#14161f\" --iconBackgroundColorDark \"#14161f\" --splashBackgroundColor \"#14161f\" --splashBackgroundColorDark \"#14161f\" --android --ios"
+    "app:icons": "npx @capacitor/assets@4 generate --iconBackgroundColor \"#14161f\" --iconBackgroundColorDark \"#14161f\" --splashBackgroundColor \"#14161f\" --splashBackgroundColorDark \"#14161f\" --android --ios",
+    "test:storage": "tsx scripts/storage.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
