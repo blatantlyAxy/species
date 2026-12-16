@@ -7,7 +7,9 @@ import { SFX, nt, type SfxId, type Voice } from './recipes';
 // - it goes quiet while the game is in the background.
 // Where there is no Web Audio (old browsers, the test runner) every call does nothing.
 
-export type Backdrop = { kind: 'none' } | { kind: 'menu' } | { kind: 'place'; biome: Biome; winter: boolean };
+/** 2.4.0: the weather's own sound under a place: rain hiss, a storm, muffled mist, warm insects, near silence, cold wind. */
+export type WeatherMood = 'rain' | 'storm' | 'mist' | 'warm' | 'still' | 'cold' | 'snow' | 'thermal';
+export type Backdrop = { kind: 'none' } | { kind: 'menu' } | { kind: 'place'; biome: Biome; winter: boolean; weather?: WeatherMood };
 
 type Ctx = AudioContext;
 const AC: (new () => Ctx) | undefined = typeof window !== 'undefined'
@@ -86,9 +88,18 @@ function rampPath(param: AudioParam, fs: number[], t: number, dur: number) {
   for (let i = 1; i < fs.length; i++) param.linearRampToValueAtTime(fs[i], t + (dur * i) / (fs.length - 1));
 }
 
-function voice(v: Voice, t0: number, out: AudioNode) {
+/** 2.4.0: how a play differs from the recipe: a pitch factor, a small timing nudge per voice, and a volume factor. */
+interface Vary { rate: number; nudge: number; vol: number }
+const SAME: Vary = { rate: 1, nudge: 0, vol: 1 };
+
+function voice(v0: Voice, t0: number, out: AudioNode, vary: Vary = SAME) {
   if (!ctx) return;
-  const t = t0 + (v.at ?? 0);
+  const v: Voice = vary === SAME ? v0 : {
+    ...v0, vol: v0.vol * vary.vol,
+    f: v0.f?.map((f) => f * vary.rate),
+    filter: v0.filter && { ...v0.filter, f: v0.filter.f.map((f) => f * vary.rate) },
+  };
+  const t = t0 + (v.at ?? 0) + (vary === SAME ? 0 : Math.random() * vary.nudge);
   const end = t + v.dur;
   let src: AudioScheduledSourceNode;
   if (v.wave === 'noise') {
@@ -122,8 +133,20 @@ function voice(v: Voice, t0: number, out: AudioNode) {
   src.stop(end + 0.03);
 }
 
-/** Play a sound effect, now or after a delay in seconds. */
-export function playSfx(id: SfxId, delay = 0) {
+/**
+ * 2.4.0: the tunes and jingles always play exactly as written. Every other sound varies a little each time it plays
+ * (pitch and timing), so a step or a crunch never sounds like the same recording twice.
+ */
+const EXACT = new Set<SfxId>(['tap', 'born', 'nurse', 'nest', 'escape', 'weaned', 'rankup', 'season', 'grow', 'warning', 'windfall',
+  'death', 'victory', 'oldage', 'sig', 'levelup', 'unlock', 'mayfly', 'notice', 'interrupt', 'catch_chord', 'skydance']);
+/** 2.4.0: a loss or a death dips the place's background sound for a moment, so the cry is heard. */
+const DUCKS = new Set<SfxId>(['death', 'loss_bleat', 'loss_squeal', 'loss_yelp', 'loss_cheep']);
+
+/**
+ * Play a sound effect, now or after a delay in seconds. 2.4.0: `copies` plays a group sound once per animal (a herd,
+ * a pack, a brood; up to 8), each copy a little off the beat and off the pitch of the others, so it sounds like many.
+ */
+export function playSfx(id: SfxId, delay = 0, copies = 1) {
   if (!prefs.sfx) return;
   sfxLog.push(id);
   if (sfxLog.length > 40) sfxLog.shift();
@@ -132,12 +155,40 @@ export function playSfx(id: SfxId, delay = 0) {
   // a sound with no recipe stays silent rather than breaking the game (1.12.3)
   const voices = SFX[id];
   if (!voices) return;
-  try { for (const v of voices) voice(v, t0, sfxBus); } catch { /* a sound must never stop play */ }
+  if (DUCKS.has(id)) duckBackdrop(t0);
+  const n = Math.max(1, Math.min(8, Math.floor(copies)));
+  try {
+    for (let c = 0; c < n; c++) {
+      const vary: Vary = EXACT.has(id) && n === 1 ? SAME : {
+        rate: 1 + (Math.random() - 0.5) * (n > 1 ? 0.16 : 0.08),
+        nudge: 0.015,
+        vol: n > 1 ? (c === 0 ? 0.8 : 0.55) / Math.sqrt(n) * 1.6 : 1,
+      };
+      const at = t0 + (c === 0 ? 0 : c * 0.045 + Math.random() * 0.05);
+      for (const v of voices) voice(v, at, sfxBus, vary);
+    }
+  } catch { /* a sound must never stop play */ }
+}
+
+/** 2.4.0: thunder after a lightning flash, `gap` seconds later. A short gap is close: a crack. A long one: a rumble. */
+export function thunder(gap: number) {
+  playSfx(gap < 1 ? 'thunder_crack' : 'thunder_rumble', Math.max(0, gap));
+}
+
+function duckBackdrop(at: number) {
+  if (!playing || !ctx) return;
+  const g = playing.gain.gain;
+  try {
+    g.cancelScheduledValues(at);
+    g.setValueAtTime(g.value || 1, at);
+    g.linearRampToValueAtTime(0.25, at + 0.12);
+    g.linearRampToValueAtTime(1, at + 1.8);
+  } catch { /* nothing to duck */ }
 }
 
 /** Play a few sounds one after another, each starting a little after the last. */
-export function playSequence(ids: SfxId[], gap = 0.32) {
-  ids.forEach((id, i) => playSfx(id, i * gap));
+export function playSequence(ids: SfxId[], gap = 0.32, copies?: Partial<Record<SfxId, number>>) {
+  ids.forEach((id, i) => playSfx(id, i * gap, copies?.[id] ?? 1));
 }
 
 // ---------------- music and the sound of each place ----------------
@@ -148,7 +199,7 @@ export function setBackdrop(b: Backdrop) {
   applyBackdrop();
 }
 
-const keyOf = (b: Backdrop) => (b.kind === 'place' ? `place:${b.biome}:${b.winter ? 'w' : 's'}` : b.kind);
+const keyOf = (b: Backdrop) => (b.kind === 'place' ? `place:${b.biome}:${b.winter ? 'w' : 's'}:${b.weather ?? ''}` : b.kind);
 
 function applyBackdrop() {
   if (!running() || !prefs.music || !ctx) { if (!prefs.music) stopBackdrop(); return; }
@@ -213,13 +264,44 @@ const BED: Record<Biome, { type: BiquadFilterType; f: number; q: number; vol: nu
 
 function placeSound(b: Extract<Backdrop, { kind: 'place' }>, out: AudioNode, stoppers: (() => void)[]): (now: number) => void {
   const c = ctx!;
-  const bed = BED[b.biome];
+  const w = b.weather;
+  // 2.4.0: rain's hiss takes the place of the bed; mist muffles it; still air all but silences it
+  const base = BED[b.biome];
+  const bed = w === 'rain' || w === 'storm' ? { type: 'highpass' as BiquadFilterType, f: 2400, q: 0.5, vol: w === 'storm' ? 0.11 : 0.08, lfo: 0.2, birds: 0 }
+    : w === 'mist' ? { ...base, type: 'lowpass' as BiquadFilterType, f: Math.min(base.f, 380), vol: base.vol * 0.8, birds: base.birds * 2 }
+      : w === 'still' ? { ...base, vol: base.vol * 0.35, birds: 0 }
+        : w === 'warm' ? { ...base, birds: Math.max(2, base.birds * 0.6) }
+          : base;
   const src = c.createBufferSource();
   src.buffer = noise; src.loop = true;
   const filter = c.createBiquadFilter();
   filter.type = bed.type; filter.frequency.value = bed.f; filter.Q.value = bed.q;
   const level = c.createGain();
   level.gain.value = bed.vol * (b.winter ? 1.4 : 1);
+  // 2.4.0: cold brings a wind that rises and falls over the bed
+  if (w === 'cold' || w === 'snow') {
+    const wsrc = c.createBufferSource(); wsrc.buffer = noise; wsrc.loop = true;
+    const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 420; wf.Q.value = 1.4;
+    const wl = c.createGain(); wl.gain.value = 0.05;
+    const wlfo = c.createOscillator(); wlfo.frequency.value = 0.07;
+    const wd = c.createGain(); wd.gain.value = 0.04;
+    wlfo.connect(wd); wd.connect(wl.gain);
+    const sweep = c.createGain(); sweep.gain.value = 180; wlfo.connect(sweep); sweep.connect(wf.frequency);
+    wsrc.connect(wf); wf.connect(wl); wl.connect(out);
+    wsrc.start(); wlfo.start();
+    stoppers.push(() => { try { wsrc.stop(); wlfo.stop(); } catch { /* already stopped */ } wl.disconnect(); });
+  }
+  // 2.4.0: warm light hums with insects
+  if (w === 'warm' || w === 'thermal') {
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 196;
+    const of = c.createBiquadFilter(); of.type = 'bandpass'; of.frequency.value = 1700; of.Q.value = 5;
+    const ol = c.createGain(); ol.gain.value = 0.008;
+    const olfo = c.createOscillator(); olfo.frequency.value = 0.3;
+    const od = c.createGain(); od.gain.value = 0.006; olfo.connect(od); od.connect(ol.gain);
+    o.connect(of); of.connect(ol); ol.connect(out);
+    o.start(); olfo.start();
+    stoppers.push(() => { try { o.stop(); olfo.stop(); } catch { /* already stopped */ } ol.disconnect(); });
+  }
   const lfo = c.createOscillator();
   lfo.frequency.value = bed.lfo;
   const depth = c.createGain();
@@ -230,7 +312,13 @@ function placeSound(b: Extract<Backdrop, { kind: 'place' }>, out: AudioNode, sto
   stoppers.push(() => { try { src.stop(); lfo.stop(); } catch { /* already stopped */ } level.disconnect(); });
   const every = b.winter ? 0 : bed.birds;
   let nextBird = c.currentTime + 2 + Math.random() * 3;
+  // 2.4.0: mist drips from the leaves now and then
+  let nextDrip = c.currentTime + 1.5 + Math.random() * 2;
   return (now) => {
+    if (w === 'mist' && now >= nextDrip) {
+      voice({ wave: 'sine', f: [1100 + Math.random() * 600, 1700 + Math.random() * 500], dur: 0.05, vol: 0.02 }, now + 0.05, out);
+      nextDrip = now + 1.2 + Math.random() * 2.5;
+    }
     if (!every || now < nextBird) return;
     const base = 2200 + Math.random() * 1400;
     const chirps = 1 + Math.floor(Math.random() * 3);

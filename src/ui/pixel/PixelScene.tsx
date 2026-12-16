@@ -1,5 +1,11 @@
+import { reducedMotion } from '../motion';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FOE_X, FOOD_PX, FOOD_SPOTS, FOOD_SPRITES, GROUND_Y, PAL, PLAYER_LIFT, SPRITES, PLAYER_X, SCENE_H, SCENE_W, SKY_MAX, SPRITE_PX, drawScene, foeTop, foodTop, isFlying } from './art';
+import { FOE_X, FOOD_PX, FOOD_SPOTS, FOOD_SPRITES, GROUND_Y, PAL, PLAYER_LIFT, SPRITES, PLAYER_X, SCENE_H, SCENE_W, SKY_MAX, SPRITE_PX, drawScene, foeSpot, foeTop, foodTop, groundLook, isFlying } from './art';
+import { hasMoves, pieceAt, pieceMs, pieceSounds } from './piece';
+import type { PieceDraw, PieceSpec } from './piece';
+import { playSfx, thunder } from '../sound/audio';
+import { MOVING, makeBolt, nextBoltIn, paintWeather } from './weather';
+import type { Bolt, WeatherLook } from './weather';
 import { SPECK, mealAt, mealMs } from './meal';
 import type { MealShow } from './meal';
 import type { FoodSpriteId, SceneSpec, SpriteId } from './art';
@@ -18,14 +24,28 @@ export function resetCanvasCheck(): void { canvasOk = null; }
 /** How long the old picture takes to fade away when the scene changes (1.16). */
 export const SCENE_FADE_MS = 380;
 
+/** 2.4.0: how far the last painted meal moment shakes the scene (a stoop landing), read right after paintMeal. */
+let lastMealShake = 0;
+export const mealShake = () => lastMealShake;
+
 /** 2.3.0: draw one moment of the meal set piece on its own layer (cleared first). Says whether you are away on a hunt. */
 export function paintMeal(cv: HTMLCanvasElement, m: MealShow | undefined, t: number, sky: number, player: SpriteId): boolean {
   const ctx = cv.getContext('2d');
   if (!ctx || typeof ctx.clearRect !== 'function') return false;
   ctx.clearRect(0, 0, cv.width, cv.height);
+  lastMealShake = 0;
   if (!m) return false;
   const flyer = isFlying(player);
   const d = mealAt(m, t, flyer);
+  lastMealShake = d.shake;
+  // 2.4.0: your pack-mates running with you, a little darker, and the dust of a stoop
+  for (const w of d.pack) {
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(w.x + 4, sky + GROUND_Y - 1, 24, 2);
+    paintSprite(ctx, player, w.x, sky + GROUND_Y - SPRITE_PX, 2, w.flip, false, true);
+  }
+  ctx.fillStyle = '#d8d0bc';
+  d.puffs.forEach((pf) => ctx.fillRect(pf.x, sky + pf.y, 1, 1));
   // 2.3.2: you, away from your spot on a hunt, over your shadow, two scene pixels per sprite pixel
   if (d.hunter) {
     const { x, rise, flip } = d.hunter;
@@ -60,10 +80,64 @@ export function paintMeal(cv: HTMLCanvasElement, m: MealShow | undefined, t: num
   return !!d.hunter;
 }
 
+/** 2.4.0: one sprite drawn on a 2D canvas layer, at a scale, mirrored, white for a flash, darker for a rival. */
+function paintSprite(ctx: CanvasRenderingContext2D, id: SpriteId, x: number, y: number, scale: number, flip: boolean, flash = false, dark = false) {
+  const rows = SPRITES[id];
+  const hx = Math.round(x); const hy = Math.round(y);
+  for (let r = 0; r < rows.length; r++) {
+    for (let col = 0; col < rows[r].length; col++) {
+      let ch = rows[r][flip ? rows[r].length - 1 - col : col];
+      if (!ch || ch === '.') continue;
+      if (dark) ch = ch === 'G' ? 'D' : ch === 'g' ? 'G' : ch;
+      if (!PAL[ch]) continue;
+      ctx.fillStyle = flash ? '#ffffff' : PAL[ch];
+      ctx.fillRect(hx + col * scale, hy + r * scale, scale, scale);
+    }
+  }
+}
+
+/** 2.4.0: a grass tuft in front of you (Hide), in the ground's own colours. */
+const TUFT = ['..a...a...', '.a.a.a..a.', '.a.aaa.a..', 'aa.aaa.aa.', 'aaaaaaaaaa', 'dadaaadada'];
+
+/** 2.4.0: draw one moment of a set piece on its own layer (cleared first). */
+export function paintPiece(cv: HTMLCanvasElement, d: PieceDraw | null, sky: number, ground: { light: string; dark: string }) {
+  const ctx = cv.getContext('2d');
+  if (!ctx || typeof ctx.clearRect !== 'function') return;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!d) return;
+  ctx.fillStyle = SPECK;
+  d.specks.forEach((s) => ctx.fillRect(s.x, sky + s.y, 1, 1));
+  ctx.fillStyle = PAL.k;
+  for (const a of d.actors) {
+    if (!a.shadow) continue;
+    const sc = a.scale ?? 2;
+    ctx.fillRect(Math.round(a.x) + 2 * sc, sky + GROUND_Y - 1, 12 * sc, 2);
+  }
+  for (const a of d.actors) paintSprite(ctx, a.sprite, a.x, sky + a.y, a.scale ?? 2, a.flip, a.flash, a.dark);
+  ctx.fillStyle = 'rgba(236, 240, 246, 0.7)';
+  for (const st of d.streaks) {
+    const n = Math.max(Math.abs(st.dx), Math.abs(st.dy));
+    for (let i = 0; i < n; i += 2) ctx.fillRect(Math.round(st.x + (st.dx * i) / n), sky + Math.round(st.y + (st.dy * i) / n), 1, 1);
+  }
+  ctx.fillStyle = '#d8d0bc';
+  d.puffs.forEach((pf) => ctx.fillRect(pf.x, sky + pf.y, 1, 1));
+  d.splash.forEach((sp, i) => { ctx.fillStyle = i % 3 ? PAL.u : PAL.w; ctx.fillRect(sp.x, sky + sp.y, 1, 1); });
+  if (d.tail) {
+    ctx.fillStyle = PAL.o; ctx.fillRect(d.tail.x, sky + d.tail.y, 3, 2); ctx.fillRect(d.tail.x + 1, sky + d.tail.y - 2, 2, 2);
+    ctx.fillStyle = PAL.w; ctx.fillRect(d.tail.x + 1, sky + d.tail.y - 3, 1, 1);
+  }
+  for (const x of d.tufts) {
+    TUFT.forEach((row, r) => [...row].forEach((ch, c) => {
+      if (ch === '.') return;
+      ctx.fillStyle = ch === 'd' ? ground.dark : ground.light;
+      ctx.fillRect(x + c, sky + GROUND_Y - TUFT.length + 1 + r, 1, 1);
+    }));
+  }
+}
+
 /** Some test browsers (jsdom) have no animation frames. */
 const stopRaf = (id: number) => { if (id > 0 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id); };
 
-const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Name tags sit just above a standing sprite. A flying foe's tag hangs just below it instead, because there is
@@ -110,6 +184,14 @@ export function PixelScene(p: {
   meal?: MealShow;
   /** 2.3.3 (his test note): while the shortcut plays its turns, meals show only their end; one playing stops at once. */
   still?: boolean;
+  /** 2.4.0: a hunter arriving, how its attack ended, or your Hide or Bolt, played once on its own layer. */
+  piece?: PieceSpec;
+  /** 2.4.0: wait this long before the piece starts (a meal plays first). */
+  pieceDelay?: number;
+  /** 2.4.0: the hunter on the scene, so it can wait in its own way (a pack crouches, a hawk circles). */
+  pred?: string;
+  /** 2.4.0: the weather to draw over the scene (a storm, rain, mist, frost, warm light...). */
+  weather?: WeatherLook;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // 1.16: the picture before a change (a new place, a predator arriving, a new season) is copied here and fades
@@ -123,6 +205,10 @@ export function PixelScene(p: {
   const mealRef = useRef<HTMLCanvasElement>(null);
   // the meal on show and when it started; null start means it is over (or was there before this scene opened)
   const mealAnim = useRef<{ key?: string; start: number | null; raf: number }>({ start: null, raf: 0 });
+  // 2.4.0: the set piece on show, like the meal's; `hide` is what it is drawing itself, so the scene leaves it out
+  const pieceRef = useRef<HTMLCanvasElement>(null);
+  const pieceAnim = useRef<{ key?: string; start: number | null; raf: number; timers: ReturnType<typeof setTimeout>[] }>({ start: null, raf: 0, timers: [] });
+  const [hide, setHide] = useState<{ foe: boolean; player: boolean; mates: number }>({ foe: false, player: false, mates: 0 });
 
   // measure the box this scene fills, and again whenever it changes size (a rotation, the dock growing or shrinking)
   useLayoutEffect(() => {
@@ -168,7 +254,7 @@ export function PixelScene(p: {
   useEffect(() => {
     if (reducedMotion()) return;
     let id: ReturnType<typeof setInterval> | null = null;
-    const start = () => { if (id === null) id = setInterval(() => setFrame((f) => 1 - f), 480); };
+    const start = () => { if (id === null) id = setInterval(() => setFrame((f) => (f + 1) % 8), 480); };
     const stop = () => { if (id !== null) { clearInterval(id); id = null; } };
     const onVis = () => (document.hidden ? stop() : start());
     onVis();
@@ -180,11 +266,12 @@ export function PixelScene(p: {
     const ctx = ref.current?.getContext('2d');
     if (!ctx) return;
     const foods = foodKey ? (foodKey.split(',') as FoodSpriteId[]) : undefined;
-    const f = drawScene({ biome, season, place, player, foe, companions, nest, foods, frame, away }, sky);
+    const f = drawScene({ biome, season, place, player, foe, companions, nest, foods, frame, away, pred: p.pred,
+      hideFoe: hide.foe, hidePlayer: hide.player, hideMates: Math.max(hide.mates, away && p.meal?.style === 'pack' ? 2 : 0) }, sky);
     const img = ctx.createImageData(f.w, f.h);
     img.data.set(new Uint8ClampedArray(f.px.buffer));
     ctx.putImageData(img, 0, 0);
-  }, [biome, season, place, player, foe, companions, nest, foodKey, frame, sky, away]);
+  }, [biome, season, place, player, foe, companions, nest, foodKey, frame, sky, away, p.pred, hide, p.meal?.style]);
 
   // 2.3.0: play the meal set piece when a new meal comes in. A meal already there when the scene opens (a saved
   // life coming back) shows only its end state.
@@ -197,10 +284,18 @@ export function PixelScene(p: {
   const skyNow = useRef(sky);
   skyNow.current = sky;
   const still = !!p.still;
+  // 2.4.0: a hard landing shakes the whole scene sideways a pixel or two (scene pixels, so it scales with the screen)
+  const shakeTo = (px: number) => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const v = px && !reducedMotion() ? `translateX(${(px / SCENE_W) * 100}%)` : '';
+    if (el.style.transform !== v) el.style.transform = v;
+  };
   const paintNow = (t: number) => {
     const cv = mealRef.current;
     if (!cv) return;
     setAway(paintMeal(cv, mealNow.current, t, skyNow.current, player));
+    shakeTo(mealShake());
   };
   const endOf = () => (mealNow.current ? mealMs(mealNow.current.kind) : 0);
   useEffect(() => {
@@ -235,14 +330,107 @@ export function PixelScene(p: {
   }, [still, sky, player]);
   // leaving the scene stops the set piece
   useEffect(() => () => { const a = mealAnim.current; a.start = null; stopRaf(a.raf); a.raf = 0; a.key = undefined; }, []);
-  /** A tap during the set piece skips to its end, and does nothing else. */
+  // 2.4.0: the set piece plays once for its key, like the meal: a resize or a new sky only redraws where it is.
+  // During the shortcut, with reduced motion, or when it was already there as the scene opened, only its end shows.
+  const pieceNow = useRef(p.piece);
+  pieceNow.current = p.piece;
+  const pieceKey = p.piece && hasMoves(p.piece) ? p.piece.key : p.piece ? `still:${p.piece.key}` : undefined;
+  const look = groundLook(biome, season);
+  const lookNow = useRef(look);
+  lookNow.current = look;
+  const paintPieceAt = (t: number) => {
+    const cv = pieceRef.current;
+    const spec = pieceNow.current;
+    const d = spec ? pieceAt(spec, t) : null;
+    if (cv) paintPiece(cv, d, skyNow.current, lookNow.current);
+    shakeTo(d?.shake ?? 0);
+    const next = { foe: !!d?.hideFoe, player: !!d?.hidePlayer, mates: d?.hideMates ?? 0 };
+    setHide((h) => (h.foe === next.foe && h.player === next.player && h.mates === next.mates ? h : next));
+  };
+  const pieceEnd = () => (pieceNow.current ? pieceMs(pieceNow.current) + 10 : 0);
+  const clearTimers = (a: typeof pieceAnim.current) => { a.timers.forEach((x) => clearTimeout(x)); a.timers = []; };
+  useLayoutEffect(() => {
+    const a = pieceAnim.current;
+    const first = a.key === undefined;
+    const fresh = (pieceKey ?? '') !== a.key;
+    a.key = pieceKey ?? '';
+    if (!fresh) return;
+    stopRaf(a.raf); a.raf = 0; a.start = null; clearTimers(a);
+    const spec = pieceNow.current;
+    if (!spec || !hasMoves(spec) || first || still || reducedMotion() || typeof requestAnimationFrame !== 'function') {
+      paintPieceAt(pieceEnd());
+      return;
+    }
+    const delay = Math.max(0, p.pieceDelay ?? 0);
+    const end = pieceEnd();
+    paintPieceAt(-delay);
+    a.start = performance.now() + delay;
+    a.timers = pieceSounds(spec).map((s) => setTimeout(() => playSfx(s.id), delay + s.at));
+    const step = (now: number) => {
+      if (a.start === null) return;
+      const t = now - a.start;
+      paintPieceAt(Math.min(t, end));
+      if (t < end) a.raf = requestAnimationFrame(step); else { a.start = null; a.raf = 0; }
+    };
+    a.raf = requestAnimationFrame(step);
+  }, [pieceKey]);
+  useEffect(() => {
+    const a = pieceAnim.current;
+    if (a.start !== null && !still) return;
+    if (a.start !== null) { a.start = null; stopRaf(a.raf); a.raf = 0; clearTimers(a); }
+    paintPieceAt(pieceEnd());
+  }, [still, sky, player, biome, season]);
+  useEffect(() => () => { const a = pieceAnim.current; a.start = null; stopRaf(a.raf); a.raf = 0; clearTimers(a); a.key = undefined; }, []);
+
+  // 2.4.0: the weather layer. It runs its own slow clock only while the weather moves, and stops when the page is
+  // hidden. A summer storm strikes lightning every 4 to 9 s, with thunder after it; when weather clears it fades out.
+  const wxRef = useRef<HTMLCanvasElement>(null);
+  const wx = useRef<{ look: WeatherLook; start: number; bolt: Bolt | null; nextBolt: number; fadeFrom?: WeatherLook; fadeStart: number }>(
+    { look: 'none', start: 0, bolt: null, nextBolt: 0, fadeStart: 0 });
+  const wxLook: WeatherLook = p.weather ?? 'none';
+  useEffect(() => {
+    const cv = wxRef.current;
+    const ctx = cv?.getContext('2d');
+    if (!cv || !ctx || typeof ctx.fillRect !== 'function') return;
+    const s = wx.current;
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (wxLook !== s.look) {
+      if (wxLook === 'none' && s.look !== 'none' && s.look !== 'drizzle') { s.fadeFrom = s.look; s.fadeStart = t0; } else s.fadeFrom = undefined;
+      s.look = wxLook; s.start = t0; s.bolt = null; s.nextBolt = t0 + 500;
+    }
+    if (reducedMotion()) { s.fadeFrom = undefined; paintWeather(ctx, wxLook, 2000, cv.width, cv.height, sky); return; }
+    let alive = true;
+    let id: ReturnType<typeof setTimeout> | undefined;
+    const draw = (now: number): boolean => {
+      if (s.fadeFrom) {
+        const f = 1 - (now - s.fadeStart) / 1500;
+        if (f > 0) { paintWeather(ctx, s.fadeFrom, now - s.fadeStart + 2000, cv.width, cv.height, sky, { fade: f }); return true; }
+        s.fadeFrom = undefined;
+      }
+      if (wxLook === 'storm' && !p.still && now >= s.nextBolt) {
+        s.bolt = makeBolt(now, sky);
+        s.nextBolt = now + nextBoltIn();
+        thunder(0.3 + Math.random() * 1.2);
+      }
+      paintWeather(ctx, wxLook, now - s.start, cv.width, cv.height, sky, { bolt: s.bolt, flash: true, now });
+      return MOVING.has(wxLook);
+    };
+    const tick = () => {
+      if (!alive) return;
+      if (typeof document !== 'undefined' && document.hidden) { id = setTimeout(tick, 500); return; }
+      if (draw(typeof performance !== 'undefined' ? performance.now() : Date.now())) id = setTimeout(tick, 66);
+    };
+    tick();
+    return () => { alive = false; if (id !== undefined) clearTimeout(id); };
+  }, [wxLook, sky, p.still]);
+
+  /** A tap during a set piece (the meal's or 2.4.0's) skips it to its end, and does nothing else. */
   const skipMeal = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
     const a = mealAnim.current;
-    if (a.start === null || !mealRef.current) return;
-    a.start = null;
-    stopRaf(a.raf);
-    a.raf = 0;
-    paintNow(endOf());
+    const b = pieceAnim.current;
+    if ((a.start === null || !mealRef.current) && (b.start === null || !pieceRef.current)) return;
+    if (a.start !== null) { a.start = null; stopRaf(a.raf); a.raf = 0; paintNow(endOf()); }
+    if (b.start !== null) { b.start = null; stopRaf(b.raf); b.raf = 0; clearTimers(b); paintPieceAt(pieceEnd()); }
     e.stopPropagation(); e.preventDefault();
   };
 
@@ -251,9 +439,11 @@ export function PixelScene(p: {
       <canvas ref={ref} className="pixelscene" width={SCENE_W} height={SCENE_H + sky} role="img"
         aria-label={`${p.playerLabel}${p.foeTag ? `, facing ${p.foeTag}` : ''}`} />
       <canvas ref={oldRef} className="pixelscene pixelold" width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
+      <canvas ref={wxRef} className="pixelscene pixelmeal pixelweather" data-weather={wxLook} width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
       <canvas ref={mealRef} className="pixelscene pixelmeal" data-meal={mealKey ?? ''} width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
+      <canvas ref={pieceRef} className="pixelscene pixelmeal pixelpiece" data-piece={pieceKey ?? ''} width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
       <span className="ptag you" aria-hidden="true" style={{ left: `${((PLAYER_X + 16) / SCENE_W) * 100}%`, ...tagAboveStanding(sky), ...(away ? { visibility: 'hidden' as const } : {}) }}>{p.playerTag}</span>
-      {p.foeTag && foe && <span key={foe} className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe, sky) }}>{p.foeTag}</span>}
+      {p.foeTag && foe && !hide.foe && <span key={foe} className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe, sky) }}>{p.foeTag}</span>}
       {/* 2.1.0: taps on the scene. The numbered buttons and keys do the same, so these stay out of the tab order */}
       {p.onFood && shown.map((f, i) => (
         <button key={f.id} type="button" tabIndex={-1} className={`scenetap food${p.chosenFood === f.id ? ' chosen' : ''}${f.disabled ? ' off' : ''}`}
@@ -266,7 +456,7 @@ export function PixelScene(p: {
       )}
       {p.onFoe && foe && (
         <button type="button" tabIndex={-1} className="scenetap foe" aria-label={`${p.foeTag ?? 'The hunter'}: your odds`}
-          style={box(FOE_X, foeTop(foe), SPRITE_PX, SPRITE_PX, sky)} onClick={p.onFoe} />
+          style={box(foeSpot(foe, p.pred, frame).x, foeSpot(foe, p.pred, frame).y, SPRITE_PX, SPRITE_PX, sky)} onClick={p.onFoe} />
       )}
     </div>
   );
