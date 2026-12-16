@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.4.0 (on the 2.4.0 preview copy)
+## 2.4.0 (on the test copy)
 
 - **Hunters hunt you on screen.** A hawk's shadow crosses the ground first, then it circles above you while you choose. When the turn plays it folds and dives with a falling whistle: you dart into the grass and it pulls up empty, or it strikes (a white flash and a small red mark), or it carries you off. Wolves creep in low from the right one at a time and crouch while you choose; then one lunges. A deer or moose herd can lose one of its own: it is dragged off, with a short distress cry, and the herd scatters a step and comes back. The fox shows its tail in the grass before it slinks out, rival animals face off, swallows skim through, a trout leaps with a splash and crows wheel around a hawk. Hide sinks you into a tuft of grass and Bolt dashes you off and back. Tap the scene to skip to the end. Nothing about the odds or the results changes: the picture plays what the turn already rolled.
 - **Your own hunts look like your animal.** A wolf's pack fans out beside it, a tiger crouches low in the grass and makes one long leap, and a hawk's stoop on a hare drops from high in the sky, kicks up dust and shakes the scene.
@@ -10,6 +10,7 @@
 - **A speaker button on the play screen** mutes all sound at once, and turns it back on.
 - **Vibration.** Your phone buzzes when a hunter's attack hits you (Android and the phone apps; iPhone browsers can't vibrate). Switch it off in Settings.
 - **Reduce motion.** A new switch in Settings shows hunts, weather and flashes only as they end, with nothing moving. It also turns on by itself when your device is set to reduce motion.
+- **Test copy only: a 🧪 Test button** on the play screen's top bar opens a Test sheet. It plays any hunter's attack (and how it ends) or your Hide and Bolt on the scene right away, shows any weather, and plays each new sound on its own. Nothing in the life changes, and the live game has no such button. The `?piece=` and `?weather=` address switches are gone.
 
 ## 2.3.7 (on the test copy)
 

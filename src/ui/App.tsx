@@ -17,13 +17,15 @@ import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from
 import { mealOf, turnSounds } from './sound/turnSounds';
 import type { MealShow } from './pixel/meal';
 import { mealMs } from './pixel/meal';
-import type { PieceSpec, Outcome } from './pixel/piece';
+import type { PieceSpec } from './pixel/piece';
 import { weatherLook, weatherMood } from './pixel/weather';
 import type { WeatherLook } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
 import { PRIVACY_URL, hitBuzz, setVibration } from './native';
 import { reducedMotion, setReduceMotion } from './motion';
 import { TEST_OPEN_ALL } from './stage';
+import { getTestTools, useTestTools, type TestScene } from './testTools';
+import { TestPanel } from './TestPanel';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
 import { Tour, tourSteps, type TourStep } from './Tour';
@@ -94,6 +96,7 @@ export function App() {
   // 2.4.0: Vibration and Reduce motion
   useEffect(() => setVibration(account.settings.vibration), [account.settings.vibration]);
   useEffect(() => setReduceMotion(account.settings.reduceMotion), [account.settings.reduceMotion]);
+  useTestTools(); // 2.4.0, dev and test copies: a weather picked in the Test sheet changes the place's sound too
   // What plays in the background: the sound of the place during a life, quiet for endings and finds, menu music elsewhere.
   const backdrop: Backdrop = screen === 'play' && run
     ? (run.ended ? { kind: 'none' } : placeBackdrop(run))
@@ -1051,7 +1054,7 @@ const FOE_TAG: Record<string, string> = {
 /** 2.3.0: kills big enough to leave a few dark red pixels on the ground until the next turn. */
 const BIG_PREY = new Set(['deer', 'calf', 'hare', 'kill', 'carcass']);
 
-function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string; soundOn: boolean; onSound: () => void }) {
+function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string; soundOn: boolean; onSound: () => void; onTest?: () => void }) {
   const { view } = p;
   return (
     // Two bars (2.3.6). The top one holds the menu, the place you are in (2.3.7), the speaker and How to play. The one
@@ -1062,6 +1065,8 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
         {/* 2.3.7: the place you are in, where the game's name was */}
         <div key={view.locName} className="appname place" title={view.blurb}>{view.locName}</div>
         <div className="appright">
+        {/* 2.4.0, dev and test copies only: the Test sheet, to play any hunt, weather or new sound now */}
+        {TEST_OPEN_ALL && p.onTest && <button type="button" className="barbtn testonly" aria-label="Test" title="Test hunts, weather and sounds" onClick={p.onTest}><span aria-hidden="true">🧪</span></button>}
         {/* 2.3.6: one tap mutes every sound; tap again for the two switches as they were set in Settings, both on */}
         <button type="button" className="barbtn mute" aria-label="Sound" aria-pressed={p.soundOn} title={p.soundOn ? 'Mute all sound' : 'Turn sound back on'} onClick={p.onSound}>
           <span aria-hidden="true">{p.soundOn ? '🔊' : '🔇'}</span>
@@ -1093,43 +1098,21 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
 }
 
 /**
- * 2.4.0, dev and test copies only: ?weather=storm (or rain, drizzle, mist, cold, snow, warm, thermal) in the address
- * shows that weather on the scene, to check how it looks and sounds without waiting for the event. Changes nothing in
- * the game, and the live build leaves it out.
+ * 2.4.0, dev and test copies only: a hunt or move picked in the Test sheet, played on the scene now. It stays for the
+ * turn it was picked on, and the next turn goes back to the game's own set pieces. The live build has no Test sheet.
  */
-const TEST_WEATHER: WeatherLook | null = (() => {
-  if (!TEST_OPEN_ALL || typeof location === 'undefined') return null;
-  const w = new URLSearchParams(location.search).get('weather');
-  return w && ['storm', 'rain', 'drizzle', 'mist', 'cold', 'snow', 'warm', 'thermal'].includes(w) ? (w as WeatherLook) : null;
-})();
-/**
- * 2.4.0, dev and test copies only: ?piece=hawk (or rival_hawk, wolf, fox, rival, rival_tiger, swallow, trout, crows,
- * hide, bolt) plays that set piece with its sounds on every turn, to check it without waiting for the hunter.
- * &outcome=safe|hurt|killed picks how the attack ends (hurt if left out), &mate=1 has it take a herd-mate instead.
- * Rest to play it again. Changes nothing in the game, and the live build leaves it out.
- */
-const TEST_PIECE: { pred?: string; move?: 'hide' | 'bolt'; outcome: Outcome; mate: boolean } | null = (() => {
-  if (!TEST_OPEN_ALL || typeof location === 'undefined') return null;
-  const q = new URLSearchParams(location.search);
-  const id = q.get('piece');
-  if (!id) return null;
-  const o = q.get('outcome');
-  const outcome: Outcome = o === 'safe' || o === 'killed' ? o : 'hurt';
-  if (id === 'hide' || id === 'bolt') return { move: id, outcome, mate: false };
-  return FOE_SPRITE[id] ? { pred: id, outcome, mate: q.get('mate') === '1' } : null;
-})();
-function testPiece(latest: RunState): PieceSpec | undefined {
-  if (!TEST_PIECE) return undefined;
-  const player = latest.species as SpriteId;
-  const key = `test:${latest.turnsTaken}`;
-  if (TEST_PIECE.move) return { key, player, move: TEST_PIECE.move };
-  const pred = TEST_PIECE.pred!;
+function testPiece(run: RunState, scene: TestScene): PieceSpec {
+  const player = run.species as SpriteId;
+  const key = `test:${scene.n}`;
+  if (scene.move) return { key, player, move: scene.move };
+  const pred = scene.pred!;
   const foe = FOE_SPRITE[pred];
-  const mateLost = TEST_PIECE.mate;
-  const marks = TEST_PIECE.outcome !== 'safe' || mateLost ? (mateLost ? 'mate' as const : 'you' as const) : undefined;
-  return { key, player, arrive: { pred, foe }, result: { pred, foe, outcome: TEST_PIECE.outcome, mateLost }, marks };
+  const mateLost = scene.mate;
+  const marks = scene.outcome !== 'safe' || mateLost ? (mateLost ? 'mate' as const : 'you' as const) : undefined;
+  return { key, player, arrive: { pred, foe }, result: { pred, foe, outcome: scene.outcome, mateLost }, marks };
 }
-const sceneWeather = (run: RunState, season: number): WeatherLook => TEST_WEATHER ?? weatherLook(run.event?.id, weatherOf(run), season);
+/** The weather on the scene: the turn's own, or (dev and test copies) the one picked in the Test sheet. */
+const sceneWeather = (run: RunState, season: number): WeatherLook => getTestTools().weather ?? weatherLook(run.event?.id, weatherOf(run), season);
 
 /** The place's background sound, with the weather in it (2.4.0: rain hiss in a storm, muffled mist, no birds in still air). */
 function placeBackdrop(run: RunState): Backdrop {
@@ -1207,7 +1190,9 @@ function EnvironmentPanel(p: {
     key: `${run.turnsTaken}:${rep.target}`, sprite: ate.sprite as FoodSpriteId,
     kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite), style: huntStyle(run),
   } : undefined;
-  const piece = p.latest && !p.still ? (TEST_PIECE && !p.holding ? testPiece(p.latest) : scenePiece(p.latest, !!p.holding)) : undefined;
+  const test = useTestTools();
+  const tested = test.scene && p.latest && !p.still && !p.holding && test.scene.turn === p.latest.turnsTaken ? test.scene : null;
+  const piece = p.latest && !p.still ? (tested ? testPiece(p.latest, tested) : scenePiece(p.latest, !!p.holding)) : undefined;
   // a meal eaten this turn plays first, then the hunter arrives
   const pieceDelay = meal && piece && !p.holding && rep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
   return (
@@ -1603,8 +1588,8 @@ function TipStrip(p: { text: string; onGotIt: () => void; onHide: () => void; on
   );
 }
 
-type SheetId = 'status' | 'log' | 'map' | 'goal';
-const SHEET_TITLE: Record<SheetId, string> = { status: 'Status', log: 'Turn log', map: 'Map', goal: 'Goal' };
+type SheetId = 'status' | 'log' | 'map' | 'goal' | 'test';
+const SHEET_TITLE: Record<SheetId, string> = { status: 'Status', log: 'Turn log', map: 'Map', goal: 'Goal', test: 'Test' };
 
 /** What a way of eating is called while it keeps going. */
 const EATING_WORD: Record<string, string> = { Forage: 'Foraging', Graze: 'Grazing', Browse: 'Browsing', Hunt: 'Hunting' };
@@ -2099,7 +2084,7 @@ function Play(p: {
 
   return (
     <div className="screen playshell">
-      <PlayBar view={shownView} goalPulse={!cardPending && !ff && rep?.goal ? `${rep.turn}-${rep.goal.some((g) => g.good) ? 'up' : 'down'}` : undefined} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} rolling={!!ff && !ff.done}
+      <PlayBar view={shownView} goalPulse={!cardPending && !ff && rep?.goal ? `${rep.turn}-${rep.goal.some((g) => g.good) ? 'up' : 'down'}` : undefined} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} onTest={TEST_OPEN_ALL ? () => toggleSheet('test') : undefined} rolling={!!ff && !ff.done}
         soundOn={p.account.settings.sound || p.account.settings.music} onSound={p.onSoundToggle}
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
@@ -2126,6 +2111,7 @@ function Play(p: {
             {sheet === 'status' && <MetersPanel view={shownView} species={run.species} onGoal={() => toggleSheet('goal')} />}
             {sheet === 'log' && <><TurnLogPanel run={shown} /><FieldGuide seen={eventsSeen} /></>}
             {sheet === 'goal' && <GoalPanel run={shown} />}
+            {sheet === 'test' && <TestPanel turn={run.turnsTaken} onPlayed={() => setSheet(null)} />}
             {sheet === 'map' && (
               <SurroundingsPanel view={shownView} emoji={SPECIES[run.species].emoji} canTravel={canTravel}
                 onTravel={(id) => doAct('travel', id)}
