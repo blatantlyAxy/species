@@ -68,3 +68,23 @@ if (saved && saved.lives !== 0) fail('test copy: the switch changed lives lived'
 
 console.log('test copy switch ok');
 await act(async () => { root.unmount(); });
+
+// 2.4.2: the Test sheet's Place sound and Season sound rows pick a background to hear, and the first button goes back
+{
+  const { TestPanel } = await import('../src/ui/TestPanel');
+  const { getTestTools } = await import('../src/ui/testTools');
+  const box = document.createElement('div'); document.body.appendChild(box);
+  const r2 = createRoot(box);
+  await act(async () => { r2.render(React.createElement(TestPanel, { turn: 1, onPlayed: () => {} })); });
+  const inBox = (t: string) => (Array.from(box.querySelectorAll('button')) as HTMLElement[]).find((b) => b.textContent === t) ?? fail(`Test sheet: no ${t} button`);
+  for (const name of ['Open Meadow', 'Clover Field', 'Birch Edge', 'Deep Pines', 'Shallow Ford', 'Reed Bank', 'Windy Ridge', 'Sheltered Glen']) inBox(name);
+  await click(inBox('Deep Pines'));
+  if (getTestTools().place !== 'deep_pines') fail('Test sheet: Deep Pines should set the place sound');
+  if (inBox('Deep Pines').getAttribute('aria-checked') !== 'true') fail('Test sheet: the picked place should show as on');
+  await click(inBox('Autumn'));
+  if (getTestTools().season !== 'autumn') fail('Test sheet: Autumn should set the season sound');
+  await click(inBox('Where you are')); await click(inBox('Real season'));
+  if (getTestTools().place !== null || getTestTools().season !== null) fail('Test sheet: Where you are and Real season should go back');
+  await act(async () => { r2.unmount(); });
+  console.log('test sheet place and season sounds ok');
+}

@@ -309,6 +309,31 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     }
     if (sfxLength(id as keyof typeof SFX) > 3) fail(`sound ${id} runs over 3 seconds`);
   }
+  // 2.4.2: every place has its own background sound, and every call in it (and in each season) is short and quiet
+  {
+    const { PLACE_SOUNDS, SEASON_SOUNDS, SEASONS } = await import('../src/ui/sound/places');
+    const { LOC_IDS: ids } = await import('../src/engine');
+    for (const id of ids) if (!PLACE_SOUNDS[id]) fail(`place ${id} has no background sound`);
+    const scapes = [...Object.entries(PLACE_SOUNDS), ...SEASONS.map((s) => [s, { bed: null, ...SEASON_SOUNDS[s] }] as const)];
+    for (const [id, sc] of scapes) {
+      for (const L of [...(sc.bed ? [sc.bed] : []), ...sc.loops]) {
+        if (!(L.vol > 0 && L.vol <= 0.13)) fail(`${id} has a loop too loud or silent: ${L.vol}`);
+        if (!(L.ff > 20 && L.ff < 12000)) fail(`${id} has a loop filtered out of hearing`);
+      }
+      for (const k of sc.calls) {
+        if (!(k.every[0] > 0 && k.every[1] >= k.every[0])) fail(`${id} ${k.name} has no sensible gap`);
+        for (let n = 0; n < 20; n++) {
+          const vs = k.make();
+          if (!vs.length) fail(`${id} ${k.name} makes no sound`);
+          for (const v of vs) {
+            if (!(v.vol > 0 && v.vol <= 0.06)) fail(`${id} ${k.name} is too loud or silent: ${v.vol}`);
+            if ((v.at ?? 0) + v.dur > 3.5) fail(`${id} ${k.name} runs too long`);
+            if (v.wave !== 'noise' && !(v.f?.length && v.f.every((f) => f > 20 && f < 12000))) fail(`${id} ${k.name} has a pitch out of hearing`);
+          }
+        }
+      }
+    }
+  }
   const acc = createAccount();
   eq([acc.settings.sound, acc.settings.music], [true, true], 'sound and music start on');
   eq(normalizeAccount({ version: 3, settings: { actionList: true, classicScene: false } }).settings,

@@ -7,7 +7,9 @@ import type { SfxId } from './sound/recipes';
 import type { Outcome } from './pixel/piece';
 import type { WeatherLook } from './pixel/weather';
 import { hitBuzz } from './native';
-import { playTestScene, setTestWeather, useTestTools } from './testTools';
+import { playTestScene, setTestPlace, setTestSeason, setTestWeather, useTestTools } from './testTools';
+import { LOC_IDS, LOCATIONS } from '../engine';
+import { SEASONS, type SeasonName } from './sound/places';
 
 const HUNTS: [string, string][] = [
   ['hawk', 'Hawk dive'], ['wolf', 'Wolf ambush'], ['fox', 'Fox'], ['rival', 'Rival wolf'], ['rival_tiger', 'Rival tiger'],
@@ -18,6 +20,7 @@ const WEATHERS: [WeatherLook | null, string][] = [
   [null, 'Real weather'], ['storm', 'Thunderstorm'], ['rain', 'Rain'], ['drizzle', 'Drizzle'], ['mist', 'Mist'],
   ['cold', 'Cold snap'], ['snow', 'Snow'], ['warm', 'Warm light'], ['thermal', 'Rising air'],
 ];
+const SEASON_LABEL: Record<SeasonName, string> = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
 /** The 2.4.0 sounds, grouped as the plan has them, each with a plain name. */
 const SOUNDS: [string, [SfxId, string][]][] = [
   ['Distress cries (a herd-mate or young lost)', [['loss_bleat', 'Deer, moose'], ['loss_squeal', 'Mouse, dormouse, hare'], ['loss_yelp', 'Wolf, tiger'], ['loss_cheep', 'Hawk']]],
@@ -68,6 +71,21 @@ export function TestPanel(p: { turn: number; onPlayed: () => void }) {
       <div className="testrow" role="radiogroup" aria-label="Weather on the scene">
         {WEATHERS.map(([id, label]) => (
           <button key={label} type="button" role="radio" aria-checked={tools.weather === id} className={`testbtn ${tools.weather === id ? 'on' : ''}`} onClick={() => { setTestWeather(id); p.onPlayed(); }}>{label}</button>
+        ))}
+      </div>
+      <h3>Place sound</h3>
+      <p className="testnote">The background you hear while you play. It stays until you pick Where you are again. The weather above goes over it.</p>
+      <div className="testrow" role="radiogroup" aria-label="Place sound">
+        <button type="button" role="radio" aria-checked={tools.place === null} className={`testbtn ${tools.place === null ? 'on' : ''}`} onClick={() => setTestPlace(null)}>Where you are</button>
+        {LOC_IDS.map((id) => (
+          <button key={id} type="button" role="radio" aria-checked={tools.place === id} className={`testbtn ${tools.place === id ? 'on' : ''}`} onClick={() => setTestPlace(id)}>{LOCATIONS[id].name}</button>
+        ))}
+      </div>
+      <h3>Season sound</h3>
+      <div className="testrow" role="radiogroup" aria-label="Season sound">
+        <button type="button" role="radio" aria-checked={tools.season === null} className={`testbtn ${tools.season === null ? 'on' : ''}`} onClick={() => setTestSeason(null)}>Real season</button>
+        {SEASONS.map((id) => (
+          <button key={id} type="button" role="radio" aria-checked={tools.season === id} className={`testbtn ${tools.season === id ? 'on' : ''}`} onClick={() => setTestSeason(id)}>{SEASON_LABEL[id]}</button>
         ))}
       </div>
       <h3>New sounds</h3>
