@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.1 (on the test copy)
+
+- **Test copy only: the Test sheet plays a hunter's attack in order.** The fox shows its tail and slinks out, the swallows swoop in, the pack creeps up, and only then does the attack land, with the sounds in the same order. Before, the strike came first and the approach after it. A real life was not affected: a hunter arrives on one turn and strikes on the next.
+
 ## 2.4.0 (on the test copy)
 
 - **Hunters hunt you on screen.** A hawk's shadow crosses the ground first, then it circles above you while you choose. When the turn plays it folds and dives with a falling whistle: you dart into the grass and it pulls up empty, or it strikes (a white flash and a small red mark), or it carries you off. Wolves creep in low from the right one at a time and crouch while you choose; then one lunges. A deer or moose herd can lose one of its own: it is dragged off, with a short distress cry, and the herd scatters a step and comes back. The fox shows its tail in the grass before it slinks out, rival animals face off, swallows skim through, a trout leaps with a splash and crows wheel around a hawk. Hide sinks you into a tuft of grass and Bolt dashes you off and back. Tap the scene to skip to the end. Nothing about the odds or the results changes: the picture plays what the turn already rolled.
