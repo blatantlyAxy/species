@@ -1,6 +1,6 @@
 import { SPECIES, SPECIES_ORDER, aheadOf, readCloudSave, resolveSync, wrapCloudSave } from '../engine';
 import type { Account, SyncResult } from '../engine';
-import { loadAccount, saveAccount, setEpoch, syncMeta } from './storage';
+import { loadAccount, saveAccount, setCloudOff, setEpoch, syncMeta } from './storage';
 
 // 2.5.0: cloud saves, the part that does not depend on Apple or Google. SAVES.md has the plan.
 //
@@ -33,7 +33,9 @@ export type CloudStatus =
   /** the cloud holds a save from a newer build: it is left alone and the player is asked to update */
   | { state: 'newer'; label: string }
   /** the cloud could not be reached; progress stays on this device and goes up at the next sync */
-  | { state: 'unreachable'; label: string; lastOk: number | null };
+  | { state: 'unreachable'; label: string; lastOk: number | null }
+  /** the player turned cloud save off on this device (Akshay's call, Dec 16: on by default, one Settings row) */
+  | { state: 'turned_off'; label: string };
 
 /** How the account on screen is read and replaced. At launch this is the save itself; the game swaps in its own. */
 interface Seat { current(): Account; apply(account: Account, from: SyncResult['from']): void }
@@ -64,8 +66,29 @@ export function setCloudProvider(p: CloudProvider | null): void {
   stopWatching = null;
   provider = p;
   lastOk = null;
-  setStatus(p ? { state: 'syncing', label: p.label } : { state: 'off' });
+  setStatus(!p ? { state: 'off' } : cloudTurnedOff() ? { state: 'turned_off', label: p.label } : { state: 'syncing', label: p.label });
   if (p?.onChange) stopWatching = p.onChange(() => { void syncCloud('change'); });
+}
+
+/** True when the player turned cloud save off on this device. */
+export function cloudTurnedOff(): boolean {
+  return syncMeta().cloudOff === true;
+}
+
+/**
+ * Settings > Your save: turn cloud save on or off on this device. Off stops this device sending or getting progress;
+ * the cloud copy stays as it is. Back on, the next sync settles the two copies by the usual rules, so no unlock is
+ * lost either way. Resolves when that sync is done (null when off).
+ */
+export async function setCloudOn(on: boolean): Promise<SyncResult | null> {
+  setCloudOff(!on);
+  if (!provider) return null;
+  if (!on) {
+    while (running) await running;
+    setStatus({ state: 'turned_off', label: provider.label });
+    return null;
+  }
+  return syncCloudFresh('foreground');
 }
 
 export function cloudProvider(): CloudProvider | null {
@@ -110,16 +133,17 @@ export type SyncReason = 'launch' | 'life_end' | 'foreground' | 'change' | 'star
  * one more run after it. Resolves to what happened, or null when cloud saves are off or the cloud was unreachable.
  */
 export function syncCloud(reason: SyncReason, limitMs = reason === 'launch' ? 3000 : 15000): Promise<SyncResult | null> {
-  if (!provider) return Promise.resolve(null);
+  if (!provider || cloudTurnedOff()) return Promise.resolve(null);
   if (running) { again = true; return running; }
   const p = provider;
   running = (async () => {
     setStatus({ state: 'syncing', label: p.label });
     try {
       const text = await timeLimit(p.get(), limitMs);
-      if (provider !== p) return null;
+      if (provider !== p || cloudTurnedOff()) return null;
       // read the account only now, so changes made while the cloud answered are part of the settling
-      const meta = syncMeta();
+      const { device, epoch } = syncMeta();
+      const meta = { device, epoch };
       const result = resolveSync(wrapCloudSave(seat.current(), meta), readCloudSave(text));
       if (result.from === 'newer') {
         setStatus({ state: 'newer', label: p.label });
@@ -135,7 +159,7 @@ export function syncCloud(reason: SyncReason, limitMs = reason === 'launch' ? 30
       setStatus({ state: 'ok', label: p.label, at: lastOk });
       return result;
     } catch {
-      if (provider === p) setStatus({ state: 'unreachable', label: p.label, lastOk });
+      if (provider === p && !cloudTurnedOff()) setStatus({ state: 'unreachable', label: p.label, lastOk });
       return null;
     }
   })().finally(() => {
@@ -205,7 +229,8 @@ export function testCloudProvider(store: Pick<Storage, 'getItem' | 'setItem'> = 
  */
 export function pretendOtherDevice(store: Pick<Storage, 'getItem' | 'setItem'> = localStorage): string | null {
   const read = readCloudSave(store.getItem(TEST_CLOUD_KEY));
-  const here = wrapCloudSave(seat.current(), syncMeta());
+  const { device, epoch } = syncMeta();
+  const here = wrapCloudSave(seat.current(), { device, epoch });
   const cloud = read.kind === 'ok' ? read.save : null;
   const base = !cloud || cloud.epoch < here.epoch ? here : cloud.epoch > here.epoch ? cloud : aheadOf(here, cloud);
   const account: Account = structuredClone(base.account);

@@ -125,7 +125,22 @@ await act(async () => { root.unmount(); });
   await click(inBox('cloud unreachable') ?? fail('settings: no unreachable switch'));
   await wait();
   if (!line().includes("Can't reach Test cloud right now")) fail(`settings: an unreachable cloud should say so, not "${line()}"`);
+  await click(inBox('cloud unreachable') ?? fail('settings: no unreachable switch'));
+  await wait();
+  // the player's own switch (Akshay's call: cloud save can be turned off, on by default)
+  const keep = () => (Array.from(box.querySelectorAll('[role="switch"]')) as HTMLElement[]).find((b) => (b.textContent ?? '').includes('Keep progress in Test cloud'));
+  if (!keep()?.getAttribute('aria-checked')?.includes('true')) fail('settings: "Keep progress in Test cloud" should show, on by default');
+  await click(keep() ?? fail('settings: no cloud save switch'));
+  await wait();
+  if (!text().includes('Cloud save is off on this device')) fail('settings: turning cloud save off should say so');
+  if (box.querySelector('[data-cloud]')) fail('settings: with cloud save off there is no cloud line');
+  if (inBox('another device saves')) fail('settings: with cloud save off the pretend device button goes away');
   await click(inBox('Erase save') ?? fail('settings: no Erase save'));
+  if (!text().includes('This erases all progress on this device. It cannot be undone.')) fail('settings: with cloud save off, Erase speaks of this device only');
+  await click(keep() ?? fail('settings: no cloud save switch'));
+  await wait();
+  if (!line().includes('Cloud save: Test cloud, saved just now')) fail(`settings: back on, the cloud line should return, not "${line()}"`);
+  // the erase warning is still open from above: with cloud save back on it speaks of the cloud too
   if (!text().includes('and in your Test cloud')) fail('settings: the erase warning should mention the cloud save');
   await act(async () => { r3.unmount(); });
   setCloudProvider(null); seatCloud(null);

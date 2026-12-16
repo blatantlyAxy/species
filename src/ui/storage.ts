@@ -88,7 +88,12 @@ export function eraseAll(): void {
 
 // ---- cloud save bookkeeping (no cloud yet: the store apps' cloud backend will use these) ----
 
-export interface SyncMeta { device: string; epoch: number }
+export interface SyncMeta {
+  device: string;
+  epoch: number;
+  /** The player turned cloud save off on this device (Settings > Your save). Kept per device, never synced. */
+  cloudOff?: boolean;
+}
 
 function newDeviceId(): string {
   try { return crypto.randomUUID(); } catch { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
@@ -99,7 +104,7 @@ export function syncMeta(): SyncMeta {
   const r = read(SYNC_KEY);
   const v = r.value as Partial<SyncMeta> | null;
   if (v && typeof v.device === 'string' && v.device && typeof v.epoch === 'number' && Number.isFinite(v.epoch)) {
-    return { device: v.device, epoch: Math.max(0, Math.floor(v.epoch)) };
+    return { device: v.device, epoch: Math.max(0, Math.floor(v.epoch)), ...(v.cloudOff === true ? { cloudOff: true } : {}) };
   }
   const fresh = { device: newDeviceId(), epoch: 0 };
   write(SYNC_KEY, JSON.stringify(fresh));
@@ -109,6 +114,12 @@ export function syncMeta(): SyncMeta {
 /** Keep the epoch a cloud sync settled on. */
 export function setEpoch(epoch: number): void {
   write(SYNC_KEY, JSON.stringify({ ...syncMeta(), epoch }));
+}
+
+/** Cloud save on or off on this device. On unless the player turned it off. */
+export function setCloudOff(off: boolean): void {
+  const { cloudOff: _was, ...rest } = syncMeta();
+  write(SYNC_KEY, JSON.stringify(off ? { ...rest, cloudOff: true } : rest));
 }
 
 /**
@@ -121,7 +132,8 @@ export function startedOver(): void {
 
 /** This device's account as it would go to the cloud. */
 export function localCloudSave(account: Account): CloudSave {
-  return wrapCloudSave(account, syncMeta());
+  const { device, epoch } = syncMeta();
+  return wrapCloudSave(account, { device, epoch });
 }
 
 /**

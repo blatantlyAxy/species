@@ -23,13 +23,14 @@
     <main>
       <div class="draftnote" data-draft>
         <strong>Draft for Akshay's review, 2.5.0.</strong> Not legal advice and not yet in force. Parts new in this draft
-        have a yellow line on the left. Highlighted words are choices still to make. The live game keeps the
+        have a yellow line on the left. Akshay's choices of 16 December are in. Still open: the name these pages give
+        (for now "Mayfly") and the date they take effect (the day 2.5.0 goes live). The live game keeps the
         14 December 2026 policy until this draft is approved; the live build refuses to ship while this note is here.
       </div>
       <h1>Mayfly: privacy policy</h1>
-      <p class="dim">Effective <span class="decide" data-draft>[date of the 2.5.0 release]</span></p>
+      <p class="dim">Effective <span class="decide" data-draft data-effective>[the day Mayfly 2.5.0 goes live]</span></p>
 
-      <p>Mayfly is an independent game made by <span class="decide" data-draft>[Akshay Rathore, or the name the game is published under]</span>. This policy covers the Mayfly apps for iPhone and Android, the Mayfly website and the Mayfly page on itch.io. Our <a href="./terms">terms of use</a> cover the rest of how the game may be used.</p>
+      <p>Mayfly is an independent game made by <span class="decide" data-draft data-publisher title="Akshay is still deciding the name these pages give">Mayfly</span> (contact: <a href="mailto:mayflyspecies@gmail.com">mayflyspecies@gmail.com</a>). This policy covers the Mayfly apps for iPhone and Android, the Mayfly website and the Mayfly page on itch.io. Our <a href="./terms">terms of use</a> cover the rest of how the game may be used.</p>
 
       <h2>The short version</h2>
       <p>Mayfly has no accounts of its own and no ads. In the phone apps, your progress can follow you between your devices through your own iCloud or Google Play Games account; Mayfly never sees it. On the website, plays are counted anonymously with Google Analytics and PostHog: which species is played, how long a life lasts, how it ends, what happens each turn, where players stop and any errors in the game, with no name and no account. You can turn this off in Settings. Apart from that, the only game data that ever leaves your device is a play log that you choose to send with Send log.</p>
@@ -39,9 +40,9 @@
 
       <div class="new">
       <h2>Cloud saves (iPhone and Android apps)</h2>
-      <p>In the iPhone app, your progress is also kept in your iCloud account (Apple's iCloud key-value storage), so it follows you to your other Apple devices signed in to the same Apple account. In the Android app it is kept in your Google Play Games account (Saved Games), so it follows you to your other Android devices on the same Google account. <span class="decide" data-draft>[Say here whether players can turn cloud saves off, and where.]</span></p>
+      <p>In the iPhone app, your progress is also kept in your iCloud account (Apple's iCloud key-value storage), so it follows you to your other Apple devices signed in to the same Apple account. In the Android app it is kept in your Google Play Games account (Saved Games), so it follows you to your other Android devices on the same Google account. Cloud save is on unless you turn it off: Settings &gt; Your save. Turning it off on a device stops that device sending or getting progress; the copy already in your cloud stays there.</p>
       <p>What goes to the cloud: your account level and points, your unlocks, your codex, your game settings, the random device number above and the time of the save. Your life in progress stays on the device it is played on and is never uploaded. The cloud copy holds no name, email address, contacts or location; it may hold the name you gave your last animal.</p>
-      <p>The cloud copy is stored by Apple or Google in your own account, under their privacy policies (<a href="https://www.apple.com/legal/privacy/">Apple</a>, <a href="https://policies.google.com/privacy">Google</a>). Mayfly runs no server for cloud saves and cannot read, copy or delete your cloud copy. Settings &gt; Start over &gt; Erase save also replaces your cloud copy with a fresh start, on every device. You can also delete it yourself in your device's iCloud or Google Play Games settings.</p>
+      <p>The cloud copy is stored by Apple or Google in your own account, under their privacy policies (<a href="https://www.apple.com/legal/privacy/">Apple</a>, <a href="https://policies.google.com/privacy">Google</a>). Mayfly runs no server for cloud saves and cannot read, copy or delete your cloud copy. While cloud save is on, Settings &gt; Start over &gt; Erase save also replaces your cloud copy with a fresh start, on every device. You can also delete it yourself in your device's iCloud or Google Play Games settings.</p>
       <p>The website and itch.io have no cloud save. A save code (Settings &gt; Your save) moves your progress there by hand; the code stays wherever you paste it.</p>
       </div>
 
@@ -50,7 +51,7 @@
       <p>It does not send your name, the name you gave your animal, your email address or any account. Google Analytics does not store your network (IP) address, and it sets no cookies here: the game keeps a random number on your device so that returning plays from one device count as one player, and that number is not linked to you. Google signals and ad personalisation are turned off. Google processes this data for us under its own terms, as described in <a href="https://policies.google.com/technologies/partner-sites">How Google uses information from sites or apps that use its services</a>.</p>
       <p>The game sends the same events to PostHog, a second analytics service, with the same details, plus more detail about play: each turn's action and its result (the place, the four meters, threats met, goal steps, young), how the animal was built and how the life ended. When something goes wrong in the game, it also sends the error message and where in the game's code it happened, with the same game details, so we can find and fix the bug. It also records when the game page is opened or closed, the type of browser, device and screen, and the name of the site that sent you to the game (such as itch.io or reddit.com), without the page. PostHog sets no cookies here and stores nothing of its own on your device; it uses the same random number. There is no screen recording and no tracking of what you click. PostHog uses your network (IP) address to work out a rough country and city. PostHog processes this data for us in the United States under its own terms, as described in <a href="https://posthog.com/privacy">PostHog's privacy policy</a>.</p>
       <p>Turn it off in Settings &gt; Privacy &gt; Count my plays anonymously. The game also sends nothing if your browser asks sites not to track you (Global Privacy Control or Do Not Track). The iPhone and Android apps send no play counts and no error reports.</p>
-      <p class="new">We keep play counts in Google Analytics for <span class="decide" data-draft>[2 months, or 14 months: the Google Analytics data retention setting]</span> and in PostHog for <span class="decide" data-draft>[the PostHog retention of the plan in use]</span>, then they are deleted.</p>
+      <p class="new">We keep play counts in Google Analytics for 2 months and in PostHog for up to 2 years, then they are deleted.</p>
 
       <h2>Send log</h2>
       <p>On the Send feedback screen you can pick one of your last 5 lives and press Send log. Only then does the game send that life's log to the game's own server, together with anything you typed as feedback (we keep the first 140 characters of it with the log). The game shows you a short reference code, so you can quote it.</p>
@@ -66,7 +67,7 @@
 
       <h2>Children</h2>
       <p>Mayfly does not ask for or collect personal information from anyone, including children. A sent play log contains no name, contact details or location, only the name a player gave their animal.</p>
-      <p class="new">Mayfly does not ask for a player's age. Anonymous play counts are only sent from the website, and you can turn them off in Settings. <span class="decide" data-draft>[If the store listing marks Mayfly as made for children, the website's play counts need another look before release.]</span></p>
+      <p class="new">Mayfly does not ask for a player's age. Anonymous play counts are only sent from the website, and you can turn them off in Settings. Mayfly is meant for everyone, but it is not directed at children under 13, and we don't knowingly collect personal information from them. If you think a child under 13 sent us a play log, email us and we will delete it.</p>
 
       <h2>Deleting your data</h2>
       <p>Settings &gt; Start over &gt; Erase save removes everything the game stored on your device, including the play logs. Uninstalling the app does the same. To have a sent log deleted before its 90 days are up, email us its reference code and we will delete it. To have a feedback email deleted, write to us and we will delete it.</p>

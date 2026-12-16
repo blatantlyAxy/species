@@ -22,7 +22,7 @@ import { weatherLook, weatherMood } from './pixel/weather';
 import type { WeatherLook } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
 import { PRIVACY_URL, TERMS_URL, hitBuzz, setVibration } from './native';
-import { TEST_CLOUD_ON_KEY, takeLaunchNews, agoText, cloudProvider, cloudStatus, pretendOtherDevice, seatCloud, setCloudProvider, syncCloud, syncCloudFresh, syncOnForeground, testCloudProvider, watchCloudStatus } from './cloudSync';
+import { TEST_CLOUD_ON_KEY, takeLaunchNews, agoText, cloudProvider, cloudStatus, pretendOtherDevice, seatCloud, setCloudOn, setCloudProvider, syncCloud, syncCloudFresh, syncOnForeground, testCloudProvider, watchCloudStatus } from './cloudSync';
 import type { CloudStatus, SyncReason } from './cloudSync';
 import { reducedMotion, setReduceMotion } from './motion';
 import { TEST_OPEN_ALL } from './stage';
@@ -527,11 +527,19 @@ function SettingsScreen(p: {
         <p className="small dim">Progress is kept on this device only. A save code moves it to another device or keeps a backup. It holds your account, not a life in progress.</p>
       ) : (
         <>
-          <p className="small dim">Progress is kept on this device and in your {cloud.label}, so it follows you to your other devices on the same account. A life in progress stays on the device it is played on. A save code moves your progress anywhere else, such as the website.</p>
-          <CloudLine status={cloud} />
+          {/* 2.5.0, Akshay's call: cloud save can be turned off, on by default, one row */}
+          <Switch label={`Keep progress in ${cloud.label}`} on={cloud.state !== 'turned_off'} onChange={(on) => { void setCloudOn(on); }} />
+          {cloud.state === 'turned_off' ? (
+            <p className="small dim">Cloud save is off on this device. Progress stays here only, and your other devices don't get it. What's already in your {cloud.label} stays there. A save code still moves your progress anywhere.</p>
+          ) : (
+            <>
+              <p className="small dim">Progress is kept on this device and in your {cloud.label}, so it follows you to your other devices on the same account. A life in progress stays on the device it is played on. A save code moves your progress anywhere else, such as the website.</p>
+              <CloudLine status={cloud} />
+            </>
+          )}
         </>
       )}
-      {TEST_OPEN_ALL && <TestCloudControls on={cloud.state !== 'off'} />}
+      {TEST_OPEN_ALL && <TestCloudControls on={cloud.state !== 'off'} syncing={cloud.state !== 'off' && cloud.state !== 'turned_off'} />}
       <button className="btn" onClick={copy}>Copy save code</button>
       <textarea ref={exportRef} className="fbtext codebox" rows={2} readOnly value={saveCode} aria-label="Your save code" onFocus={(e) => e.currentTarget.select()} />
       {!importing ? (
@@ -551,7 +559,7 @@ function SettingsScreen(p: {
       </button>
       {eraseArmed && (
         <p className="small warnline">
-          {cloud.state === 'off'
+          {cloud.state === 'off' || cloud.state === 'turned_off'
             ? 'This erases all progress on this device. It cannot be undone.'
             : `This erases all progress on this device and in your ${cloud.label}. Your other devices start over too, the next time they open Mayfly. It cannot be undone.`}
         </p>
@@ -576,7 +584,7 @@ function useCloudStatus(): CloudStatus {
 /** One line under Your save: where the cloud copy stands. */
 function CloudLine(p: { status: CloudStatus }) {
   const s = p.status;
-  if (s.state === 'off') return null;
+  if (s.state === 'off' || s.state === 'turned_off') return null;
   const text = s.state === 'syncing' ? `Cloud save: ${s.label}, checking…`
     : s.state === 'ok' ? `Cloud save: ${s.label}, saved ${agoText(s.at)}.`
     : s.state === 'newer' ? `Your ${s.label} save is from a newer version of Mayfly. Update the game to load it. Until then, this device keeps its own progress.`
@@ -586,7 +594,7 @@ function CloudLine(p: { status: CloudStatus }) {
 }
 
 /** Dev and test copies only: try cloud saves with a pretend cloud kept in this browser. */
-function TestCloudControls(p: { on: boolean }) {
+function TestCloudControls(p: { on: boolean; syncing: boolean }) {
   const [said, setSaid] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const turn = (on: boolean) => {
@@ -616,7 +624,7 @@ function TestCloudControls(p: { on: boolean }) {
   return (
     <>
       <Switch testOnly label="Test copy only: pretend cloud save" on={p.on} onChange={turn} />
-      {p.on && (
+      {p.syncing && (
         <>
           <button className="btn testonly" data-action="pretend-device" onClick={() => { void pretend(); }}>Test copy only: another device saves</button>
           <Switch testOnly label="Test copy only: cloud unreachable" on={offline} onChange={goOffline} />
