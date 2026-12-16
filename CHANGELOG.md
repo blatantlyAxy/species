@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.7 (on the test copy)
+
+- **The place you are in is on the top bar.** It sits between Menu and the speaker, where the name Mayfly was. The second bar now shows the turn first, in bold, with the season and the weather under it, then the goal and Status. The tour shows the place and the turn as two steps.
+
 ## 2.3.6 (on the test copy)
 
 - **Two top bars on the play screen.** The single bar was crowded on a phone and cut the turn count short. The first bar now holds Menu, the name Mayfly, a speaker button and How to play. The second holds the place, the turn, the goal and Status. The speaker button turns every sound off or on, like the Sound chip on the title screen. (2.3.5 was used for a change that was taken back, so this patch is 2.3.6.)
