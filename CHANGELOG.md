@@ -3,6 +3,7 @@
 ## 2.4.1 (on the test copy)
 
 - **Test copy only: the Test sheet plays a hunter's attack in order.** The fox shows its tail and slinks out, the swallows swoop in, the pack creeps up, and only then does the attack land, with the sounds in the same order. Before, the strike came first and the approach after it. A real life was not affected: a hunter arrives on one turn and strikes on the next.
+- **Red marks wait for the hit.** When a hunter hurts you or takes one of your herd, the small red marks now appear when the attack lands. Before, they were on the ground from the first frame, before the attack had happened.
 
 ## 2.4.0 (on the test copy)
 
