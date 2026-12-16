@@ -1180,6 +1180,8 @@ function EnvironmentPanel(p: {
   onFood?: (id: string) => void;
   onPlayer?: () => void;
   onFoe?: () => void;
+  /** 2.4.3: while a result card is up, the meters show the turn's result, so the change shows on them, not on the card. */
+  barsView?: RunView;
   /** 2.4.0: the turn's set piece, and whether its card is up (then the scene shows the turn before). */
   latest?: RunState;
   holding?: boolean;
@@ -1230,7 +1232,7 @@ function EnvironmentPanel(p: {
         {p.alarm && <div className={`ffflash ${p.alarm}`} aria-hidden="true" />}
         <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} pixel={pixel} sprite={run.species as SpriteId} />
         {p.ff && <div className="ffbadge" aria-hidden="true">⏩ Turn {p.ff.turn} of {p.ff.of}</div>}
-        <SceneBars view={view} />
+        <SceneBars view={p.barsView ?? view} />
         {p.result}
       </div>
       {ev && needsPlayer(ev) && (
@@ -2101,7 +2103,7 @@ function Play(p: {
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
-          latest={ff ? undefined : run} holding={!!(cardPending && held)}
+          latest={ff ? undefined : run} holding={!!(cardPending && held)} barsView={!ff && cardPending && held ? view : undefined}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
           ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
