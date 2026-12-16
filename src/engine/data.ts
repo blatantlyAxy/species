@@ -243,7 +243,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
     id: 'rally_howl', name: 'Rally Howl', stat: 'Intelligence', species: 'wolf',
     benefit: 'Your howl is answered more often, and a family wolf or your mate joins your next deer hunt for +2',
     price: 'That wolf eats first: the hunt it joins gives 4 less Food',
-    tier2: 'Awakened: the den is easier: a she-wolf guards it for free, a male brings 3 less Food', unit: 'howls answered', tier2Uses: 12,
+    tier2: 'Awakened: the den is easier: a female guards it for free, a male brings 3 less Food', unit: 'howls answered', tier2Uses: 12,
   },
   ghost_stripes: {
     id: 'ghost_stripes', name: 'Ghost Stripes', stat: 'Senses', species: 'tiger',

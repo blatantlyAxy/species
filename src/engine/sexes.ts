@@ -1,4 +1,4 @@
-// 2.6.0: male and female lives. For the tiger and the wolf, the player picks the animal's sex on the build screen,
+// 2.6.0: male and female lives. For the tiger and the wolf, the player picks the animal's sex as they pick the species,
 // and the two lives play differently. This file holds only words and lookups: the rules are in turn/family.ts.
 
 import { SPECIES, TRAITS } from './data';
@@ -15,11 +15,22 @@ export function sexOf(run: Pick<RunState, 'species' | 'sex'>): Sex | undefined {
   return run.sex ?? 'male';
 }
 
-/** What the animal is called, by sex: "Tigress", "Male tiger", "She-wolf", "Male wolf". */
+/** The sex symbols, shown beside every male/female label so the choice reads at a glance (2.6.1, his ask). */
+export const SEX_SYMBOL: Record<Sex, string> = { female: '\u2640', male: '\u2642' };
+
+/** The pick's plain label: "Female" or "Male", unless the species has a real name for that sex ("Tigress").
+ *  2.6.1, his words: no invented names like "she-wolf". */
 export function sexName(species: SpeciesId, sex: Sex): string {
-  if (species === 'tiger') return sex === 'female' ? 'Tigress' : 'Male tiger';
-  if (species === 'wolf') return sex === 'female' ? 'She-wolf' : 'Male wolf';
-  return SPECIES[species].name;
+  if (species === 'tiger' && sex === 'female') return 'Tigress';
+  return sex === 'female' ? 'Female' : 'Male';
+}
+
+/** The label with its symbol: "\u2640 Tigress", "\u2642 Male". */
+export const sexLabel = (species: SpeciesId, sex: Sex) => `${SEX_SYMBOL[sex]} ${sexName(species, sex)}`;
+
+/** What to call the animal in a sentence: "tigress", else the species name ("wolf", "tiger"). */
+export function sexNoun(species: SpeciesId, sex?: Sex): string {
+  return species === 'tiger' && sex === 'female' ? 'tigress' : SPECIES[species].name.toLowerCase();
 }
 
 const GOALS: Partial<Record<SpeciesId, Record<Sex, string>>> = {
