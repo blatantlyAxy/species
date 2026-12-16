@@ -7,6 +7,7 @@
 - **Test copy only: try cloud saves in the browser.** Settings has a pretend cloud save switch, a button that makes another device save (2 more lives and one more species), and a switch that makes the cloud unreachable.
 - **Draft privacy policy and new terms of use**, for review. The main menu links Terms of use beside the Privacy policy. On dev, test and preview copies both links open that copy's own pages, so the drafts can be read there. A live build refuses to ship while either page is still marked as a draft.
 - Preview fixes after Akshay tried it on his phone: "Test copy only: another device saves" now says right under the button what arrived (on a phone the notice at the top was out of view, so it looked as if nothing happened), and the pretend device starts from whichever copy is ahead, so its lives always come in. A bare "Script error." from another site's script no longer sends the whole game to the crash screen.
+- Akshay's choices are in: a "Keep progress in …" switch under Settings > Your save turns cloud save off on one device (on by default; what is already in the cloud stays there), and the draft privacy and terms pages now say 2 months for Google Analytics, up to 2 years for PostHog, not directed at children under 13, and India with the courts of Pune. The name on the pages (for now "Mayfly") and the date they take effect are still open.
 
 ## 2.4.2 (on the test copy)
 

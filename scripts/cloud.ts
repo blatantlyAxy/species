@@ -6,7 +6,7 @@ import { setSaveBackend, webBackend } from '../src/ui/saveBackend';
 import type { WebStore } from '../src/ui/saveBackend';
 import { eraseAll, loadAccount, saveAccount, syncMeta } from '../src/ui/storage';
 import {
-  TEST_CLOUD_KEY, agoText, cloudStatus, pretendOtherDevice, seatCloud, setCloudProvider, syncCloud, syncCloudFresh, takeLaunchNews, testCloudProvider, watchCloudStatus,
+  TEST_CLOUD_KEY, agoText, cloudStatus, cloudTurnedOff, pretendOtherDevice, seatCloud, setCloudOn, setCloudProvider, syncCloud, syncCloudFresh, takeLaunchNews, testCloudProvider, watchCloudStatus,
 } from '../src/ui/cloudSync';
 import type { CloudProvider, CloudStatus } from '../src/ui/cloudSync';
 
@@ -253,6 +253,42 @@ setSaveBackend(webBackend(() => s));
   setCloudProvider(null);
   seatCloud(null);
   console.log('pretend device ahead of the cloud ok');
+}
+
+// ---- the player turns cloud save off on this device (Akshay, Dec 16: "Yes", on by default) ----
+{
+  const c = fakeCloud();
+  let onScreen: Account = { ...createAccount(), lives: 3 };
+  seatCloud({ current: () => onScreen, apply: (a) => { onScreen = a; } });
+  setCloudProvider(c.provider);
+  if (cloudTurnedOff()) fail('cloud save starts on');
+  await syncCloud('launch');
+  const putsOn = c.puts;
+  if (putsOn !== 1) fail('with cloud save on, the first sync uploads');
+  await setCloudOn(false);
+  if (!cloudTurnedOff() || cloudStatus().state !== 'turned_off') fail('turning cloud save off should show as turned off');
+  const gets = c.gets;
+  onScreen = { ...onScreen, lives: 5 };
+  if ((await syncCloud('life_end')) !== null || c.gets !== gets || c.puts !== putsOn) fail('with cloud save off, nothing is read or sent');
+  // another device saves while this one is off: nothing arrives
+  c.value = JSON.stringify(wrapCloudSave({ ...onScreen, lives: 9, unlocked: { ...onScreen.unlocked, hare: true } }, { epoch: syncMeta().epoch, device: 'phone' }));
+  c.fireChange();
+  await settle();
+  if (onScreen.lives !== 5) fail('with cloud save off, another device\'s progress must not arrive');
+  // it stays off after a restart (the setting is kept on this device, in the sync slot)
+  setCloudProvider(null);
+  setCloudProvider(c.provider);
+  if (cloudStatus().state !== 'turned_off') fail('cloud save should stay off after a restart');
+  if (s.map.get('species_sync_v1')?.includes('cloudOff') !== true) fail('the off setting lives in this device\'s sync slot');
+  // back on: the copies are settled by the usual rules, and the unlock made elsewhere arrives
+  const r = await setCloudOn(true);
+  if (!r || onScreen.lives !== 9 || !onScreen.unlocked.hare) fail(`turning cloud save back on should bring the other device's progress in (lives ${onScreen.lives})`);
+  if (cloudTurnedOff() || cloudStatus().state !== 'ok') fail('back on should show as saved');
+  // the off setting is never part of what goes to the cloud
+  if ((c.value ?? '').includes('cloudOff')) fail('the off setting must not travel to the cloud');
+  setCloudProvider(null);
+  seatCloud(null);
+  console.log('cloud save turned off and on ok');
 }
 
 // ---- the Settings line's times ----
