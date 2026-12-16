@@ -382,6 +382,18 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
       if (outcome === 'killed' && !end.hidePlayer) fail(`${id}: a kill leaves you on the scene`);
     }
   }
+  // 2.4.1: one hunter's whole attack (the Test sheet) comes in first, then strikes, with its sounds in that order
+  {
+    const whole = (pred: string) => ({ key: 'k', player: 'deer' as const, arrive: { pred, foe: 'fox' as const }, result: { pred, foe: 'fox' as const, outcome: 'hurt' as const }, approachFirst: true });
+    eq(pieceSounds(whole('fox'))[0], { at: 0, id: 'rustle' }, 'the fox rustles in the grass before it pounces');
+    eq(pieceSounds(whole('wolf'))[0], { at: 200, id: 'growl' }, 'the pack growls as it creeps in, before it lunges');
+    if (pieceAt(whole('fox'), 300).tail === null) fail('the fox shows its tail in the grass first');
+    const sw = whole('swallow');
+    if (pieceAt(sw, pieceMs(sw) + 1).hideFoe !== true) fail('the swallows are gone once the attack is over');
+    const kill = { ...whole('hawk'), result: { pred: 'hawk', foe: 'hawk' as const, outcome: 'killed' as const } };
+    if (pieceAt(kill, 1200).hidePlayer) fail('a hawk takes you only after it has arrived and dived');
+    if (!pieceAt(kill, pieceMs(kill) + 1).hidePlayer) fail('a hawk that takes you leaves you gone');
+  }
   // a pack that takes a calf leaves you standing and one fewer in the herd
   const took = pieceAt({ key: 'k', player: 'deer', result: { pred: 'wolf', foe: 'wolf', outcome: 'safe', mateLost: true }, marks: 'mate' }, 5000);
   const youThere = !took.hidePlayer || took.actors.some((x) => x.sprite === 'deer' && x.scale !== 1);
