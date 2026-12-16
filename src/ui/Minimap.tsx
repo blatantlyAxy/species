@@ -1,8 +1,13 @@
-import { useId, useMemo, type ReactElement } from 'react';
+import { Suspense, lazy, useId, useMemo, type ReactElement } from 'react';
 import type { MapNode, RunView } from '../engine';
 import { groundLook } from './pixel/art';
 import type { SpriteId } from './pixel/art';
 import { TileMap } from './TileMap';
+import { PHASER_MAP } from './phaser/flag';
+
+// 2.8.0 groundwork: in a SPECIES_PHASER build the tile map is drawn by Phaser. Loaded only there; every other build
+// folds this to null and leaves Phaser out.
+const PhaserMap = PHASER_MAP ? lazy(() => import('./phaser/PhaserMap')) : null;
 
 /*
  * The map is drawn 100 wide by 56 tall. Place positions are 0 to 100 on both axes.
@@ -255,7 +260,13 @@ export function Minimap(p: {
   map: RunView['map']; emoji: string; canTravel: boolean; onTravel: (id: string) => void; panel?: string;
   pixel?: boolean; sprite?: SpriteId | null;
 }) {
-  if (p.pixel) return <TileMap map={p.map} sprite={p.sprite} canTravel={p.canTravel} onTravel={p.onTravel} panel={p.panel} />;
+  if (p.pixel) {
+    const tiles = <TileMap map={p.map} sprite={p.sprite} canTravel={p.canTravel} onTravel={p.onTravel} panel={p.panel} />;
+    if (PhaserMap) {
+      return <Suspense fallback={tiles}><PhaserMap map={p.map} sprite={p.sprite} canTravel={p.canTravel} onTravel={p.onTravel} panel={p.panel} /></Suspense>;
+    }
+    return tiles;
+  }
   return <DrawnMap {...p} />;
 }
 

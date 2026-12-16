@@ -38,5 +38,8 @@ export default defineConfig({
   define: {
     __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
     __STAGE__: JSON.stringify(STAGE),
+    // 2.8.0 groundwork: SPECIES_PHASER=1 swaps the tile map for the Phaser one (src/ui/phaser). Off everywhere else,
+    // so dev, test and live builds are byte-for-byte as before and Phaser is left out of them.
+    __PHASER_MAP__: JSON.stringify(process.env.SPECIES_PHASER === '1'),
   },
 });
