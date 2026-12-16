@@ -26,6 +26,11 @@ export interface PieceSpec {
   move?: 'hide' | 'bolt';
   /** Dark red marks left on the ground by the attack, kept for the turn. */
   marks?: 'you' | 'mate';
+  /**
+   * 2.4.1: arrive and result are one hunter's whole attack (the Test sheet): it comes in and stalks first, then
+   * strikes. Without it the result plays first: last turn's hunter strikes, then a new one arrives.
+   */
+  approachFirst?: boolean;
 }
 
 export interface Actor {
@@ -513,10 +518,12 @@ function parts(spec: PieceSpec): { ms: number; play: Play; sounds: { at: number;
   const out: { ms: number; play: Play; sounds: { at: number; id: SfxId }[] }[] = [];
   const r = spec.result;
   const rp = r ? RESULT[r.pred] : undefined;
+  const ap = spec.arrive ? ARRIVE[spec.arrive.pred] : undefined;
+  // 2.4.1: one hunter's whole attack: it comes in and stalks, then strikes
+  if (spec.approachFirst && ap) out.push(ap);
   if (r && rp) out.push({ ms: rp.ms, play: rp.play, sounds: rp.sounds(r.outcome, !!r.mateLost) });
   else if (spec.move) out.push(MOVES[spec.move]);
-  const ap = spec.arrive ? ARRIVE[spec.arrive.pred] : undefined;
-  if (ap && !(r && r.outcome === 'killed')) out.push(ap);
+  if (!spec.approachFirst && ap && !(r && r.outcome === 'killed')) out.push(ap);
   return out;
 }
 
@@ -555,9 +562,10 @@ export function pieceAt(spec: PieceSpec, t: number): PieceDraw {
   }
   // after an attack ends the foe is gone until the new turn's scene takes over; a killed animal stays gone
   const r = spec.result;
-  if (r && t >= pieceMs(spec) && !spec.arrive) d.hideFoe = true;
-  if (r?.outcome === 'killed' && t >= (RESULT[r.pred]?.ms ?? 0)) d.hidePlayer = true;
-  if (r?.mateLost && t >= (RESULT[r.pred]?.ms ?? 0)) d.hideMates = 1;
+  const struck = (spec.approachFirst && spec.arrive ? ARRIVE[spec.arrive.pred]?.ms ?? 0 : 0) + (r ? RESULT[r.pred]?.ms ?? 0 : 0);
+  if (r && t >= pieceMs(spec) && (!spec.arrive || spec.approachFirst)) d.hideFoe = true;
+  if (r?.outcome === 'killed' && t >= struck) d.hidePlayer = true;
+  if (r?.mateLost && t >= struck) d.hideMates = 1;
   if (spec.marks) d.specks.push(...marksFor(spec.marks));
   return d;
 }
