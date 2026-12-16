@@ -52,3 +52,17 @@ export async function restoreFromNative(keys: readonly string[]): Promise<void> 
     } catch { /* keep going: a missing slot just starts fresh, as on the website */ }
   }
 }
+
+let buzzOn = true;
+/** 2.4.0: the Vibration switch in Settings. */
+export function setVibration(on: boolean): void { buzzOn = on; }
+
+/** 2.4.0: a short hard buzz when a hunter's ambush or dive hits you. Off with the Vibration switch. */
+export function hitBuzz(): void {
+  if (!buzzOn) return;
+  if (isNativeApp()) {
+    void Haptics.impact({ style: ImpactStyle.Heavy }).catch(() => undefined);
+    return;
+  }
+  try { navigator.vibrate?.(90); } catch { /* not allowed here */ }
+}

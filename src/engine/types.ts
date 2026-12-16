@@ -340,6 +340,10 @@ export interface Settings {
   music: boolean;
   /** Count plays anonymously (1.16). Off sends nothing. */
   shareStats: boolean;
+  /** 2.4.0: buzz the phone when a hunter's ambush or dive hits you (Android and the store apps). */
+  vibration: boolean;
+  /** 2.4.0: show hunts, weather and flashes at their end without moving. The phone's own setting does the same. */
+  reduceMotion: boolean;
 }
 
 export interface Account {

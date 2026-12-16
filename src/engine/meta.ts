@@ -47,7 +47,7 @@ export function createAccount(): Account {
     unlocked: { mouse: true, deer: true, wolf: false, hare: false, moose: false, tiger: false, mayfly: false, dormouse: false, hawk: false },
     hiddenFound: { mayfly: false, dormouse: false },
     youthDeaths: 0,
-    settings: { actionList: false, classicScene: false, sound: true, music: true, shareStats: true },
+    settings: { actionList: false, classicScene: false, sound: true, music: true, shareStats: true, vibration: true, reduceMotion: false },
     codex: { mouse: 0, deer: 0, wolf: 0, hawk: 0, fox: 0 },
     mastery: zeroes(),
     gp: { ...zeroes(), mouse: SPECIES.mouse.startGp, deer: SPECIES.deer.startGp },
