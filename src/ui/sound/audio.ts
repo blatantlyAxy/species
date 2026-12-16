@@ -1,5 +1,6 @@
 import type { Biome } from '../../engine';
 import { SFX, nt, type SfxId, type Voice } from './recipes';
+import { PLACE_SOUNDS, SEASON_SOUNDS, type Loop, type SeasonName } from './places';
 
 // The game's sound, made live with Web Audio: no audio files. Three rules keep it polite on phones:
 // - nothing plays until the player first taps or presses a key (browsers require it anyway);
@@ -9,7 +10,9 @@ import { SFX, nt, type SfxId, type Voice } from './recipes';
 
 /** 2.4.0: the weather's own sound under a place: rain hiss, a storm, muffled mist, warm insects, near silence, cold wind. */
 export type WeatherMood = 'rain' | 'storm' | 'mist' | 'warm' | 'still' | 'cold' | 'snow' | 'thermal';
-export type Backdrop = { kind: 'none' } | { kind: 'menu' } | { kind: 'place'; biome: Biome; winter: boolean; weather?: WeatherMood };
+/** 2.4.2: a place's sound is its own (`place`, a location id) and the season's (`season`); `biome` is the fallback. */
+export type Backdrop = { kind: 'none' } | { kind: 'menu' }
+  | { kind: 'place'; biome: Biome; place?: string; season?: SeasonName; winter: boolean; weather?: WeatherMood };
 
 type Ctx = AudioContext;
 const AC: (new () => Ctx) | undefined = typeof window !== 'undefined'
@@ -199,7 +202,8 @@ export function setBackdrop(b: Backdrop) {
   applyBackdrop();
 }
 
-const keyOf = (b: Backdrop) => (b.kind === 'place' ? `place:${b.biome}:${b.winter ? 'w' : 's'}:${b.weather ?? ''}` : b.kind);
+const seasonOf = (b: Extract<Backdrop, { kind: 'place' }>): SeasonName => b.season ?? (b.winter ? 'winter' : 'summer');
+const keyOf = (b: Backdrop) => (b.kind === 'place' ? `place:${b.place ?? b.biome}:${seasonOf(b)}:${b.weather ?? ''}` : b.kind);
 
 function applyBackdrop() {
   if (!running() || !prefs.music || !ctx) { if (!prefs.music) stopBackdrop(); return; }
@@ -254,77 +258,98 @@ function menuMusic(out: AudioNode): (now: number) => void {
   };
 }
 
-// The sound of a place: a bed of filtered noise that breathes slowly, and birds where birds would be.
-const BED: Record<Biome, { type: BiquadFilterType; f: number; q: number; vol: number; lfo: number; birds: number }> = {
-  meadow: { type: 'lowpass', f: 700, q: 0.7, vol: 0.05, lfo: 0.12, birds: 4 },
-  forest: { type: 'lowpass', f: 450, q: 0.7, vol: 0.06, lfo: 0.08, birds: 3 },
-  river: { type: 'bandpass', f: 1100, q: 0.6, vol: 0.09, lfo: 0.35, birds: 9 },
-  highlands: { type: 'bandpass', f: 520, q: 1.2, vol: 0.1, lfo: 0.15, birds: 0 },
-};
+// 2.4.2: the sound of a place. Each of the eight places has its own loops and calls (places.ts), the season adds its
+// own (more birdsong in spring, crickets in summer, falling leaves in autumn, a muffled bed in winter), and the
+// weather goes over both: rain's hiss takes the place of the bed, mist muffles everything, still air all but
+// silences it, cold brings a wind. Birds, insects, frogs and ducks go quiet in rain, cold, still air and winter.
 
-function placeSound(b: Extract<Backdrop, { kind: 'place' }>, out: AudioNode, stoppers: (() => void)[]): (now: number) => void {
+/** A place with no sound of its own (an old save, a new place) borrows its kind's. */
+const BIOME_PLACE: Record<Biome, string> = { meadow: 'open_meadow', forest: 'birch_edge', river: 'shallow_ford', highlands: 'sheltered_glen' };
+const COLD_WIND: Loop = { source: 'noise', filter: 'bandpass', ff: 420, q: 1.4, vol: 0.05, lfo: 0.07, depth: 0.8, sweep: 180 };
+const WARM_HUM: Loop = { source: 'sawtooth', f: 196, filter: 'bandpass', ff: 1700, q: 5, vol: 0.008, lfo: 0.3, depth: 0.75 };
+const RAIN_BED = (storm: boolean): Loop => ({ source: 'noise', filter: 'highpass', ff: 2400, q: 0.5, vol: storm ? 0.11 : 0.08, lfo: 0.2, depth: 0.5 });
+
+/** Start a loop that breathes slowly; gives back what stops it. */
+function startLoop(L: Loop, out: AudioNode, scale = 1): () => void {
+  const c = ctx!;
+  let src: AudioScheduledSourceNode;
+  let osc: OscillatorNode | null = null;
+  if (L.source === 'noise') {
+    const b = c.createBufferSource(); b.buffer = noise; b.loop = true; src = b;
+  } else {
+    osc = c.createOscillator(); osc.type = L.source; osc.frequency.value = L.f ?? 440; src = osc;
+  }
+  const filter = c.createBiquadFilter();
+  filter.type = L.filter; filter.frequency.value = L.ff; filter.Q.value = L.q;
+  const level = c.createGain();
+  const vol = L.vol * scale;
+  level.gain.value = vol;
+  const lfo = c.createOscillator();
+  lfo.frequency.value = L.lfo;
+  const depth = c.createGain(); depth.gain.value = vol * L.depth;
+  lfo.connect(depth); depth.connect(level.gain);
+  if (L.sweep) { const g = c.createGain(); g.gain.value = L.sweep; lfo.connect(g); g.connect(filter.frequency); }
+  if (L.bend && osc) { const g = c.createGain(); g.gain.value = L.bend; lfo.connect(g); g.connect(osc.frequency); }
+  src.connect(filter); filter.connect(level); level.connect(out);
+  // noise starts at a random point, so two loops of it never line up
+  if (L.source === 'noise') (src as AudioBufferSourceNode).start(0, Math.random() * 1.5);
+  else src.start();
+  lfo.start();
+  return () => { try { src.stop(); lfo.stop(); } catch { /* already stopped */ } level.disconnect(); };
+}
+
+function placeSound(b: Extract<Backdrop, { kind: 'place' }>, out0: AudioNode, stoppers: (() => void)[]): (now: number) => void {
   const c = ctx!;
   const w = b.weather;
-  // 2.4.0: rain's hiss takes the place of the bed; mist muffles it; still air all but silences it
-  const base = BED[b.biome];
-  const bed = w === 'rain' || w === 'storm' ? { type: 'highpass' as BiquadFilterType, f: 2400, q: 0.5, vol: w === 'storm' ? 0.11 : 0.08, lfo: 0.2, birds: 0 }
-    : w === 'mist' ? { ...base, type: 'lowpass' as BiquadFilterType, f: Math.min(base.f, 380), vol: base.vol * 0.8, birds: base.birds * 2 }
-      : w === 'still' ? { ...base, vol: base.vol * 0.35, birds: 0 }
-        : w === 'warm' ? { ...base, birds: Math.max(2, base.birds * 0.6) }
-          : base;
-  const src = c.createBufferSource();
-  src.buffer = noise; src.loop = true;
-  const filter = c.createBiquadFilter();
-  filter.type = bed.type; filter.frequency.value = bed.f; filter.Q.value = bed.q;
-  const level = c.createGain();
-  level.gain.value = bed.vol * (b.winter ? 1.4 : 1);
-  // 2.4.0: cold brings a wind that rises and falls over the bed
-  if (w === 'cold' || w === 'snow') {
-    const wsrc = c.createBufferSource(); wsrc.buffer = noise; wsrc.loop = true;
-    const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 420; wf.Q.value = 1.4;
-    const wl = c.createGain(); wl.gain.value = 0.05;
-    const wlfo = c.createOscillator(); wlfo.frequency.value = 0.07;
-    const wd = c.createGain(); wd.gain.value = 0.04;
-    wlfo.connect(wd); wd.connect(wl.gain);
-    const sweep = c.createGain(); sweep.gain.value = 180; wlfo.connect(sweep); sweep.connect(wf.frequency);
-    wsrc.connect(wf); wf.connect(wl); wl.connect(out);
-    wsrc.start(); wlfo.start();
-    stoppers.push(() => { try { wsrc.stop(); wlfo.stop(); } catch { /* already stopped */ } wl.disconnect(); });
+  const season = seasonOf(b);
+  const scape = PLACE_SOUNDS[b.place ?? ''] ?? PLACE_SOUNDS[BIOME_PLACE[b.biome]];
+  const sea = SEASON_SOUNDS[season];
+  const wet = w === 'rain' || w === 'storm';
+  const critters = !wet && w !== 'cold' && w !== 'snow' && w !== 'still' && season !== 'winter';
+  const fits = (x: { only?: SeasonName[]; critter?: boolean }) => (!x.only || x.only.includes(season)) && (!x.critter || critters);
+  // mist muffles the whole place, not only its bed
+  let out: AudioNode = out0;
+  if (w === 'mist') {
+    const m = c.createBiquadFilter(); m.type = 'lowpass'; m.frequency.value = 900; m.connect(out0); out = m;
+    stoppers.push(() => m.disconnect());
   }
-  // 2.4.0: warm light hums with insects
-  if (w === 'warm' || w === 'thermal') {
-    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 196;
-    const of = c.createBiquadFilter(); of.type = 'bandpass'; of.frequency.value = 1700; of.Q.value = 5;
-    const ol = c.createGain(); ol.gain.value = 0.008;
-    const olfo = c.createOscillator(); olfo.frequency.value = 0.3;
-    const od = c.createGain(); od.gain.value = 0.006; olfo.connect(od); od.connect(ol.gain);
-    o.connect(of); of.connect(ol); ol.connect(out);
-    o.start(); olfo.start();
-    stoppers.push(() => { try { o.stop(); olfo.stop(); } catch { /* already stopped */ } ol.disconnect(); });
-  }
-  const lfo = c.createOscillator();
-  lfo.frequency.value = bed.lfo;
-  const depth = c.createGain();
-  depth.gain.value = level.gain.value * 0.5;
-  lfo.connect(depth); depth.connect(level.gain);
-  src.connect(filter); filter.connect(level); level.connect(out);
-  src.start(); lfo.start();
-  stoppers.push(() => { try { src.stop(); lfo.stop(); } catch { /* already stopped */ } level.disconnect(); });
-  const every = b.winter ? 0 : bed.birds;
+  const base: Loop = { ...scape.bed, ff: scape.bed.ff * sea.bedFilter, vol: scape.bed.vol * sea.bedVol };
+  const bed: Loop = wet ? RAIN_BED(w === 'storm')
+    : w === 'mist' ? { ...base, filter: 'lowpass', ff: Math.min(base.ff, 380), vol: base.vol * 0.8 }
+      : w === 'still' ? { ...base, vol: base.vol * 0.35 }
+        : base;
+  // the place's own loops and calls sit lower under rain, mist and still air
+  const level = w === 'still' ? 0.35 : wet ? 0.5 : w === 'mist' ? 0.7 : 1;
+  stoppers.push(startLoop(bed, out));
+  for (const L of [...scape.loops, ...sea.loops]) if (fits(L)) stoppers.push(startLoop(L, out, level));
+  if (w === 'cold' || w === 'snow') stoppers.push(startLoop(COLD_WIND, out));
+  if (w === 'warm' || w === 'thermal') stoppers.push(startLoop(WARM_HUM, out));
+  const vary = { rate: 1, nudge: 0, vol: level };
+  const calls = [...scape.calls, ...sea.calls].filter(fits)
+    .map((k) => ({ k, next: c.currentTime + 0.5 + Math.random() * k.every[1] }));
+  // birds: the place's own rate, more in spring and warm light, fewer in mist, none when critters are quiet
+  const birdEvery = !critters || !scape.birds || !sea.birds ? 0
+    : scape.birds * sea.birds * (w === 'mist' ? 2 : w === 'warm' ? 0.6 : 1);
   let nextBird = c.currentTime + 2 + Math.random() * 3;
-  // 2.4.0: mist drips from the leaves now and then
   let nextDrip = c.currentTime + 1.5 + Math.random() * 2;
   return (now) => {
+    for (const call of calls) {
+      if (now < call.next) continue;
+      try { for (const v of call.k.make()) voice(v, now + 0.05, out, vary); } catch { /* a sound must never stop play */ }
+      const [lo, hi] = call.k.every;
+      call.next = now + (lo + Math.random() * (hi - lo)) * (w === 'still' ? 2 : 1);
+    }
+    // mist drips from the leaves now and then
     if (w === 'mist' && now >= nextDrip) {
-      voice({ wave: 'sine', f: [1100 + Math.random() * 600, 1700 + Math.random() * 500], dur: 0.05, vol: 0.02 }, now + 0.05, out);
+      voice({ wave: 'sine', f: [1100 + Math.random() * 600, 1700 + Math.random() * 500], dur: 0.05, vol: 0.02 }, now + 0.05, out0);
       nextDrip = now + 1.2 + Math.random() * 2.5;
     }
-    if (!every || now < nextBird) return;
-    const base = 2200 + Math.random() * 1400;
+    if (!birdEvery || now < nextBird) return;
+    const f = 2200 + Math.random() * 1400;
     const chirps = 1 + Math.floor(Math.random() * 3);
     for (let i = 0; i < chirps; i++) {
-      voice({ wave: 'sine', f: [base, base * 1.25, base * 0.9], dur: 0.09, vol: 0.025 }, now + 0.05 + i * 0.13, out);
+      voice({ wave: 'sine', f: [f, f * 1.25, f * 0.9], dur: 0.09, vol: 0.025 }, now + 0.05 + i * 0.13, out);
     }
-    nextBird = now + every * (0.6 + Math.random() * 0.9);
+    nextBird = now + birdEvery * (0.6 + Math.random() * 0.9);
   };
 }

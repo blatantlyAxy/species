@@ -25,6 +25,7 @@ import { PRIVACY_URL, hitBuzz, setVibration } from './native';
 import { reducedMotion, setReduceMotion } from './motion';
 import { TEST_OPEN_ALL } from './stage';
 import { getTestTools, useTestTools, type TestScene } from './testTools';
+import { SEASONS, type SeasonName } from './sound/places';
 import { TestPanel } from './TestPanel';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
@@ -96,7 +97,7 @@ export function App() {
   // 2.4.0: Vibration and Reduce motion
   useEffect(() => setVibration(account.settings.vibration), [account.settings.vibration]);
   useEffect(() => setReduceMotion(account.settings.reduceMotion), [account.settings.reduceMotion]);
-  useTestTools(); // 2.4.0, dev and test copies: a weather picked in the Test sheet changes the place's sound too
+  useTestTools(); // 2.4.0, dev and test copies: a weather, place or season picked in the Test sheet changes the place's sound too
   // What plays in the background: the sound of the place during a life, quiet for endings and finds, menu music elsewhere.
   const backdrop: Backdrop = screen === 'play' && run
     ? (run.ended ? { kind: 'none' } : placeBackdrop(run))
@@ -1120,7 +1121,14 @@ function placeBackdrop(run: RunState): Backdrop {
   const v = getView(run);
   const season = v.map.season ?? SEASON_INDEX[v.seasonName] ?? 0;
   const weather = weatherMood(sceneWeather(run, season), run.event?.id);
-  return { kind: 'place', biome: LOCATIONS[run.loc].biome, winter: v.seasonName === 'Winter', ...(weather ? { weather } : {}) };
+  // 2.4.2: each place and season has its own sound; on dev and test the Test sheet can swap in another to hear it
+  const t = getTestTools();
+  const place = t.place ?? run.loc;
+  const seasonName: SeasonName = t.season ?? SEASONS[season] ?? 'summer';
+  return {
+    kind: 'place', biome: LOCATIONS[place]?.biome ?? LOCATIONS[run.loc].biome, place, season: seasonName, winter: seasonName === 'winter',
+    ...(weather ? { weather } : {}),
+  };
 }
 
 /** 2.4.0: how your own hunt looks: a wolf's pack fans out, a tiger crouches then leaps, a hawk stoops from high up. */
