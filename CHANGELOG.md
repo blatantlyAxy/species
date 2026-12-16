@@ -3,7 +3,7 @@
 ## 2.4.3 (on the test copy)
 
 - **A shorter card after every encounter.** When a hunter or a rival comes for you, the card over the scene is now one line that says what it did and what it did to you, like "Hawk dived: you were hurt." or "Fox pounced: you weren't hurt." The big heading ("That hurt", "Close call, survived", "Life over" when a hunter kills you) is gone; a kill shows its cause, like "A rival tiger killed you." Details stays beside the line.
-- **The meters show what changed.** The Health, Food and Energy chips are gone from every result card. The meters on the scene already move, with the change floating up beside each number.
+- **The meters show what changed.** The Health, Food and Energy chips are gone from every result card. The meters on the scene now move as soon as the card appears, with the change floating up beside each number. Before, they kept the old numbers until you went on to the next turn.
 - **No "Tap or press Enter" line.** The Continue button under the scene is the way on, and tapping the card or pressing Enter still works.
 
 ## 2.4.2 (on the test copy)

@@ -1364,8 +1364,12 @@ console.log('flash screens seen:', flashes);
 
   // Details on the card takes the card away and opens the Log on the turn that just began
   await resume(starving);
+  const hpMeter = () => Number(q1('[data-panel="scene-bars"] [aria-label="Health"]')!.getAttribute('aria-valuenow'));
+  const hpBefore = hpMeter();
   await click(actionBtn('Rest'));
   await throughMenu();
+  // 2.4.3: with the card up, the meters already show the turn's result (the card has no chips)
+  if (!(hpMeter() < hpBefore)) throw new Error(`the Health meter should drop while the card is up (${hpBefore} -> ${hpMeter()})`);
   {
     // the card's line has the words only; the heading names the Health lost and the meters show the rest (2.4.3)
     const line = q1('.flashcard .resultline')!.textContent!;
