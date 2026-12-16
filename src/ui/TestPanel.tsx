@@ -47,7 +47,7 @@ export function TestPanel(p: { turn: number; onPlayed: () => void }) {
   };
   return (
     <div className="testpanel">
-      <p className="testnote">Only on the test copy. A hunt plays on the scene now, with its sounds. Nothing in this life changes.</p>
+      <p className="testnote">Only on the test copy. Pick a hunt or a weather and it shows on the scene now, with its sounds. Nothing in this life changes.</p>
       <h3>How the attack ends</h3>
       <div className="testrow" role="radiogroup" aria-label="How the attack ends">
         {OUTCOMES.map(([id, label]) => (
@@ -67,7 +67,7 @@ export function TestPanel(p: { turn: number; onPlayed: () => void }) {
       <h3>Weather on the scene</h3>
       <div className="testrow" role="radiogroup" aria-label="Weather on the scene">
         {WEATHERS.map(([id, label]) => (
-          <button key={label} type="button" role="radio" aria-checked={tools.weather === id} className={`testbtn ${tools.weather === id ? 'on' : ''}`} onClick={() => setTestWeather(id)}>{label}</button>
+          <button key={label} type="button" role="radio" aria-checked={tools.weather === id} className={`testbtn ${tools.weather === id ? 'on' : ''}`} onClick={() => { setTestWeather(id); p.onPlayed(); }}>{label}</button>
         ))}
       </div>
       <h3>New sounds</h3>
