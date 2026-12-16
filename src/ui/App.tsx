@@ -1054,12 +1054,13 @@ const BIG_PREY = new Set(['deer', 'calf', 'hare', 'kill', 'carcass']);
 function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string; soundOn: boolean; onSound: () => void }) {
   const { view } = p;
   return (
-    // 2.3.6: two bars. The top one is the game's: its name, the menu, the speaker and How to play. The one under it is
-    // this life's: where and when, the goal and Status, with room for the whole "Turn 9/30" on a phone.
+    // Two bars (2.3.6). The top one holds the menu, the place you are in (2.3.7), the speaker and How to play. The one
+    // under it is this life's: the turn, the season and weather, the goal and Status.
     <div className="topbars" data-panel="topbar">
       <div className="appbar">
         <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
-        <div className="appname" aria-hidden="true">Mayfly</div>
+        {/* 2.3.7: the place you are in, where the game's name was */}
+        <div key={view.locName} className="appname place" title={view.blurb}>{view.locName}</div>
         <div className="appright">
         {/* 2.3.6: one tap mutes every sound; tap again for the two switches as they were set in Settings, both on */}
         <button type="button" className="barbtn mute" aria-label="Sound" aria-pressed={p.soundOn} title={p.soundOn ? 'Mute all sound' : 'Turn sound back on'} onClick={p.onSound}>
@@ -1069,15 +1070,15 @@ function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGu
         </div>
       </div>
       <div className="playbar">
-        <div className="where">
-          <div key={view.locName} className="place" title={view.blurb}>{view.locName}</div>
-          <div className="when">
+        {/* 2.3.7: the turn first, then the season and the weather, on two short lines */}
+        <div className="when">
+          <div className="turnline">Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span><span className="turnmax">/{view.maxTurns}</span></div>
+          <div className="seasonline">
             {view.seasonName}
             {/* 2.1.0: the weather now; a spell of rain, mist, cold or snow lasts a few turns and changes what there is to eat */}
             <span key={view.weather.id} className={`wxchip ${view.weather.id}`} data-panel="weather" title={`${view.weather.name}: ${view.weather.line}`}>
               <span aria-hidden="true">{view.weather.icon}</span> {view.weather.name}
             </span>
-            {' '}&middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span>/{view.maxTurns}
           </div>
         </div>
         {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
