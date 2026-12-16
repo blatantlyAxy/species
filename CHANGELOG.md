@@ -1,13 +1,18 @@
 # Changelog
 
+## 2.6.1 (on the test copy)
+
+- **Pick the sex right after the species.** Tapping the tiger or the wolf on the species screen turns its card into a Female / Male pick, so you choose before the build screen. The build screen shows your pick beside the goal.
+- **Plain labels with symbols.** The picks read ♀ Female and ♂ Male, or ♀ Tigress for the tiger, since the tigress has a real name. No more "she-wolf".
+
 ## 2.6.0 (on the test copy)
 
-- **Pick your tiger's or wolf's sex.** The build screen for the tiger and the wolf has a Female / Male switch, and each sex lives a different life with its own goal. Other animals are unchanged. Old saves load as males, the way they played before.
+- **Pick your tiger's or wolf's sex.** The tiger and the wolf come as Female or Male, and each sex lives a different life with its own goal. Other animals are unchanged. Old saves load as males, the way they played before.
 - **The tigress raises her cubs alone.** Mark one place as your territory and call for a mate there. A male answers, stays two days, and goes. Carry the cubs for 4 turns (you get hungrier), then make a den in thick cover and nurse them for 2 turns. Then teach them: two big kills with the cubs watching win the life. Go too hungry at the den and a cub dies.
 - **Wild dogs can come near the den.** A pack of wild dogs (dholes) may find your den while you nurse. Stand your ground over the cubs, or carry them to thick cover next door, which takes a turn more of nursing. Lose the fight and the dogs take a cub.
 - **The male tiger roams and fathers cubs.** Mark two places away from your mother's ground. Walk through them to keep them: a mark you stay away from for 10 turns fades. Now and then a tigress's scent turns up at one of your places. Go there and court her (Wits and Senses). Two litters fathered win. You never see the cubs: she raises them.
 - **The wolf is a family pack now.** The alpha ladder is gone. Grow up with your family, leave to find a mate, and howl until one answers. Build your bond by howling and hunting together (a male also lets her eat first on your first shared deer), then mate. She digs a den in thick cover and guards the pups while he brings food. Lead the pups on their first deer hunt to win. A strange wolf from another pack takes the place of the old pack-mate challenge, and holding your ground in front of your mate builds your bond.
-- **Signatures read differently for each sex.** Rally Howl awakened: a she-wolf guards the den for free, a male brings 3 less Food to it. Ghost Stripes awakened: a tigress's cubs learn all they need from one kill, a male's missed stalk or ambush costs half the Energy.
+- **Signatures read differently for each sex.** Rally Howl awakened: a female guards the den for free, a male brings 3 less Food to it. Ghost Stripes awakened: a tigress's cubs learn all they need from one kill, a male's missed stalk or ambush costs half the Energy.
 - **Mating stays in words only**, one short line, with no animation.
 
 ## 2.4.3 (on the test copy)

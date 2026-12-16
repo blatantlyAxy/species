@@ -37,7 +37,7 @@ import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexName, splitsBySex, traitText,
+  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexLabel, sexNoun, splitsBySex, traitText,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Sex, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -151,9 +151,10 @@ export function App() {
     beBorn(FIRST_SPECIES);
   };
 
-  const choose = (id: SpeciesId) => {
+  const choose = (id: SpeciesId, s?: Sex) => {
     setCustomising(false);
     setSpecies(id);
+    if (s) setSex(s);
     setInvest({});
     setTraits((t) => t.filter((x) => canCarry(account, id, x)).slice(0, traitSlots(account)));
     setScreen('prep');
@@ -529,7 +530,7 @@ const UNLOCK_HINT: Partial<Record<SpeciesId, string>> = {
   dormouse: "Gluttony is a sin, but it's a satisfying one.",
 };
 
-function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: () => void; onOpenAll?: () => void; onRevealHints: () => void }) {
+function Select(p: { account: Account; onPick: (id: SpeciesId, sex?: Sex) => void; onBack: () => void; onOpenAll?: () => void; onRevealHints: () => void }) {
   const a = p.account;
   const hints = a.tutorial.unlockHints;
   const anyLocked = SPECIES_ORDER.some((id) => !a.unlocked[id]);
@@ -550,6 +551,14 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
     { title: 'Predators', ids: SPECIES_ORDER.filter((id) => SPECIES[id].group === 'predator') },
     { title: 'Hidden species', ids: SPECIES_ORDER.filter((id) => SPECIES[id].group === 'hidden') },
   ];
+  // 2.6.1 (his ask): for a species whose lives differ by sex, tapping its card turns that card into the
+  // male/female pick, so the choice comes right after the species and before the build screen.
+  const [sexFor, setSexFor] = useState<SpeciesId | null>(null);
+  const tap = (id: SpeciesId) => {
+    if (!a.unlocked[id]) return;
+    if (splitsBySex(id)) setSexFor((cur) => (cur === id ? null : id));
+    else p.onPick(id);
+  };
   const HOW_FOUND: Partial<Record<SpeciesId, string>> = {
     mayfly: 'Found by never resting once.',
     dormouse: 'Found by eating far past full.',
@@ -566,7 +575,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
             const hidden = d.group === 'hidden' && !open;
             const lock = lockMeter(id);
             return (
-              <div key={id} className={`card ${open ? 'pick' : 'locked'}`} onClick={() => open && p.onPick(id)}>
+              <div key={id} className={`card ${open ? 'pick' : 'locked'}${sexFor === id ? ' choosing' : ''}`} onClick={() => tap(id)}>
                 <div className="row spread">
                   <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
                   <span className="badge">{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
@@ -577,6 +586,14 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
                     {HOW_FOUND[id] && a.wins[id] === 0 && a.mastery[id] === 0 && <div className="small dim">{HOW_FOUND[id]}</div>}
                     <div className="small dim">Mastery {masteryLevel(a.mastery[id])} &middot; {a.wins[id]} wins</div>
                     {signatureOpen(a, id) && <div className="small dim" data-signature-line={id}>Signature: {TRAITS[signatureOf(id)].name}</div>}
+                    {sexFor === id && (
+                      <div className="sexpick" role="group" aria-label={`Female or male ${d.name.toLowerCase()}`}>
+                        {(['female', 'male'] as Sex[]).map((s) => (
+                          <button key={s} type="button" className="btn" data-sex={s}
+                            onClick={(e) => { e.stopPropagation(); p.onPick(id, s); }}>{sexLabel(id, s)}</button>
+                        ))}
+                      </div>
+                    )}
                   </>
                 ) : hidden ? (
                   <div className="small dim">
@@ -734,15 +751,7 @@ function Prep(p: {
   return (
     <div className="screen pad stack prep">
       <PixelHeading text={d.name}><SpeciesSprite id={p.species} px={2} className="headsprite" /></PixelHeading>
-      {split && (
-        <div className="tabs sexpick" role="radiogroup" aria-label="Female or male">
-          {(['female', 'male'] as Sex[]).map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={p.sex === s} data-sex={s}
-              className={`tab ${p.sex === s ? 'on' : ''}`} onClick={() => p.setSex(s)}>{sexName(p.species, s)}</button>
-          ))}
-        </div>
-      )}
-      <p className="small dim">Goal: {goalOf(p.species, sexNow)}</p>
+      <p className="small dim">{sexNow && <b className="sexnow" data-sex={sexNow}>{sexLabel(p.species, sexNow)} &middot; </b>}Goal: {goalOf(p.species, sexNow)}</p>
       <div className="tabs preptabs" role="tablist" aria-label="Stats or mutations">
         <button type="button" role="tab" aria-selected={ptab === 'stats'} className={`tab ${ptab === 'stats' ? 'on' : ''}`} onClick={() => setPtab('stats')}>Stats &middot; {left} left</button>
         <button type="button" role="tab" aria-selected={ptab === 'mutations'} className={`tab ${ptab === 'mutations' ? 'on' : ''}`} onClick={() => setPtab('mutations')}>Mutations &middot; {p.traits.length}/{slots}</button>
@@ -863,7 +872,7 @@ function Birth(p: {
   onCustomise?: () => void; onBegin: () => void; onBack: () => void; error?: string | null;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  const kind = (p.sex ? sexName(p.species, p.sex) : SPECIES[p.species].name).toLowerCase();
+  const kind = sexNoun(p.species, p.sex);
   const named = cleanName(p.name);
   const canReroll = p.account.level >= 3 && !p.rerolled;
   const firstLife = p.account.lives === 0;

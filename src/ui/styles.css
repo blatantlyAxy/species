@@ -533,8 +533,10 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled { padding-block: 5px; }
 .playshell .actions.grid2 > .dockcell:last-child:nth-child(odd) > .btn:disabled .hint { -webkit-line-clamp: 1; }
 .preptabs { border: 2px solid #0c0e15; border-radius: 6px; overflow: hidden; }
-/* 2.6.0: the tiger's and wolf's female or male pick, the same tab look */
-.sexpick { border: 2px solid #0c0e15; border-radius: 6px; overflow: hidden; }
+/* 2.6.1: the tiger's and wolf's card turns into the female or male pick when tapped */
+.card.choosing { outline: 2px solid var(--accent, #f2c14e); outline-offset: -2px; }
+.sexpick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.sexpick .btn { min-height: 44px; font-size: 15px; }
 .preppane[hidden] { display: none; }
 .srhead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

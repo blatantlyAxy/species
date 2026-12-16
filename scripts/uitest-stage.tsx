@@ -49,8 +49,20 @@ if (find('open all species')) fail('test copy: the switch should go away once ev
 await click(find('Back') ?? fail('no Back'));
 await click(find('Begin') ?? fail('no Begin'));
 if (!document.body.textContent!.includes('Choose a species')) fail('test copy: Begin should open the species screen once all are open');
+// 2.6.1: tapping a species whose lives differ by sex turns its card into the female/male pick
+await click(find('Wolf') ?? fail('no Wolf card'));
+if (!document.body.textContent!.includes('Choose a species')) fail('tapping the wolf should stay on the species screen for the sex pick');
+const wolfPicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
+if (wolfPicks.join('|') !== '\u2640 Female|\u2642 Male') fail('wolf sex pick should read \u2640 Female and \u2642 Male: ' + wolfPicks.join('|'));
+if (document.body.textContent!.toLowerCase().includes('she-wolf')) fail('no "she-wolf" anywhere');
 await click(find('Tiger') ?? fail('no Tiger card'));
-if (document.body.textContent!.includes('Choose a species')) fail('test copy: picking the tiger should move on to prep');
+if (document.querySelectorAll('.card.choosing').length !== 1) fail('only the tapped card should show the sex pick');
+const tigerPicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
+if (tigerPicks.join('|') !== '\u2640 Tigress|\u2642 Male') fail('tiger sex pick should read \u2640 Tigress and \u2642 Male: ' + tigerPicks.join('|'));
+await click(document.querySelector('.card.choosing [data-sex="female"]') as HTMLElement ?? fail('no Tigress pick'));
+if (document.body.textContent!.includes('Choose a species')) fail('test copy: picking the tigress should move on to prep');
+if (document.querySelector('.sexnow')?.textContent?.trim().replace(/\s*·\s*$/, '') !== '\u2640 Tigress') fail('prep should show the pick: ' + document.querySelector('.sexnow')?.textContent);
+if (document.querySelector('.tabs.sexpick')) fail('the old sex switch on the build screen should be gone');
 
 // 2.2.0: opening every species leaves the signatures locked, so the locked card still shows on test
 if (!document.querySelector('.card.sigcard.locked')) fail('test copy: opening all species should not open the tiger signature');
