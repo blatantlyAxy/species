@@ -430,8 +430,14 @@ console.log('flash screens seen:', flashes);
   if (card && q1('.flashcard') === card && !has('Your legacy')) {
     if (card.getAttribute('data-panel') !== 'result') throw new Error('flashcard missing its panel');
     if (!card.closest('[data-panel="environment"]') || card.closest('[data-panel="actions"]')) throw new Error('the card belongs over the scene, not in the actions');
-    if (!card.querySelector('.flashtitle')?.textContent || !card.querySelector('.resultline')?.textContent) throw new Error('the card needs a title and a result line');
-    if (!card.querySelector('.chips .chip')) throw new Error('the card needs its stat-change chips');
+    if (!card.querySelector('.resultline')?.textContent) throw new Error('the card needs a result line');
+    // 2.4.3: a hurt or a close call is one line with no heading; every other card keeps its heading
+    if (!card.querySelector('.flashtitle')?.textContent && !(card.classList.contains('bad') || card.classList.contains('good')))
+      throw new Error('only a hurt or a close call goes without a heading');
+    if (!card.querySelector('.flashtitle') && !card.querySelector('.resultline.lead')) throw new Error('a card with no heading leads with its line');
+    // the meters on the scene show what changed, and the dock's Continue is the way on
+    if (card.querySelector('.chips')) throw new Error('the card should not repeat the meters as chips');
+    if (/Tap or press Enter/.test(card.textContent!)) throw new Error('the card should not carry a tap-or-Enter hint');
     if (!Array.from(card.querySelectorAll('button')).some((b) => b.textContent === 'Details')) throw new Error('the card needs a Details link');
     if (card.classList.contains('plain') && !card.querySelector('.goalmoment, .youngcard, .youngmoment')) throw new Error('only a moment that needs you gets a card');
     // 2.1.0: a goal moment shows the whole goal as a checklist, the stage just done marked
@@ -1358,13 +1364,17 @@ console.log('flash screens seen:', flashes);
 
   // Details on the card takes the card away and opens the Log on the turn that just began
   await resume(starving);
+  const hpMeter = () => Number(q1('[data-panel="scene-bars"] [aria-label="Health"]')!.getAttribute('aria-valuenow'));
+  const hpBefore = hpMeter();
   await click(actionBtn('Rest'));
   await throughMenu();
+  // 2.4.3: with the card up, the meters already show the turn's result (the card has no chips)
+  if (!(hpMeter() < hpBefore)) throw new Error(`the Health meter should drop while the card is up (${hpBefore} -> ${hpMeter()})`);
   {
-    // the card's line has the words only; its chips carry the turn's sums, so the two never disagree
+    // the card's line has the words only; the heading names the Health lost and the meters show the rest (2.4.3)
     const line = q1('.flashcard .resultline')!.textContent!;
-    if (/(Health|Food|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums to the chips: ' + line);
-    if (!q1('.flashcard')!.textContent!.match(/Health[^▲▼]*[▲▼]/)) throw new Error('the card chips should show the Health lost: ' + q1('.flashcard')!.textContent);
+    if (/(Health|Food|Energy) [+-]\d/.test(line) || !line.trim()) throw new Error('the card line should leave the sums out: ' + line);
+    if (!/-\d+ Health/.test(q1('.flashcard .flashtitle')?.textContent ?? '')) throw new Error('the heading should show the Health lost: ' + q1('.flashcard')!.textContent);
     const details = Array.from(q1('.flashcard')!.querySelectorAll('button')).find((b) => b.textContent === 'Details')!;
     await press(details);
     if (q1('.flashcard')) throw new Error('Details should dismiss the card');
