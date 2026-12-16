@@ -393,6 +393,9 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     const kill = { ...whole('hawk'), result: { pred: 'hawk', foe: 'hawk' as const, outcome: 'killed' as const } };
     if (pieceAt(kill, 1200).hidePlayer) fail('a hawk takes you only after it has arrived and dived');
     if (!pieceAt(kill, pieceMs(kill) + 1).hidePlayer) fail('a hawk that takes you leaves you gone');
+    const hurt = { ...whole('fox'), marks: 'you' as const };
+    if (pieceAt(hurt, 300).specks.length) fail('no blood before the fox has struck');
+    if (!pieceAt(hurt, pieceMs(hurt) + 1).specks.length) fail('the fox leaves its mark once it has struck');
   }
   // a pack that takes a calf leaves you standing and one fewer in the herd
   const took = pieceAt({ key: 'k', player: 'deer', result: { pred: 'wolf', foe: 'wolf', outcome: 'safe', mateLost: true }, marks: 'mate' }, 5000);

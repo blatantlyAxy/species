@@ -566,7 +566,8 @@ export function pieceAt(spec: PieceSpec, t: number): PieceDraw {
   if (r && t >= pieceMs(spec) && (!spec.arrive || spec.approachFirst)) d.hideFoe = true;
   if (r?.outcome === 'killed' && t >= struck) d.hidePlayer = true;
   if (r?.mateLost && t >= struck) d.hideMates = 1;
-  if (spec.marks) d.specks.push(...marksFor(spec.marks));
+  // 2.4.1: the red marks show once the attack has landed, not before it (they used to be there from the start)
+  if (spec.marks && (!r || t >= struck)) d.specks.push(...marksFor(spec.marks));
   return d;
 }
 
