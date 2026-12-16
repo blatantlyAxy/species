@@ -86,7 +86,7 @@ export function App() {
   useEffect(() => setRunSaved(saveRun(run)), [run]);
   useEffect(() => requestPersistence(), []);
   useEffect(() => setSoundPrefs(account.settings.sound, account.settings.music), [account.settings.sound, account.settings.music]);
-  // one switch for all sound: the main menu's Sound chip and, since 2.4.0, the speaker button on the play bar
+  // one switch for all sound: the main menu's Sound chip and, since 2.3.6, the speaker button on the play screen's top bar
   const toggleAllSound = () => setAccount((a) => {
     const on = !(a.settings.sound || a.settings.music);
     return { ...a, settings: { ...a.settings, sound: on, music: on } };
@@ -1054,30 +1054,39 @@ const BIG_PREY = new Set(['deer', 'calf', 'hare', 'kill', 'carcass']);
 function PlayBar(p: { view: RunView; status: ReactNode; onMenu: () => void; onGuide: () => void; onGoal: () => void; rolling?: boolean; goalPulse?: string; soundOn: boolean; onSound: () => void }) {
   const { view } = p;
   return (
-    <div className="playbar" data-panel="topbar">
-      <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
-      <div className="where">
-        <div key={view.locName} className="place" title={view.blurb}>{view.locName}</div>
-        <div className="when">
-          {view.seasonName}
-          {/* 2.1.0: the weather now; a spell of rain, mist, cold or snow lasts a few turns and changes what there is to eat */}
-          <span key={view.weather.id} className={`wxchip ${view.weather.id}`} data-panel="weather" title={`${view.weather.name}: ${view.weather.line}`}>
-            <span aria-hidden="true">{view.weather.icon}</span> {view.weather.name}
-          </span>
-          {' '}&middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span>/{view.maxTurns}
+    // 2.3.6: two bars. The top one is the game's: its name, the menu, the speaker and How to play. The one under it is
+    // this life's: where and when, the goal and Status, with room for the whole "Turn 9/30" on a phone.
+    <div className="topbars" data-panel="topbar">
+      <div className="appbar">
+        <button className="barbtn" aria-label="Menu" title="Menu (your life is saved)" onClick={p.onMenu}>☰</button>
+        <div className="appname" aria-hidden="true">Mayfly</div>
+        <div className="appright">
+        {/* 2.3.6: one tap mutes every sound; tap again for the two switches as they were set in Settings, both on */}
+        <button type="button" className="barbtn mute" aria-label="Sound" aria-pressed={p.soundOn} title={p.soundOn ? 'Mute all sound' : 'Turn sound back on'} onClick={p.onSound}>
+          <span aria-hidden="true">{p.soundOn ? '🔊' : '🔇'}</span>
+        </button>
+        <button className="barbtn" aria-label="Guide" title="How to play" onClick={p.onGuide}>?</button>
         </div>
       </div>
-      {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
-      <button type="button" key={p.goalPulse ?? 'goal'} className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''} ${view.goalTight ? 'tight' : ''} ${p.goalPulse ? (p.goalPulse.endsWith('up') ? 'goalpulse up' : 'goalpulse down') : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
-        <span key={view.goalShort} className="goalnow" aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
-        <span className="srhead">Goal: {view.goalLine}</span>
-      </button>
-      {p.status}
-      {/* 2.4.0: one tap mutes every sound; tap again for the two switches as they were set in Settings, both on */}
-      <button type="button" className="barbtn mute" aria-label="Sound" aria-pressed={p.soundOn} title={p.soundOn ? 'Mute all sound' : 'Turn sound back on'} onClick={p.onSound}>
-        <span aria-hidden="true">{p.soundOn ? '🔊' : '🔇'}</span>
-      </button>
-      <button className="barbtn" aria-label="Guide" title="How to play" onClick={p.onGuide}>?</button>
+      <div className="playbar">
+        <div className="where">
+          <div key={view.locName} className="place" title={view.blurb}>{view.locName}</div>
+          <div className="when">
+            {view.seasonName}
+            {/* 2.1.0: the weather now; a spell of rain, mist, cold or snow lasts a few turns and changes what there is to eat */}
+            <span key={view.weather.id} className={`wxchip ${view.weather.id}`} data-panel="weather" title={`${view.weather.name}: ${view.weather.line}`}>
+              <span aria-hidden="true">{view.weather.icon}</span> {view.weather.name}
+            </span>
+            {' '}&middot; Turn <span key={view.turn} className={p.rolling ? 'turnroll' : 'turntick'}>{view.turn}</span>/{view.maxTurns}
+          </div>
+        </div>
+        {/* a two-part goal (the deer's rank and herd) stacks on two short lines so it is never cut off; a tap opens the Goal sheet: the whole goal, its stages and what is in the way (1.14) */}
+        <button type="button" key={p.goalPulse ?? 'goal'} className={`goalpill ${view.goalShort.includes(' · ') ? 'twoline' : ''} ${view.goalTight ? 'tight' : ''} ${p.goalPulse ? (p.goalPulse.endsWith('up') ? 'goalpulse up' : 'goalpulse down') : ''}`} title={view.goalLine} aria-haspopup="dialog" onClick={p.onGoal}>
+          <span key={view.goalShort} className="goalnow" aria-hidden="true">{view.goalShort.split(' · ').map((t) => <span key={t} className="gline">{t}</span>)}</span>
+          <span className="srhead">Goal: {view.goalLine}</span>
+        </button>
+        {p.status}
+      </div>
     </div>
   );
 }
