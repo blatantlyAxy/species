@@ -9,6 +9,7 @@ import { FieldGuide, TurnFeed, eventsMet, feedFor, pushFeed, type FeedEntry } fr
 import { YoungFamily, YoungMoment } from './Young';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
 import { PHASER_MAP } from './phaser/flag';
+import { sceneActs, type TileAct } from './phaser/sceneActs';
 import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
 import { EndingArt, MeterIcon, SpeciesSprite, TitleArt } from './pixel/Art';
@@ -38,7 +39,7 @@ import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexLabel, sexNoun, splitsBySex, traitText,
+  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, foodMenu, goalOf, sexLabel, sexNoun, splitsBySex, traitText,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Sex, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -47,6 +48,8 @@ import type {
 
 // 2.8.0 groundwork: the Phaser build shows a deer's place as tiles; other builds leave Phaser out
 const TileScene = PHASER_MAP ? lazy(() => import('./phaser/TileScene')) : null;
+/** The tile scene is drawn for a deer in the Phaser build (2.8.0 groundwork). */
+const tilesFor = (species: string) => !!TileScene && species === 'deer';
 
 type Screen =
   | 'feedback' | 'guide' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
@@ -1206,6 +1209,8 @@ function EnvironmentPanel(p: {
   onFood?: (id: string) => void;
   onPlayer?: () => void;
   onFoe?: () => void;
+  /** 2.8.0 groundwork: on the tile scene, the thing tapped once, and what a tap does. */
+  scene?: { acts: TileAct[]; ways: ReturnType<typeof sceneActs>['ways']; picked: string | null; onPick: (key: string | null) => void; onAct: (key: string) => void };
   /** 2.4.3: while a result card is up, the meters show the turn's result, so the change shows on them, not on the card. */
   barsView?: RunView;
   /** 2.4.0: the turn's set piece, and whether its card is up (then the scene shows the turn before). */
@@ -1221,6 +1226,11 @@ function EnvironmentPanel(p: {
   const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
   // the foods on the eat menu are drawn where you stand (2.1.0)
   const foods = (view.actions.find((a) => a.id === 'eat')?.foods ?? []).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: o.disabled }));
+  const tiles = pixel && tilesFor(run.species);
+  // the tile scene keeps the foods in sight while a hunter is near, for Keep eating
+  const tileFoods = tiles && !foods.length && view.actions.some((a) => a.id === 'risky')
+    ? foodMenu(run).filter((o) => !o.disabled).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: undefined }))
+    : foods;
   // 2.3.0: the meal just eaten shows by your mouth (or the prey runs in), with its own sound
   const ate = mealOf(run);
   const meal: MealShow | undefined = ate && rep ? {
@@ -1233,14 +1243,15 @@ function EnvironmentPanel(p: {
   // a meal eaten this turn plays first, then the hunter arrives
   const pieceDelay = meal && piece && !p.holding && rep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
   return (
-    <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
+    <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''} ${tiles ? 'hastiles' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
-        {pixel && TileScene && run.species === 'deer' ? (
+        {tiles && TileScene ? (
           <Suspense fallback={null}>
             <TileScene biome={view.biome} season={season} place={run.loc} player={run.species as SpriteId}
-              foe={foe ? FOE_SPRITE[foe] : undefined} companions={view.herd! - 1} foods={foods} chosenFood={p.chosenFood}
-              onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
-              playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} />
+              foe={foe ? FOE_SPRITE[foe] : undefined} foes={foe === 'wolf' ? 3 : 1} companions={view.herd! - 1} foods={tileFoods} chosenFood={p.chosenFood}
+              onFood={p.onFood} meal={meal} still={p.still}
+              acts={!p.result && p.scene?.acts || []} ways={!p.result && p.scene?.ways || []} picked={p.scene?.picked ?? null}
+              onPick={p.scene?.onPick ?? (() => {})} onAct={p.scene?.onAct ?? (() => {})} />
           </Suspense>
         ) : pixel ? (
           <PixelScene
@@ -1651,6 +1662,16 @@ function foodLine(o: FoodOption): string {
   return parts.join(' · ');
 }
 
+/** 2.8.0 groundwork: a thing on the tile scene tapped once: what a second tap does, and its odds or why it cannot. */
+function scenePickLine(t: TileAct, a: Action, threat: boolean): ReactNode {
+  return (
+    <span>
+      <b>{t.label}.</b>{' '}
+      {a.disabled ? <span className="why">{a.disabled}.</span> : <>{a.hint && (threat || t.id !== 'travel') ? `${a.hint.replace(/\.$/, '')}. ` : ''}<span className="dim">Tap it again to do it.</span></>}
+    </span>
+  );
+}
+
 /** The hunter on the scene, tapped: what it is and your odds, from the action hints. */
 function foeLine(name: string, actions: Action[]): ReactNode {
   const odds = actions.filter((a) => a.hint && !a.disabled).map((a) => `${a.label}: ${a.hint}`);
@@ -1672,10 +1693,13 @@ function Play(p: {
   const [chosen, setChosen] = useState<string | null>(null);
   // the hunter on the scene was tapped: the hint line says what it is and your odds
   const [foeInfo, setFoeInfo] = useState(false);
+  // 2.8.0 groundwork: the thing on the tile scene tapped once, waiting for a second tap
+  const [scenePick, setScenePick] = useState<string | null>(null);
   const openMenu = useCallback((a: Action | null, pick: string | null = null) => {
     setPicking(a);
     setChosen(pick);
     setFoeInfo(false);
+    setScenePick(null);
   }, []);
   const rep = run.report;
   const [acked, setAcked] = useState(run.turnsTaken);
@@ -1896,6 +1920,24 @@ function Play(p: {
     if (sceneCalm && rest) openMenu(rest);
   }, [sceneCalm, view.actions, openMenu]);
   const tapFoe = useCallback(() => { if (sceneCalm) setFoeInfo((v) => !v); }, [sceneCalm]);
+  // 2.8.0 groundwork: the tile scene's things and what each does this turn
+  const tileActs = useMemo(() => (tilesFor(run.species) ? sceneActs(view) : null), [run.species, view]);
+  useEffect(() => { setScenePick(null); }, [run.turnsTaken]);
+  const pickOnScene = useCallback((key: string | null) => {
+    if (!sceneCalm) return;
+    if (picking) { setPicking(null); setChosen(null); }
+    setFoeInfo(false);
+    setScenePick(key);
+  }, [sceneCalm, picking]);
+  const actOnScene = useCallback((key: string) => {
+    setScenePick(null);
+    const t = tileActs?.acts.find((x) => x.key === key);
+    const a = t && view.actions.find((x) => x.id === t.id);
+    if (!sceneCalm || !t || !a || a.disabled) return;
+    if (t.target) doAct(a.id, t.target);
+    else choose(a);
+  }, [sceneCalm, tileActs, view.actions, doAct, choose]);
+  const scenePicked = scenePick ? tileActs?.acts.find((x) => x.key === scenePick) : undefined;
 
   /** Fade the card away. The scene and the bars show the new turn as the card leaves. */
   const dismiss = useCallback((instant = false) => {
@@ -2125,8 +2167,10 @@ function Play(p: {
     );
   } else {
     if (!p.account.settings.actionList) dockClass += ' grid2';
-    head = threat && foeInfo && run.event ? foeLine(run.event.name, view.actions) : hintLine(view.actions, about, threat);
-    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} />;
+    const pickedAction = scenePicked ? view.actions.find((a) => a.id === scenePicked.id) : undefined;
+    head = scenePicked && pickedAction ? scenePickLine(scenePicked, pickedAction, threat)
+      : threat && foeInfo && run.event ? foeLine(run.event.name, view.actions) : hintLine(view.actions, about, threat);
+    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} picked={pickedAction?.id} />;
   }
 
   return (
@@ -2134,11 +2178,12 @@ function Play(p: {
       <PlayBar view={shownView} goalPulse={!cardPending && !ff && rep?.goal ? `${rep.turn}-${rep.goal.some((g) => g.good) ? 'up' : 'down'}` : undefined} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} onTest={TEST_OPEN_ALL ? () => toggleSheet('test') : undefined} rolling={!!ff && !ff.done}
         soundOn={p.account.settings.sound || p.account.settings.music} onSound={p.onSoundToggle}
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
-      <div className="playmain" ref={mainRef}>
+      <div className={`playmain ${tileActs ? 'tilemode' : ''}`} ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
           latest={ff ? undefined : run} holding={!!(cardPending && held)} barsView={!ff && cardPending && held ? view : undefined}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
+          scene={tileActs ? { ...tileActs, picked: scenePick, onPick: pickOnScene, onAct: actOnScene } : undefined}
           ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
             : cardPending ? (

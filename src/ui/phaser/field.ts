@@ -5,15 +5,18 @@ import type { Biome } from '../pixel/art';
 
 /** Every number the tile scene uses, in one place. Lengths are art pixels. */
 export const FIELD = {
-  cols: 18,
-  rows: 12,
+  /** Small enough that a phone shows all of its width at twice size. */
+  cols: 11,
+  rows: 10,
   /** One tile is the size of one animal. */
   tile: 16,
   /** How many tiles each food on the eat menu grows on. */
   foodTiles: 2,
   /** Foods grow this near to where you start, in tiles (closest, furthest). */
   foodNear: 2,
-  foodFar: 7,
+  foodFar: 5,
+  /** Foods grow within this many rows of where you start, so a short phone screen still shows them. */
+  foodRows: 2,
   /** Step diagonally too; false keeps to up, down, left and right, so every hop is one whole tile. */
   diagonal: false,
   /** One hop, in milliseconds, how high it lifts, and how much the animal squashes when it lands. */
@@ -134,7 +137,7 @@ export function makeField(place: string, biome: Biome): Field {
     for (let k = 0; k < 4; k++) put(Math.floor(r() * cols), Math.floor(r() * (rows - 4)), BUSH);
   } else {
     const kind: Terrain = biome === 'forest' ? TREE : biome === 'highlands' ? ROCK : BUSH;
-    const count = biome === 'forest' ? 22 : biome === 'highlands' ? 12 : 8;
+    const count = biome === 'forest' ? 11 : biome === 'highlands' ? 7 : 5;
     for (let k = 0; k < count; k++) {
       const c = Math.floor(r() * cols); const rr = Math.floor(r() * rows);
       put(c, rr, kind);
@@ -158,12 +161,12 @@ export function makeField(place: string, biome: Biome): Field {
  * Where each food on the eat menu grows: FIELD.foodTiles tiles each, the same tiles every time for the same place and
  * food. A tile you have grazed is skipped, so the food shows up on its next tile instead.
  */
-export function foodTiles(f: Field, foods: string[], grazed: Set<number>): Map<string, number[]> {
+export function foodTiles(f: Field, foods: string[], grazed: Set<number>, blocked: Iterable<number> = []): Map<string, number[]> {
   const out = new Map<string, number[]>();
-  const taken = new Set<number>([f.start]);
+  const taken = new Set<number>([f.start, ...blocked]);
   const near = [...f.reach].filter((i) => {
     const d = steps(f, i, f.start);
-    return d >= FIELD.foodNear && d <= FIELD.foodFar;
+    return d >= FIELD.foodNear && d <= FIELD.foodFar && Math.abs(rowOf(f, i) - rowOf(f, f.start)) <= FIELD.foodRows;
   }).sort((a, b) => a - b);
   for (const id of foods) {
     const r = seeded(`food:${f.place}:${id}`);
@@ -172,6 +175,52 @@ export function foodTiles(f: Field, foods: string[], grazed: Set<number>): Map<s
     const mine = order.filter((t) => !grazed.has(t) && !taken.has(t)).slice(0, FIELD.foodTiles);
     mine.forEach((t) => taken.add(t));
     out.set(id, mine);
+  }
+  return out;
+}
+
+/** Things you can hide beside: bushes, trees and rocks with open ground next to them that you can reach. */
+export function coverTiles(f: Field): number[] {
+  return f.ground.map((g, i) => i).filter((i) => (f.ground[i] === BUSH || f.ground[i] === TREE || f.ground[i] === ROCK)
+    && besideOf(f, i).length > 0);
+}
+
+/** Open tiles you can reach right beside a tile (up, down, left, right). */
+export function besideOf(f: Field, i: number): number[] {
+  const c = colOf(f, i); const r = rowOf(f, i);
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    .map(([dc, dr]) => [c + dc, r + dr])
+    .filter(([nc, nr]) => nc >= 0 && nr >= 0 && nc < f.cols && nr < f.rows)
+    .map(([nc, nr]) => tileOf(f, nc, nr))
+    .filter((n) => f.ground[n] === OPEN && f.reach.has(n));
+}
+
+/**
+ * Where the way to each neighbouring place leaves the field: a tile on the edge, on the side the place lies on the
+ * map (dx, dy point from here to there). Each way out gets its own tile.
+ */
+export function exitTiles(f: Field, ways: { id: string; dx: number; dy: number }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const edge = [...f.reach].filter((i) => {
+    const c = colOf(f, i); const r = rowOf(f, i);
+    return c === 0 || r === 0 || c === f.cols - 1 || r === f.rows - 1;
+  });
+  const sc = colOf(f, f.start) + 0.5; const sr = rowOf(f, f.start) + 0.5;
+  const taken = new Set<number>();
+  for (const w of ways) {
+    const want = Math.atan2(w.dy, w.dx);
+    let best = -1; let bestCost = Infinity;
+    for (const i of edge) {
+      if (taken.has(i)) continue;
+      const a = Math.atan2(rowOf(f, i) + 0.5 - sr, colOf(f, i) + 0.5 - sc);
+      let d = Math.abs(a - want);
+      if (d > Math.PI) d = 2 * Math.PI - d;
+      // two ways out never stand side by side
+      const crowd = [...taken].some((t) => steps(f, t, i) <= 1) ? 1 : 0;
+      const cost = d + crowd;
+      if (cost < bestCost) { bestCost = cost; best = i; }
+    }
+    if (best >= 0) { out.set(w.id, best); taken.add(best); }
   }
   return out;
 }

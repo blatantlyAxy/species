@@ -1065,3 +1065,30 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .tilescene > .tilehost { position: absolute; inset: 0; }
 .tilescene canvas { display: block; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: manipulation; }
 .vhide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* With the tile scene nothing sits on top of the scene: it keeps room for its picture and the threat's box below it,
+   the feed shows only its newest line, and on a very short screen the page scrolls a little instead. */
+.playmain.tilemode > .scene { min-height: min-content; }
+.playmain.tilemode > .scene.hastiles > .scenestage { min-height: calc(128px + var(--sbstrip)); }
+.playmain.tilemode > .feed { min-height: 0; }
+.playmain.tilemode > .feed { display: none; }
+/* the action of the thing tapped once on the tile scene */
+.playshell .actions .btn.picked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 4px 0 #0c0e15; }
+/* the ways out, on the edge of the tile scene: gold to your goal, red into danger */
+.tileways { position: absolute; inset: 0; pointer-events: none; }
+.tileway { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; width: 32px; height: 32px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%; border: 2px solid #f4f4f4; background: rgba(15, 17, 26, 0.78); color: #f4f4f4;
+  cursor: pointer; box-shadow: 0 2px 0 #0c0e15; }
+.tileway.goal { border-color: var(--accent); color: var(--accent); }
+.tileway.danger { border-color: var(--bad); color: var(--bad); }
+.tileway.off { opacity: 0.5; }
+.tileway:disabled { opacity: 0.3; cursor: default; }
+.tileway.on { opacity: 1; background: var(--accent); border-color: var(--accent); color: #0c0e15; box-shadow: 0 0 0 2px #0c0e15, 0 0 0 4px var(--accent); }
+.tileway:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* With the tile scene, the map keeps to the top left corner, and the tip and the dock's head take less room, so the
+   whole turn fits on a phone without scrolling. */
+.playmain.tilemode .cornermap { --mapw: 84px; top: 6px; }
+.playmain.tilemode > .tipstrip { padding: 3px 4px 3px 8px; gap: 6px; flex-wrap: nowrap; font-size: 11.5px; line-height: 1.3; }
+.playmain.tilemode > .tipstrip .tiptext { flex: 1 1 auto; }
+.playmain.tilemode > .tipstrip .tipacts { flex-direction: column; align-items: stretch; gap: 0; }
+.playmain.tilemode > .tipstrip .tipacts .linkbtn { padding: 1px 4px; font-size: 11px; text-align: right; white-space: nowrap; }
+.playmain.tilemode .dockhead { min-height: 0; padding-top: 2px; }

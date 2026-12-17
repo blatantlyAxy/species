@@ -1,24 +1,44 @@
 // 2.8.0 groundwork: the tile scene, drawn by Phaser. The place you stand in, from above, as tiles (field.ts lays it
 // out). Your deer hops tile by tile to the food you pick, eats it, and the tile is left grazed; your herd follows.
-// Game rules are untouched: the walk is only the picture of an Eat the game already allows.
+// The other actions are on the scene too: the ways out to the places next door, cover to hide by, your herd, the
+// hunters. Tap a thing once to see what it does, twice to do it. Game rules are untouched: each walk is only the
+// picture of an action the game already allows.
 import * as Phaser from 'phaser';
 import { FOOD_SPRITES, PAL, SPRITES, groundLook } from '../pixel/art';
 import type { Biome, FoodSpriteId, SpriteId } from '../pixel/art';
-import { BUSH, FIELD, OPEN, ROCK, TREE, WATER, colOf, findWay, foodTiles, makeField, rowOf, seeded, steps, tileOf } from './field';
+import { BUSH, FIELD, OPEN, ROCK, TREE, WATER, besideOf, colOf, coverTiles, exitTiles, findWay, foodTiles, makeField, rowOf, seeded, steps, tileOf } from './field';
 import type { Field } from './field';
 
 const GOLD = 0xffd34e;
 const INK = 0x1a1c2c;
+const RED = 0xe0484f;
+const WHITE = 0xf4f4f4;
 const T = FIELD.tile;
 
+/** What a thing on the scene stands for. */
+export type SceneOn = 'self' | 'herd' | 'foe' | 'cover' | 'food' | 'exit';
+/** One action on the scene: what you tap for it, and for a way out, which place it leads to. */
+export interface SceneAct {
+  key: string; on: SceneOn; place?: string;
+  disabled?: boolean;
+  /** One tap does it (it opens a menu of its own, like Rest). */
+  direct?: boolean;
+}
+/** A way out of the field, toward a place next door: where it lies on the map, and how it looks. */
+export interface SceneWay { id: string; dx: number; dy: number; tone: 'goal' | 'danger' | 'plain' }
+
 export interface FieldState {
-  biome: Biome; season: number; place: string; player: SpriteId; foe?: SpriteId; mates: number;
+  biome: Biome; season: number; place: string; player: SpriteId; foe?: SpriteId; foes: number; mates: number;
   foods: { id: string; sprite: FoodSpriteId; disabled?: boolean }[];
   chosen: string | null;
+  acts: SceneAct[];
+  ways: SceneWay[];
+  /** The action tapped once, waiting for a second tap. */
+  picked: string | null;
   /** Nothing moves: the shortcut is playing, or reduce motion is on. */
   still: boolean;
 }
-export interface FieldTaps { food: (id: string) => void; player: () => void; foe: () => void }
+export interface FieldTaps { food: (id: string) => void; act: (key: string) => void; clear: () => void }
 
 /** What the scene remembers about each place while the game is open: where you stand, your herd, what you grazed. */
 const memory = new Map<string, { season: number; at: number; mates: number[]; grazed: Set<number> }>();
@@ -54,9 +74,15 @@ export class FieldScene extends Phaser.Scene {
   private dots: Phaser.GameObjects.Rectangle[] = [];
   private me!: Beast;
   private mates: Beast[] = [];
-  private foe: Beast | null = null;
+  private foes: Beast[] = [];
+  private rings: Phaser.GameObjects.Ellipse[] = [];
+  private exits = new Map<string, number>();
+  private hintG!: Phaser.GameObjects.Graphics;
+  private pickTile = new Map<string, number>();
   private breathe?: Phaser.Tweens.Tween;
   private busy = false;
+  /** How long one hop takes now: quicker for a long way out. */
+  private pace = FIELD.hopMs;
 
   constructor(private taps: FieldTaps) {
     super('field');
@@ -70,6 +96,8 @@ export class FieldScene extends Phaser.Scene {
     this.grazedTex = this.textures.addCanvas('grazed', this.grazedCanvas)!;
     this.add.image(0, 0, 'ground').setOrigin(0, 0).setDepth(0);
     this.marks = this.add.graphics().setDepth(3);
+    this.hintG = this.add.graphics().setDepth(3);
+    this.tweens.add({ targets: this.hintG, alpha: 0.35, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.me = this.beast(1);
     const cam = this.cameras.main;
     cam.setRoundPixels(true);
@@ -81,11 +109,11 @@ export class FieldScene extends Phaser.Scene {
     if (this.state) this.sync(this.state);
   }
 
-  /** Zoom so the field fills the box, in whole steps so the pixels stay square. */
+  /** Zoom so the whole width of the field shows, in whole steps so the pixels stay square; never below twice size. */
   private fit(w: number, h: number) {
     const cam = this.cameras.main;
     this.cameras.resize(w, h);
-    const zoom = Math.max(FIELD.zoom, Math.ceil(Math.max(w / (FIELD.cols * T), h / (FIELD.rows * T))));
+    const zoom = Math.max(FIELD.zoom, Math.floor(w / (FIELD.cols * T)));
     cam.setZoom(zoom);
   }
 
@@ -96,9 +124,14 @@ export class FieldScene extends Phaser.Scene {
     const key = `${s.place}|${s.biome}|${s.season}`;
     this.setSprite(this.me, s.player);
     if (key !== this.fieldKey) this.build(s, key);
+    this.layExits();
     this.setMates(s.mates);
-    this.setFoe(s.foe);
+    this.setFoes(s.foe, s.foes);
     this.placeFoods();
+  }
+
+  private act(on: SceneOn, place?: string): SceneAct | undefined {
+    return this.state?.acts.find((a) => a.on === on && (place === undefined || a.place === place));
   }
 
   private mem() {
@@ -117,6 +150,7 @@ export class FieldScene extends Phaser.Scene {
 
   private build(s: FieldState, key: string) {
     this.fieldKey = key;
+    this.foeKey = '';
     this.field = makeField(s.place, s.biome);
     this.paintGround(s);
     const m = this.mem();
@@ -247,7 +281,7 @@ export class FieldScene extends Phaser.Scene {
   private placeFoods() {
     const s = this.state!;
     const m = this.mem();
-    this.placed = foodTiles(this.field, s.foods.map((f) => f.id), m.grazed);
+    this.placed = foodTiles(this.field, s.foods.map((f) => f.id), m.grazed, this.exits.values());
     const keep = new Set<number>();
     for (const food of s.foods) {
       for (const t of this.placed.get(food.id) ?? []) {
@@ -273,13 +307,77 @@ export class FieldScene extends Phaser.Scene {
     this.marks.clear();
     for (const d of this.dots) d.destroy();
     this.dots = [];
+    this.drawHints();
     const s = this.state!;
-    if (!s.chosen || this.busy) return;
-    const tiles = this.placed.get(s.chosen) ?? [];
-    this.marks.lineStyle(1, GOLD, 1);
-    for (const t of tiles) this.marks.strokeRect(colOf(this.field, t) * T + 0.5, rowOf(this.field, t) * T + 0.5, T - 1, T - 1);
-    const way = findWay(this.field, this.mem().at, tiles);
-    if (way) this.dots = way.slice(0, -1).map((t) => this.dot(t));
+    if (this.busy) return;
+    const box = (t: number, c = GOLD) => {
+      this.marks.lineStyle(1, c, 1).strokeRect(colOf(this.field, t) * T + 0.5, rowOf(this.field, t) * T + 0.5, T - 1, T - 1);
+    };
+    const path = (goals: number[]) => {
+      const way = findWay(this.field, this.mem().at, goals);
+      if (way) this.dots = way.slice(0, -1).map((t) => this.dot(t));
+    };
+    if (s.chosen) {
+      const tiles = this.placed.get(s.chosen) ?? [];
+      tiles.forEach((t) => box(t));
+      path(tiles);
+      return;
+    }
+    const a = s.acts.find((x) => x.key === s.picked);
+    if (!a) return;
+    const tiles = this.tilesOf(a);
+    tiles.forEach((t) => box(t, a.disabled ? 0x9aa0b4 : GOLD));
+    if (a.disabled) return;
+    if (a.on === 'exit' || a.on === 'food') path(tiles);
+    if (a.on === 'cover') { const t = this.pickTile.get(a.key) ?? this.nearestCover(); if (t !== undefined) path(besideOf(this.field, t)); }
+  }
+
+  /** The tiles of the things that stand for an action. */
+  private tilesOf(a: SceneAct): number[] {
+    switch (a.on) {
+      case 'self': return [this.me.at];
+      case 'herd': {
+        const way = a.place !== undefined ? this.exits.get(a.place) : undefined;
+        return [...this.mates.map((b) => b.at), ...(way !== undefined ? [way] : [])];
+      }
+      case 'foe': return this.foes.map((b) => b.at);
+      case 'exit': { const t = a.place !== undefined ? this.exits.get(a.place) : undefined; return t === undefined ? [] : [t]; }
+      case 'food': return [...this.placed.values()].flat();
+      case 'cover': { const t = this.pickTile.get(a.key) ?? this.nearestCover(); return t === undefined ? [] : [t]; }
+      default: return [];
+    }
+  }
+
+  private nearestCover(): number | undefined {
+    const at = this.me.at;
+    return coverTiles(this.field).sort((x, y) => steps(this.field, x, at) - steps(this.field, y, at))[0];
+  }
+
+  /** A soft blink on the things you can tap for an action that has no picture of its own yet: cover in a threat. */
+  private drawHints() {
+    this.hintG.clear();
+    const s = this.state!;
+    const hide = this.act('cover');
+    if (!hide || hide.disabled || s.picked === hide.key || this.busy) return;
+    const at = this.me.at;
+    const near = coverTiles(this.field).filter((t) => steps(this.field, t, at) <= 5);
+    this.hintG.fillStyle(WHITE, 0.9);
+    const L = 4;
+    for (const t of near) {
+      const x0 = colOf(this.field, t) * T; const y0 = rowOf(this.field, t) * T; const x1 = x0 + T - 1; const y1 = y0 + T - 1;
+      // corner brackets, so the bush still shows through
+      this.hintG.fillRect(x0, y0, L, 1).fillRect(x0, y0, 1, L).fillRect(x1 - L + 1, y0, L, 1).fillRect(x1, y0, 1, L)
+        .fillRect(x0, y1, L, 1).fillRect(x0, y1 - L + 1, 1, L).fillRect(x1 - L + 1, y1, L, 1).fillRect(x1, y1 - L + 1, 1, L);
+    }
+  }
+
+  // ---- the ways out -------------------------------------------------------------------------------------------------
+
+  /** Each place next door has a way out at the edge of the field, on its side of the map (the arrows are drawn over
+   * the scene by TileScene, so they stay in sight however the field scrolls). */
+  private layExits() {
+    const s = this.state!;
+    this.exits = exitTiles(this.field, [...s.ways].sort((a, b) => a.id.localeCompare(b.id)));
   }
 
   private dot(t: number) {
@@ -355,22 +453,47 @@ export class FieldScene extends Phaser.Scene {
     m.mates = this.mates.map((b) => b.at);
   }
 
-  private setFoe(id?: SpriteId) {
-    if (!id) { if (this.foe) { this.foe.img.destroy(); this.foe.shadow.destroy(); this.foe = null; } return; }
-    if (!this.foe) this.foe = this.beast(1);
-    this.setSprite(this.foe, id);
-    // it waits at the edge of the field, on the side away from your herd
+
+  /** The hunters come in near you, where you can see them: a wolf pack of three, other hunters alone. */
+  private foeKey = '';
+  private setFoes(id: SpriteId | undefined, n: number) {
+    const want = id ? Math.max(1, Math.min(3, n)) : 0;
+    const key = `${this.fieldKey}|${id}|${want}`;
+    if (key === this.foeKey) return;
+    this.foeKey = key;
+    while (this.foes.length > want) { const b = this.foes.pop()!; b.img.destroy(); b.shadow.destroy(); }
+    for (const r of this.rings) r.destroy();
+    this.rings = [];
+    if (!id) return;
+    while (this.foes.length < want) this.foes.push(this.beast(1));
     const f = this.field;
-    const row = rowOf(f, this.me.at);
-    const side = colOf(f, this.me.at) < f.cols / 2 ? f.cols - 2 : 1;
-    let best = -1;
-    for (let d = 0; d < f.rows && best < 0; d++) for (const rr of [row - d, row + d]) {
-      if (rr < 0 || rr >= f.rows) continue;
-      const i = tileOf(f, side, rr);
-      if (f.ground[i] === OPEN && best < 0) best = i;
-    }
-    this.place(this.foe, best < 0 ? tileOf(f, side, row) : best);
-    this.foe.img.setFlipX(this.foe.img.x > this.me.img.x);
+    const at = this.me.at;
+    const herd = new Set([at, ...this.mates.map((b) => b.at)]);
+    const mc = colOf(f, at); const mr = rowOf(f, at);
+    // to your right (the corner map sits top left), four or five tiles off, close to your row so they are on screen
+    const side = mc <= f.cols - 4 ? 1 : -1;
+    const spots = [...f.reach].filter((i) => !herd.has(i) && !this.exitAt(i))
+      .map((i) => ({ i, cost: Math.abs(colOf(f, i) - (mc + side * 4)) * 2 + Math.abs(rowOf(f, i) - mr) * 3 + (Math.sign(colOf(f, i) - mc) === side ? 0 : 20) }))
+      .sort((a, b) => a.cost - b.cost || a.i - b.i);
+    const used = new Set<number>();
+    this.foes.forEach((b, k) => {
+      this.setSprite(b, id);
+      // the pack keeps together: each next one beside one already placed
+      const pick = spots.find((s) => !used.has(s.i) && (k === 0 || [...used].some((u) => steps(f, u, s.i) <= 2)))
+        ?? spots.find((s) => !used.has(s.i));
+      const t = pick ? pick.i : at;
+      used.add(t);
+      this.place(b, t);
+      b.img.setFlipX(b.img.x > this.me.img.x);
+      const ring = this.add.ellipse(b.img.x, b.img.y, 16, 6, RED, 0.45).setDepth(3);
+      if (!this.state?.still) this.tweens.add({ targets: ring, alpha: 0.12, duration: 600, yoyo: true, repeat: -1 });
+      this.rings.push(ring);
+    });
+  }
+
+  private exitAt(i: number): string | undefined {
+    for (const [id, t] of this.exits) if (t === i) return id;
+    return undefined;
   }
 
   // ---- taps ---------------------------------------------------------------------------------------------------------
@@ -380,16 +503,35 @@ export class FieldScene extends Phaser.Scene {
     const c = Math.floor(x / T); const r = Math.floor(y / T);
     if (c < 0 || r < 0 || c >= this.field.cols || r >= this.field.rows) return;
     const t = tileOf(this.field, c, r);
-    if (this.foe && this.foe.at === t) { this.taps.foe(); return; }
-    if (this.me.at === t) { this.taps.player(); return; }
-    for (const [id, tiles] of this.placed) if (tiles.includes(t)) { this.taps.food(id); return; }
+    const hit = (a: SceneAct | undefined) => { if (!a) return false; this.taps.act(a.key); return true; };
+    if (this.foes.some((b) => b.at === t) && hit(this.act('foe'))) return;
+    if (this.me.at === t && hit(this.act('self'))) return;
+    if (this.mates.some((b) => b.at === t) && hit(this.act('herd'))) return;
+    for (const [id, tiles] of this.placed) {
+      if (!tiles.includes(t)) continue;
+      if (!hit(this.act('food'))) this.taps.food(id);
+      return;
+    }
+    const g = this.field.ground[t];
+    if ((g === BUSH || g === TREE || g === ROCK) && besideOf(this.field, t).length) {
+      const a = this.act('cover');
+      if (a) { this.pickTile.set(a.key, t); this.taps.act(a.key); this.drawChoice(); return; }
+    }
+    this.taps.clear();
   }
+
+  /** For the hidden buttons and the checks: the tiles of an action, and where the ways out are. */
+  actTiles(key: string): number[] { const a = this.state?.acts.find((x) => x.key === key); return a ? this.tilesOf(a) : []; }
 
   /** The tile under a screen point, as the food there (for tests and the hidden buttons). */
   foodAt(id: string): number[] { return this.placed.get(id) ?? []; }
   isBusy() { return this.busy; }
   /** For checks: where you and your herd stand, and what is grazed. */
-  debug() { const m = this.mem(); return { at: m.at, mates: [...m.mates], grazed: [...m.grazed], foods: Object.fromEntries(this.placed), key: this.fieldKey }; }
+  debug() {
+    const m = this.mem();
+    return { at: m.at, mates: [...m.mates], grazed: [...m.grazed], foods: Object.fromEntries(this.placed), key: this.fieldKey,
+      foes: this.foes.map((b) => b.at), exits: Object.fromEntries(this.exits), cols: this.field.cols };
+  }
 
   // ---- walking and eating -------------------------------------------------------------------------------------------
 
@@ -401,7 +543,7 @@ export class FieldScene extends Phaser.Scene {
     b.at = to;
     return new Promise((resolve) => {
       this.tweens.addCounter({
-        from: 0, to: 1, duration: FIELD.hopMs, ease: 'Sine.easeInOut',
+        from: 0, to: 1, duration: this.pace, ease: 'Sine.easeInOut',
         onUpdate: (tw) => {
           const k = tw.getValue() ?? 0;
           const x = a.x + (p.x - a.x) * k; const y = a.y + (p.y - a.y) * k;
@@ -410,7 +552,7 @@ export class FieldScene extends Phaser.Scene {
         },
         onComplete: () => {
           b.img.setScale(b.scale * (1 + FIELD.squash * 0.6), b.scale * (1 - FIELD.squash));
-          this.tweens.add({ targets: b.img, scaleX: b.scale, scaleY: b.scale, duration: FIELD.hopMs * 0.6, ease: 'Back.easeOut' });
+          this.tweens.add({ targets: b.img, scaleX: b.scale, scaleY: b.scale, duration: this.pace * 0.6, ease: 'Back.easeOut' });
           resolve();
         },
       });
@@ -458,8 +600,89 @@ export class FieldScene extends Phaser.Scene {
     return goal;
   }
 
+  /** Walk to the nearest of some tiles; with fast, each hop is quicker, so a long way still takes about a second. */
+  private async walkTo(goals: number[], fast = false): Promise<number | null> {
+    const way = findWay(this.field, this.me.at, goals);
+    if (!way) return null;
+    const goal = way.length ? way[way.length - 1] : this.me.at;
+    const m = this.mem();
+    if (this.state?.still || !way.length) { this.place(this.me, goal); m.at = goal; return goal; }
+    if (fast) this.pace = Math.max(70, Math.min(FIELD.hopMs, Math.floor(1000 / way.length)));
+    this.marks.clear();
+    for (const d of this.dots) d.destroy();
+    const dots = way.slice(0, -1).map((t) => this.dot(t));
+    this.dots = [];
+    this.breathe?.stop(); this.breathe = undefined;
+    try { await this.walkAlong(this.me, way, dots); } finally { this.pace = FIELD.hopMs; }
+    m.at = goal;
+    return goal;
+  }
+
+  private wait(ms: number) { return new Promise<void>((r) => { if (this.state?.still) r(); else this.time.delayedCall(ms, () => r()); }); }
+
+  /**
+   * The second tap on a thing: the picture of its action, played before the game plays the action itself. Resolves
+   * when the picture is done (at once when nothing should move).
+   */
+  async perform(key: string): Promise<void> {
+    const a = this.state?.acts.find((x) => x.key === key);
+    if (!a || !this.field || this.busy || a.disabled) return;
+    this.busy = true;
+    this.hintG.clear();
+    try {
+      const f = this.field;
+      const out = a.place !== undefined ? this.exits.get(a.place) : undefined;
+      if ((a.on === 'exit' || a.on === 'herd') && out !== undefined) {
+        // out of the field the way the place lies; the herd comes too
+        await this.walkTo([out], true);
+        void this.herdFollows();
+        await this.wait(250);
+      } else if (a.on === 'cover') {
+        const t = this.pickTile.get(a.key) ?? this.nearestCover();
+        if (t !== undefined) await this.walkTo(besideOf(f, t), true);
+        // down low and still
+        if (!this.state?.still) await new Promise<void>((r) => this.tweens.add({ targets: this.me.img, scaleY: 0.78, scaleX: 1.1, duration: 220, ease: 'Quad.easeOut', onComplete: () => r() }));
+        await this.wait(200);
+      } else if (a.on === 'herd') {
+        // the herd bolts away from the hunters, all at once
+        const fx = this.foes.length ? this.foes.reduce((n, b) => n + colOf(f, b.at), 0) / this.foes.length : colOf(f, this.me.at) - 1;
+        const away = colOf(f, this.me.at) >= fx ? 1 : -1;
+        const goals = [...f.reach].filter((i) => Math.sign(colOf(f, i) - colOf(f, this.me.at)) === away && steps(f, i, this.me.at) >= 3 && steps(f, i, this.me.at) <= 4);
+        if (goals.length) {
+          await this.walkTo(goals, true);
+          void this.herdFollows(true);
+        }
+        await this.wait(250);
+      } else if (a.on === 'foe' && this.foes.length) {
+        // a few hops at the pack, then a stamp
+        const near = this.foes.slice().sort((x, y) => steps(f, x.at, this.me.at) - steps(f, y.at, this.me.at))[0];
+        const way = findWay(f, this.me.at, besideOf(f, near.at));
+        if (way && way.length) await this.walkTo([way[Math.min(way.length, 2) - 1]], true);
+        this.me.img.setFlipX(near.img.x < this.me.img.x);
+        if (!this.state?.still) await new Promise<void>((r) => this.tweens.add({ targets: this.me.img, y: this.me.img.y - 5, duration: 110, yoyo: true, repeat: 1, ease: 'Quad.easeOut', onComplete: () => r() }));
+      } else if (a.on === 'self') {
+        // two hops on the spot and a call that rings out over the herd
+        const p = floor(f, this.me.at);
+        if (!this.state?.still) {
+          const ring = this.add.circle(p.x, p.y - 8, 4).setStrokeStyle(1, WHITE, 1).setDepth(250);
+          this.tweens.add({ targets: ring, radius: 40, alpha: 0, duration: 700, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+          await new Promise<void>((r) => this.tweens.add({ targets: this.me.img, y: p.y - 6, duration: 120, yoyo: true, repeat: 1, ease: 'Quad.easeOut', onComplete: () => r() }));
+          for (const b of this.mates) this.tweens.add({ targets: b.img, y: b.img.y - 3, duration: 100, yoyo: true });
+          await this.wait(200);
+        }
+      } else if (a.on === 'food') {
+        const goal = await this.walkTo([...this.placed.values()].flat(), true);
+        if (goal !== null && !this.state?.still) {
+          await new Promise<void>((r) => this.tweens.add({ targets: this.me.img, scaleY: 0.86, scaleX: 1.06, duration: 110, yoyo: true, repeat: 1, onComplete: () => r() }));
+        }
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
   /** Your herd hops after you, each to an open tile beside you, one a little after the other. */
-  private async herdFollows() {
+  private async herdFollows(fast = false) {
     const m = this.mem();
     const taken = new Set([this.me.at]);
     const goals = this.spotsNear(this.me.at, this.mates.length, taken);
@@ -470,7 +693,7 @@ export class FieldScene extends Phaser.Scene {
       const way = findWay(this.field, b.at, [goal], others) ?? findWay(this.field, b.at, [goal]);
       if (!way) return;
       if (this.state?.still) { this.place(b, goal); return; }
-      await new Promise((r) => this.time.delayedCall(120 + i * 140, r));
+      await new Promise((r) => this.time.delayedCall(fast ? 40 + i * 50 : 120 + i * 140, r));
       await this.walkAlong(b, way);
     }));
     m.mates = this.mates.map((b) => b.at);

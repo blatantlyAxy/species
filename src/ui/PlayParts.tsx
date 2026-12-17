@@ -165,6 +165,8 @@ export function hintLine(actions: Action[], about: string | null, threat: boolea
  */
 export function ActionButtons(p: {
   actions: Action[]; threat: boolean; about: string | null; onAbout: (id: string | null) => void; onChoose: (a: Action) => void;
+  /** 2.8.0 groundwork: the action of the thing tapped once on the tile scene, lit up. */
+  picked?: string;
 }) {
   return (
     <>
@@ -173,7 +175,7 @@ export function ActionButtons(p: {
         const hasInfo = !p.threat && !!a.hint;
         return (
           <div key={a.id} className={`dockcell ${hasInfo ? 'hasinfo' : ''}`}>
-            <button className="btn" disabled={!!a.disabled} onClick={() => p.onChoose(a)}>
+            <button className={`btn ${p.picked === a.id ? 'picked' : ''}`} disabled={!!a.disabled} onClick={() => p.onChoose(a)}>
               <span className="key">{i + 1}</span>{a.label}
               {(showHint || a.disabled) && (
                 <span className="hint">{showHint ? a.hint : null}{a.disabled ? <span className="why"> {showHint ? '· ' : ''}{a.disabled}</span> : null}</span>
