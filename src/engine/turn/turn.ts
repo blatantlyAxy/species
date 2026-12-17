@@ -8,6 +8,7 @@ import { DUSK, GLEN, HAWK_NEST_SEASONS, reachFrom, turnsToSpring } from './speci
 import { rnd, say, withNotes } from './dice';
 import { LOW_ENERGY, duskOf, fatPerSleep, sigSay, sigsOf, stageOf } from './animal';
 import { beginTurn, nestAdvice } from './turnStart';
+import { isSuitor, suitorExposure } from './suitors';
 import { foodDef, foodExposure } from './eating';
 import { restMenu } from './rest';
 import { playedAs } from './repeat';
@@ -51,7 +52,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   if (target && a.foods) label = a.foods.find((o) => o.id === target)?.label ?? label;
   if (target && actionId === 'rest') label = restMenu(run).find((r) => r.id === target)?.label ?? label;
   const eaten = actionId === 'eat' && target ? foodDef(target) : undefined;
-  const exposure = eaten ? foodExposure(run, eaten) : undefined;
+  const exposure = eaten ? foodExposure(run, eaten) : suitorExposure(run, actionId);
   const wasGroggy = !!run.groggy;
   perform(run, actionId, target);
   if (wasGroggy) delete run.groggy;
@@ -100,7 +101,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
           : 'You are mature. Hawks nest high, in spring and summer.');
       }
       if (!run.ended && run.species === 'mouse' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
-        say(run, `You are mature, and can mate. ${nestAdvice(run)}`);
+        say(run, isSuitor(run) ? 'You are grown. Follow the scent of a female nearby when it comes.' : `You are mature, and can mate. ${nestAdvice(run)}`);
       }
     }
   }

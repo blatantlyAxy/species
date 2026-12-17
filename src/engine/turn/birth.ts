@@ -5,7 +5,7 @@ import { seededRand, weightedPick, clamp } from '../rng';
 import { initWorld } from '../world';
 import { STATS, STAT_LABEL } from '../types';
 import type { BirthRoll, SpeciesId, Account, Stat, TraitId, RunState, Sex } from '../types';
-import { splitsBySex } from '../sexes';
+import { sexBefore, splitsBySex } from '../sexes';
 import { startFamily } from './family';
 import { rnd, say, withNotes } from './dice';
 import { maxHpOf } from './animal';
@@ -157,8 +157,9 @@ export function startRun(
   };
   if (species === 'mayfly') { run.satiety = 100; run.mated = false; }
   if (species === 'tiger') run.territory = [];
-  // 2.6.0: a tiger or wolf is the sex the player picked; the build screen always passes one; a caller that passes none gets a male, as before 2.6.0
-  if (splitsBySex(species)) { run.sex = sex ?? 'male'; startFamily(run); }
+  // 2.6.0: a tiger or wolf is the sex the player picked; the build screen always passes one. A caller that passes none
+  // gets what the species played as before its split: a male tiger or wolf, a female mouse or hare (2.6.7)
+  if (splitsBySex(species)) { run.sex = sex ?? sexBefore(species); startFamily(run); }
   if (species === 'dormouse') run.fat = birth.litter === 'strong' ? 10 : 0;
   const given = cleanName(name);
   if (given) run.name = given;
@@ -179,6 +180,8 @@ export function startRun(
     ? 'Once grown, mark two places as your territory, away from your mother\'s ground, and father two litters.'
     : 'Once grown, mark a territory, raise cubs in a den there, and teach them to hunt.');
   if (species === 'wolf') say(run, 'Once grown, leave your family, find a mate, and raise pups of your own.');
+  if (species === 'mouse' && run.sex === 'male') say(run, 'Once grown, follow the scent of females nearby and father litters with two of them.');
+  if (species === 'hare' && run.sex === 'male') say(run, 'Once grown, chase jills in spring and summer and father two litters. Live a full year.');
   const bornLines = run.last;
   run.last = [];
   const snap0 = snapOf(run);

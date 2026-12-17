@@ -13,6 +13,7 @@ import { pathStep, seasonAt, seasonOf } from './world';
 import type { RunState } from './types';
 import { runGoal } from './sexes';
 import { familyBlockers, familySteps } from './turn/family';
+import { isSuitor, suitorGoal } from './turn/suitors';
 
 export type GoalStepState = 'done' | 'now' | 'later';
 
@@ -169,7 +170,15 @@ export function goalDetail(run: RunState): GoalDetail {
     };
   }
 
-  switch (run.species) {
+  if (isSuitor(run)) {
+    // 2.6.7: a male mouse or a jack (turn/suitors.ts)
+    const g = suitorGoal(run, young, left);
+    steps = markNow(g.steps);
+    if (young) blockers.push(youngBlocker(run));
+    blockers.push(...g.blockers);
+    if (g.next) next = g.next;
+    notes.push(...g.notes);
+  } else switch (run.species) {
     case 'mouse': {
       const litters = run.litters;
       const nest = run.nest;

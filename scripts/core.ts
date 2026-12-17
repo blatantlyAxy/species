@@ -6,7 +6,7 @@ import {
   CAUGHT_PENALTY, CRITICAL, FOOD_FULL, NURSE_ALL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
-import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF, foodDef, companyOf, foodLabel } from '../src/engine';
+import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF, foodDef, companyOf, foodLabel, sexLabel, splitsBySex } from '../src/engine';
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
 import { FOODS } from '../src/engine/food';
@@ -1543,11 +1543,41 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const hawk = { ...startRun(acc, 'hawk', {}, [], rollBirth('hawk', 5), 5).run, startOffset: 0, age: 8, event: null, nest: null, litters: 0 } as RunState;
     if (stageOf(hawk) !== 'juvenile' && !/Summer: \d+ left/.test(getView(hawk).goalShort)) fail(`a hawk with no nest in summer sees summer's turns left (got ${getView(hawk).goalShort})`);
   }
+  // 2.6.7: the mouse and the hare play female and male; old saves are female
+  {
+    const acc = openAllSpecies(createAccount());
+    const ids = (r: RunState) => getActions(r).map((x) => x.id);
+    const ok = (r: RunState, id: string) => !!getActions(r).find((x) => x.id === id && !x.disabled);
+    const grown = (r: RunState): RunState => ({ ...r, age: SPECIES[r.species].adultAt + 2 });
+    eq([sexLabel('hare', 'female'), sexLabel('hare', 'male'), sexLabel('mouse', 'male')], ['\u2640 Jill', '\u2642 Jack', '\u2642 Male'], 'hare and mouse sex labels');
+    for (const sp of ['mouse', 'hare'] as const) {
+      const old = startRun(acc, sp, {}, [], rollBirth(sp, 5), 5).run;
+      if (old.sex !== 'female') fail(`a ${sp} with no sex picked is a female (old saves)`);
+      const m0 = startRun(acc, sp, {}, [], rollBirth(sp, 5), 5, undefined, 'male').run;
+      let m: RunState = { ...grown(m0), event: null, world: { ...m0.world, preds: [] }, satiety: 90, energy: 90, startOffset: 0 };
+      if (ids(m).includes('nest') || ids(m).includes('breed')) fail(`a male ${sp} makes no nest of his own`);
+      if (ok({ ...m, scent: undefined }, 'court')) fail(`no courting without a female's scent (${sp})`);
+      const here = LOC_IDS.find((id) => ok({ ...m, loc: id, scent: { loc: id, left: 3 } }, 'court'));
+      if (!here) { fail(`a male ${sp} can court somewhere`); continue; }
+      let fathered = 0;
+      for (let k = 0; k < 80 && !m.ended; k++) {
+        m = { ...m, loc: here, sired: [], event: null, satiety: 90, energy: 90, hp: 50, cooldown: 0, scent: { loc: here, left: 3 }, ...(sp === 'hare' ? { age: 23, startOffset: 0 } : {}) };
+        const before = m.litters;
+        m = act(m, 'court');
+        if (m.litters > before) {
+          fathered++;
+          if (!m.young?.at(-1)?.sired) fail(`a male ${sp}'s litter is marked as fathered`);
+          if (m.nest) fail(`a male ${sp} has no nest to tend`);
+        }
+      }
+      if (m.ended?.type !== 'win' || fathered !== 2) fail(`two litters fathered win for a male ${sp}: ` + JSON.stringify(m.ended));
+    }
+  }
   // goal moments in a one-tap run are on the turn it stops on, so the summary card can pop them up for every species
   {
     const fired = new Set<string>();
     // 2.6.4: tigers and wolves play both sexes, since a tiger grown at turn 4 has its first goal moments as a tigress
-    for (const sp of SPECIES_ORDER) for (const sex of (sp === 'tiger' || sp === 'wolf' ? ['male', 'female'] as const : [undefined])) for (let seed = 1; seed <= 20; seed++) {
+    for (const sp of SPECIES_ORDER) for (const sex of (splitsBySex(sp) ? ['male', 'female'] as const : [undefined])) for (let seed = 1; seed <= 20; seed++) {
       let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed, undefined, sex).run;
       for (let t = 0; t < 80 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);

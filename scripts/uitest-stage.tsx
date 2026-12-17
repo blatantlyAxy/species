@@ -55,6 +55,10 @@ if (!document.body.textContent!.includes('Choose a species')) fail('tapping the 
 const wolfPicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
 if (wolfPicks.join('|') !== '\u2640 Female|\u2642 Male') fail('wolf sex pick should read \u2640 Female and \u2642 Male: ' + wolfPicks.join('|'));
 if (document.body.textContent!.toLowerCase().includes('she-wolf')) fail('no "she-wolf" anywhere');
+// 2.6.7: the hare's real names, with the symbols
+await click(find('Hare') ?? fail('no Hare card'));
+const harePicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
+if (harePicks.join('|') !== '\u2640 Jill|\u2642 Jack') fail('hare sex pick should read \u2640 Jill and \u2642 Jack: ' + harePicks.join('|'));
 await click(find('Tiger') ?? fail('no Tiger card'));
 if (document.querySelectorAll('.card.choosing').length !== 1) fail('only the tapped card should show the sex pick');
 const tigerPicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.7 (on the test copy)
+
+- **The mouse and the hare play female or male.** The picker after the species shows ♀ Female / ♂ Male for the mouse and ♀ Jill / ♂ Jack for the hare. Old saves and lives started before this are female, the life they always were.
+- **The male mouse** has no nest. When he catches a female's scent he goes to her nest and courts her with his Wits and Senses; sometimes another male is there first and he has to chase him off. He wins by fathering litters with two different females, and she raises the pups.
+- **The jack** runs in spring and summer. He chases jills across the meadows and open ground with his Speed and Stamina, gets boxed off when she says no, and sometimes has to drive off another jack. He wins with two litters fathered and a full year lived. Scattered Young, the hare's signature, gives him speed on every chase.
+- In the 300-life bot test the male mouse wins 19% (female 16%) and the jack 50% (jill 51%).
+- Built on 2.6.6. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
 ## 2.6.6 (on the test copy)
 
 - **Results wait for the animation, across the game.** When a turn has a result card (a hunter's attack, a hurt, a birth, a goal step, the end of a life), the card now comes only after the turn has played on the scene: your meal or hunt first, then the hunter's strike or your Hide or Bolt, then the card. Before, the card could land on top of the attack, or before a hunt that only played after you closed the card. The meters change when the card shows. Continue, Enter or a tap on the scene during the moves plays them to their end and shows the card at once. A routine turn's signature note waits for the moves too, and a shortcut (Rest, Nurse, eating on repeat) shows its last turn for a moment before its summary. With reduced motion or the plain emoji scene nothing moves, so results show at once as before.

@@ -12,6 +12,7 @@ import {
   heal, maxHpOf, sig, sigSay, stageOf, upkeepOf, useTrait, wellFedEvery,
 } from './animal';
 import { familyHunger, familyTick } from './family';
+import { isSuitor, suitorTick } from './suitors';
 
 /** What one turn passing takes from Food and Energy, here and now. */
 function drainsOf(run: RunState, rest?: RestKind): { food: number; energy: number } {
@@ -143,6 +144,8 @@ export function beginTurn(run: RunState, first = false, rest?: RestKind, exposur
     }
     // 2.6.0: a tiger's or wolf's family life moves on: carrying, fading marks, a tigress's scent, hungry young
     if (run.species === 'tiger' || run.species === 'wolf') familyTick(run);
+    // 2.6.7: a male mouse's or jack's female scent fades or drifts in
+    if (isSuitor(run)) suitorTick(run);
     // the rut is one autumn's contest: outside autumn a moose's rut wins count for nothing (1.12)
     if (run.species === 'moose' && season !== 2 && run.standing > 0) {
       run.standing = 0;
@@ -217,7 +220,7 @@ function eligibleEvents(run: RunState, exposure?: Exposure, nursed?: boolean): {
     if (e.seasons && !e.seasons.includes(season)) continue;
     if (e.maxCover !== undefined && loc.cover > e.maxCover) continue;
     if (e.minAge !== undefined && run.age < e.minAge) continue;
-    if (e.effect === 'mate' && (stageOf(run) === 'juvenile' || run.nest || run.mateCall)) continue;
+    if (e.effect === 'mate' && (stageOf(run) === 'juvenile' || run.nest || run.mateCall || isSuitor(run))) continue;
     // the young call only when there are young, and not on the turn you just fed them
     if (e.id === YOUNG_HUNGRY && (!run.nest || nursed)) continue;
     if (e.pred === 'rival_tiger' && !(run.territory ?? []).length) continue;
