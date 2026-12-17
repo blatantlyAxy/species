@@ -83,8 +83,14 @@ DORMOUSE  (300 lives)
   avg turns 23.9  avg xp 231
   killers: {"fox":24,"Your fat ran out before spring. You never woke.":12}
 
-HAWK  (300 lives)
+HAWK (female)  (300 lives)
   win 44%  death 28%  old age 28%
   first-life win rate (fresh account): 41%
   avg turns 21.2  avg xp 182
   killers: {"You starved.":41,"You collapsed from exhaustion.":10,"fox":3,"hawk":17,"You succumbed to sickness.":5,"You froze on the ridge.":7,"You froze.":2}
+
+HAWK (male)  (300 lives)
+  win 48%  death 20%  old age 32%
+  first-life win rate (fresh account): 44%
+  avg turns 21.3  avg xp 192
+  killers: {"You starved.":25,"fox":3,"You collapsed from exhaustion.":10,"The crows mobbed you until you fell.":2,"hawk":12,"You froze on the ridge.":3,"You froze.":3,"You succumbed to sickness.":1}

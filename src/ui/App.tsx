@@ -38,7 +38,7 @@ import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexLabel, sexNoun, splitsBySex, traitText, companyOf,
+  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexLabel, sexNoun, sexOf, splitsBySex, traitText, companyOf,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Sex, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -1468,14 +1468,14 @@ function GoalMoment(p: { rep: TurnReport }) {
  * edge, the species' own sprite), so it reads as that card coming true. On the result card when there is one,
  * otherwise as a short note at the top of the scene.
  */
-function SigFired(p: { sigs: NonNullable<TurnReport['sigs']>; species: SpeciesId; toast?: boolean }) {
+function SigFired(p: { sigs: NonNullable<TurnReport['sigs']>; species: SpeciesId; sex?: Sex; toast?: boolean }) {
   return (
     <div className={`sigfired ${p.toast ? 'sigtoast' : ''}`} data-panel="signature-fired" role={p.toast ? 'status' : undefined}
       aria-live={p.toast ? 'polite' : undefined}>
       {p.sigs.map((g) => (
         <div key={g.id} className="sigrow" data-signature={g.id}>
           <SpeciesSprite id={p.species} px={2} />
-          <span className="sigwords"><b>{TRAITS[g.id].name}</b> {g.lines.join(' ')}</span>
+          <span className="sigwords"><b>{traitText(g.id, p.sex).name}</b> {g.lines.join(' ')}</span>
         </div>
       ))}
     </div>
@@ -1511,7 +1511,7 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
       {title && <div className="flashtitle">{title}</div>}
       {/* with no heading, the line and Details share one row, so a hurt or a close call is a single short strip */}
       {title ? <div className="resultline">{line}</div> : <div className="cardfoot"><div className="resultline lead">{line}</div>{details}</div>}
-      {rep.sigs && <SigFired sigs={rep.sigs} species={p.run.species} />}
+      {rep.sigs && <SigFired sigs={rep.sigs} species={p.run.species} sex={sexOf(p.run)} />}
       {rep.young && <YoungMoment young={rep.young} />}
       <GoalMoment rep={rep} />
       {title && <div className="cardfoot"><span />{details}</div>}
@@ -1643,7 +1643,7 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
       {cut && why && <div className={`ffwhy ${tone}`}>{why.replace(/^Stopped( early)?: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
       {ffEaten(ff) && <div className="ffwhy dim">{ffEaten(ff)}</div>}
-      {ffSigs(ff) && <SigFired sigs={ffSigs(ff)!} species={ff.from.species} />}
+      {ffSigs(ff) && <SigFired sigs={ffSigs(ff)!} species={ff.from.species} sex={sexOf(ff.from)} />}
       {!cut && <div className="ffwhy">{why}</div>}
       {goal && <GoalMoment rep={goal} />}
       <div className="cardfoot">
@@ -2221,7 +2221,7 @@ function Play(p: {
             : cardPending ? (cardShown &&
               <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
             ) : sigToast === run.turnsTaken && rep?.sigs && (
-              <SigFired key={sigToast} sigs={rep.sigs} species={run.species} toast />
+              <SigFired key={sigToast} sigs={rep.sigs} species={run.species} sex={sexOf(run)} toast />
             )} />
         <TurnFeed entries={feed.filter((e) => e.step <= shown.turnsTaken)} />
         {activeTip && (

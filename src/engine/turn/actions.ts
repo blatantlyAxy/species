@@ -25,6 +25,7 @@ import { leadRoute } from './turn';
 import { denMoveTo, familyActions, familyPerform, familyProgress, familyWin } from './family';
 import { isSuitor, suitorActions, suitorPerform, suitorProgress, suitorWin } from './suitors';
 import { isCow, isRutSex, isStag, rutActions, rutPerform, rutProgress, rutWin } from './rut';
+import { deliverCatch, isMaleHawk, PROVIDE_FEEDS, providerActions, providerPerform } from './hawkMale';
 
 export function getActions(run: RunState): Action[] {
   if (run.ended) return [];
@@ -188,6 +189,7 @@ export function getActions(run: RunState): Action[] {
   acts.push({
     id: 'travel', label: isFlyer(run.species) ? 'Fly' : 'Travel',
     hint: run.nest ? (run.species === 'mouse' ? 'Leaving abandons the nest'
+      : isMaleHawk(run) ? 'Your mate guards the nest while you hunt. Bring each catch back.'
       : run.species === 'hawk' ? 'Your chicks wait in the nest. A rival may raid it while you are away.'
       : 'Your young stay hidden here. Come back to feed them.')
       : run.species === 'moose' ? 'Move to a neighbouring place. Your size costs 2 more Energy.'
@@ -261,7 +263,9 @@ export function getActions(run: RunState): Action[] {
     }
   }
   if (run.species === 'hawk' && run.litters < 1) {
-    if (run.nest) {
+    // 2.6.11: the male hunts for the family and carries each catch home (hawkMale.ts)
+    if (run.nest && isMaleHawk(run)) providerActions(run, acts);
+    else if (run.nest) {
       const n = run.nest;
       acts.push({
         id: 'nurse', label: `Feed the chicks (${n.turnsLeft} turn${n.turnsLeft === 1 ? '' : 's'} to fledge)`,
@@ -364,6 +368,7 @@ export function perform(run: RunState, id: string, target?: string) {
   if ((run.species === 'tiger' || run.species === 'wolf') && familyPerform(run, id)) return;
   if (isSuitor(run) && suitorPerform(run, id)) return;
   if (isRutSex(run) && rutPerform(run, id)) return;
+  if (isMaleHawk(run) && providerPerform(run, id)) return;
   switch (id) {
     case 'hide': case 'bolt': case 'fight': case 'warn': case 'risky': case 'submit': case 'swim':
       resolveThreat(run, id);
@@ -460,7 +465,7 @@ export function perform(run: RunState, id: string, target?: string) {
         say(run, 'You leave the nest behind. The pups are lost.');
         run.nest = null;
       } else if (run.nest && run.nest.loc === run.loc) {
-        say(run, run.species === 'hawk' ? 'You leave the chicks calling in the nest.' : 'You leave the leverets lying still in the grass.');
+        say(run, isMaleHawk(run) ? 'You leave your mate brooding the chicks.' : run.species === 'hawk' ? 'You leave the chicks calling in the nest.' : 'You leave the leverets lying still in the grass.');
       }
       if (isFlyer(run.species)) {
         // one flight: cheaper than walking next door, a little more for two paths at once (1.18)
@@ -471,6 +476,8 @@ export function perform(run: RunState, id: string, target?: string) {
         if (!(run.visited ??= []).includes(dest)) run.visited.push(dest);
         say(run, far ? `You fly high over ${LOCATIONS[pathStep(loc.id, dest).next!].name} and on to ${LOCATIONS[dest].name}. Energy -${cost}.`
           : `You fly on to ${LOCATIONS[dest].name}. Energy -${cost}.`);
+        // 2.6.11: a male hawk carrying a catch drops it on the nest as he lands
+        if (isMaleHawk(run) && run.carrying && run.nest?.loc === dest) deliverCatch(run);
         if (stageOf(run) !== 'juvenile' && run.litters < 1 && !run.nest && highPlace(dest) && HAWK_NEST_SEASONS.includes(seasonOf(run))) {
           say(run, 'There are tall trees or crags here, high enough for a nest.');
         }
@@ -480,7 +487,7 @@ export function perform(run: RunState, id: string, target?: string) {
       const snag = sig(run, 'broad_antlers') && (dest === 'birch_edge' || dest === 'deep_pines') ? ANTLER_SNAG : 0;
       energyCost(run, 6 + moveExtra(run) + (run.species === 'moose' ? 2 : 0) + snag);
       run.loc = dest;
-      if (snag) say(run, `Your antlers catch in the branches. Energy -${snag} more.`);
+      if (snag) say(run, isCow(run) ? `The close trees slow your big frame. Energy -${snag} more.` : `Your antlers catch in the branches. Energy -${snag} more.`);
       if (!(run.visited ??= []).includes(dest)) run.visited.push(dest);
       say(run, `You move on to ${LOCATIONS[dest].name}.`);
       if (run.species === 'mayfly' && LOCATIONS[dest].biome === 'river') say(run, 'The river is where the swarm gathers.');
@@ -495,11 +502,15 @@ export function perform(run: RunState, id: string, target?: string) {
     case 'breed': {
       if (run.species === 'hawk') {
         const chicks = clamp(2 + (run.satiety >= 70 ? 1 : 0) + (run.mateCall ? 1 : 0), 1, 4);
-        run.nest = { pups: chicks, turnsLeft: HAWK_NURSE_TURNS, loc: run.loc };
+        const male = isMaleHawk(run);
+        run.nest = { pups: chicks, turnsLeft: male ? PROVIDE_FEEDS : HAWK_NURSE_TURNS, loc: run.loc };
         run.mateCall = false;
+        if (male) { run.late = 0; run.carrying = false; }
         youngBorn(run, 'chicks', chicks);
         energyCost(run, NEST_ENERGY);
-        say(run, `You and your mate build a nest high at ${loc.name}. ${chicks} chicks hatch, always hungry.`);
+        say(run, male
+          ? `You and your mate build a nest high at ${loc.name}. ${chicks} chicks hatch, always hungry. She broods them; you hunt for all of you.`
+          : `You and your mate build a nest high at ${loc.name}. ${chicks} chicks hatch, always hungry.`);
         break;
       }
       if (run.species === 'hare') {
@@ -600,7 +611,7 @@ export function progressOf(run: RunState): number {
   if (run.species === 'moose') return clamp(run.standing / RUT_NEED, 0, 0.95);
   if (run.species === 'hawk') {
     const grown = stageOf(run) === 'juvenile' ? 0 : 0.2;
-    const nestPart = run.nest ? 0.25 + 0.5 * (1 - run.nest.turnsLeft / HAWK_NURSE_TURNS) : 0;
+    const nestPart = run.nest ? 0.25 + 0.5 * (1 - run.nest.turnsLeft / (isMaleHawk(run) ? PROVIDE_FEEDS : HAWK_NURSE_TURNS)) : 0;
     return clamp(grown + nestPart, 0, 0.95);
   }
   if (run.species === 'mayfly') {

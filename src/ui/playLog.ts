@@ -1,5 +1,5 @@
 import { frameNote } from './frame';
-import { LOCATIONS, PREDATORS, SPECIES, TRAITS, getView } from '../engine';
+import { LOCATIONS, PREDATORS, SPECIES, TRAITS, getView, sexOf, traitName } from '../engine';
 import type { Account, RollNote, RunState, WhileResult } from '../engine';
 import { BUILD_DATE, VERSION } from './version';
 import { sealText } from '../../worker/seal';
@@ -298,7 +298,7 @@ function plainHead(account: Account, run: RunState, note?: string): string[] {
     `Account level ${account.level}, ${account.lives} lives before this one`,
     `Settings: ${settingsLine(account, run, false)}`,
     `Stats: ${stats}`,
-    `Mutations: ${run.traits.length ? run.traits.map((t) => TRAITS[t]?.name ?? t).join(', ') : 'none'}`,
+    `Mutations: ${run.traits.length ? run.traits.map((t) => (TRAITS[t] ? traitName(t, sexOf(run)) : t)).join(', ') : 'none'}`,
     ...(run.birthQuirk ? [run.birthQuirk] : []),
     `Birth: ${run.birth.lines.join(' ')}`,
     `Device: ${typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'}`,

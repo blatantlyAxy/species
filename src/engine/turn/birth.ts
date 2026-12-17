@@ -186,6 +186,7 @@ export function startRun(
   if (species === 'mouse' && run.sex === 'male') say(run, 'Once grown, follow the scent of females nearby and father litters with two of them.');
   if (species === 'deer' && run.sex === 'male') say(run, 'Once grown, spar your way up the stags, gather three hinds in the autumn rut, and hold them in the Glen as the rut ends.');
   if (species === 'moose' && run.sex === 'female') say(run, 'Once grown, call a bull in the autumn rut, carry the calf through winter, and keep it safe through its first spring.');
+  if (species === 'hawk' && run.sex === 'male') say(run, 'Once grown, build a nest high with your mate, then hunt for the family and carry each catch home until the chicks fledge.');
   if (species === 'hare' && run.sex === 'male') say(run, 'Once grown, chase jills in spring and summer and father two litters. Live a full year.');
   const bornLines = run.last;
   run.last = [];

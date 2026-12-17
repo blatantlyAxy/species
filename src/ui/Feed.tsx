@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EVENTS, TRAITS, needsPlayer } from '../engine';
+import { EVENTS, needsPlayer, sexOf, traitName } from '../engine';
 import type { ActiveEvent, RunState } from '../engine';
 import { cardLine } from './PlayParts';
 
@@ -62,10 +62,11 @@ export function feedFor(after: RunState, seen: (id: string) => boolean): FeedEnt
   const out: FeedEntry[] = [];
   const k = (i: number) => `${step}.${i}`;
   // 2.3.1: a signature that worked gets its own gold line, so its log line is not also the action's or a note
-  const sigNames = (rep.sigs ?? []).map((g) => `${TRAITS[g.id].name}: `);
+  const sigName = (id: Parameters<typeof traitName>[0]) => traitName(id, sexOf(after));
+  const sigNames = (rep.sigs ?? []).map((g) => `${sigName(g.id)}: `);
   const isSig = (l: string) => sigNames.some((n) => l.startsWith(n));
   const sigLines = (): FeedEntry[] => (rep.sigs ?? []).map((g, i) => ({
-    key: k(50 + i), step, turn: rep.turn, kind: 'sig', tone: 'gold', text: `${TRAITS[g.id].name}: ${g.lines.join(' ')}`,
+    key: k(50 + i), step, turn: rep.turn, kind: 'sig', tone: 'gold', text: `${sigName(g.id)}: ${g.lines.join(' ')}`,
   }));
   if (rep.turn > 0) {
     const first = rep.resolve.find((l) => !isSig(l)) ?? rep.resolve[0];

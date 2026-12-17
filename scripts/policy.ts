@@ -188,6 +188,17 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
   }
   if (run.species === 'hawk') {
     const feed = () => (has('stoop') ? choose('stoop') : has('hunt_small') ? choose('hunt_small') : null);
+    // 2.6.11: the male hunts for the chicks and carries each catch home
+    if (run.nest && run.sex === 'male') {
+      if (run.carrying) {
+        if (view.satiety < 15 && has('eatcatch')) return { id: 'eatcatch' };
+        if (run.nest.loc !== run.loc) return travelTo((id) => id === run.nest!.loc) ?? { id: 'rest' };
+        return { id: 'deliver' };
+      }
+      if (view.satiety < 25) return feed() ?? { id: 'rest' };
+      if (view.energy < 14) return { id: 'rest' };
+      if (has('provide')) return { id: 'provide' };
+    }
     if (run.nest) {
       if (run.nest.loc !== run.loc) return travelTo((id) => id === run.nest!.loc) ?? { id: 'rest' };
       if (view.satiety < 25) return feed() ?? { id: 'rest' };

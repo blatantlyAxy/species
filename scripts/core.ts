@@ -6,11 +6,12 @@ import {
   CAUGHT_PENALTY, CRITICAL, FOOD_FULL, NURSE_ALL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
-import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF, foodDef, companyOf, foodLabel, sexLabel, splitsBySex } from '../src/engine';
+import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF, foodDef, companyOf, foodLabel, sexLabel, splitsBySex, traitName } from '../src/engine';
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
 import { FOODS } from '../src/engine/food';
 import { CALF_GUARD, HAREM_NEED } from '../src/engine/turn/rut';
+import { LATE_TURNS, PROVIDE_FEEDS } from '../src/engine/turn/hawkMale';
 import { gpCapOf, mergeAccounts } from '../src/engine';
 import { feedFor } from '../src/ui/Feed';
 import { pickForTrace } from './policy';
@@ -1629,6 +1630,48 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
       if (!r.young?.at(-1)?.raised) fail("the cow's calf counts as raised");
     }
   }
+  // 2.6.11: the hawk plays female and male. The female keeps her old life; the male hunts and carries each catch home.
+  // The cow moose's Broad Antlers has its own name (his call: a cow has no antlers).
+  {
+    const acc = openAllSpecies(createAccount());
+    const ok = (r: RunState, id: string) => !!getActions(r).find((x) => x.id === id && !x.disabled);
+    eq([sexLabel('hawk', 'female'), sexLabel('hawk', 'male')], ['\u2640 Female', '\u2642 Male'], 'hawk sex labels');
+    if (startRun(acc, 'hawk', {}, [], rollBirth('hawk', 5), 5).run.sex !== 'female') fail('a hawk with no sex picked is a female (old saves)');
+    eq([traitName('broad_antlers', 'female'), traitName('broad_antlers', 'male'), traitName('broad_antlers')], ['Strong Kick', 'Broad Antlers', 'Broad Antlers'], "the cow's mutation name");
+    const h0 = startRun(acc, 'hawk', {}, [], rollBirth('hawk', 5), 5, undefined, 'male').run;
+    const nestAt = 'deep_pines';
+    const base: RunState = { ...h0, age: 8, event: null, world: { ...h0.world, preds: [] }, satiety: 90, energy: 90, cooldown: 0, loc: nestAt,
+      nest: { pups: 3, turnsLeft: PROVIDE_FEEDS, loc: nestAt }, late: 0 };
+    if (ok(base, 'nurse')) fail('a male hawk does not feed the chicks from his own crop');
+    if (!ok(base, 'provide')) fail('a male hawk with chicks can hunt for them');
+    // a catch made by the nest goes straight up
+    let up: RunState | undefined;
+    for (let k = 0; k < 40 && !up; k++) { const r = act({ ...base, rng: k + 1, event: null }, 'provide'); if ((r.nest?.turnsLeft ?? 0) < PROVIDE_FEEDS) up = r; }
+    if (!up) fail('a catch by the nest reaches the chicks');
+    else if (up.carrying || up.late !== 1) fail('a catch by the nest is not left in his talons: ' + JSON.stringify([up.carrying, up.late]));
+    // away from the nest, a catch is carried, and flying home drops it on the nest
+    const away0: RunState = { ...base, loc: 'open_meadow' };
+    let held: RunState | undefined;
+    for (let k = 0; k < 40 && !held; k++) { const r = act({ ...away0, rng: k + 1, event: null }, 'provide'); if (r.carrying) held = r; }
+    if (!held) fail('a catch away from the nest is carried');
+    else {
+      if (!ok({ ...held, event: null }, 'eatcatch')) fail('a carried catch can be eaten');
+      const ate = act({ ...held, event: null }, 'eatcatch');
+      if (ate.carrying || ate.satiety <= held.satiety - 12) fail('eating the catch feeds him');
+      const home = act({ ...held, event: null, energy: 90 }, 'travel', nestAt);
+      if (home.loc === nestAt && (home.carrying || home.nest?.turnsLeft !== PROVIDE_FEEDS - 1)) fail('flying home drops the catch on the nest');
+    }
+    // too long with nothing brought costs a chick; his own hunger does not
+    let late: RunState = { ...base, loc: 'open_meadow', satiety: 10 };
+    late = act({ ...late, event: null, satiety: 10 }, 'rest');
+    if (late.nest?.pups !== 3) fail("a male hawk's hunger alone does not starve the chicks");
+    for (let k = 0; k < LATE_TURNS; k++) late = act({ ...late, event: null, satiety: 90, energy: 90, world: { ...late.world, preds: [] } }, 'rest');
+    if ((late.nest?.pups ?? 0) >= 3) fail('a chick weakens when nothing reaches the nest for too long');
+    // the last catch fledges the chicks: a win
+    let last: RunState = { ...base, nest: { pups: 2, turnsLeft: 1, loc: nestAt } };
+    for (let k = 0; k < 40 && last.nest; k++) last = act({ ...base, nest: { pups: 2, turnsLeft: 1, loc: nestAt }, rng: k + 1, event: null }, 'provide');
+    if (last.ended?.type !== 'win') fail('the last catch home fledges the chicks and wins: ' + JSON.stringify(last.ended));
+  }
   // goal moments in a one-tap run are on the turn it stops on, so the summary card can pop them up for every species
   {
     const fired = new Set<string>();
@@ -1637,7 +1680,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
       let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed, undefined, sex).run;
       for (let t = 0; t < 80 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);
-        const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle', 'mark', 'mate', 'rut', 'hibernate', 'lay', 'swarm', 'spar', 'roar', 'call'].includes(x.id))
+        const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle', 'mark', 'mate', 'rut', 'hibernate', 'lay', 'swarm', 'spar', 'roar', 'call', 'provide'].includes(x.id))
           ?? acts.find((x) => x.repeat) ?? acts[(seed + t) % acts.length];
         if (a.repeat) {
           const res = actWhile(r, a.id, undefined, a.target);

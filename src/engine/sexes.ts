@@ -6,7 +6,7 @@ import type { FoodDef } from './food';
 import type { RunState, Sex, SpeciesId, TraitId } from './types';
 
 /** The species whose lives differ by sex. */
-export const SEX_SPLIT: SpeciesId[] = ['mouse', 'hare', 'tiger', 'wolf', 'deer', 'moose'];
+export const SEX_SPLIT: SpeciesId[] = ['mouse', 'hare', 'tiger', 'wolf', 'deer', 'moose', 'hawk'];
 
 export const splitsBySex = (species: SpeciesId) => SEX_SPLIT.includes(species);
 
@@ -66,6 +66,10 @@ const GOALS: Partial<Record<SpeciesId, Record<Sex, string>>> = {
     female: 'Call a bull in the autumn rut, carry the calf through winter, and keep it safe from wolves through its first spring.',
     male: SPECIES.moose.goal,
   },
+  hawk: {
+    female: SPECIES.hawk.goal,
+    male: 'Build a nest high with your mate, then hunt for the family and carry each catch home until the chicks fledge.',
+  },
   tiger: {
     female: 'Mark a territory, raise a litter of cubs in a den, and teach them to hunt.',
     male: 'Mark two places as your territory, keep your marks fresh, and father two litters.',
@@ -91,7 +95,7 @@ export function winAs(species: SpeciesId): string {
 }
 
 /** A signature reads differently for each sex where the life differs (2.6.0). */
-const SIG_BY_SEX: Partial<Record<TraitId, Record<Sex, { benefit?: string; price?: string; tier2?: string }>>> = {
+const SIG_BY_SEX: Partial<Record<TraitId, Record<Sex, { name?: string; benefit?: string; price?: string; tier2?: string }>>> = {
   rally_howl: {
     female: { tier2: 'Awakened: guarding the den costs no Energy' },
     male: { tier2: 'Awakened: food you bring to the den costs 3 less' },
@@ -106,9 +110,13 @@ const SIG_BY_SEX: Partial<Record<TraitId, Record<Sex, { benefit?: string; price?
     female: {},
     male: { benefit: 'A warning that works keeps every deer near you safe and earns +2 respect, not +1. Respect steadies your next spar' },
   },
-  // 2.6.10: the cow has no rut clashes; her strength goes into guarding the calf
+  // 2.6.10: the cow has no rut clashes; her strength goes into guarding the calf. 2.6.11, his call: a cow has no
+  // antlers, so her version has its own name
   broad_antlers: {
-    female: { benefit: '+1 Strength when you Stand and kick at wolves', tier2: 'Awakened: wolves take a calf half as often' },
+    female: {
+      name: 'Strong Kick', benefit: '+1 Strength when you Stand and kick at wolves',
+      price: 'A big frame: travel into Birch Edge or Deep Pines costs 3 more Energy', tier2: 'Awakened: wolves take a calf half as often',
+    },
     male: {},
   },
   ghost_stripes: {
@@ -118,11 +126,14 @@ const SIG_BY_SEX: Partial<Record<TraitId, Record<Sex, { benefit?: string; price?
 };
 
 /** A mutation's words, for this species and sex. */
-export function traitText(id: TraitId, sex?: Sex): { benefit: string; price: string; tier2: string } {
+export function traitText(id: TraitId, sex?: Sex): { name: string; benefit: string; price: string; tier2: string } {
   const t = TRAITS[id];
   const over = sex ? SIG_BY_SEX[id]?.[sex] : undefined;
-  return { benefit: over?.benefit ?? t.benefit, price: over?.price ?? t.price, tier2: over?.tier2 ?? t.tier2 };
+  return { name: over?.name ?? t.name, benefit: over?.benefit ?? t.benefit, price: over?.price ?? t.price, tier2: over?.tier2 ?? t.tier2 };
 }
+
+/** A mutation's name for this species and sex (2.6.11: the cow moose's Strong Kick). */
+export const traitName = (id: TraitId, sex?: Sex) => traitText(id, sex).name;
 
 /** 2.6.2: who is with you right now, for the scene and the hunt's words. Your birth pack only while you live with
  *  it; once you leave you are alone until a mate answers; the pups (or a tigress's cubs) once they are born. */

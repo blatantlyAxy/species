@@ -1,5 +1,6 @@
 // What the screen shows: the view of a run and the map.
 import { goalClock } from '../goal';
+import { isMaleHawk, providerGoalLine } from './hawkMale';
 import { LOCATIONS, SPECIES, PREDATORS, SEASON_NAMES, PATHS } from '../data';
 import { threatsAt, seasonOf, pathStep } from '../world';
 import { STATS } from '../types';
@@ -81,6 +82,7 @@ export function getView(run: RunState): RunView {
       ? `${run.nest.pups} chick${run.nest.pups === 1 ? '' : 's'} in the nest: ${run.nest.turnsLeft} more feed${run.nest.turnsLeft === 1 ? '' : 's'} until they fledge.`
       : 'Nest high, in the forest or the highlands, in spring or summer. Then feed the chicks until they fledge.';
     goalShort = run.nest ? `Chicks · ${HAWK_NURSE_TURNS - run.nest.turnsLeft}/${HAWK_NURSE_TURNS} fed` : 'Brood 0/1';
+    if (isMaleHawk(run)) ({ goalLine, goalShort } = providerGoalLine(run));
   }
   // a season-timed goal with little time left shows the time on the chip, in amber (2.1.0)
   const clock = goalClock(run);
