@@ -55,6 +55,12 @@ if (!document.body.textContent!.includes('Choose a species')) fail('tapping the 
 const wolfPicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
 if (wolfPicks.join('|') !== '\u2640 Female|\u2642 Male') fail('wolf sex pick should read \u2640 Female and \u2642 Male: ' + wolfPicks.join('|'));
 if (document.body.textContent!.toLowerCase().includes('she-wolf')) fail('no "she-wolf" anywhere');
+// 2.6.9: like Live again, the card's text gives way to the two buttons
+{
+  const card = document.querySelector('.card.choosing') as HTMLElement;
+  if (card.textContent!.includes('Goal:')) fail('the chosen card should swap its text for the pick');
+  if (card.querySelectorAll('[data-sex].btn.primary').length !== 2) fail('the pick buttons should match Live again (two main buttons)');
+}
 // 2.6.7: the hare's real names, with the symbols
 await click(find('Hare') ?? fail('no Hare card'));
 const harePicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
