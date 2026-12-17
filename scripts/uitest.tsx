@@ -387,7 +387,7 @@ console.log('flash screens seen:', flashes);
   const endFf = async () => { for (let k = 0; k < 6 && inFf(); k++) { await key('Enter'); await wait(30); } };
 
   await clickText('Begin');
-  await clickText('Field Mouse');
+  await clickText('Field Mouse'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement);
   await clickText('Be born');
   await intoTheWild();
   for (const panel of ['topbar', 'status', 'environment', 'scene-bars', 'cornermap', 'actions']) {
@@ -815,7 +815,7 @@ console.log('flash screens seen:', flashes);
 
   // minimap: every place drawn, fog on far places, a small copy in the scene's corner, tap a neighbour in the Map sheet to travel
   await clickText('Begin');
-  await clickText('Field Mouse');
+  await clickText('Field Mouse'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement);
   await clickText('Be born');
   await intoTheWild();
   {
@@ -1024,7 +1024,7 @@ console.log('flash screens seen:', flashes);
   dom.window.HTMLCanvasElement.prototype.getContext = (() => null) as any;
   resetCanvasCheck();
   await remount({ species_account_v1: JSON.stringify(played) });
-  await clickText('Begin'); await clickText('Field Mouse'); await clickText('Be born'); await intoTheWild();
+  await clickText('Begin'); await clickText('Field Mouse'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement); await clickText('Be born'); await intoTheWild();
   if (!q1('[data-scene="classic"]')) throw new Error('no canvas should mean the Classic scene');
   delete (globalThis as any).ResizeObserver;
   console.log('v1.1 pixel scene and credit ok');

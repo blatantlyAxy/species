@@ -77,6 +77,20 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
   if (view.energy < 25 && has('rest')) return { id: 'rest' };
   if (view.hp < view.maxHp * 0.5 && view.satiety > 40 && has('rest')) return { id: 'rest' };
 
+  // 2.6.7: a male mouse or a jack: eat, go to her scent, court her
+  if ((run.species === 'mouse' || run.species === 'hare') && run.sex === 'male') {
+    if (view.satiety < 40 && has('forage')) return choose('forage');
+    if (has('court')) return { id: 'court' };
+    if (run.scent && run.scent.loc !== run.loc && view.energy > 20) {
+      const t = getActions(run).find((a) => a.id === 'travel');
+      const dest = t?.targets?.find((x) => x.id === run.scent!.loc);
+      if (dest && has('travel')) return { id: 'travel', target: dest.id };
+    }
+    if (view.satiety < 75 && has('forage')) return choose('forage');
+    if (view.energy < 50 && has('rest')) return { id: 'rest' };
+    if (has('forage')) return choose('forage');
+    return { id: 'rest' };
+  }
   if (run.species === 'mouse') {
     if (view.satiety < 40 && has('forage')) return choose('forage');
     if (has('nurse')) return { id: 'nurse' };

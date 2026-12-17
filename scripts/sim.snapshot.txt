@@ -1,9 +1,15 @@
 
-MOUSE  (300 lives)
+MOUSE (female)  (300 lives)
   win 16%  death 3%  old age 81%
   first-life win rate (fresh account): 16%
   avg turns 23.0  avg xp 130
   killers: {"wolf":3,"You succumbed to sickness.":2,"hawk":1,"fox":1,"You collapsed from exhaustion.":1}
+
+MOUSE (male)  (300 lives)
+  win 19%  death 1%  old age 80%
+  first-life win rate (fresh account): 18%
+  avg turns 22.8  avg xp 124
+  killers: {"You succumbed to sickness.":1,"hawk":1}
 
 DEER  (300 lives)
   win 30%  death 10%  old age 60%
@@ -23,11 +29,17 @@ WOLF (male)  (300 lives)
   avg turns 28.1  avg xp 241
   killers: {"You starved.":4}
 
-HARE  (300 lives)
+HARE (female)  (300 lives)
   win 51%  death 7%  old age 42%
   first-life win rate (fresh account): 50%
   avg turns 26.8  avg xp 187
   killers: {"wolf":4,"You collapsed from exhaustion.":5,"fox":3,"hawk":5,"You froze.":1,"You succumbed to sickness.":1,"You froze on the ridge.":1}
+
+HARE (male)  (300 lives)
+  win 50%  death 5%  old age 45%
+  first-life win rate (fresh account): 43%
+  avg turns 27.8  avg xp 191
+  killers: {"hawk":5,"fox":2,"You collapsed from exhaustion.":6,"wolf":2,"You succumbed to sickness.":1}
 
 MOOSE  (300 lives)
   win 46%  death 8%  old age 47%

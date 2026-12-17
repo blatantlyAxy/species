@@ -16,15 +16,16 @@ export function quietCount(run: RunState, salt: number, lo: number, hi: number):
   return lo + (Math.abs(h) % (hi - lo + 1));
 }
 
-export function youngBorn(run: RunState, kind: YoungKind, count: number) {
+export function youngBorn(run: RunState, kind: YoungKind, count: number, sired?: boolean) {
   const place = LOCATIONS[run.loc].name;
   // pups and leverets count as raised once weaned, chicks once fledged; cubs (their mother raises them), eggs and
   // calves once born
-  const nursed = kind === 'pups' || kind === 'leverets' || kind === 'chicks';
+  // 2.6.7: a male mouse's or a jack's young are their mother's to raise, so they count once born
+  const nursed = !sired && (kind === 'pups' || kind === 'leverets' || kind === 'chicks');
   // 2.6.0: a tigress's cubs and a wolf's pups are born in a den the player raises them in
   const den = (run.species === 'tiger' || run.species === 'wolf') && run.breed?.stage === 'den';
-  (run.young ??= []).push({ kind, born: count, ...(nursed || den ? {} : { raised: count }), place, turn: run.age + 1, ...(den ? { den } : {}) });
-  run.youngNote = { kind, count, place, moment: kind === 'eggs' ? 'laid' : 'born', species: run.species, ...(den ? { den } : {}) };
+  (run.young ??= []).push({ kind, born: count, ...(nursed || den ? {} : { raised: count }), place, turn: run.age + 1, ...(den ? { den } : {}), ...(sired ? { sired } : {}) });
+  run.youngNote = { kind, count, place, moment: kind === 'eggs' ? 'laid' : 'born', species: run.species, ...(den ? { den } : {}), ...(sired ? { sired } : {}) };
 }
 
 export function youngWeaned(run: RunState, count: number) {

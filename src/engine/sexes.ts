@@ -6,14 +6,18 @@ import type { FoodDef } from './food';
 import type { RunState, Sex, SpeciesId, TraitId } from './types';
 
 /** The species whose lives differ by sex. */
-export const SEX_SPLIT: SpeciesId[] = ['tiger', 'wolf'];
+export const SEX_SPLIT: SpeciesId[] = ['mouse', 'hare', 'tiger', 'wolf'];
 
 export const splitsBySex = (species: SpeciesId) => SEX_SPLIT.includes(species);
 
-/** The run's sex, for a split species. Runs saved before 2.6.0 play as male, as they did then. */
+/** The sex a life has when none was picked: what the species always played as before its split. A tiger or wolf
+ *  saved before 2.6.0 is male; a mouse or hare saved before 2.6.7 is female (she nursed the young). */
+export const sexBefore = (species: SpeciesId): Sex => (species === 'mouse' || species === 'hare' ? 'female' : 'male');
+
+/** The run's sex, for a split species. */
 export function sexOf(run: Pick<RunState, 'species' | 'sex'>): Sex | undefined {
   if (!splitsBySex(run.species)) return undefined;
-  return run.sex ?? 'male';
+  return run.sex ?? sexBefore(run.species);
 }
 
 /** The sex symbols, shown beside every male/female label so the choice reads at a glance (2.6.1, his ask). */
@@ -23,18 +27,30 @@ export const SEX_SYMBOL: Record<Sex, string> = { female: '\u2640', male: '\u2642
  *  2.6.1, his words: no invented names like "she-wolf". */
 export function sexName(species: SpeciesId, sex: Sex): string {
   if (species === 'tiger' && sex === 'female') return 'Tigress';
+  // 2.6.7: a hare's real names, as the game already called them ("the boxing jack")
+  if (species === 'hare') return sex === 'female' ? 'Jill' : 'Jack';
   return sex === 'female' ? 'Female' : 'Male';
 }
 
 /** The label with its symbol: "\u2640 Tigress", "\u2642 Male". */
 export const sexLabel = (species: SpeciesId, sex: Sex) => `${SEX_SYMBOL[sex]} ${sexName(species, sex)}`;
 
-/** What to call the animal in a sentence: "tigress", else the species name ("wolf", "tiger"). */
+/** What to call the animal in a sentence: "tigress", "jill" or "jack", else the species name ("wolf", "tiger"). */
 export function sexNoun(species: SpeciesId, sex?: Sex): string {
-  return species === 'tiger' && sex === 'female' ? 'tigress' : SPECIES[species].name.toLowerCase();
+  if (species === 'tiger' && sex === 'female') return 'tigress';
+  if (species === 'hare' && sex) return sex === 'female' ? 'jill' : 'jack';
+  return SPECIES[species].name.toLowerCase();
 }
 
 const GOALS: Partial<Record<SpeciesId, Record<Sex, string>>> = {
+  mouse: {
+    female: SPECIES.mouse.goal,
+    male: 'Find females by their scent and father litters with two of them. She raises the pups.',
+  },
+  hare: {
+    female: SPECIES.hare.goal,
+    male: 'Chase jills in spring and summer, father two litters, and live to see a full year.',
+  },
   tiger: {
     female: 'Mark a territory, raise a litter of cubs in a den, and teach them to hunt.',
     male: 'Mark two places as your territory, keep your marks fresh, and father two litters.',
@@ -48,7 +64,7 @@ const GOALS: Partial<Record<SpeciesId, Record<Sex, string>>> = {
 /** The goal in words, for this species and sex. */
 export function goalOf(species: SpeciesId, sex?: Sex): string {
   const g = GOALS[species];
-  return g ? g[sex ?? 'male'] : SPECIES[species].goal;
+  return g ? g[sex ?? sexBefore(species)] : SPECIES[species].goal;
 }
 
 /** The goal of a run. */
@@ -56,7 +72,7 @@ export const runGoal = (run: Pick<RunState, 'species' | 'sex'>) => goalOf(run.sp
 
 /** How the win reads in the unlock texts ("Win as a wolf"). */
 export function winAs(species: SpeciesId): string {
-  return `win as ${species === 'tiger' ? 'a tiger or tigress' : species === 'wolf' ? 'a wolf of either sex' : `a ${SPECIES[species].name.toLowerCase()}`}`;
+  return `win as ${species === 'tiger' ? 'a tiger or tigress' : splitsBySex(species) ? `a ${SPECIES[species].name.toLowerCase()} of either sex` : `a ${SPECIES[species].name.toLowerCase()}`}`;
 }
 
 /** A signature reads differently for each sex where the life differs (2.6.0). */
@@ -64,6 +80,11 @@ const SIG_BY_SEX: Partial<Record<TraitId, Record<Sex, { benefit?: string; price?
   rally_howl: {
     female: { tier2: 'Awakened: guarding the den costs no Energy' },
     male: { tier2: 'Awakened: food you bring to the den costs 3 less' },
+  },
+  // 2.6.7: one signature for both hares (his call); for a jack the speed helps on the chase, not the hiding
+  scattered_young: {
+    female: {},
+    male: { benefit: 'Speed on the chase: +1 every time you chase a jill', price: 'Each chase costs 2 more Energy', tier2: 'Awakened: chases cost no extra Energy' },
   },
   ghost_stripes: {
     female: { tier2: 'Awakened: one kill with your cubs teaches them all they need' },

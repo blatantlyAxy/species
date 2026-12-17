@@ -23,6 +23,7 @@ import { FOOD_FULL, NURSE_ALL, repeatOf } from './repeat';
 import { NPC_WIT, hibernate, resolveThreat, threatParams, vieNeed } from './threats';
 import { leadRoute } from './turn';
 import { denMoveTo, familyActions, familyPerform, familyProgress, familyWin } from './family';
+import { isSuitor, suitorActions, suitorPerform, suitorProgress, suitorWin } from './suitors';
 
 export function getActions(run: RunState): Action[] {
   if (run.ended) return [];
@@ -145,7 +146,9 @@ export function getActions(run: RunState): Action[] {
 
   const tooTiredToMove = run.energy < 8;
   // a mouse sees which places have cover for a nest, so where to raise a litter is never a guess
-  const nestNote = (id: string) => (run.species === 'mouse' && run.litters < 2
+  const suitor = isSuitor(run);
+  const nestNote = (id: string) => (suitor ? (run.scent?.loc === id ? (run.species === 'hare' ? 'A jill is here' : 'A female is here') : undefined)
+    : run.species === 'mouse' && run.litters < 2
     ? (LOCATIONS[id].cover >= NEST_COVER ? 'Cover: can nest' : 'Open: no nest')
     : run.species === 'tiger' && (run.territory ?? []).includes(id) ? 'Your territory'
     : run.species === 'mayfly' && LOCATIONS[id].biome === 'river' ? 'River: the swarm' : undefined);
@@ -200,7 +203,9 @@ export function getActions(run: RunState): Action[] {
       disabled,
     });
   }
-  if (run.species === 'mouse') {
+  // 2.6.7: a male mouse or jack courts; he has no nest or leverets of his own
+  if (suitor) suitorActions(run, acts);
+  if (run.species === 'mouse' && !suitor) {
     if (run.nest) {
       acts.push({ id: 'nurse', label: `Nurse the litter (${run.nest.turnsLeft} turn${run.nest.turnsLeft === 1 ? '' : 's'} to wean)`, hint: `${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'}. Costs ${NURSE_ENERGY} Energy.`, disabled: run.nest.loc !== run.loc ? 'Not at the nest' : undefined });
       nurseAll('Nurse until weaned', 'Nurse until weaned', run.nest.loc !== run.loc ? 'Not at the nest' : undefined);
@@ -237,7 +242,7 @@ export function getActions(run: RunState): Action[] {
     });
     nurseAll(`Feed the ${young} until weaned`, `the ${young} are weaned`, away);
   };
-  if (run.species === 'hare' && run.litters < 1) {
+  if (run.species === 'hare' && !suitor && run.litters < 1) {
     if (run.nest) nurseBtn('leverets');
     else {
       let why: string | undefined;
@@ -353,6 +358,7 @@ export function perform(run: RunState, id: string, target?: string) {
   // a deep sleep ends on anything but more deep sleep (2.1.0)
   if (run.sleep && !(id === 'rest' && target === 'deep')) delete run.sleep;
   if ((run.species === 'tiger' || run.species === 'wolf') && familyPerform(run, id)) return;
+  if (isSuitor(run) && suitorPerform(run, id)) return;
   switch (id) {
     case 'hide': case 'bolt': case 'fight': case 'warn': case 'risky': case 'submit': case 'swim':
       resolveThreat(run, id);
@@ -473,7 +479,7 @@ export function perform(run: RunState, id: string, target?: string) {
       if (!(run.visited ??= []).includes(dest)) run.visited.push(dest);
       say(run, `You move on to ${LOCATIONS[dest].name}.`);
       if (run.species === 'mayfly' && LOCATIONS[dest].biome === 'river') say(run, 'The river is where the swarm gathers.');
-      if (run.species === 'mouse' && stageOf(run) !== 'juvenile' && LOCATIONS[dest].cover >= 2) {
+      if (run.species === 'mouse' && !isSuitor(run) && stageOf(run) !== 'juvenile' && LOCATIONS[dest].cover >= 2) {
         say(run, run.mateCall ? 'There is cover here, and your mate is close. You can nest.' : 'There is cover here for a nest.');
       }
       break;
@@ -546,7 +552,10 @@ export function perform(run: RunState, id: string, target?: string) {
 export function checkWin(run: RunState) {
   if (run.ended) return;
   const season = seasonOf(run);
-  if (run.species === 'mouse' && run.litters >= 2) {
+  if (isSuitor(run)) {
+    const w = suitorWin(run);
+    if (w) run.ended = { type: 'win', cause: w };
+  } else if (run.species === 'mouse' && run.litters >= 2) {
     run.ended = { type: 'win', cause: 'Two litters weaned.' };
   } else if (run.species === 'deer' && run.loc === GLEN && run.herd >= 6 && season === 3 && run.age >= 6 && run.rank <= 1) {
     run.ended = { type: 'win', cause: 'You lead the herd to the winter range.' };
@@ -565,6 +574,7 @@ export function checkWin(run: RunState) {
 
 export function progressOf(run: RunState): number {
   if (run.ended?.type === 'win') return 1;
+  if (isSuitor(run)) return clamp(suitorProgress(run), 0, 0.95);
   if (run.species === 'mouse') {
     const nestPart = run.nest ? 0.35 * (1 - run.nest.turnsLeft / NEST_TURNS) : 0;
     return clamp((run.litters + nestPart) / 2, 0, 0.95);

@@ -13,6 +13,7 @@ import { duskOf, effStat, maxHpOf, stageOf } from './animal';
 import { weatherOf } from './turnStart';
 import { getActions } from './actions';
 import { familyGoalLine } from './family';
+import { isSuitor, suitorGoalLine } from './suitors';
 
 function foodLabel(stock: number, max: number): string {
   const r = stock / Math.max(1, max);
@@ -47,7 +48,7 @@ export function getView(run: RunState): RunView {
   });
   let goalLine = '';
   let goalShort = '';
-  if (run.species === 'mouse') {
+  if (run.species === 'mouse' && !isSuitor(run)) {
     goalLine = `Litters weaned: ${run.litters}/2. Mice nest only under cover.`;
     goalShort = `Litters ${run.litters}/2`;
   }
@@ -56,7 +57,8 @@ export function getView(run: RunState): RunView {
     goalShort = `Rank ${run.rank} · Herd ${run.herd}/8`;
   }
   if (run.species === 'wolf' || run.species === 'tiger') ({ goalLine, goalShort } = familyGoalLine(run));
-  if (run.species === 'hare') {
+  if (isSuitor(run)) ({ goalLine, goalShort } = suitorGoalLine(run));
+  if (run.species === 'hare' && !isSuitor(run)) {
     goalLine = `Litter raised: ${Math.min(1, run.litters)}/1. Turns lived: ${run.age + 1}/${HARE_YEAR}.`;
     goalShort = `Litter ${Math.min(1, run.litters)}/1 · Year ${Math.min(run.age + 1, HARE_YEAR)}/${HARE_YEAR}`;
   }
@@ -140,7 +142,7 @@ function mapOf(run: RunState): RunView['map'] {
       id: l.id, name: l.name, biome: l.biome, x: l.x, y: l.y, here: isHere, adjacent, known, goal,
       exposed: known && winter && !!l.harsh,
     };
-    if (run.species === 'mouse' && run.litters < 2 && known && l.cover >= NEST_COVER) n.nest = true;
+    if (run.species === 'mouse' && !isSuitor(run) && run.litters < 2 && known && l.cover >= NEST_COVER) n.nest = true;
     if (run.species === 'hawk' && run.litters < 1 && !run.nest && known && highPlace(l.id)) n.nest = true;
     if (adjacent && tier >= 1) {
       const t = threatsAt(run.world, l.id, run.species).length;
