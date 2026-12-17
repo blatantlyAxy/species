@@ -304,7 +304,7 @@ export function App() {
       ) : null}
       {screen === 'debrief' && report && (
         <Debrief report={report} species={report.species} account={account}
-          onAgain={() => choose(report.species)} onMenu={() => setScreen('menu')} />
+          onAgain={(s?: Sex) => choose(report.species, s)} onMenu={() => setScreen('menu')} />
       )}
       {screen === 'codex' && <Codex account={account} onBack={() => setScreen('menu')} />}
       {screen === 'account' && <AccountScreen account={account} onBack={() => setScreen('menu')} />}
@@ -2287,9 +2287,13 @@ function levelNote(level: number, into: number, span: number, unit: string): Rea
 }
 
 function Debrief(p: {
-  report: DebriefReport; species: SpeciesId; account: Account; onAgain: () => void; onMenu: () => void;
+  report: DebriefReport; species: SpeciesId; account: Account; onAgain: (sex?: Sex) => void; onMenu: () => void;
 }) {
   const r = p.report;
+  // 2.6.8 (his ask): Live again asks female or male too, for species whose lives differ by sex.
+  // The same button turns into the pick, as on the species screen.
+  const [picking, setPicking] = useState(false);
+  const split = splitsBySex(p.species);
   const pay = r.payout;
   const title = r.end.type === 'win' ? 'Victory' : r.end.type === 'old_age' ? 'A full life' : 'Death';
   useEffect(() => { if (r.levelAfter > r.levelBefore) playSfx('levelup', 0.6); }, [r]);
@@ -2382,7 +2386,15 @@ function Debrief(p: {
       )}
       {r.traitTierUps.map((t, i) => <div key={i} className="card"><b>{t}</b></div>)}
       {r.unlocks.map((u, i) => <div key={i} className="card"><b>{u}</b></div>)}
-      <button className="btn primary center" onClick={p.onAgain}>Live again as {SPECIES[p.species].name}</button>
+      {split && picking ? (
+        <div className="sexpick" role="group" aria-label={`Live again as a female or male ${SPECIES[p.species].name.toLowerCase()}`} data-panel="again-sex">
+          {(['female', 'male'] as Sex[]).map((s) => (
+            <button key={s} type="button" className="btn primary" data-sex={s} onClick={() => p.onAgain(s)}>{sexLabel(p.species, s)}</button>
+          ))}
+        </div>
+      ) : (
+        <button className="btn primary center" data-action="again" onClick={() => (split ? setPicking(true) : p.onAgain())}>Live again as {SPECIES[p.species].name}</button>
+      )}
       <button className="btn center" onClick={p.onMenu}>Main menu</button>
     </div>
   );
