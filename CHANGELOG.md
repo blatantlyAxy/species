@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.6 (on the test copy)
+
+- **Results wait for the animation, across the game.** When a turn has a result card (a hunter's attack, a hurt, a birth, a goal step, the end of a life), the card now comes only after the turn has played on the scene: your meal or hunt first, then the hunter's strike or your Hide or Bolt, then the card. Before, the card could land on top of the attack, or before a hunt that only played after you closed the card. The meters change when the card shows. Continue, Enter or a tap on the scene during the moves plays them to their end and shows the card at once. A routine turn's signature note waits for the moves too, and a shortcut (Rest, Nurse, eating on repeat) shows its last turn for a moment before its summary. With reduced motion or the plain emoji scene nothing moves, so results show at once as before.
+- Built on 2.6.4. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
 ## 2.6.4 (on the test copy)
 
 - **Wolves and tigers grow up sooner, in place of 2.6.3's longer lives.** A wolf is grown at turn 3 (was 5) and a tiger at turn 4 (was 6), so there is time to finish the family life. Lives are back to their old lengths: wolf 30 turns, tiger 34.

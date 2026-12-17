@@ -193,6 +193,10 @@ export function PixelScene(p: {
   piece?: PieceSpec;
   /** 2.4.0: wait this long before the piece starts (a meal plays first). */
   pieceDelay?: number;
+  /** 2.6.6: a new number skips whatever is playing to its end (Continue pressed while a result waits for the moves). */
+  skip?: number;
+  /** 2.6.6: a tap on the scene skipped the moves, so a result waiting for them can show now. */
+  onSkip?: () => void;
   /** 2.4.0: the hunter on the scene, so it can wait in its own way (a pack crouches, a hawk circles). */
   pred?: string;
   /** 2.4.0: the weather to draw over the scene (a storm, rain, mist, frost, warm light...). */
@@ -430,15 +434,28 @@ export function PixelScene(p: {
     return () => { alive = false; if (id !== undefined) clearTimeout(id); };
   }, [wxLook, sky, p.still]);
 
-  /** A tap during a set piece (the meal's or 2.4.0's) skips it to its end, and does nothing else. */
-  const skipMeal = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+  /** Skip the meal's and 2.4.0's set pieces to their ends. Says whether anything was playing. */
+  const skipAll = (): boolean => {
     const a = mealAnim.current;
     const b = pieceAnim.current;
-    if ((a.start === null || !mealRef.current) && (b.start === null || !pieceRef.current)) return;
+    if ((a.start === null || !mealRef.current) && (b.start === null || !pieceRef.current)) return false;
     if (a.start !== null) { a.start = null; stopRaf(a.raf); a.raf = 0; paintNow(endOf()); }
     if (b.start !== null) { b.start = null; stopRaf(b.raf); b.raf = 0; clearTimers(b); paintPieceAt(pieceEnd()); }
-    e.stopPropagation(); e.preventDefault();
+    return true;
   };
+  /** A tap during a set piece (the meal's or 2.4.0's) skips it to its end, and does nothing else. */
+  const skipMeal = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+    if (!skipAll()) return;
+    e.stopPropagation(); e.preventDefault();
+    p.onSkip?.();
+  };
+  // 2.6.6: Continue pressed while the turn's result waits for the moves: they jump to their end
+  const skipSeen = useRef(p.skip);
+  useEffect(() => {
+    if (p.skip === skipSeen.current) return;
+    skipSeen.current = p.skip;
+    skipAll();
+  }, [p.skip]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div ref={wrapRef} onClickCapture={skipMeal} className={`pixelwrap${p.fill ? ' fill' : ''}`} data-scene="pixel" data-sky={sky}>
