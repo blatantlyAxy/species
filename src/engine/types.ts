@@ -247,6 +247,10 @@ export interface RunState {
   hinds?: number;
   /** 2.6.10: a moose cow's calf: carried through winter, then at her side in spring until it is strong */
   calf?: { stage: 'carry' | 'with'; left: number; count: number };
+  /** 2.6.11, male hawk: a catch held in his talons, for the nest or himself */
+  carrying?: boolean;
+  /** 2.6.11, male hawk: turns since he last brought a catch to the nest */
+  late?: number;
   rng: number;
   age: number; // completed turns
   turnsTaken: number;

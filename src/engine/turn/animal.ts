@@ -4,6 +4,7 @@ import { clamp } from '../rng';
 import type { RunState, YoungKind, Stage, Stat, TraitId, SignatureId, SpeciesId, CodexId, TurnReport } from '../types';
 import { DUSK, FAT_PER_SLEEP, HARE_NURSE_TURNS } from './species';
 import { note, rnd, say } from './dice';
+import { sexOf, traitName } from '../sexes';
 
 // A record of each litter, and a note on the turn's report so the card can show them. None of it draws a random
 // number or changes play: the cosmetic counts (cubs, eggs, calves) come from a fixed mix of the life's own numbers.
@@ -59,7 +60,7 @@ export function useTrait(run: RunState, t: TraitId) {
 }
 /** 2.2.3 (his test note): a signature that just worked says so in the log, by name, so you know it did something. */
 export function sigSay(run: RunState, t: SignatureId, s: string) {
-  say(run, `${TRAITS[t].name}: ${s}`);
+  say(run, `${traitName(t, sexOf(run))}: ${s}`);
   // 2.3.1 (his test note: Burrow Dash worked and nothing on screen said so): the turn report carries it too
   (run.sigHits ??= []).push({ id: t, text: s });
 }

@@ -14,6 +14,7 @@ import {
 import { familyHunger, familyTick } from './family';
 import { isSuitor, suitorTick } from './suitors';
 import { isCow, isRutSex, rutTick } from './rut';
+import { isMaleHawk, providerTick } from './hawkMale';
 
 /** What one turn passing takes from Food and Energy, here and now. */
 function drainsOf(run: RunState, rest?: RestKind): { food: number; energy: number } {
@@ -130,7 +131,7 @@ export function beginTurn(run: RunState, first = false, rest?: RestKind, exposur
       }
     }
     // a hawk's nest is out of reach of anything on the ground, but another hawk may raid it while you are away (1.18)
-    if (run.species === 'hawk' && run.nest && run.nest.loc !== run.loc) {
+    if (run.species === 'hawk' && !isMaleHawk(run) && run.nest && run.nest.loc !== run.loc) {
       const hawks = countPred(run.world, run.nest.loc, 'hawk');
       if (hawks > 0 && chanceRoll(run, Math.min(0.6, 0.3 * hawks), 'Another hawk raids the nest')) {
         run.nest.pups--;
@@ -138,7 +139,9 @@ export function beginTurn(run: RunState, first = false, rest?: RestKind, exposur
         if (run.nest.pups <= 0) { run.nest = null; say(run, 'The nest is empty.'); }
       }
     }
-    if (run.nest && run.satiety < 15) {
+    // 2.6.11: a male hawk's own hunger doesn't starve the chicks; a late catch does (providerTick)
+    if (isMaleHawk(run)) providerTick(run);
+    else if (run.nest && run.satiety < 15) {
       run.nest.pups--;
       say(run, run.species === 'hawk' ? 'You have too little to share. A chick weakens from hunger.' : 'A pup weakens from hunger.');
       if (run.nest.pups <= 0) { run.nest = null; say(run, 'The nest is empty.'); }
@@ -225,7 +228,7 @@ function eligibleEvents(run: RunState, exposure?: Exposure, nursed?: boolean): {
     if (e.minAge !== undefined && run.age < e.minAge) continue;
     if (e.effect === 'mate' && (stageOf(run) === 'juvenile' || run.nest || run.mateCall || isSuitor(run))) continue;
     // the young call only when there are young, and not on the turn you just fed them
-    if (e.id === YOUNG_HUNGRY && (!run.nest || nursed)) continue;
+    if (e.id === YOUNG_HUNGRY && (!run.nest || nursed || isMaleHawk(run))) continue;
     if (e.pred === 'rival_tiger' && !(run.territory ?? []).length) continue;
     // wild dogs only come for a tigress's cubs, while she is at the den with them
     if (e.pred === 'dholes' && !(run.breed?.stage === 'den' && run.breed.loc === run.loc && run.sex === 'female')) continue;

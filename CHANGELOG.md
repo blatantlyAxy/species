@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.11 (on the test copy)
+
+- **The hawk plays female or male.** The pick shows plain ♀ Female / ♂ Male. The female keeps the life the hawk always had, and old saves stay female.
+- **The male hawk** builds the nest with his mate; then she broods the chicks and he hunts for the family with his Senses and Mobility. A catch made away from the nest is carried in his talons: fly it home and it drops on the nest as he lands, or eat it yourself (Food +12). The voles right by the nest are warier (-1), but a catch there goes straight up. If nothing reaches the nest for 3 turns a chick weakens; his own hunger does not starve them. While she sits on the nest a rival hawk raids it half as often. Four catches home and the chicks fledge: the same win as hers.
+- **The cow moose's mutation is now Strong Kick** (his call: a cow has no antlers). Same effect: +1 when she kicks at wolves, and awakened, wolves take a calf half as often. Its price now reads as her big frame in the close trees. The bull keeps Broad Antlers.
+- In the 300-life bot test the male hawk wins 48% (female 44%).
+- Built on 2.6.10. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
 ## 2.6.10 (on the test copy)
 
 - **The deer and the moose play female or male.** The pick shows ♀ Doe / ♂ Stag for the deer and ♀ Cow / ♂ Bull for the moose. The doe and the bull keep the lives they always had, and old saves stay a doe and a bull. The mayfly and the dormouse stay unsplit (his call).

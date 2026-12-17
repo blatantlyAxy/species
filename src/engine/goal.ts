@@ -15,6 +15,7 @@ import { runGoal } from './sexes';
 import { familyBlockers, familySteps } from './turn/family';
 import { isSuitor, suitorGoal } from './turn/suitors';
 import { HAREM_NEED, isCow, isRutSex, isStag, rutGoal } from './turn/rut';
+import { isMaleHawk, LATE_TURNS, PROVIDE_ENERGY, PROVIDE_FEEDS } from './turn/hawkMale';
 
 export type GoalStepState = 'done' | 'now' | 'later';
 
@@ -327,14 +328,24 @@ export function goalDetail(run: RunState): GoalDetail {
       const nestSeason = HAWK_NEST_SEASONS.includes(season);
       const high = highPlace(run.loc);
       const crag = nearest(run, highPlace);
+      const maleHawk = isMaleHawk(run);
       steps = markNow([
         { label: 'Grow up', done: !young },
         { label: 'Build a nest high up, in spring or summer', done: raised || !!nest, note: !raised && !nest && !nestSeason ? 'not this season' : undefined },
-        { label: `Feed the chicks until they fledge`, done: raised, note: nest ? `${HAWK_NURSE_TURNS - nest.turnsLeft}/${HAWK_NURSE_TURNS} feeds` : undefined },
+        maleHawk
+          ? { label: 'Hunt for the family and bring each catch home', done: raised, note: nest ? `${PROVIDE_FEEDS - nest.turnsLeft}/${PROVIDE_FEEDS} brought` : undefined }
+          : { label: `Feed the chicks until they fledge`, done: raised, note: nest ? `${HAWK_NURSE_TURNS - nest.turnsLeft}/${HAWK_NURSE_TURNS} feeds` : undefined },
       ]);
       if (!raised) {
         if (young) blockers.push(youngBlocker(run));
-        else if (nest) {
+        else if (nest && maleHawk) {
+          const d = nest.loc === run.loc ? 0 : pathStep(run.loc, nest.loc).dist;
+          if (run.carrying) next = d ? `Fly the catch back to the nest at ${LOCATIONS[nest.loc].name}, ${away(d)}.` : 'Bring the catch to the nest.';
+          else if (run.energy < PROVIDE_ENERGY + 2) blockers.push(tired(run.energy, PROVIDE_ENERGY + 2, `a hunt costs ${PROVIDE_ENERGY}`));
+          else next = `Hunt for the chicks: ${plural(nest.turnsLeft, 'more catch', 'more catches')} until they fledge.`;
+          notes.push(`A chick weakens if nothing reaches the nest for ${LATE_TURNS} turns.`);
+          notes.push('Eat for yourself too: your own hunger does not reach the chicks.');
+        } else if (nest) {
           if (nest.loc !== run.loc) {
             const d = pathStep(run.loc, nest.loc).dist;
             blockers.push(`Your chicks are at ${LOCATIONS[nest.loc].name}, ${away(d)}. Fly back to feed them.`);
