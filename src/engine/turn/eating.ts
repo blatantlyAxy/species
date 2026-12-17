@@ -14,6 +14,7 @@ import {
 import { weatherOf } from './turnStart';
 import { FORAGE_TAKE, foragingCost } from './threats';
 import { familyKill } from './family';
+import { foodLabel } from '../sexes';
 
 const PLANT = new Set(['seed', 'grass', 'browse', 'fruit', 'water']);
 /** Health at a third or less: rich foods and big hunts are too much. */
@@ -173,7 +174,7 @@ function foodOption(run: RunState, f: FoodDef, why?: string): FoodOption {
   const c = huntContest(run, f);
   const energy = foodEnergy(run, f);
   const o: FoodOption = {
-    id: f.id, label: f.act ?? f.label, food: foodYield(run, f), energy, exposure: foodExposure(run, f), note: f.note,
+    id: f.id, label: foodLabel(run, f), food: foodYield(run, f), energy, exposure: foodExposure(run, f), note: f.note,
     repeat: f.repeat, sprite: f.sprite, kind: f.kind,
   };
   if (c && run.showOdds) o.odds = clamp(50 + 8 * (c.a - c.d), 5, 95);

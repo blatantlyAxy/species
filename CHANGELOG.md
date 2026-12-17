@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.2 (on the test copy)
+
+- **Your wolf's company follows its life.** Your birth pack stands behind you only while you live with it. Once you leave, you are alone in the scene and the deer hunt reads "Hunt a deer alone". When a mate answers, they stand beside you and run with you on hunts ("Hunt deer with your mate"). Once the pups are born they sit at your feet at the den, and follow you and your mate on the hunt ("Hunt deer with your mate and pups").
+- **The tigress's cubs show too.** They sit with her at the den and follow her once she starts teaching them.
+
 ## 2.6.1 (on the test copy)
 
 - **Pick the sex right after the species.** Tapping the tiger or the wolf on the species screen turns its card into a Female / Male pick, so you choose before the build screen. The build screen shows your pick beside the goal.

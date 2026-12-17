@@ -37,7 +37,7 @@ import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexLabel, sexNoun, splitsBySex, traitText,
+  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexLabel, sexNoun, splitsBySex, traitText, companyOf,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Sex, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -1154,10 +1154,21 @@ function placeBackdrop(run: RunState): Backdrop {
 }
 
 /** 2.4.0: how your own hunt looks: a wolf's pack fans out, a tiger crouches then leaps, a hawk stoops from high up. */
+/** 2.6.2: who runs with a wolf on a pack hunt: its birth pack (two shown), or its mate, and the pups once they follow. */
+function runnersOf(run: RunState): MealShow['runners'] {
+  if (run.species !== 'wolf') return undefined;
+  const c = companyOf(run);
+  return { full: c.pack ? 2 : c.mate ? 1 : 0, small: c.young };
+}
+
 function huntStyle(run: RunState): MealShow['style'] {
   const hunt = run.report?.target ? foodDef(run.report.target)?.hunt : undefined;
   if (!hunt) return undefined;
-  if (run.species === 'wolf' && (hunt === 'pack' || hunt === 'calf' || hunt === 'test')) return 'pack';
+  // 2.6.2: a wolf on its own runs its prey down alone; with a pack or a mate, they fan out beside it
+  if (run.species === 'wolf' && (hunt === 'pack' || hunt === 'calf' || hunt === 'test')) {
+    const c = companyOf(run);
+    return c.pack || c.mate ? 'pack' : undefined;
+  }
   if (run.species === 'tiger') return 'leap';
   if (hunt === 'stoop') return 'stoop';
   return undefined;
@@ -1212,6 +1223,7 @@ function EnvironmentPanel(p: {
   const pixel = !p.classic && canDrawPixels();
   const foe = view.event?.kind === 'threat' ? view.event.pred : undefined;
   const def = SPECIES[run.species];
+  const company = companyOf(run);
   const ev = view.event;
   const rep = run.report;
   const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
@@ -1221,7 +1233,7 @@ function EnvironmentPanel(p: {
   const ate = mealOf(run);
   const meal: MealShow | undefined = ate && rep ? {
     key: `${run.turnsTaken}:${rep.target}`, sprite: ate.sprite as FoodSpriteId,
-    kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite), style: huntStyle(run),
+    kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite), style: huntStyle(run), runners: runnersOf(run),
   } : undefined;
   const test = useTestTools();
   const tested = test.scene && p.latest && !p.still && !p.holding && test.scene.turn === p.latest.turnsTaken ? test.scene : null;
@@ -1236,7 +1248,8 @@ function EnvironmentPanel(p: {
             spec={{
               biome: view.biome, season, place: run.loc, player: run.species,
               foe: foe ? FOE_SPRITE[foe] : undefined,
-              companions: run.species === 'deer' ? view.herd! - 1 : run.species === 'wolf' ? 3 : 0,
+              companions: run.species === 'deer' ? view.herd! - 1 : company.pack,
+              mate: company.mate, young: company.young,
               nest: !!view.nest && run.nest?.loc === run.loc,
             }}
             playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
@@ -1248,6 +1261,7 @@ function EnvironmentPanel(p: {
             {ev?.kind === 'threat' && ev.pred && <span className="sprite foe">{PRED_EMOJI[ev.pred]}</span>}
             {run.species === 'deer' && <span className="sprite small">{'🦌'.repeat(Math.min(3, Math.max(0, view.herd! - 1)))}</span>}
             {view.nest && run.nest?.loc === run.loc && <span className="sprite small">{run.species === 'tiger' ? '🐾' : '🪺'}</span>}
+            {(company.mate || company.young > 0) && <span className="sprite small" data-family>{(company.mate ? def.emoji : '') + '🐾'.repeat(Math.min(3, company.young))}</span>}
           </div>
         )}
         {p.ff && <FastForwardSky turn={p.ff.turn} biome={view.biome} season={view.seasonName} />}

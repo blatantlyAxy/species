@@ -2,6 +2,7 @@
 // and the two lives play differently. This file holds only words and lookups: the rules are in turn/family.ts.
 
 import { SPECIES, TRAITS } from './data';
+import type { FoodDef } from './food';
 import type { RunState, Sex, SpeciesId, TraitId } from './types';
 
 /** The species whose lives differ by sex. */
@@ -75,4 +76,37 @@ export function traitText(id: TraitId, sex?: Sex): { benefit: string; price: str
   const t = TRAITS[id];
   const over = sex ? SIG_BY_SEX[id]?.[sex] : undefined;
   return { benefit: over?.benefit ?? t.benefit, price: over?.price ?? t.price, tier2: over?.tier2 ?? t.tier2 };
+}
+
+/** 2.6.2: who is with you right now, for the scene and the hunt's words. Your birth pack only while you live with
+ *  it; once you leave you are alone until a mate answers; the pups (or a tigress's cubs) once they are born. */
+export interface Company { pack: number; mate: boolean; young: number }
+
+export function companyOf(run: Pick<RunState, 'species' | 'sex' | 'breed' | 'loc'>): Company {
+  const none: Company = { pack: 0, mate: false, young: 0 };
+  const b = run.breed;
+  if (run.species === 'wolf') {
+    const st = b?.stage ?? 'home';
+    if (st === 'home') return { ...none, pack: 3 };
+    if (st === 'alone') return none;
+    // at the den, the family is there; away from it, you hunt for them alone
+    if (st === 'den') return b?.loc === run.loc ? { pack: 0, mate: true, young: b.young ?? 0 } : none;
+    if (st === 'teach') return { pack: 0, mate: true, young: b?.young ?? 0 };
+    return { ...none, mate: true };
+  }
+  if (run.species === 'tiger' && sexOf(run) === 'female' && b) {
+    if (b.stage === 'den' && b.loc === run.loc) return { ...none, young: b.young ?? 0 };
+    if (b.stage === 'teach') return { ...none, young: b.young ?? 0 };
+  }
+  return none;
+}
+
+/** 2.6.2: a food's menu words, when they depend on who hunts with you (his ask: no "with the pack" once you leave it). */
+export function foodLabel(run: Pick<RunState, 'species' | 'sex' | 'breed' | 'loc'>, f: Pick<FoodDef, 'id' | 'label' | 'act'>): string {
+  if (f.id !== 'pack_deer') return f.act ?? f.label;
+  const c = companyOf(run);
+  if (c.pack) return f.label;
+  if (c.mate && c.young) return 'Hunt deer with your mate and pups';
+  if (c.mate) return 'Hunt deer with your mate';
+  return 'Hunt a deer alone';
 }

@@ -17,6 +17,8 @@ export interface MealShow {
    * long leap; stoop: a hawk drops from high in the sky and hits the ground hard (dust, the scene shakes).
    */
   style?: 'pack' | 'leap' | 'stoop';
+  /** 2.6.2: on a pack hunt, who runs with you: full-size wolves (pack-mates or your mate), and small pups. */
+  runners?: { full: number; small: number };
 }
 
 /** How long each set piece runs, start to end. A tap skips to the end. */
@@ -56,7 +58,7 @@ export interface MealDraw {
    */
   hunter: { x: number; rise: number; flip: boolean } | null;
   /** 2.4.0: your pack-mates running with you (left edges in scene pixels), and dust kicked up. */
-  pack: { x: number; flip: boolean }[];
+  pack: { x: number; flip: boolean; small?: boolean }[];
   puffs: { x: number; y: number }[];
   /** The scene shakes sideways this many pixels (a stoop landing). */
   shake: number;
@@ -112,8 +114,12 @@ function hunterAt(kind: 'catch' | 'miss', t: number, flyer: boolean, style?: Mea
 function styleExtras(m: MealShow, t: number, hunter: MealDraw['hunter']): Pick<MealDraw, 'pack' | 'puffs' | 'shake'> {
   const out: Pick<MealDraw, 'pack' | 'puffs' | 'shake'> = { pack: [], puffs: [], shake: 0 };
   if (m.style === 'pack' && hunter) {
-    // two pack-mates fan out behind you and a little apart, and come back with you
-    out.pack.push({ x: Math.round(hunter.x) - 22, flip: hunter.flip }, { x: Math.round(hunter.x) - 40, flip: hunter.flip });
+    // pack-mates (or your mate) fan out behind you and a little apart, and come back with you; 2.6.2: pups trail them
+    const run = m.runners ?? { full: 2, small: 0 };
+    const hx = Math.round(hunter.x);
+    for (let i = 0; i < Math.min(2, run.full); i++) out.pack.push({ x: hx - 22 - 18 * i, flip: hunter.flip });
+    const back = hx - 22 - 18 * Math.min(2, run.full);
+    for (let i = 0; i < Math.min(2, run.small); i++) out.pack.push({ x: back - 2 - 12 * i, flip: hunter.flip, small: true });
   }
   if (m.style === 'stoop' && t >= ARRIVE && t < ARRIVE + 300) {
     const u = (t - ARRIVE) / 300;

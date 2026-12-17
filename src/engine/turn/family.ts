@@ -652,7 +652,7 @@ export function familyBlockers(run: RunState): { blockers: string[]; next?: stri
       else next = run.species === 'tiger' ? 'Nurse the cubs.' : female(run) ? 'Guard the pups.' : 'Bring food to the den.';
       notes.push(`If your Food drops under 15, the ${cubsWord(run)} go hungry.`);
       break;
-    case 'teach': next = run.species === 'tiger' ? 'Stalk, ambush or take a calf with the cubs watching.' : 'Hunt deer with the pack. The pups run with you.'; break;
+    case 'teach': next = run.species === 'tiger' ? 'Stalk, ambush or take a calf with the cubs watching.' : 'Hunt deer with your mate. The pups run with you.'; break;
     default: break;
   }
   return { blockers, next, notes };
