@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.8 (on the test copy)
+
+- **Live again asks female or male.** On the end screen, "Live again as" for the mouse, hare, tiger or wolf turns into the same ♀/♂ pick as the species screen, so the next life starts as the sex you choose. Before, it quietly reused the last pick. Other species go straight on as before.
+- Built on 2.6.7. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
 ## 2.6.7 (on the test copy)
 
 - **The mouse and the hare play female or male.** The picker after the species shows ♀ Female / ♂ Male for the mouse and ♀ Jill / ♂ Jack for the hare. Old saves and lives started before this are female, the life they always were.

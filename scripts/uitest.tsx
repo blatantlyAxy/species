@@ -361,7 +361,20 @@ for (const species of ['Field Mouse', 'Deer']) {
     }
   }
   console.log(species, 'finished after', steps, 'clicks;', document.querySelector('h2')?.textContent);
-  await clickText('Main menu');
+  if (species === 'Field Mouse') {
+    // 2.6.8 (his ask): Live again turns into the female/male pick for a species whose lives differ by sex
+    await clickText('Live again as');
+    const picks = Array.from(document.querySelectorAll('[data-panel="again-sex"] [data-sex]')).map((b) => b.textContent);
+    if (picks.join('|') !== '\u2640 Female|\u2642 Male') throw new Error('Live again should offer the sex pick: ' + picks.join('|'));
+    await click(q1('[data-panel="again-sex"] [data-sex="male"]') as HTMLElement);
+    if ((q1('.sexnow')?.textContent ?? '').replace(/\s*·\s*$/, '').trim() !== '\u2642 Male') throw new Error('Live again as a male should carry the pick: ' + q1('.sexnow')?.textContent);
+    await clickText('Back');
+    await clickText('Back');
+  } else {
+    // a species with one life goes straight on
+    if (q1('[data-panel="again-sex"]')) throw new Error('no sex pick for a one-life species');
+    await clickText('Main menu');
+  }
 }
 console.log('level-up bars checked:', levelUpBars);
 await clickText('Codex'); console.log('codex ok'); await clickText('Back');
