@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.9 (on the test copy)
+
+- **The species screen's pick works like Live again.** Tapping the mouse, hare, tiger or wolf now turns its card into the two ♀/♂ buttons in place of its text, the same main buttons as on the end screen, rather than small buttons under the goal. Tapping the card again goes back. Other species start as before.
+- Built on 2.6.8. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
 ## 2.6.8 (on the test copy)
 
 - **Live again asks female or male.** On the end screen, "Live again as" for the mouse, hare, tiger or wolf turns into the same ♀/♂ pick as the species screen, so the next life starts as the sex you choose. Before, it quietly reused the last pick. Other species go straight on as before.

@@ -581,20 +581,20 @@ function Select(p: { account: Account; onPick: (id: SpeciesId, sex?: Sex) => voi
                   <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
                   <span className="badge">{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
                 </div>
-                {open ? (
+                {open && sexFor === id ? (
+                  // 2.6.9 (his ask): the tapped card turns into the pick, as Live again does: the same two buttons in place of its text
+                  <div className="sexpick" role="group" aria-label={`Female or male ${d.name.toLowerCase()}`}>
+                    {(['female', 'male'] as Sex[]).map((s) => (
+                      <button key={s} type="button" className="btn primary" data-sex={s}
+                        onClick={(e) => { e.stopPropagation(); p.onPick(id, s); }}>{sexLabel(id, s)}</button>
+                    ))}
+                  </div>
+                ) : open ? (
                   <>
                     <div className="small dim">{d.role}. Goal: {d.goal}</div>
                     {HOW_FOUND[id] && a.wins[id] === 0 && a.mastery[id] === 0 && <div className="small dim">{HOW_FOUND[id]}</div>}
                     <div className="small dim">Mastery {masteryLevel(a.mastery[id])} &middot; {a.wins[id]} wins</div>
                     {signatureOpen(a, id) && <div className="small dim" data-signature-line={id}>Signature: {TRAITS[signatureOf(id)].name}</div>}
-                    {sexFor === id && (
-                      <div className="sexpick" role="group" aria-label={`Female or male ${d.name.toLowerCase()}`}>
-                        {(['female', 'male'] as Sex[]).map((s) => (
-                          <button key={s} type="button" className="btn" data-sex={s}
-                            onClick={(e) => { e.stopPropagation(); p.onPick(id, s); }}>{sexLabel(id, s)}</button>
-                        ))}
-                      </div>
-                    )}
                   </>
                 ) : hidden ? (
                   <div className="small dim">
