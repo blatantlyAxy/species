@@ -614,7 +614,8 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq([foodState(100), foodState(30), foodState(29), foodState(15), foodState(14), foodState(0)],
     ['fed', 'fed', 'hungry', 'hungry', 'starving', 'starving'], 'Food bar states');
   eq(SEASON_LEN, 6, 'six turns a season');
-  eq([SPECIES.mouse.maxAge, SPECIES.deer.maxAge, SPECIES.wolf.maxAge, SPECIES.tiger.maxAge], [24, 30, 34, 38], 'shorter lives; 2.6.3: wolf and tiger 4 more for family life');
+  eq([SPECIES.mouse.maxAge, SPECIES.deer.maxAge, SPECIES.wolf.maxAge, SPECIES.tiger.maxAge], [24, 30, 30, 34], 'shorter lives');
+  eq([SPECIES.wolf.adultAt, SPECIES.tiger.adultAt], [3, 4], '2.6.4: wolves and tigers grow up 2 turns sooner, for the family life');
   for (const sp of ['mouse', 'deer', 'wolf'] as const) {
     const d = SPECIES[sp];
     if (!(d.adultAt < d.elderAt && d.elderAt < d.maxAge)) fail(`${sp}: life stages out of order`);
@@ -1545,8 +1546,9 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
   // goal moments in a one-tap run are on the turn it stops on, so the summary card can pop them up for every species
   {
     const fired = new Set<string>();
-    for (const sp of SPECIES_ORDER) for (let seed = 1; seed <= 20; seed++) {
-      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed).run;
+    // 2.6.4: tigers and wolves play both sexes, since a tiger grown at turn 4 has its first goal moments as a tigress
+    for (const sp of SPECIES_ORDER) for (const sex of (sp === 'tiger' || sp === 'wolf' ? ['male', 'female'] as const : [undefined])) for (let seed = 1; seed <= 20; seed++) {
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed, undefined, sex).run;
       for (let t = 0; t < 80 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);
         const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle', 'mark', 'mate', 'rut', 'hibernate', 'lay', 'swarm'].includes(x.id))

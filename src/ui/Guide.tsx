@@ -6,7 +6,7 @@ import type { HiddenId } from '../engine/types';
 
 const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'loop', title: 'The loop', items: [
-    ['One life at a time', 'You live as one animal from birth until it wins, dies, or grows old. Most lives are 24 to 38 turns.'],
+    ['One life at a time', 'You live as one animal from birth until it wins, dies, or grows old. Most lives are 24 to 36 turns.'],
     ['Dying is progress', 'Every life pays out: account XP, Gene Points for that species, mastery, and codex knowledge. The next life starts with more options.'],
     ['Goals', 'Each species wins differently.\n\nMouse: raise two litters under cover. Deer: rise to lead the herd, then bring at least 6 of them to the Sheltered Glen in winter. Wolf: leave your family, find a mate and raise pups to their first hunt.\n\nThe others are under Species.'],
     ['Your legacy', 'The screen after a life ends. It shows what you earned and what changed.'],

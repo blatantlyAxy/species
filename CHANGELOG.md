@@ -1,6 +1,10 @@
 # Changelog
 
-## 2.6.3 (on the test copy)
+## 2.6.4 (on the test copy)
+
+- **Wolves and tigers grow up sooner, in place of 2.6.3's longer lives.** A wolf is grown at turn 3 (was 5) and a tiger at turn 4 (was 6), so there is time to finish the family life. Lives are back to their old lengths: wolf 30 turns, tiger 34.
+
+## 2.6.3 (tried on the test copy, replaced by 2.6.4)
 
 - **Wolves and tigers live 4 turns longer.** The family lives added in 2.6.0 take more steps, so there is more time to finish them. Wolf: 30 to 34 turns (old age now starts at turn 28, was 24). Tiger: 34 to 38 turns (old age at 32, was 28). Other animals are unchanged.
 
