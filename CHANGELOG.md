@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.5 (on the dev copy)
+
+- **Text no longer lands on top of the scene.** On a short phone screen in a threat, the scene squeezed below its own picture and the threat's box spilled over the tip under it. The scene now keeps its height, the older feed lines give way first, and the tip keeps to a few lines with its links stacked at the right, so a threat's turn fits on a phone. On a very short screen the page scrolls a little instead.
+
 ## 2.6.4 (on the test copy)
 
 - **Wolves and tigers grow up sooner, in place of 2.6.3's longer lives.** A wolf is grown at turn 3 (was 5) and a tiger at turn 4 (was 6), so there is time to finish the family life. Lives are back to their old lengths: wolf 30 turns, tiger 34.
