@@ -18,6 +18,7 @@ import { mealOf, turnSounds } from './sound/turnSounds';
 import type { MealShow } from './pixel/meal';
 import { mealMs } from './pixel/meal';
 import type { PieceSpec } from './pixel/piece';
+import { hasMoves, pieceMs } from './pixel/piece';
 import { weatherLook, weatherMood } from './pixel/weather';
 import type { WeatherLook } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
@@ -1174,6 +1175,27 @@ function huntStyle(run: RunState): MealShow['style'] {
   return undefined;
 }
 
+/** 2.3.0: which meal set piece a turn's meal plays. */
+const mealKind = (ate: NonNullable<ReturnType<typeof mealOf>>): MealShow['kind'] => (ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant');
+
+/** 2.6.6: a short pause after the moves end, so the result does not land on the last frame. */
+const SETTLE_BEAT_MS = 250;
+
+/**
+ * 2.6.6 (his note: "The results banner should show AFTER the animation has played. Across the game."): how long the
+ * turn's moves play on the scene, so its result card or note waits for them. The meal or hunt plays first, then the
+ * hunter's strike or your Hide or Bolt (and, after a calm turn, a hunter arriving). 0 when nothing moves: the plain
+ * emoji scene, a screen that cannot draw pixels, or reduced motion.
+ */
+function settleMs(latest: RunState, holding: boolean, classic: boolean): number {
+  if (classic || !canDrawPixels() || prefersReducedMotion()) return 0;
+  const ate = mealOf(latest);
+  const meal = ate ? mealMs(mealKind(ate)) : 0;
+  const piece = scenePiece(latest, holding);
+  const moves = piece && hasMoves(piece) ? pieceMs(piece) : 0;
+  return meal + moves > 0 ? meal + moves + SETTLE_BEAT_MS : 0;
+}
+
 /**
  * 2.4.0: the set piece for the latest turn. While its card is up the scene still shows the turn before, so the
  * attack's result plays there (the hawk dives, the pack takes a calf). Once the card goes, only a hunter that has just
@@ -1213,6 +1235,9 @@ function EnvironmentPanel(p: {
   onFood?: (id: string) => void;
   onPlayer?: () => void;
   onFoe?: () => void;
+  /** 2.6.6: a new number skips the moves playing on the scene to their end; onSkip says a tap on the scene did that. */
+  skip?: number;
+  onSkip?: () => void;
   /** 2.4.3: while a result card is up, the meters show the turn's result, so the change shows on them, not on the card. */
   barsView?: RunView;
   /** 2.4.0: the turn's set piece, and whether its card is up (then the scene shows the turn before). */
@@ -1229,17 +1254,21 @@ function EnvironmentPanel(p: {
   const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
   // the foods on the eat menu are drawn where you stand (2.1.0)
   const foods = (view.actions.find((a) => a.id === 'eat')?.foods ?? []).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: o.disabled }));
-  // 2.3.0: the meal just eaten shows by your mouth (or the prey runs in), with its own sound
-  const ate = mealOf(run);
-  const meal: MealShow | undefined = ate && rep ? {
-    key: `${run.turnsTaken}:${rep.target}`, sprite: ate.sprite as FoodSpriteId,
-    kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite), style: huntStyle(run), runners: runnersOf(run),
+  // 2.3.0: the meal just eaten shows by your mouth (or the prey runs in), with its own sound.
+  // 2.6.6: while the turn's result card waits, the scene still shows the turn before, but the meal you just ate plays
+  // on it now, before the card (it used to play only after the card had gone).
+  const mealRun = p.holding && p.latest ? p.latest : run;
+  const mealRep = mealRun.report;
+  const ate = mealOf(mealRun);
+  const meal: MealShow | undefined = ate && mealRep ? {
+    key: `${mealRun.turnsTaken}:${mealRep.target}`, sprite: ate.sprite as FoodSpriteId,
+    kind: mealKind(ate), big: BIG_PREY.has(ate.sprite), style: huntStyle(mealRun), runners: runnersOf(mealRun),
   } : undefined;
   const test = useTestTools();
   const tested = test.scene && p.latest && !p.still && !p.holding && test.scene.turn === p.latest.turnsTaken ? test.scene : null;
   const piece = p.latest && !p.still ? (tested ? testPiece(p.latest, tested) : scenePiece(p.latest, !!p.holding)) : undefined;
   // a meal eaten this turn plays first, then the hunter arrives
-  const pieceDelay = meal && piece && !p.holding && rep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
+  const pieceDelay = meal && piece && mealRep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
@@ -1254,6 +1283,7 @@ function EnvironmentPanel(p: {
             }}
             playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
             foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
+            skip={p.skip} onSkip={p.onSkip}
             piece={piece} pieceDelay={pieceDelay} pred={foe} weather={sceneWeather(run, season)} />
         ) : (
           <div className="sprites" data-scene="classic">
@@ -1540,7 +1570,8 @@ function FastForwardSky(p: { turn: number; biome: string; season: string }) {
 interface FastForward { from: RunState; res: WhileResult; id: string; target?: string; label: string; i: number; done: boolean }
 
 const FF_STEP_MS = 850; // each turn going by is one rise and set of the sun or moon (2.0: quicker, was 1.5 s)
-const FF_SUMMARY_MS = 1800; // a shortcut that got there shows its summary this long, then goes on (1.15)
+const FF_SUMMARY_MS = 1800;
+const FF_LAND_MS = 600; // 2.6.6: the last turn of a shortcut shows this long before its summary card // a shortcut that got there shows its summary this long, then goes on (1.15)
 /** Under this many lives, a shortcut stops once at each event never met before. */
 const NEW_PLAYER_LIVES = 3;
 
@@ -1686,6 +1717,14 @@ function Play(p: {
   // result card is up, so the card lands before the new turn does.
   const [held, setHeld] = useState<RunState | null>(null);
   const [leaving, setLeaving] = useState(false);
+  // 2.6.6 (his note: results show after the animation, across the game): the turn whose result card may show now,
+  // because its moves on the scene have played. Until then the card waits, and so do the meters' new values.
+  const [cardReady, setCardReady] = useState<number | null>(null);
+  const readyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // a new number skips the moves on the scene to their end (Continue pressed while the card waits for them)
+  const [skipN, setSkipN] = useState(0);
+  // 2.6.6: a routine turn's signature note waits for the moves too
+  const sigTimer = useRef<{ t: ReturnType<typeof setTimeout>; turn: number } | null>(null);
   // 2.3.1: the turn whose signature note is on the scene (a routine turn, with no result card to carry it)
   const [sigToast, setSigToast] = useState<number | null>(null);
   // One screen, no scrolling: the details live in sheets that open over the Play screen.
@@ -1714,10 +1753,11 @@ function Play(p: {
   const cardPending = !ff && !!rep && rep.turn > 0 && acked < run.turnsTaken;
   const shown = ff ? (ff.i < 0 ? ff.from : ff.res.steps[ff.i]) : cardPending && held ? held : run;
   const shownView = useMemo(() => getView(shown), [shown]);
+  const cardShown = cardPending && cardReady === run.turnsTaken;
 
   // first-time tips: the first triggered tip you have not seen, unless you turned tips off
   const tutorial = p.account.tutorial;
-  const tipCtx = { run: shown, view: shownView, cardUp: cardPending };
+  const tipCtx = { run: shown, view: shownView, cardUp: cardShown };
   // tips wait until the first-play tour is over, so the two never talk at once
   const tourWaiting = !tutorial.tourSeen && !tourSwitchedOff();
   const activeTip: TipId | null = tutorial.tipsOff || ff || tourWaiting ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
@@ -1736,7 +1776,20 @@ function Play(p: {
     const card = !!after.report && isNotable(after.report, after.ended);
     setHeld(card ? run : null);
     if (!card) setAcked(after.turnsTaken);
-    setSigToast(!card && after.report?.sigs ? after.turnsTaken : null);
+    // 2.6.6: the result card, or a routine turn's signature note, shows once the turn's moves have played
+    const classic = p.account.settings.classicScene;
+    if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; }
+    if (sigTimer.current) { clearTimeout(sigTimer.current.t); sigTimer.current = null; }
+    setSigToast(null);
+    if (card) {
+      const wait = settleMs(after, true, classic);
+      setCardReady(wait ? null : after.turnsTaken);
+      if (wait) readyTimer.current = setTimeout(() => { readyTimer.current = null; setCardReady(after.turnsTaken); }, wait);
+    } else if (after.report?.sigs) {
+      const wait = settleMs(after, false, classic);
+      if (!wait) setSigToast(after.turnsTaken);
+      else sigTimer.current = { turn: after.turnsTaken, t: setTimeout(() => { sigTimer.current = null; setSigToast(after.turnsTaken); }, wait) };
+    }
     logTurn(p.account, run, after, id, target, card ? 'Shown: card' : 'Shown: log line');
     trackTurn(run, after, id, target, card);
     setFeed((f) => pushFeed(f, feedFor(after, (e) => !!eventsSeen[e])));
@@ -1778,6 +1831,22 @@ function Play(p: {
     nextSounds.current = lastSounds.next;
     p.onRun(res.run);
   }, [run, p, activeTip, onTipSeen, eventsSeen, doAct, openMenu]);
+
+  /** 2.6.6: Continue, or a tap on the scene, while the result waits for the moves: they jump to their end, and it shows. */
+  const revealCard = useCallback(() => {
+    if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; }
+    setSkipN((n) => n + 1);
+    setCardReady(run.turnsTaken);
+  }, [run.turnsTaken]);
+  const sceneSkipped = useCallback(() => {
+    if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; setCardReady(run.turnsTaken); }
+    const sg = sigTimer.current;
+    if (sg) { clearTimeout(sg.t); sigTimer.current = null; setSigToast(sg.turn); }
+  }, [run.turnsTaken]);
+  useEffect(() => () => {
+    if (readyTimer.current) clearTimeout(readyTimer.current);
+    if (sigTimer.current) clearTimeout(sigTimer.current.t);
+  }, []);
 
   const skipFf = useCallback(() => setFf((f) => (f && !f.done ? { ...f, i: f.res.steps.length - 1, done: true } : f)), []);
 
@@ -1839,15 +1908,17 @@ function Play(p: {
     ffEnd.current = [];
   }, [ffDone, ffAlarm]);
 
-  // play the shortcut back: one turn every FF_STEP_MS, each with a rush of air, then stop on the last
+  // play the shortcut back: one turn every FF_STEP_MS, each with a rush of air, then stop on the last.
+  // 2.6.6 (his note: results after the animation): the last turn lands on the scene first, and its summary card
+  // comes a beat later, not on the same frame.
   useEffect(() => {
     if (!ff || ff.done) return;
-    playSfx('whoosh');
+    const landing = ff.i >= ff.res.steps.length - 1;
+    if (!landing) playSfx('whoosh');
     const t = setTimeout(() => setFf((f) => {
       if (!f || f.done) return f;
-      const last = f.res.steps.length - 1;
-      return f.i + 1 >= last ? { ...f, i: last, done: true } : { ...f, i: f.i + 1 };
-    }), FF_STEP_MS);
+      return f.i >= f.res.steps.length - 1 ? { ...f, done: true } : { ...f, i: f.i + 1 };
+    }), landing ? FF_LAND_MS : FF_STEP_MS);
     return () => clearTimeout(t);
   }, [ff]);
 
@@ -1925,12 +1996,12 @@ function Play(p: {
     nextSounds.current = [];
   }, [cardPending, ff]);
 
-  // quiet cards fade by themselves
+  // quiet cards fade by themselves, counting from when they show
   useEffect(() => {
-    if (!cardPending || hold || leaving) return;
+    if (!cardShown || hold || leaving) return;
     const t = setTimeout(() => dismiss(), CARD_AUTO_MS);
     return () => clearTimeout(t);
-  }, [cardPending, hold, leaving, dismiss]);
+  }, [cardShown, hold, leaving, dismiss]);
 
   /**
    * Open a sheet, or close it if it is the one already open. Sheets always show the newest turn, so opening one
@@ -1991,9 +2062,11 @@ function Play(p: {
         // Enter or Space on a focused button or link does that control's job, not the card's
         const onControl = e.target instanceof window.Element && !!e.target.closest('button, a, input, select, textarea');
         if ((e.key === 'Enter' || e.key === ' ') && onControl) return;
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); dismiss(); return; }
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); if (cardShown) dismiss(); else revealCard(); return; }
         if (/^[1-9]$/.test(e.key)) {
           e.preventDefault();
+          // 2.6.6: while the card still waits for the moves, a key only plays them to their end and shows it
+          if (!cardShown) { revealCard(); return; }
           // A number key skips the card and also picks that action, but only after a calm turn.
           // Anything else (a threat, a hurt, an ending) would be choosing blind, so the key just dismisses.
           const calm = !hold && !run.ended && run.event?.kind !== 'threat';
@@ -2017,7 +2090,7 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
+  }, [sheet, cardPending, cardShown, revealCard, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
 
   // the first-play tour (1.16): once, on a calm screen with nothing else open
   const [tour, setTour] = useState<TourStep[] | null>(null);
@@ -2056,7 +2129,7 @@ function Play(p: {
   } else if (cardPending) {
     dockClass += ' hascard';
     body = (
-      <button className={`btn center wide ${hold ? 'primary' : ''}`} onClick={() => dismiss()}>
+      <button className={`btn center wide ${hold ? 'primary' : ''}`} onClick={() => (cardShown ? dismiss() : revealCard())}>
         {run.ended ? 'Continue' : `Continue to turn ${rep!.turn + 1}`}
       </button>
     );
@@ -2139,12 +2212,13 @@ function Play(p: {
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
-          latest={ff ? undefined : run} holding={!!(cardPending && held)} barsView={!ff && cardPending && held ? view : undefined}
+          latest={ff ? undefined : run} holding={!!(cardPending && held)} barsView={!ff && cardShown && held ? view : undefined}
+          skip={skipN} onSkip={sceneSkipped}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
-          ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
+          ff={ff && !ff.done ? { turn: Math.min(ff.i + 2, ff.res.steps.length), of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
-            : cardPending ? (
+            : cardPending ? (cardShown &&
               <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
             ) : sigToast === run.turnsTaken && rep?.sigs && (
               <SigFired key={sigToast} sigs={rep.sigs} species={run.species} toast />

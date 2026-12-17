@@ -1885,5 +1885,53 @@ console.log('flash screens seen:', flashes);
   console.log('2.3.3 hunt plays once and stops on time ok');
 }
 
+// 2.6.6 (his note: "The results banner should show AFTER the animation has played. Across the game."): a turn's result
+// card waits while its moves play on the scene; Continue during the moves plays them to their end and shows the card
+{
+  const { createAccount, startRun, rollBirth } = await import('../src/engine');
+  const { resetCanvasCheck } = await import('../src/ui/pixel/PixelScene');
+  type Run = ReturnType<typeof startRun>['run'];
+  const was = { rm: g.__reduceMotion, ctx: dom.window.HTMLCanvasElement.prototype.getContext };
+  g.__reduceMotion = false;
+  dom.window.HTMLCanvasElement.prototype.getContext = (() => ({
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    putImageData() {}, clearRect() {}, fillRect() {}, fillStyle: '',
+  })) as any;
+  resetCanvasCheck();
+  const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true, tourSeen: true } };
+  const born = startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run;
+  const fox: Run = { ...born, age: 6, satiety: 80, energy: 80, hp: born.hp, event: { id: 'fox_stalk', name: 'Fox', text: 'A fox.', kind: 'threat', pred: 'fox' } as Run['event'] };
+  const hideBtn = () => Array.from(document.querySelectorAll('[data-panel="actions"] button.btn')).find((b) => /hide|freeze/i.test(b.textContent!)) as HTMLButtonElement;
+  const goOn = () => Array.from(document.querySelectorAll('[data-panel="actions"] button.btn')).find((b) => b.textContent!.startsWith('Continue')) as HTMLButtonElement | undefined;
+  const resumeFox = async () => {
+    await remount({ species_account_v1: JSON.stringify(played), species_run_v1: JSON.stringify(fox) });
+    await clickText('Continue your life');
+    if (!hideBtn()) throw new Error('a mouse facing a fox can hide');
+  };
+  // Continue while the fox's move plays: the move jumps to its end and the card shows
+  await resumeFox();
+  await click(hideBtn());
+  if (q1('.flashcard')) throw new Error('the result card should wait while the fox plays out on the scene');
+  if (!goOn()) throw new Error('Continue stays on the dock while the moves play');
+  await click(goOn()!);
+  if (!q1('.flashcard')) throw new Error('Continue during the moves should show the result card at once');
+  // left alone, the card comes once the moves have played
+  await resumeFox();
+  await click(hideBtn());
+  if (q1('.flashcard')) throw new Error('the result card should wait for the moves');
+  let shownAfter = 0;
+  for (let t = 0; t < 4000 && !q1('.flashcard'); t += 100) { await wait(100); shownAfter = t + 100; }
+  if (!q1('.flashcard')) throw new Error('the result card should show once the moves have played');
+  if (shownAfter < 800) throw new Error(`the card came too soon, at ${shownAfter} ms`);
+  g.__reduceMotion = was.rm;
+  dom.window.HTMLCanvasElement.prototype.getContext = was.ctx;
+  resetCanvasCheck();
+  // with reduced motion nothing moves, so the card shows straight away
+  await resumeFox();
+  await click(hideBtn());
+  if (!q1('.flashcard')) throw new Error('with reduced motion the card shows at once');
+  console.log(`2.6.6 result card waits for the moves ok (${shownAfter} ms)`);
+}
+
 console.log('UI smoke test passed');
 process.exit(0);
