@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.3 (on the test copy)
+
+- **Wolves and tigers live 4 turns longer.** The family lives added in 2.6.0 take more steps, so there is more time to finish them. Wolf: 30 to 34 turns (old age now starts at turn 28, was 24). Tiger: 34 to 38 turns (old age at 32, was 28). Other animals are unchanged.
+
 ## 2.6.2 (on the test copy)
 
 - **Your wolf's company follows its life.** Your birth pack stands behind you only while you live with it. Once you leave, you are alone in the scene and the deer hunt reads "Hunt a deer alone". When a mate answers, they stand beside you and run with you on hunts ("Hunt deer with your mate"). Once the pups are born they sit at your feet at the den, and follow you and your mate on the hunt ("Hunt deer with your mate and pups").
