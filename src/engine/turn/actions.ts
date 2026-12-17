@@ -24,6 +24,7 @@ import { NPC_WIT, hibernate, resolveThreat, threatParams, vieNeed } from './thre
 import { leadRoute } from './turn';
 import { denMoveTo, familyActions, familyPerform, familyProgress, familyWin } from './family';
 import { isSuitor, suitorActions, suitorPerform, suitorProgress, suitorWin } from './suitors';
+import { isCow, isRutSex, isStag, rutActions, rutPerform, rutProgress, rutWin } from './rut';
 
 export function getActions(run: RunState): Action[] {
   if (run.ended) return [];
@@ -159,7 +160,8 @@ export function getActions(run: RunState): Action[] {
       ? [loc.adj.includes(id) ? '' : '2 paths, one flight', run.litters < 1 && !run.nest && highPlace(id) ? 'High: can nest' : ''].filter(Boolean).join(' · ') || undefined
       : nestNote(id),
   }));
-  if (run.species === 'deer') {
+  // 2.6.10: a stag does not lead or follow the doe herd; he gathers his own hinds in the rut (rut.ts)
+  if (run.species === 'deer' && !isStag(run)) {
     const step = pathStep(run.loc, GLEN);
     // 2.1.0: only the leader leads. Below rank 1 you follow, and the herd keeps its own pace (Akshay's call)
     const leads = run.rank <= 1;
@@ -205,6 +207,8 @@ export function getActions(run: RunState): Action[] {
   }
   // 2.6.7: a male mouse or jack courts; he has no nest or leverets of his own
   if (suitor) suitorActions(run, acts);
+  // 2.6.10: the stag spars and roars; the moose cow calls in the rut and raises her calf
+  if (isRutSex(run)) rutActions(run, acts);
   if (run.species === 'mouse' && !suitor) {
     if (run.nest) {
       acts.push({ id: 'nurse', label: `Nurse the litter (${run.nest.turnsLeft} turn${run.nest.turnsLeft === 1 ? '' : 's'} to wean)`, hint: `${run.nest.pups} pup${run.nest.pups === 1 ? '' : 's'}. Costs ${NURSE_ENERGY} Energy.`, disabled: run.nest.loc !== run.loc ? 'Not at the nest' : undefined });
@@ -284,7 +288,7 @@ export function getActions(run: RunState): Action[] {
   }
   // 2.6.0: the tiger's and the wolf's lives differ by sex (family.ts)
   if (run.species === 'tiger' || run.species === 'wolf') familyActions(run, acts);
-  if (run.species === 'moose') {
+  if (run.species === 'moose' && !isCow(run)) {
     let why: string | undefined;
     if (season !== 2) why = 'Only in autumn';
     else if (stage === 'juvenile') why = matureIn(run);
@@ -327,7 +331,7 @@ export function getActions(run: RunState): Action[] {
       disabled: why,
     });
   }
-  if (run.species === 'deer') {
+  if (run.species === 'deer' && !isStag(run)) {
     const target = run.rank - 1;
     const need = vieNeed(target);
     let why: string | undefined;
@@ -359,6 +363,7 @@ export function perform(run: RunState, id: string, target?: string) {
   if (run.sleep && !(id === 'rest' && target === 'deep')) delete run.sleep;
   if ((run.species === 'tiger' || run.species === 'wolf') && familyPerform(run, id)) return;
   if (isSuitor(run) && suitorPerform(run, id)) return;
+  if (isRutSex(run) && rutPerform(run, id)) return;
   switch (id) {
     case 'hide': case 'bolt': case 'fight': case 'warn': case 'risky': case 'submit': case 'swim':
       resolveThreat(run, id);
@@ -555,6 +560,9 @@ export function checkWin(run: RunState) {
   if (isSuitor(run)) {
     const w = suitorWin(run);
     if (w) run.ended = { type: 'win', cause: w };
+  } else if (isRutSex(run)) {
+    const w = rutWin(run);
+    if (w) run.ended = { type: 'win', cause: w };
   } else if (run.species === 'mouse' && run.litters >= 2) {
     run.ended = { type: 'win', cause: 'Two litters weaned.' };
   } else if (run.species === 'deer' && run.loc === GLEN && run.herd >= 6 && season === 3 && run.age >= 6 && run.rank <= 1) {
@@ -575,6 +583,7 @@ export function checkWin(run: RunState) {
 export function progressOf(run: RunState): number {
   if (run.ended?.type === 'win') return 1;
   if (isSuitor(run)) return clamp(suitorProgress(run), 0, 0.95);
+  if (isRutSex(run)) return clamp(rutProgress(run), 0, 0.95);
   if (run.species === 'mouse') {
     const nestPart = run.nest ? 0.35 * (1 - run.nest.turnsLeft / NEST_TURNS) : 0;
     return clamp((run.litters + nestPart) / 2, 0, 0.95);

@@ -10,6 +10,7 @@ import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS,
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
 import { FOODS } from '../src/engine/food';
+import { CALF_GUARD, HAREM_NEED } from '../src/engine/turn/rut';
 import { gpCapOf, mergeAccounts } from '../src/engine';
 import { feedFor } from '../src/ui/Feed';
 import { pickForTrace } from './policy';
@@ -1573,6 +1574,61 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
       if (m.ended?.type !== 'win' || fathered !== 2) fail(`two litters fathered win for a male ${sp}: ` + JSON.stringify(m.ended));
     }
   }
+  // 2.6.10: the deer and the moose play female and male. The doe and the bull keep their old lives (and old saves)
+  {
+    const acc = openAllSpecies(createAccount());
+    const ids = (r: RunState) => getActions(r).map((x) => x.id);
+    const ok = (r: RunState, id: string) => !!getActions(r).find((x) => x.id === id && !x.disabled);
+    const at = (r: RunState, season: number): RunState => ({ ...r, startOffset: season * 6 - r.age + 48 });
+    eq([sexLabel('deer', 'female'), sexLabel('deer', 'male'), sexLabel('moose', 'female'), sexLabel('moose', 'male')],
+      ['\u2640 Doe', '\u2642 Stag', '\u2640 Cow', '\u2642 Bull'], 'deer and moose sex labels');
+    if (startRun(acc, 'deer', {}, [], rollBirth('deer', 5), 5).run.sex !== 'female') fail('a deer with no sex picked is a doe (old saves)');
+    if (startRun(acc, 'moose', {}, [], rollBirth('moose', 5), 5).run.sex !== 'male') fail('a moose with no sex picked is a bull (old saves)');
+
+    // the stag: spar in the ranks, roar in the rut, hold three hinds in the Glen
+    const s0 = startRun(acc, 'deer', {}, [], rollBirth('deer', 5), 5, undefined, 'male').run;
+    if (s0.rank > 4) fail('a stag starts at stag rank 4 or 3');
+    let st: RunState = at({ ...s0, age: 8, event: null, world: { ...s0.world, preds: [] }, satiety: 90, energy: 90, cooldown: 0 }, 1);
+    for (const id of ['lead', 'follow', 'vie', 'settle']) if (ids(st).includes(id)) fail(`a stag does not ${id} the doe herd`);
+    if (!ok(st, 'spar')) fail('a grown stag can spar in summer');
+    if (ok(st, 'roar')) fail('a stag roars only in the autumn rut');
+    if (!ok(at(st, 2), 'roar')) fail('a stag can roar in the autumn rut');
+    if (ok(at(st, 3), 'spar')) fail('no sparring in winter');
+    let rose = false;
+    for (let k = 0; k < 30 && !rose; k++) { const r = act({ ...st, rng: k + 1, cooldown: 0, energy: 90, event: null }, 'spar'); if (r.rank < st.rank) rose = true; }
+    if (!rose) fail('a won spar lowers the stag rank number');
+    let hinds = 0;
+    for (let k = 0; k < 40 && hinds < 1; k++) hinds = act({ ...at(st, 2), rng: k + 7, energy: 90, event: null }, 'roar').hinds ?? 0;
+    if (hinds < 1) fail('a won roar gathers a hind');
+    const home = act({ ...at(st, 3), loc: 'sheltered_glen', hinds: HAREM_NEED, event: null }, 'rest');
+    if (home.ended?.type !== 'win') fail('three hinds held in the Glen in winter win for a stag: ' + JSON.stringify(home.ended));
+    if (!home.young?.at(-1)?.sired) fail("the stag's calves are marked as fathered");
+    if (act({ ...at(st, 3), loc: 'open_meadow', hinds: HAREM_NEED, event: null }, 'rest').ended?.type === 'win') fail('a stag away from the Glen has not won');
+    // the rut's last turn counts: a stag born in autumn has his first rut at the end of his life
+    const lastAutumn = { ...st, startOffset: 17 - st.age + 48, loc: 'sheltered_glen', hinds: HAREM_NEED, event: null };
+    if (act(lastAutumn, 'rest').ended?.type !== 'win') fail("three hinds in the Glen on the rut's last turn win for a stag");
+    const spring = act({ ...st, startOffset: 23 - st.age + 48, hinds: 2, event: null }, 'rest');
+    if (!spring.ended && (spring.hinds ?? 0) !== 0) fail('a stag\'s hinds leave him in spring');
+
+    // the cow: call from the water in the rut, carry through winter, guard the calf through its first spring
+    const c0 = startRun(acc, 'moose', {}, [], rollBirth('moose', 5), 5, undefined, 'female').run;
+    let cow: RunState = at({ ...c0, age: 10, event: null, world: { ...c0.world, preds: [] }, satiety: 90, energy: 90, cooldown: 0, loc: 'shallow_ford' }, 2);
+    if (ids(cow).includes('rut')) fail('a moose cow does not clash in the rut');
+    if (!ok(cow, 'call')) fail('a cow can call from the water in the autumn rut');
+    if (ok({ ...cow, loc: 'open_meadow' }, 'call')) fail('a cow calls only from the water');
+    if (ok(at(cow, 1), 'call')) fail('a cow calls only in autumn');
+    let carry: RunState | undefined;
+    for (let k = 0; k < 40 && !carry; k++) { const r = act({ ...cow, rng: k + 3, cooldown: 0, energy: 90, event: null }, 'call'); if (r.calf) carry = r; }
+    if (!carry || carry.calf?.stage !== 'carry') { fail('a cow who calls well carries a calf'); }
+    else {
+      let r: RunState = { ...carry, startOffset: 23 - carry.age + 48, event: null, world: { ...carry.world, preds: [] }, satiety: 95, energy: 90 };
+      r = act(r, 'rest');
+      if (r.calf?.stage !== 'with') fail('the calf is born in spring: ' + JSON.stringify(r.calf));
+      for (let k = 0; k < CALF_GUARD + 2 && !r.ended; k++) r = act({ ...r, event: null, satiety: 95, energy: 90, world: { ...r.world, preds: [] } }, 'rest');
+      if (r.ended?.type !== 'win') fail('a calf kept through its first spring wins for a cow: ' + JSON.stringify(r.ended));
+      if (!r.young?.at(-1)?.raised) fail("the cow's calf counts as raised");
+    }
+  }
   // goal moments in a one-tap run are on the turn it stops on, so the summary card can pop them up for every species
   {
     const fired = new Set<string>();
@@ -1581,7 +1637,7 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
       let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed, undefined, sex).run;
       for (let t = 0; t < 80 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);
-        const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle', 'mark', 'mate', 'rut', 'hibernate', 'lay', 'swarm'].includes(x.id))
+        const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle', 'mark', 'mate', 'rut', 'hibernate', 'lay', 'swarm', 'spar', 'roar', 'call'].includes(x.id))
           ?? acts.find((x) => x.repeat) ?? acts[(seed + t) % acts.length];
         if (a.repeat) {
           const res = actWhile(r, a.id, undefined, a.target);

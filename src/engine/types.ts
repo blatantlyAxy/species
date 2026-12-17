@@ -243,6 +243,10 @@ export interface RunState {
   scent?: { loc: string; left: number; rival?: boolean };
   /** 2.6.7, male mouse and jack: the places where he fathered a litter. */
   sired?: string[];
+  /** 2.6.10: a stag's hinds held in this rut (kept into winter, gone in spring) */
+  hinds?: number;
+  /** 2.6.10: a moose cow's calf: carried through winter, then at her side in spring until it is strong */
+  calf?: { stage: 'carry' | 'with'; left: number; count: number };
   rng: number;
   age: number; // completed turns
   turnsTaken: number;

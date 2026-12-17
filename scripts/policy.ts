@@ -1,4 +1,5 @@
 import { LOCATIONS, getActions, getView } from '../src/engine';
+import { countPred, pathStep } from '../src/engine/world';
 import type { RunState } from '../src/engine';
 
 /**
@@ -103,6 +104,52 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
       const dest = t?.targets?.find((x) => x.label === 'Clover Field' || x.label === 'Birch Edge');
       if (dest && has('travel')) return { id: 'travel', target: dest.id };
     }
+    if (has('forage')) return choose('forage');
+    return { id: 'rest' };
+  }
+  const travelTo0 = (to: string) => {
+    const t = getActions(run).find((a) => a.id === 'travel');
+    return t?.targets?.some((x) => x.id === to) && has('travel') ? { id: 'travel', target: to } : null;
+  };
+  // 2.6.10: a stag: spar up the ranks, fatten, roar in the rut, then take his hinds to the Glen
+  if (run.species === 'deer' && run.sex === 'male') {
+    if (view.satiety < 40 && has('forage')) return choose('forage');
+    const toGlen = () => {
+      const step = pathStep(run.loc, 'sheltered_glen');
+      return step.next && view.energy > 12 ? travelTo0(step.next) : null;
+    };
+    if ((run.hinds ?? 0) >= 3) {
+      if (run.loc !== 'sheltered_glen') return toGlen() ?? (has('forage') && view.satiety < 70 ? choose('forage') : { id: 'rest' });
+      if (view.satiety < 75 && has('forage')) return choose('forage');
+      return { id: 'rest' };
+    }
+    // roar near the Glen, so the winter walk there is short
+    const nearGlen = pathStep(run.loc, 'sheltered_glen').dist <= 1;
+    const rutSoon = view.seasonName === 'Autumn' || (view.seasonName === 'Summer' && run.age >= 5);
+    if (rutSoon && !nearGlen && view.energy > 30 && view.satiety > 50) { const g = toGlen(); if (g) return g; }
+    if (has('roar') && view.energy > 20 && view.satiety > 45) return { id: 'roar' };
+    if (has('spar') && view.energy > 30 && view.satiety > 55 && view.hp > view.maxHp * 0.6) return { id: 'spar' };
+    if (view.satiety < 80 && has('forage')) return choose('forage');
+    if (view.energy < 60) return { id: 'rest' };
+    if (has('forage')) return choose('forage');
+    return { id: 'rest' };
+  }
+  // 2.6.10: a moose cow: call from the water in the rut, carry through winter, keep the calf from wolves
+  if (run.species === 'moose' && run.sex === 'female') {
+    if (view.satiety < 40 && has('forage')) return choose('forage');
+    if (run.calf?.stage === 'with' && countPred(run.world, run.loc, 'wolf') > 0 && view.energy > 12) {
+      const t = getActions(run).find((a) => a.id === 'travel');
+      const safe = t?.targets?.find((x) => countPred(run.world, x.id, 'wolf') === 0);
+      if (safe && has('travel')) return { id: 'travel', target: safe.id };
+    }
+    if (has('call')) return { id: 'call' };
+    if (!run.calf && view.seasonName === 'Autumn' && view.biome !== 'river' && view.satiety > 45 && view.energy > 20) {
+      const a = pathStep(run.loc, 'shallow_ford'); const b = pathStep(run.loc, 'reed_bank');
+      const step = a.dist <= b.dist ? a : b;
+      if (step.next) return travelTo0(step.next) ?? { id: 'rest' };
+    }
+    if (view.satiety < (run.calf ? 85 : 70) && has('forage')) return choose('forage');
+    if (view.energy < 60) return { id: 'rest' };
     if (has('forage')) return choose('forage');
     return { id: 'rest' };
   }

@@ -13,6 +13,7 @@ import {
 } from './animal';
 import { familyHunger, familyTick } from './family';
 import { isSuitor, suitorTick } from './suitors';
+import { isCow, isRutSex, rutTick } from './rut';
 
 /** What one turn passing takes from Food and Energy, here and now. */
 function drainsOf(run: RunState, rest?: RestKind): { food: number; energy: number } {
@@ -146,8 +147,10 @@ export function beginTurn(run: RunState, first = false, rest?: RestKind, exposur
     if (run.species === 'tiger' || run.species === 'wolf') familyTick(run);
     // 2.6.7: a male mouse's or jack's female scent fades or drifts in
     if (isSuitor(run)) suitorTick(run);
+    // 2.6.10: a stag's hinds go home in spring; a cow carries, then guards, her calf
+    if (isRutSex(run)) rutTick(run);
     // the rut is one autumn's contest: outside autumn a moose's rut wins count for nothing (1.12)
-    if (run.species === 'moose' && season !== 2 && run.standing > 0) {
+    if (run.species === 'moose' && !isCow(run) && season !== 2 && run.standing > 0) {
       run.standing = 0;
       say(run, 'The rut is over for this year. Next autumn you start again from zero.');
     }

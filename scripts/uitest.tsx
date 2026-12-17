@@ -279,6 +279,8 @@ for (const species of ['Field Mouse', 'Deer']) {
       ['Live an unusual life', !(open.mayfly && open.dormouse)]];
     for (const [w, shown] of hints) if (shown && !has(w)) throw new Error('species screen missing: ' + w);
     await clickText(species);
+    // 2.6.10: the deer and the moose ask female or male too
+    { const pick = q1('.card.choosing [data-sex="female"]'); if (pick) await click(pick); }
     await exerciseMutations();
     await clickText('Be born');
     if (has('Customise your')) throw new Error('only the first life offers Customise');
@@ -970,7 +972,7 @@ console.log('flash screens seen:', flashes);
   if (!has('Patrick "Patch" Lacey')) throw new Error('How to play needs a Credits section');
   await clickText('Back');
   await clickText('Begin');
-  await clickText('Deer');
+  await clickText('Deer'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement);
   await clickText('Be born');
   await intoTheWild('Fern');
   if (!q1('[data-scene="pixel"] canvas') || q1('[data-scene="classic"]')) throw new Error('the pixel scene should be the default');

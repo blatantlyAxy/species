@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.10 (on the test copy)
+
+- **The deer and the moose play female or male.** The pick shows ♀ Doe / ♂ Stag for the deer and ♀ Cow / ♂ Bull for the moose. The doe and the bull keep the lives they always had, and old saves stay a doe and a bull. The mayfly and the dormouse stay unsplit (his call).
+- **The stag** keeps his own stag rank, from 4 at birth, and it does not reset after the rut. Grown, he spars the stag ranked just above him with Strength and Stamina in any season but winter; his warnings earn respect that steadies his next spar. In the autumn rut he roars to gather hinds: the higher his rank, the better his roar, and the top stag draws two at once. Roars cost Food as well as Energy, and rivals may walk in and take a hind. He wins by holding three hinds in the Sheltered Glen, the winter range, as the rut ends or in winter. His calves are fathered, and their mothers raise them.
+- **The moose cow** calls a bull from the water's edge (Shallow Ford or Reed Bank) in the autumn rut, with her Senses. She carries the calf through winter, which costs more Food, and it is born at the start of spring, sometimes twins. Wolves at her place may take a calf, so she keeps it away from them. She wins when her calf lives through its first spring. Broad Antlers reads differently for her: +1 when she kicks at wolves, and awakened, wolves take a calf half as often.
+- In the 300-life bot test the stag wins 30% (doe 30%) and the cow 49% (bull 46%).
+- Built on 2.6.9. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
 ## 2.6.9 (on the test copy)
 
 - **The species screen's pick works like Live again.** Tapping the mouse, hare, tiger or wolf now turns its card into the two ♀/♂ buttons in place of its text, the same main buttons as on the end screen, rather than small buttons under the goal. Tapping the card again goes back. Other species start as before.
