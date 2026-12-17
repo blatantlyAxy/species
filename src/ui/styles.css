@@ -550,6 +550,10 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 .playmain > .scene > * { flex: none; }
 /* the stage takes the spare height, so the sky grows above the picture instead of an empty gap opening under the event */
 .playmain > .scene > .scenestage { flex: 1 1 auto; }
+/* 2.6.5: the scene never shrinks below its picture and the event's box under it, or the box would spill over the
+   text below (it did on short phones in a threat). The feed gives way first; on a very short screen the page scrolls. */
+.playmain > .scene { min-height: min-content; }
+.playmain > .feed { min-height: calc(1.3em + 9px); overflow: hidden; }
 
 .goalpill { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: inherit; font-size: 11px; font-weight: bold; white-space: nowrap;
   padding: 3px 7px; border: 2px solid var(--bezel-hi); border-radius: 10px; background: #0f111a; color: var(--accent); cursor: pointer; }
@@ -1056,3 +1060,8 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .testbtn.small { min-height: 30px; font-size: 12px; padding: 3px 8px; }
 .testbtn.on { border-color: #f2b544; color: #f2b544; }
 .testbtn:hover, .testbtn:focus-visible { border-color: var(--accent); outline: none; }
+/* 2.6.5: in play the tip keeps to a few lines, its links stacked at the right, so a threat's turn fits on a phone */
+.playmain > .tipstrip { padding: 3px 4px 3px 8px; gap: 6px; flex-wrap: nowrap; font-size: 11.5px; line-height: 1.3; }
+.playmain > .tipstrip .tiptext { flex: 1 1 auto; }
+.playmain > .tipstrip .tipacts { flex-direction: column; align-items: stretch; gap: 0; }
+.playmain > .tipstrip .tipacts .linkbtn { padding: 1px 4px; font-size: 11px; text-align: right; white-space: nowrap; }
