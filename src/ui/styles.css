@@ -1060,3 +1060,8 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 /* 2.8.0 groundwork: the Phaser tile map (only in SPECIES_PHASER builds). Phaser sizes its canvas to fit this box. */
 .phaserhost { position: absolute; inset: 0; }
 .phaserhost canvas { display: block; image-rendering: crisp-edges; image-rendering: pixelated; }
+/* 2.8.0 groundwork: the tile scene (Phaser build only), over the side view's place, above the meters' strip */
+.scenestage > .tilescene { position: absolute; left: 0; right: 0; top: 0; bottom: var(--sbstrip, 40px); overflow: hidden; }
+.tilescene > .tilehost { position: absolute; inset: 0; }
+.tilescene canvas { display: block; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: manipulation; }
+.vhide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -8,6 +8,7 @@ import { ActionButtons, CornerMap, Dock, GoalPanel, SceneBars, Sheet, StatusButt
 import { FieldGuide, TurnFeed, eventsMet, feedFor, pushFeed, type FeedEntry } from './Feed';
 import { YoungFamily, YoungMoment } from './Young';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
+import { PHASER_MAP } from './phaser/flag';
 import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
 import { EndingArt, MeterIcon, SpeciesSprite, TitleArt } from './pixel/Art';
@@ -31,7 +32,7 @@ import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
 import { Tour, tourSteps, type TourStep } from './Tour';
 import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, watchLeave } from './analytics';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
@@ -43,6 +44,9 @@ import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Sex, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
   TutorialState, WhileResult,
 } from '../engine';
+
+// 2.8.0 groundwork: the Phaser build shows a deer's place as tiles; other builds leave Phaser out
+const TileScene = PHASER_MAP ? lazy(() => import('./phaser/TileScene')) : null;
 
 type Screen =
   | 'feedback' | 'guide' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
@@ -1231,7 +1235,14 @@ function EnvironmentPanel(p: {
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
-        {pixel ? (
+        {pixel && TileScene && run.species === 'deer' ? (
+          <Suspense fallback={null}>
+            <TileScene biome={view.biome} season={season} place={run.loc} player={run.species as SpriteId}
+              foe={foe ? FOE_SPRITE[foe] : undefined} companions={view.herd! - 1} foods={foods} chosenFood={p.chosenFood}
+              onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
+              playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} />
+          </Suspense>
+        ) : pixel ? (
           <PixelScene
             spec={{
               biome: view.biome, season, place: run.loc, player: run.species,

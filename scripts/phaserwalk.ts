@@ -31,3 +31,37 @@ for (const diagonal of [true, false]) {
 check(tilePath({ x: 50, y: 50 }, { x: 52, y: 51 }).length === 1, 'a walk inside one tile is a single hop to the place');
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
 console.log('all passed');
+
+// 2.8.0 groundwork: the tile scene's field
+import { FIELD, OPEN, findWay, foodTiles, makeField, steps } from '../src/ui/phaser/field';
+{
+  let fails = 0;
+  const check = (ok: boolean, what: string) => { if (!ok) { fails++; console.error('FAIL', what); } };
+  for (const biome of ['meadow', 'forest', 'river', 'highlands'] as const) {
+    for (const place of ['meadow', 'wood', 'stream', 'ridge', 'thicket']) {
+      const f = makeField(place, biome);
+      const again = makeField(place, biome);
+      check(f.ground.join() === again.ground.join(), `${biome}/${place}: same layout every time`);
+      check(f.ground[f.start] === OPEN, `${biome}/${place}: you start on open ground`);
+      check(f.reach.size > 40, `${biome}/${place}: room to move (${f.reach.size} tiles)`);
+      const foods = ['grass', 'clover', 'acorns', 'bark'];
+      const placed = foodTiles(f, foods, new Set());
+      const all = foods.flatMap((id) => placed.get(id) ?? []);
+      check(all.length === foods.length * FIELD.foodTiles, `${biome}/${place}: every food grows`);
+      check(new Set(all).size === all.length, `${biome}/${place}: one food per tile`);
+      for (const id of foods) {
+        const tiles = placed.get(id)!;
+        const way = findWay(f, f.start, tiles);
+        check(!!way && way.length >= FIELD.foodNear, `${biome}/${place}: a way to ${id}`);
+        let at = f.start;
+        for (const t of way ?? []) { check(steps(f, at, t) === 1 && f.ground[t] === OPEN, `${biome}/${place}: one open tile per hop`); at = t; }
+        check(tiles.includes(at), `${biome}/${place}: the walk ends on the ${id}`);
+        // graze it: the food moves to another tile, and the others stay put
+        const after = foodTiles(f, foods, new Set([at]));
+        check(!after.get(id)!.includes(at) && after.get(id)!.length === FIELD.foodTiles, `${biome}/${place}: ${id} regrows elsewhere`);
+      }
+    }
+  }
+  if (fails) { console.error(`${fails} field checks failed`); process.exit(1); }
+  console.log('Tile scene field: all checks passed');
+}
