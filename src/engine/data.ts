@@ -95,8 +95,9 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     difficulty: 2.0,
     baseStats: { mobility: 7, strength: 8, health: 6, stamina: 8, intelligence: 6, senses: 7 },
     caps: { mobility: 9, strength: 10, health: 8, stamina: 10, intelligence: 8, senses: 9 },
-    // 2.6.3 (his ask): 4 more turns for the longer family life (leave, pair, den, pups); was 30, elder at 24
-    maxAge: 34, adultAt: 5, elderAt: 28,
+    // 2.6.4 (his idea): grown 2 turns sooner, so there is time to leave, pair and raise pups; was grown at 5.
+    // (2.6.3 tried a longer life instead, 34 turns; back to 30.)
+    maxAge: 30, adultAt: 3, elderAt: 24,
     drain: { satiety: 7, energy: 4 }, turnsPerDay: 1,
     spawn: { birch_edge: 3, deep_pines: 3, open_meadow: 1, windy_ridge: 1 },
     startGp: 3, unlockText: 'Gain familiarity with wolves, or win as a deer.', group: 'predator',
@@ -130,8 +131,9 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     difficulty: 2.2,
     baseStats: { mobility: 7, strength: 9, health: 7, stamina: 6, intelligence: 6, senses: 7 },
     caps: { mobility: 9, strength: 11, health: 9, stamina: 8, intelligence: 8, senses: 9 },
-    // 2.6.3 (his ask): 4 more turns for the territory, den and cubs; was 34, elder at 28
-    maxAge: 38, adultAt: 6, elderAt: 32,
+    // 2.6.4 (his idea): grown 2 turns sooner, for the territory, den and cubs; was grown at 6.
+    // (2.6.3 tried a longer life instead, 38 turns; back to 34.)
+    maxAge: 34, adultAt: 4, elderAt: 28,
     drain: { satiety: 8, energy: 4 }, turnsPerDay: 1,
     spawn: { deep_pines: 3, birch_edge: 2, sheltered_glen: 1 },
     startGp: 3, unlockText: 'Win as a wolf.', group: 'predator',

@@ -67,7 +67,8 @@ export function pickForTrace(run: RunState): { id: string; target?: string } {
     if (run.species === 'hare' || run.species === 'dormouse' || run.species === 'mayfly') return has('hide') ? { id: 'hide' } : { id: acts[0].id };
     if (run.species === 'moose') return has('swim') ? { id: 'swim' } : has('fight') ? { id: 'fight' } : { id: acts[0].id };
     if (run.species === 'hawk') return has('bolt') ? { id: 'bolt' } : has('fight') && run.hp > 4 ? { id: 'fight' } : { id: acts[0].id };
-    return has('fight') && run.hp > 6 ? { id: 'fight' } : { id: 'submit' };
+    // 2.6.3: when there is nowhere to carry the cubs, the wild dogs have to be faced, whatever the Health
+    return has('fight') && (run.hp > 6 || !has('submit')) ? { id: 'fight' } : has('submit') ? { id: 'submit' } : { id: acts[0].id };
   }
   if (FOOD_POLICY === 'smart' && view.energy < 40 && !run.nest) {
     const deep = getActions(run).find((a) => a.id === 'rest')?.rests?.find((r) => r.id === 'deep' && !r.disabled);
