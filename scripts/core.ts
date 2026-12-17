@@ -614,7 +614,7 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq([foodState(100), foodState(30), foodState(29), foodState(15), foodState(14), foodState(0)],
     ['fed', 'fed', 'hungry', 'hungry', 'starving', 'starving'], 'Food bar states');
   eq(SEASON_LEN, 6, 'six turns a season');
-  eq([SPECIES.mouse.maxAge, SPECIES.deer.maxAge, SPECIES.wolf.maxAge], [24, 30, 30], 'shorter lives');
+  eq([SPECIES.mouse.maxAge, SPECIES.deer.maxAge, SPECIES.wolf.maxAge, SPECIES.tiger.maxAge], [24, 30, 34, 38], 'shorter lives; 2.6.3: wolf and tiger 4 more for family life');
   for (const sp of ['mouse', 'deer', 'wolf'] as const) {
     const d = SPECIES[sp];
     if (!(d.adultAt < d.elderAt && d.elderAt < d.maxAge)) fail(`${sp}: life stages out of order`);

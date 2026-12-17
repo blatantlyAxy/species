@@ -19,7 +19,7 @@ import { STAGE_TAG } from './stage';
 export const LOG_KEY = 'species_log_v1';
 /** How many lives are kept. The oldest goes when a new one starts. */
 export const LOG_LIVES = 5;
-/** The most turn entries one life keeps (a life is at most 30 turns; this is a backstop). */
+/** The most turn entries one life keeps (a life is at most 38 turns; this is a backstop). */
 const LOG_TURNS = 120;
 /** The most text one turn entry can hold, so a runaway entry cannot fill the device's storage. */
 const ENTRY_MAX = 4000;
