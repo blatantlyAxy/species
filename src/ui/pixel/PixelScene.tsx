@@ -41,8 +41,13 @@ export function paintMeal(cv: HTMLCanvasElement, m: MealShow | undefined, t: num
   // 2.4.0: your pack-mates running with you, a little darker, and the dust of a stoop
   for (const w of d.pack) {
     ctx.fillStyle = PAL.k;
-    ctx.fillRect(w.x + 4, sky + GROUND_Y - 1, 24, 2);
-    paintSprite(ctx, player, w.x, sky + GROUND_Y - SPRITE_PX, 2, w.flip, false, true);
+    if (w.small) {
+      ctx.fillRect(w.x + 2, sky + GROUND_Y, 12, 1);
+      paintSprite(ctx, player, w.x, sky + GROUND_Y - 15, 1, w.flip, false, false);
+    } else {
+      ctx.fillRect(w.x + 4, sky + GROUND_Y - 1, 24, 2);
+      paintSprite(ctx, player, w.x, sky + GROUND_Y - SPRITE_PX, 2, w.flip, false, true);
+    }
   }
   ctx.fillStyle = '#d8d0bc';
   d.puffs.forEach((pf) => ctx.fillRect(pf.x, sky + pf.y, 1, 1));
@@ -221,10 +226,10 @@ export function PixelScene(p: {
     ro.observe(box);
     return () => ro.disconnect();
   }, [p.fill]);
-  const { biome, season, place, player, foe, companions, nest } = p.spec;
+  const { biome, season, place, player, foe, companions, mate, young, nest } = p.spec;
   const shown = (p.foods ?? []).slice(0, FOOD_SPOTS.length);
   const foodKey = shown.map((f) => f.sprite).join(',');
-  const sceneKey = `${biome}|${season}|${place}|${player}|${foe ?? ''}|${companions ?? 0}|${nest ? 1 : 0}`;
+  const sceneKey = `${biome}|${season}|${place}|${player}|${foe ?? ''}|${companions ?? 0}|${mate ? 1 : 0}|${young ?? 0}|${nest ? 1 : 0}`;
   const lastKey = useRef(sceneKey);
   const lastPlace = useRef(place);
 
@@ -266,12 +271,13 @@ export function PixelScene(p: {
     const ctx = ref.current?.getContext('2d');
     if (!ctx) return;
     const foods = foodKey ? (foodKey.split(',') as FoodSpriteId[]) : undefined;
-    const f = drawScene({ biome, season, place, player, foe, companions, nest, foods, frame, away, pred: p.pred,
-      hideFoe: hide.foe, hidePlayer: hide.player, hideMates: Math.max(hide.mates, away && p.meal?.style === 'pack' ? 2 : 0) }, sky);
+    const f = drawScene({ biome, season, place, player, foe, companions, mate, young, nest, foods, frame, away, pred: p.pred,
+      hideFoe: hide.foe, hidePlayer: hide.player, hideMates: Math.max(hide.mates, away && p.meal?.style === 'pack' ? 2 : 0),
+      hideFamily: away && p.meal?.style === 'pack' }, sky);
     const img = ctx.createImageData(f.w, f.h);
     img.data.set(new Uint8ClampedArray(f.px.buffer));
     ctx.putImageData(img, 0, 0);
-  }, [biome, season, place, player, foe, companions, nest, foodKey, frame, sky, away, p.pred, hide, p.meal?.style]);
+  }, [biome, season, place, player, foe, companions, mate, young, nest, foodKey, frame, sky, away, p.pred, hide, p.meal?.style]);
 
   // 2.3.0: play the meal set piece when a new meal comes in. A meal already there when the scene opens (a saved
   // life coming back) shows only its end state.

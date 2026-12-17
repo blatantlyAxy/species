@@ -6,7 +6,7 @@ import {
   CAUGHT_PENALTY, CRITICAL, FOOD_FULL, NURSE_ALL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
-import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF, foodDef } from '../src/engine';
+import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF, foodDef, companyOf, foodLabel } from '../src/engine';
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
 import { FOODS } from '../src/engine/food';
@@ -1027,6 +1027,39 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (slept.ended?.type !== 'win') fail('a well-fed sleeper in deep cover wakes in spring');
     const thin = act({ ...autumn, fat: E.FAT_TO_SLEEP }, 'hibernate');
     if (thin.ended?.type !== 'death') fail('a sleeper whose fat runs out never wakes');
+  }
+  // 2.6.2 (his ask): who is with a wolf follows its life, and the deer hunt says so. The pack only while home,
+  // alone after leaving, the mate once paired, the pups once born; a tigress's cubs at the den and on hunts.
+  {
+    const a = createAccount(); a.unlocked.wolf = true; a.unlocked.tiger = true;
+    const w0 = startRun(a, 'wolf', {}, [], rollBirth('wolf', 5), 5, undefined, 'female').run;
+    const at = (r: RunState, breed: RunState['breed']) => ({ ...r, breed });
+    const label = (r: RunState) => foodLabel(r, foodDef('pack_deer')!);
+    const co = (r: RunState) => { const c = companyOf(r); return `${c.pack}/${c.mate ? 1 : 0}/${c.young}`; };
+    const want: [RunState['breed'], string, string][] = [
+      [{ stage: 'home' }, '3/0/0', 'Hunt deer with the pack'],
+      [{ stage: 'alone' }, '0/0/0', 'Hunt a deer alone'],
+      [{ stage: 'paired' }, '0/1/0', 'Hunt deer with your mate'],
+      [{ stage: 'carrying', left: 2 }, '0/1/0', 'Hunt deer with your mate'],
+      [{ stage: 'den', left: 2, loc: w0.loc, young: 4 }, '0/1/4', 'Hunt deer with your mate and pups'],
+      [{ stage: 'den', left: 2, loc: LOC_IDS.find((id) => id !== w0.loc)!, young: 4 }, '0/0/0', 'Hunt a deer alone'],
+      [{ stage: 'teach', hunts: 0, young: 3 }, '0/1/3', 'Hunt deer with your mate and pups'],
+    ];
+    for (const [b, c, l] of want) {
+      const r = at(w0, b);
+      if (co(r) !== c) fail(`wolf ${b!.stage}: company ${co(r)}, want ${c}`);
+      if (label(r) !== l) fail(`wolf ${b!.stage}: hunt reads "${label(r)}", want "${l}"`);
+    }
+    if (co({ ...w0, breed: undefined }) !== '3/0/0') fail('a wolf saved before 2.6.0 still runs with its pack');
+    const menu = foodMenu({ ...at(w0, { stage: 'alone' }), event: null, world: { ...w0.world, deer: Object.fromEntries(Object.keys(w0.world.deer).map((k) => [k, 3])) } });
+    if (menu.find((o) => o.id === 'pack_deer')?.label !== 'Hunt a deer alone') fail('the food menu should say the lone wolf hunts alone');
+    const t0 = startRun(a, 'tiger', {}, [], rollBirth('tiger', 9), 9, undefined, 'female').run;
+    if (co(t0) !== '0/0/0') fail('a tigress starts alone');
+    if (co(at(t0, { stage: 'den', left: 2, loc: t0.loc, young: 2 })) !== '0/0/2') fail('a tigress at her den is with her cubs');
+    if (co(at(t0, { stage: 'teach', hunts: 0, young: 2 })) !== '0/0/2') fail('a teaching tigress has her cubs with her');
+    const m0 = startRun(a, 'tiger', {}, [], rollBirth('tiger', 9), 9, undefined, 'male').run;
+    if (co(m0) !== '0/0/0') fail('a male tiger is always alone');
+    console.log('2.6.2 company and hunt words ok');
   }
   // the tiger (2.6.0): a tigress marks, calls a mate, carries, dens in thick cover, nurses, then teaches on two kills;
   // a male marks two places away from his mother's ground, keeps them fresh, and courts two tigresses
