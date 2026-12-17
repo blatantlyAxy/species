@@ -1,4 +1,5 @@
 // Threats and clashes: the odds of each answer to a hunter, getting hit, foraging under threat, the dormouse's sleep.
+import { isStag } from './rut';
 import { LOCATIONS, PREDATORS, SPECIES } from '../data';
 import { seasonOf, countPred } from '../world';
 import type { RunState, PredatorDef, CodexId, SpeciesId, Snap } from '../types';
@@ -196,7 +197,13 @@ export function resolveThreat(run: RunState, resp: string) {
         say(run, 'Your warning sends the herd away in time.');
         // Sentinel: every herd-mate safe, and double the rank progress (2.2.0)
         const sentinel = run.species === 'deer' && sig(run, 'sentinel');
-        if (run.species === 'deer') { run.standing += sentinel ? 2 : 1; if (sentinel) sigSay(run, 'sentinel', 'the whole herd is safe, and they look to you. Rank progress +2.'); else say(run, 'The herd takes note of you.'); }
+        if (run.species === 'deer') {
+          run.standing += sentinel ? 2 : 1;
+          // 2.6.10: a stag's warning earns his group's respect, which steadies his next spar (rut.ts)
+          const stag = isStag(run);
+          if (sentinel) sigSay(run, 'sentinel', stag ? 'every deer near you is safe, and the stags look to you. Respect +2.' : 'the whole herd is safe, and they look to you. Rank progress +2.');
+          else say(run, stag ? 'The other stags take note of you.' : 'The herd takes note of you.');
+        }
         if (codex) addFam(run, codex, 4, 'spotted it');
         herdP = sentinel ? 0 : 0.15;
         if (sentinel) useTrait(run, 'sentinel');

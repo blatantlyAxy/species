@@ -9,6 +9,7 @@ import { rnd, say, withNotes } from './dice';
 import { LOW_ENERGY, duskOf, fatPerSleep, sigSay, sigsOf, stageOf } from './animal';
 import { beginTurn, nestAdvice } from './turnStart';
 import { isSuitor, suitorExposure } from './suitors';
+import { isStag } from './rut';
 import { foodDef, foodExposure } from './eating';
 import { restMenu } from './rest';
 import { playedAs } from './repeat';
@@ -68,7 +69,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     run.cohesion = false;
     const wasYoung = stageOf(run) === 'juvenile';
     run.age++;
-    if (run.species === 'deer' && stageOf(run) === 'adult' && run.herd >= 4) run.standing += 0.5;
+    if (run.species === 'deer' && !isStag(run) && stageOf(run) === 'adult' && run.herd >= 4) run.standing += 0.5;
     if (run.age >= SPECIES[run.species].maxAge) {
       if (run.species === 'mayfly') {
         run.ended = { type: 'old_age', cause: 'Night falls. Your one day is over.' };

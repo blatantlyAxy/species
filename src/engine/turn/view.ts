@@ -14,6 +14,7 @@ import { weatherOf } from './turnStart';
 import { getActions } from './actions';
 import { familyGoalLine } from './family';
 import { isSuitor, suitorGoalLine } from './suitors';
+import { isRutSex, rutGoalLine } from './rut';
 
 function foodLabel(stock: number, max: number): string {
   const r = stock / Math.max(1, max);
@@ -66,6 +67,7 @@ export function getView(run: RunState): RunView {
     goalLine = `Rut wins this autumn: ${run.standing}/${RUT_NEED}. The rut is only in autumn.`;
     goalShort = `Rut ${run.standing}/${RUT_NEED}`;
   }
+  if (isRutSex(run)) ({ goalLine, goalShort } = rutGoalLine(run));
   if (run.species === 'mayfly') {
     goalLine = run.mated ? 'You have a mate. Lay your eggs on the river.' : `The swarm rises over the river at dusk, from turn ${duskOf(run) + 1}.`;
     goalShort = run.mated ? 'Mated · lay eggs' : 'Find the swarm';

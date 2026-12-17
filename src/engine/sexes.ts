@@ -6,13 +6,15 @@ import type { FoodDef } from './food';
 import type { RunState, Sex, SpeciesId, TraitId } from './types';
 
 /** The species whose lives differ by sex. */
-export const SEX_SPLIT: SpeciesId[] = ['mouse', 'hare', 'tiger', 'wolf'];
+export const SEX_SPLIT: SpeciesId[] = ['mouse', 'hare', 'tiger', 'wolf', 'deer', 'moose'];
 
 export const splitsBySex = (species: SpeciesId) => SEX_SPLIT.includes(species);
 
 /** The sex a life has when none was picked: what the species always played as before its split. A tiger or wolf
  *  saved before 2.6.0 is male; a mouse or hare saved before 2.6.7 is female (she nursed the young). */
-export const sexBefore = (species: SpeciesId): Sex => (species === 'mouse' || species === 'hare' ? 'female' : 'male');
+export const sexBefore = (species: SpeciesId): Sex =>
+  (species === 'mouse' || species === 'hare' || species === 'deer' || species === 'hawk' ? 'female' : 'male');
+// 2.6.10: a deer saved before its split led the doe herd (female); a moose won the rut (male); a hawk nested (female).
 
 /** The run's sex, for a split species. */
 export function sexOf(run: Pick<RunState, 'species' | 'sex'>): Sex | undefined {
@@ -29,6 +31,9 @@ export function sexName(species: SpeciesId, sex: Sex): string {
   if (species === 'tiger' && sex === 'female') return 'Tigress';
   // 2.6.7: a hare's real names, as the game already called them ("the boxing jack")
   if (species === 'hare') return sex === 'female' ? 'Jill' : 'Jack';
+  // 2.6.10: the deer's and the moose's real names
+  if (species === 'deer') return sex === 'female' ? 'Doe' : 'Stag';
+  if (species === 'moose') return sex === 'female' ? 'Cow' : 'Bull';
   return sex === 'female' ? 'Female' : 'Male';
 }
 
@@ -39,6 +44,8 @@ export const sexLabel = (species: SpeciesId, sex: Sex) => `${SEX_SYMBOL[sex]} ${
 export function sexNoun(species: SpeciesId, sex?: Sex): string {
   if (species === 'tiger' && sex === 'female') return 'tigress';
   if (species === 'hare' && sex) return sex === 'female' ? 'jill' : 'jack';
+  if (species === 'deer' && sex) return sex === 'female' ? 'doe' : 'stag';
+  if (species === 'moose' && sex) return sex === 'female' ? 'cow moose' : 'bull moose';
   return SPECIES[species].name.toLowerCase();
 }
 
@@ -50,6 +57,14 @@ const GOALS: Partial<Record<SpeciesId, Record<Sex, string>>> = {
   hare: {
     female: SPECIES.hare.goal,
     male: 'Chase jills in spring and summer, father two litters, and live to see a full year.',
+  },
+  deer: {
+    female: SPECIES.deer.goal,
+    male: 'Spar your way up the stags, gather three hinds in the autumn rut, and hold them in the Glen, the winter range, as the rut ends.',
+  },
+  moose: {
+    female: 'Call a bull in the autumn rut, carry the calf through winter, and keep it safe from wolves through its first spring.',
+    male: SPECIES.moose.goal,
   },
   tiger: {
     female: 'Mark a territory, raise a litter of cubs in a den, and teach them to hunt.',
@@ -85,6 +100,16 @@ const SIG_BY_SEX: Partial<Record<TraitId, Record<Sex, { benefit?: string; price?
   scattered_young: {
     female: {},
     male: { benefit: 'Speed on the chase: +1 every time you chase a jill', price: 'Each chase costs 2 more Energy', tier2: 'Awakened: chases cost no extra Energy' },
+  },
+  // 2.6.10: the stag's warnings earn his bachelor group's respect, which steadies his next spar
+  sentinel: {
+    female: {},
+    male: { benefit: 'A warning that works keeps every deer near you safe and earns +2 respect, not +1. Respect steadies your next spar' },
+  },
+  // 2.6.10: the cow has no rut clashes; her strength goes into guarding the calf
+  broad_antlers: {
+    female: { benefit: '+1 Strength when you Stand and kick at wolves', tier2: 'Awakened: wolves take a calf half as often' },
+    male: {},
   },
   ghost_stripes: {
     female: { tier2: 'Awakened: one kill with your cubs teaches them all they need' },

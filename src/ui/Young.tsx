@@ -22,12 +22,16 @@ export function youngLine(y: NonNullable<TurnReport['young']>): string {
   }
   // 2.6.7: a male mouse or a jack fathers the litter, and she raises it
   if (y.sired) {
+    // 2.6.10: a stag's hinds calve in spring
+    if (y.kind === 'calves') return `Your hinds will have ${word('calves', n)} of yours in spring.`;
     return y.kind === 'leverets'
       ? `The jill will have ${word('leverets', n)} of yours, hidden in the grass near ${y.place}.`
       : `The female will raise ${word('pups', n)} of yours in her nest near ${y.place}.`;
   }
   if (y.moment === 'weaned') {
     if (y.kind === 'chicks') return `${word('chicks', n)} fledged and gone over the trees.`;
+    // 2.6.10: a moose cow's calf, safe through its first spring
+    if (y.kind === 'calves') return `${word('calves', n)} lived through ${n === 1 ? 'its' : 'their'} first spring, long-legged and strong.`;
     return y.kind === 'leverets'
       ? `${word('leverets', n)} weaned. They lope off into the meadow, quick and ready for the world.`
       : `${word('pups', n)} weaned, off to lives of their own.`;

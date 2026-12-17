@@ -65,6 +65,14 @@ if (document.body.textContent!.toLowerCase().includes('she-wolf')) fail('no "she
 await click(find('Hare') ?? fail('no Hare card'));
 const harePicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
 if (harePicks.join('|') !== '\u2640 Jill|\u2642 Jack') fail('hare sex pick should read \u2640 Jill and \u2642 Jack: ' + harePicks.join('|'));
+// 2.6.10: the deer's and the moose's real names
+for (const [name, want] of [['Deer', '\u2640 Doe|\u2642 Stag'], ['Moose', '\u2640 Cow|\u2642 Bull']] as const) {
+  const c = find(name);
+  if (!c) { if (name === 'Deer') fail('no Deer card'); continue; } // the moose may still be locked on this account
+  await click(c);
+  const picks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
+  if (picks.join('|') !== want) fail(`${name} sex pick should read ${want}: ` + picks.join('|'));
+}
 await click(find('Tiger') ?? fail('no Tiger card'));
 if (document.querySelectorAll('.card.choosing').length !== 1) fail('only the tapped card should show the sex pick');
 const tigerPicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
