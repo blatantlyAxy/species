@@ -3,7 +3,11 @@
 ## 2.6.6 (on the test copy)
 
 - **Results wait for the animation, across the game.** When a turn has a result card (a hunter's attack, a hurt, a birth, a goal step, the end of a life), the card now comes only after the turn has played on the scene: your meal or hunt first, then the hunter's strike or your Hide or Bolt, then the card. Before, the card could land on top of the attack, or before a hunt that only played after you closed the card. The meters change when the card shows. Continue, Enter or a tap on the scene during the moves plays them to their end and shows the card at once. A routine turn's signature note waits for the moves too, and a shortcut (Rest, Nurse, eating on repeat) shows its last turn for a moment before its summary. With reduced motion or the plain emoji scene nothing moves, so results show at once as before.
-- Built on 2.6.4. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+- The test copy gets 2.6.6 on top of 2.6.4, without 2.6.5's text fix, which stays on the dev copy for now.
+
+## 2.6.5 (on the dev copy)
+
+- **Text no longer lands on top of the scene.** On a short phone screen in a threat, the scene squeezed below its own picture and the threat's box spilled over the tip under it. The scene now keeps its height, the older feed lines give way first, and the tip keeps to a few lines with its links stacked at the right, so a threat's turn fits on a phone. On a very short screen the page scrolls a little instead.
 
 ## 2.6.4 (on the test copy)
 
