@@ -20,7 +20,7 @@ function meters(r: RunState): Params {
 /** Attach the current game state to every PostHog event from now on, errors included. */
 export function noteState(r: RunState | null): void {
   lastRun = r;
-  phContext(r ? { species: r.species, turn: r.turnsTaken, place: r.loc, ...meters(r), threat_up: r.event?.kind === 'threat' } : null);
+  phContext(r ? { species: r.species, sex: r.sex, turn: r.turnsTaken, place: r.loc, ...meters(r), threat_up: r.event?.kind === 'threat' } : null);
 }
 
 /** A life begins: how the animal was built (no name). */
@@ -118,7 +118,7 @@ export function trackAbandon(): void {
 export function trackSummary(r: RunState): void {
   if (!r.ended) return;
   trackDetail('life_summary', {
-    species: r.species, outcome: r.ended.type, turns: r.turnsTaken, place: r.loc, ...meters(r),
+    species: r.species, sex: r.sex, outcome: r.ended.type, turns: r.turnsTaken, place: r.loc, ...meters(r),
     litters: r.litters, rank: r.rank, herd: r.herd, rests: r.rests, gorges: r.gorges,
     places_seen: r.visited?.length, traits: r.traits.join(','),
   });

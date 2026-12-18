@@ -49,8 +49,38 @@ if (find('open all species')) fail('test copy: the switch should go away once ev
 await click(find('Back') ?? fail('no Back'));
 await click(find('Begin') ?? fail('no Begin'));
 if (!document.body.textContent!.includes('Choose a species')) fail('test copy: Begin should open the species screen once all are open');
+// 2.6.1: tapping a species whose lives differ by sex turns its card into the female/male pick
+await click(find('Wolf') ?? fail('no Wolf card'));
+if (!document.body.textContent!.includes('Choose a species')) fail('tapping the wolf should stay on the species screen for the sex pick');
+const wolfPicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
+if (wolfPicks.join('|') !== '\u2640 Female|\u2642 Male') fail('wolf sex pick should read \u2640 Female and \u2642 Male: ' + wolfPicks.join('|'));
+if (document.body.textContent!.toLowerCase().includes('she-wolf')) fail('no "she-wolf" anywhere');
+// 2.6.9: like Live again, the card's text gives way to the two buttons
+{
+  const card = document.querySelector('.card.choosing') as HTMLElement;
+  if (card.textContent!.includes('Goal:')) fail('the chosen card should swap its text for the pick');
+  if (card.querySelectorAll('[data-sex].btn.primary').length !== 2) fail('the pick buttons should match Live again (two main buttons)');
+}
+// 2.6.7: the hare's real names, with the symbols
+await click(find('Hare') ?? fail('no Hare card'));
+const harePicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
+if (harePicks.join('|') !== '\u2640 Jill|\u2642 Jack') fail('hare sex pick should read \u2640 Jill and \u2642 Jack: ' + harePicks.join('|'));
+// 2.6.10: the deer's and the moose's real names; 2.6.11: the hawk, plain Female and Male
+for (const [name, want] of [['Deer', '\u2640 Doe|\u2642 Stag'], ['Moose', '\u2640 Cow|\u2642 Bull'], ['Hawk', '\u2640 Female|\u2642 Male']] as const) {
+  const c = find(name);
+  if (!c) { if (name === 'Deer') fail('no Deer card'); continue; } // the moose or the hawk may still be locked on this account
+  await click(c);
+  const picks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
+  if (picks.join('|') !== want) fail(`${name} sex pick should read ${want}: ` + picks.join('|'));
+}
 await click(find('Tiger') ?? fail('no Tiger card'));
-if (document.body.textContent!.includes('Choose a species')) fail('test copy: picking the tiger should move on to prep');
+if (document.querySelectorAll('.card.choosing').length !== 1) fail('only the tapped card should show the sex pick');
+const tigerPicks = Array.from(document.querySelectorAll('.card.choosing [data-sex]')).map((b) => b.textContent);
+if (tigerPicks.join('|') !== '\u2640 Tigress|\u2642 Male') fail('tiger sex pick should read \u2640 Tigress and \u2642 Male: ' + tigerPicks.join('|'));
+await click(document.querySelector('.card.choosing [data-sex="female"]') as HTMLElement ?? fail('no Tigress pick'));
+if (document.body.textContent!.includes('Choose a species')) fail('test copy: picking the tigress should move on to prep');
+if (document.querySelector('.sexnow')?.textContent?.trim().replace(/\s*·\s*$/, '') !== '\u2640 Tigress') fail('prep should show the pick: ' + document.querySelector('.sexnow')?.textContent);
+if (document.querySelector('.tabs.sexpick')) fail('the old sex switch on the build screen should be gone');
 
 // 2.2.0: opening every species leaves the signatures locked, so the locked card still shows on test
 if (!document.querySelector('.card.sigcard.locked')) fail('test copy: opening all species should not open the tiger signature');

@@ -1,5 +1,72 @@
 # Changelog
 
+## 2.6.11 (on the test copy)
+
+- **The hawk plays female or male.** The pick shows plain ♀ Female / ♂ Male. The female keeps the life the hawk always had, and old saves stay female.
+- **The male hawk** builds the nest with his mate; then she broods the chicks and he hunts for the family with his Senses and Mobility. A catch made away from the nest is carried in his talons: fly it home and it drops on the nest as he lands, or eat it yourself (Food +12). The voles right by the nest are warier (-1), but a catch there goes straight up. If nothing reaches the nest for 3 turns a chick weakens; his own hunger does not starve them. While she sits on the nest a rival hawk raids it half as often. Four catches home and the chicks fledge: the same win as hers.
+- **The cow moose's mutation is now Strong Kick** (his call: a cow has no antlers). Same effect: +1 when she kicks at wolves, and awakened, wolves take a calf half as often. Its price now reads as her big frame in the close trees. The bull keeps Broad Antlers.
+- In the 300-life bot test the male hawk wins 48% (female 44%).
+- Built on 2.6.10. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.10 (on the test copy)
+
+- **The deer and the moose play female or male.** The pick shows ♀ Doe / ♂ Stag for the deer and ♀ Cow / ♂ Bull for the moose. The doe and the bull keep the lives they always had, and old saves stay a doe and a bull. The mayfly and the dormouse stay unsplit (his call).
+- **The stag** keeps his own stag rank, from 4 at birth, and it does not reset after the rut. Grown, he spars the stag ranked just above him with Strength and Stamina in any season but winter; his warnings earn respect that steadies his next spar. In the autumn rut he roars to gather hinds: the higher his rank, the better his roar, and the top stag draws two at once. Roars cost Food as well as Energy, and rivals may walk in and take a hind. He wins by holding three hinds in the Sheltered Glen, the winter range, as the rut ends or in winter. His calves are fathered, and their mothers raise them.
+- **The moose cow** calls a bull from the water's edge (Shallow Ford or Reed Bank) in the autumn rut, with her Senses. She carries the calf through winter, which costs more Food, and it is born at the start of spring, sometimes twins. Wolves at her place may take a calf, so she keeps it away from them. She wins when her calf lives through its first spring. Broad Antlers reads differently for her: +1 when she kicks at wolves, and awakened, wolves take a calf half as often.
+- In the 300-life bot test the stag wins 30% (doe 30%) and the cow 49% (bull 46%).
+- Built on 2.6.9. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.9 (on the test copy)
+
+- **The species screen's pick works like Live again.** Tapping the mouse, hare, tiger or wolf now turns its card into the two ♀/♂ buttons in place of its text, the same main buttons as on the end screen, rather than small buttons under the goal. Tapping the card again goes back. Other species start as before.
+- Built on 2.6.8. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.8 (on the test copy)
+
+- **Live again asks female or male.** On the end screen, "Live again as" for the mouse, hare, tiger or wolf turns into the same ♀/♂ pick as the species screen, so the next life starts as the sex you choose. Before, it quietly reused the last pick. Other species go straight on as before.
+- Built on 2.6.7. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.7 (on the test copy)
+
+- **The mouse and the hare play female or male.** The picker after the species shows ♀ Female / ♂ Male for the mouse and ♀ Jill / ♂ Jack for the hare. Old saves and lives started before this are female, the life they always were.
+- **The male mouse** has no nest. When he catches a female's scent he goes to her nest and courts her with his Wits and Senses; sometimes another male is there first and he has to chase him off. He wins by fathering litters with two different females, and she raises the pups.
+- **The jack** runs in spring and summer. He chases jills across the meadows and open ground with his Speed and Stamina, gets boxed off when she says no, and sometimes has to drive off another jack. He wins with two litters fathered and a full year lived. Scattered Young, the hare's signature, gives him speed on every chase.
+- In the 300-life bot test the male mouse wins 19% (female 16%) and the jack 50% (jill 51%).
+- Built on 2.6.6. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.6 (on the test copy)
+
+- **Results wait for the animation, across the game.** When a turn has a result card (a hunter's attack, a hurt, a birth, a goal step, the end of a life), the card now comes only after the turn has played on the scene: your meal or hunt first, then the hunter's strike or your Hide or Bolt, then the card. Before, the card could land on top of the attack, or before a hunt that only played after you closed the card. The meters change when the card shows. Continue, Enter or a tap on the scene during the moves plays them to their end and shows the card at once. A routine turn's signature note waits for the moves too, and a shortcut (Rest, Nurse, eating on repeat) shows its last turn for a moment before its summary. With reduced motion or the plain emoji scene nothing moves, so results show at once as before.
+- Built on 2.6.4. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.4 (on the test copy)
+
+- **Wolves and tigers grow up sooner, in place of 2.6.3's longer lives.** A wolf is grown at turn 3 (was 5) and a tiger at turn 4 (was 6), so there is time to finish the family life. Lives are back to their old lengths: wolf 30 turns, tiger 34.
+
+## 2.6.3 (tried on the test copy, replaced by 2.6.4)
+
+- **Wolves and tigers live 4 turns longer.** The family lives added in 2.6.0 take more steps, so there is more time to finish them. Wolf: 30 to 34 turns (old age now starts at turn 28, was 24). Tiger: 34 to 38 turns (old age at 32, was 28). Other animals are unchanged.
+
+## 2.6.2 (on the test copy)
+
+- **Your wolf's company follows its life.** Your birth pack stands behind you only while you live with it. Once you leave, you are alone in the scene and the deer hunt reads "Hunt a deer alone". When a mate answers, they stand beside you and run with you on hunts ("Hunt deer with your mate"). Once the pups are born they sit at your feet at the den, and follow you and your mate on the hunt ("Hunt deer with your mate and pups").
+- **The tigress's cubs show too.** They sit with her at the den and follow her once she starts teaching them.
+
+## 2.6.1 (on the test copy)
+
+- **Pick the sex right after the species.** Tapping the tiger or the wolf on the species screen turns its card into a Female / Male pick, so you choose before the build screen. The build screen shows your pick beside the goal.
+- **Plain labels with symbols.** The picks read ♀ Female and ♂ Male, or ♀ Tigress for the tiger, since the tigress has a real name. No more "she-wolf".
+
+## 2.6.0 (on the test copy)
+
+- **Pick your tiger's or wolf's sex.** The tiger and the wolf come as Female or Male, and each sex lives a different life with its own goal. Other animals are unchanged. Old saves load as males, the way they played before.
+- **The tigress raises her cubs alone.** Mark one place as your territory and call for a mate there. A male answers, stays two days, and goes. Carry the cubs for 4 turns (you get hungrier), then make a den in thick cover and nurse them for 2 turns. Then teach them: two big kills with the cubs watching win the life. Go too hungry at the den and a cub dies.
+- **Wild dogs can come near the den.** A pack of wild dogs (dholes) may find your den while you nurse. Stand your ground over the cubs, or carry them to thick cover next door, which takes a turn more of nursing. Lose the fight and the dogs take a cub.
+- **The male tiger roams and fathers cubs.** Mark two places away from your mother's ground. Walk through them to keep them: a mark you stay away from for 10 turns fades. Now and then a tigress's scent turns up at one of your places. Go there and court her (Wits and Senses). Two litters fathered win. You never see the cubs: she raises them.
+- **The wolf is a family pack now.** The alpha ladder is gone. Grow up with your family, leave to find a mate, and howl until one answers. Build your bond by howling and hunting together (a male also lets her eat first on your first shared deer), then mate. She digs a den in thick cover and guards the pups while he brings food. Lead the pups on their first deer hunt to win. A strange wolf from another pack takes the place of the old pack-mate challenge, and holding your ground in front of your mate builds your bond.
+- **Signatures read differently for each sex.** Rally Howl awakened: a female guards the den for free, a male brings 3 less Food to it. Ghost Stripes awakened: a tigress's cubs learn all they need from one kill, a male's missed stalk or ambush costs half the Energy.
+- **Mating stays in words only**, one short line, with no animation.
+
 ## 2.4.3 (on the test copy)
 
 - **A shorter card after every encounter.** When a hunter or a rival comes for you, the card over the scene is now one line that says what it did and what it did to you, like "Hawk dived: you were hurt." or "Fox pounced: you weren't hurt." The big heading ("That hurt", "Close call, survived", "Life over" when a hunter kills you) is gone; a kill shows its cause, like "A rival tiger killed you." Details stays beside the line.

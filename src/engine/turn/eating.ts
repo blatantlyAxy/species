@@ -13,6 +13,8 @@ import {
 } from './animal';
 import { weatherOf } from './turnStart';
 import { FORAGE_TAKE, foragingCost } from './threats';
+import { familyKill } from './family';
+import { foodLabel } from '../sexes';
 
 const PLANT = new Set(['seed', 'grass', 'browse', 'fruit', 'water']);
 /** Health at a third or less: rich foods and big hunts are too much. */
@@ -172,7 +174,7 @@ function foodOption(run: RunState, f: FoodDef, why?: string): FoodOption {
   const c = huntContest(run, f);
   const energy = foodEnergy(run, f);
   const o: FoodOption = {
-    id: f.id, label: f.act ?? f.label, food: foodYield(run, f), energy, exposure: foodExposure(run, f), note: f.note,
+    id: f.id, label: foodLabel(run, f), food: foodYield(run, f), energy, exposure: foodExposure(run, f), note: f.note,
     repeat: f.repeat, sprite: f.sprite, kind: f.kind,
   };
   if (c && run.showOdds) o.odds = clamp(50 + 8 * (c.a - c.d), 5, 95);
@@ -277,7 +279,8 @@ export function eatFood(run: RunState, id: string) {
   const ghostHunt = sig(run, 'ghost_stripes') && (f.hunt === 'stalk' || f.hunt === 'ambush');
   if (ghostHunt) useTrait(run, 'ghost_stripes');
   if (ghostHunt && LOCATIONS[run.loc].cover >= 3) sigSay(run, 'ghost_stripes', `the cover hides you, +${GHOST_COVER} on the hunt.`);
-  if (!r.ok && ghostHunt && sig2(run, 'ghost_stripes')) {
+  // 2.6.0: a tigress's awakened Ghost Stripes teach her cubs instead (family.ts)
+  if (!r.ok && ghostHunt && sig2(run, 'ghost_stripes') && run.sex !== 'female') {
     energy = Math.ceil(energy / 2);
     sigSay(run, 'ghost_stripes', 'the miss costs half the Energy.');
   }
@@ -286,7 +289,7 @@ export function eatFood(run: RunState, id: string) {
   const rallyJoined = !!run.rallied && (f.hunt === 'pack' || f.hunt === 'test');
   if (rallyJoined) {
     delete run.rallied;
-    sigSay(run, 'rally_howl', `a pack-mate runs with you, +${RALLY_HUNT} on the hunt.`);
+    sigSay(run, 'rally_howl', `${run.breed?.stage === 'home' ? 'a wolf of your family' : run.breed?.stage === 'alone' ? 'a wolf' : 'your mate'} runs with you, +${RALLY_HUNT} on the hunt.`);
   }
   const deerKill = () => {
     run.world.deer[run.loc] = Math.max(0, run.world.deer[run.loc] - 1);
@@ -300,13 +303,15 @@ export function eatFood(run: RunState, id: string) {
     const ate = eat(run, food);
     let line = '';
     switch (f.hunt) {
-      case 'pack': run.standing += 1.3; deerKill(); line = 'You bring down a deer. The pack sees what you can do.'; break;
-      case 'test': run.standing += 1.3; deerKill(); line = 'You run the herd until a weak one falls behind, and take it.'; break;
+      // 2.6.0: a wolf's kill bonds it to its mate, or is its pups' first hunt (family.ts)
+      case 'pack': deerKill(); line = familyKill(run, 'You bring down a deer.'); break;
+      case 'test': deerKill(); line = familyKill(run, 'You run the herd until a weak one falls behind, and take it.'); break;
       case 'hare': line = 'You run the hare down in a burst of speed.'; break;
       case 'voles': run.world.mouse[run.loc] = Math.max(0.3, run.world.mouse[run.loc] - 0.5); addFam(run, 'mouse', 20, 'ate it'); line = 'A quick snack.'; break;
-      case 'stalk': deerKill(); line = 'You creep close and spring. The deer is yours.'; break;
-      case 'ambush': deerKill(); line = 'A deer lowers its head to drink, and you are on it.'; break;
-      case 'calf': run.kill = { loc: run.loc, left: 3 }; line = 'You cut a calf away from its mother and take it.'; break;
+      // 2.6.0: a tigress teaches her cubs on big kills (family.ts)
+      case 'stalk': deerKill(); line = familyKill(run, 'You creep close and spring. The deer is yours.'); break;
+      case 'ambush': deerKill(); line = familyKill(run, 'A deer lowers its head to drink, and you are on it.'); break;
+      case 'calf': run.kill = { loc: run.loc, left: 3 }; line = familyKill(run, 'You cut a calf away from its mother and take it.'); break;
       case 'dive':
         run.world.mouse[run.loc] = Math.max(0.3, run.world.mouse[run.loc] - 0.5);
         addFam(run, 'mouse', 20, 'ate it');

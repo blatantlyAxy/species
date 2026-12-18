@@ -13,7 +13,7 @@ import { SEASONS, type SeasonName } from './sound/places';
 
 const HUNTS: [string, string][] = [
   ['hawk', 'Hawk dive'], ['wolf', 'Wolf ambush'], ['fox', 'Fox'], ['rival', 'Rival wolf'], ['rival_tiger', 'Rival tiger'],
-  ['rival_hawk', 'Rival hawk'], ['swallow', 'Swallows'], ['trout', 'Trout'], ['crows', 'Crows'],
+  ['rival_hawk', 'Rival hawk'], ['swallow', 'Swallows'], ['trout', 'Trout'], ['crows', 'Crows'], ['dholes', 'Wild dogs'],
 ];
 const OUTCOMES: [Outcome, string][] = [['safe', 'You get away'], ['hurt', 'You are hurt'], ['killed', 'You are taken']];
 const WEATHERS: [WeatherLook | null, string][] = [

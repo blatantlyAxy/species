@@ -18,6 +18,7 @@ import { mealOf, turnSounds } from './sound/turnSounds';
 import type { MealShow } from './pixel/meal';
 import { mealMs } from './pixel/meal';
 import type { PieceSpec } from './pixel/piece';
+import { hasMoves, pieceMs } from './pixel/piece';
 import { weatherLook, weatherMood } from './pixel/weather';
 import type { WeatherLook } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
@@ -37,10 +38,10 @@ import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef,
+  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexLabel, sexNoun, sexOf, splitsBySex, traitText, companyOf,
 } from '../engine';
 import type {
-  Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
+  Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Sex, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
   TutorialState, WhileResult,
 } from '../engine';
 
@@ -78,6 +79,8 @@ export function App() {
   const [species, setSpecies] = useState<SpeciesId>('mouse');
   const [invest, setInvest] = useState<Partial<Record<Stat, number>>>({});
   const [traits, setTraits] = useState<TraitId[]>([]);
+  /** 2.6.0: the sex picked on the build screen, for a tiger or wolf. Female unless the player picks male. */
+  const [sex, setSex] = useState<Sex>('female');
   const [birth, setBirth] = useState<BirthRoll | null>(null);
   const [rerolled, setRerolled] = useState(false);
   /** What the player has typed for the newborn's name. Starts empty for every new life. */
@@ -149,9 +152,10 @@ export function App() {
     beBorn(FIRST_SPECIES);
   };
 
-  const choose = (id: SpeciesId) => {
+  const choose = (id: SpeciesId, s?: Sex) => {
     setCustomising(false);
     setSpecies(id);
+    if (s) setSex(s);
     setInvest({});
     setTraits((t) => t.filter((x) => canCarry(account, id, x)).slice(0, traitSlots(account)));
     setScreen('prep');
@@ -168,7 +172,7 @@ export function App() {
   const begin = () => {
     if (!birth || !cleanName(name)) return;
     try {
-      const res = startRun(account, species, invest, traits, birth, newSeed(), name);
+      const res = startRun(account, species, invest, traits, birth, newSeed(), name, splitsBySex(species) ? sex : undefined);
       logLifeStart(account, res.run);
       trackLifeStart(account, res.run, traits.length);
       trackSetup(res.run);
@@ -271,12 +275,12 @@ export function App() {
         onOpenAll={TEST_OPEN_ALL ? () => setAccount((a) => openAllSpecies(a)) : undefined} />}
       {screen === 'prep' && (
         <Prep account={account} species={species} invest={invest} setInvest={setInvest}
-          traits={traits} setTraits={setTraits} customising={customising}
+          traits={traits} setTraits={setTraits} customising={customising} sex={sex} setSex={setSex}
           onBorn={() => (customising ? setScreen('birth') : beBorn())}
           onBack={() => (customising ? setScreen('birth') : goSelect())} />
       )}
       {screen === 'birth' && birth && (
-        <Birth account={account} birth={birth} species={species} rerolled={rerolled} name={name} onName={setName}
+        <Birth account={account} birth={birth} species={species} sex={splitsBySex(species) ? sex : undefined} rerolled={rerolled} name={name} onName={setName}
           onReroll={() => { setBirth(rollBirth(species, newSeed())); setRerolled(true); }}
           onCustomise={account.lives === 0 ? () => { setCustomising(true); setScreen('prep'); } : undefined}
           error={startError} onBegin={begin} onBack={() => setScreen(account.lives === 0 ? 'menu' : 'prep')} />
@@ -300,7 +304,7 @@ export function App() {
       ) : null}
       {screen === 'debrief' && report && (
         <Debrief report={report} species={report.species} account={account}
-          onAgain={() => choose(report.species)} onMenu={() => setScreen('menu')} />
+          onAgain={(s?: Sex) => choose(report.species, s)} onMenu={() => setScreen('menu')} />
       )}
       {screen === 'codex' && <Codex account={account} onBack={() => setScreen('menu')} />}
       {screen === 'account' && <AccountScreen account={account} onBack={() => setScreen('menu')} />}
@@ -527,7 +531,7 @@ const UNLOCK_HINT: Partial<Record<SpeciesId, string>> = {
   dormouse: "Gluttony is a sin, but it's a satisfying one.",
 };
 
-function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: () => void; onOpenAll?: () => void; onRevealHints: () => void }) {
+function Select(p: { account: Account; onPick: (id: SpeciesId, sex?: Sex) => void; onBack: () => void; onOpenAll?: () => void; onRevealHints: () => void }) {
   const a = p.account;
   const hints = a.tutorial.unlockHints;
   const anyLocked = SPECIES_ORDER.some((id) => !a.unlocked[id]);
@@ -548,6 +552,14 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
     { title: 'Predators', ids: SPECIES_ORDER.filter((id) => SPECIES[id].group === 'predator') },
     { title: 'Hidden species', ids: SPECIES_ORDER.filter((id) => SPECIES[id].group === 'hidden') },
   ];
+  // 2.6.1 (his ask): for a species whose lives differ by sex, tapping its card turns that card into the
+  // male/female pick, so the choice comes right after the species and before the build screen.
+  const [sexFor, setSexFor] = useState<SpeciesId | null>(null);
+  const tap = (id: SpeciesId) => {
+    if (!a.unlocked[id]) return;
+    if (splitsBySex(id)) setSexFor((cur) => (cur === id ? null : id));
+    else p.onPick(id);
+  };
   const HOW_FOUND: Partial<Record<SpeciesId, string>> = {
     mayfly: 'Found by never resting once.',
     dormouse: 'Found by eating far past full.',
@@ -564,12 +576,20 @@ function Select(p: { account: Account; onPick: (id: SpeciesId) => void; onBack: 
             const hidden = d.group === 'hidden' && !open;
             const lock = lockMeter(id);
             return (
-              <div key={id} className={`card ${open ? 'pick' : 'locked'}`} onClick={() => open && p.onPick(id)}>
+              <div key={id} className={`card ${open ? 'pick' : 'locked'}${sexFor === id ? ' choosing' : ''}`} onClick={() => tap(id)}>
                 <div className="row spread">
                   <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
                   <span className="badge">{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
                 </div>
-                {open ? (
+                {open && sexFor === id ? (
+                  // 2.6.9 (his ask): the tapped card turns into the pick, as Live again does: the same two buttons in place of its text
+                  <div className="sexpick" role="group" aria-label={`Female or male ${d.name.toLowerCase()}`}>
+                    {(['female', 'male'] as Sex[]).map((s) => (
+                      <button key={s} type="button" className="btn primary" data-sex={s}
+                        onClick={(e) => { e.stopPropagation(); p.onPick(id, s); }}>{sexLabel(id, s)}</button>
+                    ))}
+                  </div>
+                ) : open ? (
                   <>
                     <div className="small dim">{d.role}. Goal: {d.goal}</div>
                     {HOW_FOUND[id] && a.wins[id] === 0 && a.mastery[id] === 0 && <div className="small dim">{HOW_FOUND[id]}</div>}
@@ -705,8 +725,11 @@ function Prep(p: {
   account: Account; species: SpeciesId; invest: Invest;
   setInvest: (v: Invest) => void; traits: TraitId[]; setTraits: (t: TraitId[]) => void;
   customising?: boolean; onBorn: () => void; onBack: () => void;
+  sex: Sex; setSex: (s: Sex) => void;
 }) {
   const d = SPECIES[p.species];
+  const split = splitsBySex(p.species);
+  const sexNow = split ? p.sex : undefined;
   const gp = p.account.gp[p.species];
   const spent = STATS.reduce((a, s) => a + (p.invest[s] ?? 0), 0);
   const left = gp - spent;
@@ -729,7 +752,7 @@ function Prep(p: {
   return (
     <div className="screen pad stack prep">
       <PixelHeading text={d.name}><SpeciesSprite id={p.species} px={2} className="headsprite" /></PixelHeading>
-      <p className="small dim">Goal: {d.goal}</p>
+      <p className="small dim">{sexNow && <b className="sexnow" data-sex={sexNow}>{sexLabel(p.species, sexNow)} &middot; </b>}Goal: {goalOf(p.species, sexNow)}</p>
       <div className="tabs preptabs" role="tablist" aria-label="Stats or mutations">
         <button type="button" role="tab" aria-selected={ptab === 'stats'} className={`tab ${ptab === 'stats' ? 'on' : ''}`} onClick={() => setPtab('stats')}>Stats &middot; {left} left</button>
         <button type="button" role="tab" aria-selected={ptab === 'mutations'} className={`tab ${ptab === 'mutations' ? 'on' : ''}`} onClick={() => setPtab('mutations')}>Mutations &middot; {p.traits.length}/{slots}</button>
@@ -787,7 +810,7 @@ function Prep(p: {
       <p className="small dim">Pick up to {slots}. Each one helps in its moment and has a price.</p>
       {full && <p className="small warnline">Slots full ({p.traits.length}/{slots}). Unpick one to swap.</p>}
       {mutationsFor(p.species).map((t) => {
-        const tr = TRAITS[t];
+        const tr = { ...TRAITS[t], ...traitText(t, sexNow) };
         const uses = p.account.traitUses[t] ?? 0;
         const need = tier2UsesOf(t);
         const awakened = uses >= need;
@@ -845,12 +868,12 @@ const BIRTH_ROW_HELP: Record<string, string> = {
 };
 
 function Birth(p: {
-  account: Account; birth: BirthRoll; species: SpeciesId; rerolled: boolean; onReroll: () => void;
+  account: Account; birth: BirthRoll; species: SpeciesId; sex?: Sex; rerolled: boolean; onReroll: () => void;
   name: string; onName: (n: string) => void;
   onCustomise?: () => void; onBegin: () => void; onBack: () => void; error?: string | null;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  const kind = SPECIES[p.species].name.toLowerCase();
+  const kind = sexNoun(p.species, p.sex);
   const named = cleanName(p.name);
   const canReroll = p.account.level >= 3 && !p.rerolled;
   const firstLife = p.account.lives === 0;
@@ -1044,11 +1067,11 @@ const NEST_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'Nest', hare: 'Le
 const YOUNG_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'pups', hare: 'leverets', tiger: 'cubs', hawk: 'chicks' };
 const FOE_SPRITE: Record<string, SpriteId> = {
   hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf', rival_tiger: 'tiger', swallow: 'swallow', trout: 'trout',
-  rival_hawk: 'hawk', crows: 'crow',
+  rival_hawk: 'hawk', crows: 'crow', dholes: 'wolf',
 };
 const FOE_TAG: Record<string, string> = {
   hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival', rival_tiger: 'Rival tiger', swallow: 'Swallow', trout: 'Trout',
-  rival_hawk: 'Rival hawk', crows: 'Crows',
+  rival_hawk: 'Rival hawk', crows: 'Crows', dholes: 'Wild dogs',
 };
 
 /** The top bar: menu, where and when, the goal counter, the Status button and How to play. */
@@ -1132,13 +1155,45 @@ function placeBackdrop(run: RunState): Backdrop {
 }
 
 /** 2.4.0: how your own hunt looks: a wolf's pack fans out, a tiger crouches then leaps, a hawk stoops from high up. */
+/** 2.6.2: who runs with a wolf on a pack hunt: its birth pack (two shown), or its mate, and the pups once they follow. */
+function runnersOf(run: RunState): MealShow['runners'] {
+  if (run.species !== 'wolf') return undefined;
+  const c = companyOf(run);
+  return { full: c.pack ? 2 : c.mate ? 1 : 0, small: c.young };
+}
+
 function huntStyle(run: RunState): MealShow['style'] {
   const hunt = run.report?.target ? foodDef(run.report.target)?.hunt : undefined;
   if (!hunt) return undefined;
-  if (run.species === 'wolf' && (hunt === 'pack' || hunt === 'calf' || hunt === 'test')) return 'pack';
+  // 2.6.2: a wolf on its own runs its prey down alone; with a pack or a mate, they fan out beside it
+  if (run.species === 'wolf' && (hunt === 'pack' || hunt === 'calf' || hunt === 'test')) {
+    const c = companyOf(run);
+    return c.pack || c.mate ? 'pack' : undefined;
+  }
   if (run.species === 'tiger') return 'leap';
   if (hunt === 'stoop') return 'stoop';
   return undefined;
+}
+
+/** 2.3.0: which meal set piece a turn's meal plays. */
+const mealKind = (ate: NonNullable<ReturnType<typeof mealOf>>): MealShow['kind'] => (ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant');
+
+/** 2.6.6: a short pause after the moves end, so the result does not land on the last frame. */
+const SETTLE_BEAT_MS = 250;
+
+/**
+ * 2.6.6 (his note: "The results banner should show AFTER the animation has played. Across the game."): how long the
+ * turn's moves play on the scene, so its result card or note waits for them. The meal or hunt plays first, then the
+ * hunter's strike or your Hide or Bolt (and, after a calm turn, a hunter arriving). 0 when nothing moves: the plain
+ * emoji scene, a screen that cannot draw pixels, or reduced motion.
+ */
+function settleMs(latest: RunState, holding: boolean, classic: boolean): number {
+  if (classic || !canDrawPixels() || prefersReducedMotion()) return 0;
+  const ate = mealOf(latest);
+  const meal = ate ? mealMs(mealKind(ate)) : 0;
+  const piece = scenePiece(latest, holding);
+  const moves = piece && hasMoves(piece) ? pieceMs(piece) : 0;
+  return meal + moves > 0 ? meal + moves + SETTLE_BEAT_MS : 0;
 }
 
 /**
@@ -1180,6 +1235,9 @@ function EnvironmentPanel(p: {
   onFood?: (id: string) => void;
   onPlayer?: () => void;
   onFoe?: () => void;
+  /** 2.6.6: a new number skips the moves playing on the scene to their end; onSkip says a tap on the scene did that. */
+  skip?: number;
+  onSkip?: () => void;
   /** 2.4.3: while a result card is up, the meters show the turn's result, so the change shows on them, not on the card. */
   barsView?: RunView;
   /** 2.4.0: the turn's set piece, and whether its card is up (then the scene shows the turn before). */
@@ -1190,22 +1248,27 @@ function EnvironmentPanel(p: {
   const pixel = !p.classic && canDrawPixels();
   const foe = view.event?.kind === 'threat' ? view.event.pred : undefined;
   const def = SPECIES[run.species];
+  const company = companyOf(run);
   const ev = view.event;
   const rep = run.report;
   const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
   // the foods on the eat menu are drawn where you stand (2.1.0)
   const foods = (view.actions.find((a) => a.id === 'eat')?.foods ?? []).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: o.disabled }));
-  // 2.3.0: the meal just eaten shows by your mouth (or the prey runs in), with its own sound
-  const ate = mealOf(run);
-  const meal: MealShow | undefined = ate && rep ? {
-    key: `${run.turnsTaken}:${rep.target}`, sprite: ate.sprite as FoodSpriteId,
-    kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite), style: huntStyle(run),
+  // 2.3.0: the meal just eaten shows by your mouth (or the prey runs in), with its own sound.
+  // 2.6.6: while the turn's result card waits, the scene still shows the turn before, but the meal you just ate plays
+  // on it now, before the card (it used to play only after the card had gone).
+  const mealRun = p.holding && p.latest ? p.latest : run;
+  const mealRep = mealRun.report;
+  const ate = mealOf(mealRun);
+  const meal: MealShow | undefined = ate && mealRep ? {
+    key: `${mealRun.turnsTaken}:${mealRep.target}`, sprite: ate.sprite as FoodSpriteId,
+    kind: mealKind(ate), big: BIG_PREY.has(ate.sprite), style: huntStyle(mealRun), runners: runnersOf(mealRun),
   } : undefined;
   const test = useTestTools();
   const tested = test.scene && p.latest && !p.still && !p.holding && test.scene.turn === p.latest.turnsTaken ? test.scene : null;
   const piece = p.latest && !p.still ? (tested ? testPiece(p.latest, tested) : scenePiece(p.latest, !!p.holding)) : undefined;
   // a meal eaten this turn plays first, then the hunter arrives
-  const pieceDelay = meal && piece && !p.holding && rep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
+  const pieceDelay = meal && piece && mealRep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
@@ -1214,11 +1277,13 @@ function EnvironmentPanel(p: {
             spec={{
               biome: view.biome, season, place: run.loc, player: run.species,
               foe: foe ? FOE_SPRITE[foe] : undefined,
-              companions: run.species === 'deer' ? view.herd! - 1 : run.species === 'wolf' ? 3 : 0,
+              companions: run.species === 'deer' ? view.herd! - 1 : company.pack,
+              mate: company.mate, young: company.young,
               nest: !!view.nest && run.nest?.loc === run.loc,
             }}
             playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
             foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
+            skip={p.skip} onSkip={p.onSkip}
             piece={piece} pieceDelay={pieceDelay} pred={foe} weather={sceneWeather(run, season)} />
         ) : (
           <div className="sprites" data-scene="classic">
@@ -1226,6 +1291,7 @@ function EnvironmentPanel(p: {
             {ev?.kind === 'threat' && ev.pred && <span className="sprite foe">{PRED_EMOJI[ev.pred]}</span>}
             {run.species === 'deer' && <span className="sprite small">{'🦌'.repeat(Math.min(3, Math.max(0, view.herd! - 1)))}</span>}
             {view.nest && run.nest?.loc === run.loc && <span className="sprite small">{run.species === 'tiger' ? '🐾' : '🪺'}</span>}
+            {(company.mate || company.young > 0) && <span className="sprite small" data-family>{(company.mate ? def.emoji : '') + '🐾'.repeat(Math.min(3, company.young))}</span>}
           </div>
         )}
         {p.ff && <FastForwardSky turn={p.ff.turn} biome={view.biome} season={view.seasonName} />}
@@ -1357,8 +1423,8 @@ function SurroundingsPanel(p: {
 /** 2.4.3: what each hunter or rival did, for the one line on a threat's result card. It matches what the scene plays. */
 const THREAT_ACT: Record<NonNullable<TurnReport['threat']>['pred'], string> = {
   hawk: 'Hawk dived', fox: 'Fox pounced', wolf: 'Wolves attacked', swallow: 'Swallows swooped', trout: 'Trout leapt',
-  crows: 'Crows swooped', rival: 'Pack-mate challenged you', rival_tiger: 'Rival tiger challenged you',
-  rival_hawk: 'Rival hawk challenged you',
+  crows: 'Crows swooped', rival: 'A strange wolf challenged you', rival_tiger: 'Rival tiger challenged you',
+  rival_hawk: 'Rival hawk challenged you', dholes: 'Wild dogs came at the den',
 };
 
 /** One line for the result card: the threat's verdict, how a life ended, or the first thing that happened. */
@@ -1402,14 +1468,14 @@ function GoalMoment(p: { rep: TurnReport }) {
  * edge, the species' own sprite), so it reads as that card coming true. On the result card when there is one,
  * otherwise as a short note at the top of the scene.
  */
-function SigFired(p: { sigs: NonNullable<TurnReport['sigs']>; species: SpeciesId; toast?: boolean }) {
+function SigFired(p: { sigs: NonNullable<TurnReport['sigs']>; species: SpeciesId; sex?: Sex; toast?: boolean }) {
   return (
     <div className={`sigfired ${p.toast ? 'sigtoast' : ''}`} data-panel="signature-fired" role={p.toast ? 'status' : undefined}
       aria-live={p.toast ? 'polite' : undefined}>
       {p.sigs.map((g) => (
         <div key={g.id} className="sigrow" data-signature={g.id}>
           <SpeciesSprite id={p.species} px={2} />
-          <span className="sigwords"><b>{TRAITS[g.id].name}</b> {g.lines.join(' ')}</span>
+          <span className="sigwords"><b>{traitText(g.id, p.sex).name}</b> {g.lines.join(' ')}</span>
         </div>
       ))}
     </div>
@@ -1445,7 +1511,7 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
       {title && <div className="flashtitle">{title}</div>}
       {/* with no heading, the line and Details share one row, so a hurt or a close call is a single short strip */}
       {title ? <div className="resultline">{line}</div> : <div className="cardfoot"><div className="resultline lead">{line}</div>{details}</div>}
-      {rep.sigs && <SigFired sigs={rep.sigs} species={p.run.species} />}
+      {rep.sigs && <SigFired sigs={rep.sigs} species={p.run.species} sex={sexOf(p.run)} />}
       {rep.young && <YoungMoment young={rep.young} />}
       <GoalMoment rep={rep} />
       {title && <div className="cardfoot"><span />{details}</div>}
@@ -1504,7 +1570,8 @@ function FastForwardSky(p: { turn: number; biome: string; season: string }) {
 interface FastForward { from: RunState; res: WhileResult; id: string; target?: string; label: string; i: number; done: boolean }
 
 const FF_STEP_MS = 850; // each turn going by is one rise and set of the sun or moon (2.0: quicker, was 1.5 s)
-const FF_SUMMARY_MS = 1800; // a shortcut that got there shows its summary this long, then goes on (1.15)
+const FF_SUMMARY_MS = 1800;
+const FF_LAND_MS = 600; // 2.6.6: the last turn of a shortcut shows this long before its summary card // a shortcut that got there shows its summary this long, then goes on (1.15)
 /** Under this many lives, a shortcut stops once at each event never met before. */
 const NEW_PLAYER_LIVES = 3;
 
@@ -1576,7 +1643,7 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
       {cut && why && <div className={`ffwhy ${tone}`}>{why.replace(/^Stopped( early)?: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
       {ffEaten(ff) && <div className="ffwhy dim">{ffEaten(ff)}</div>}
-      {ffSigs(ff) && <SigFired sigs={ffSigs(ff)!} species={ff.from.species} />}
+      {ffSigs(ff) && <SigFired sigs={ffSigs(ff)!} species={ff.from.species} sex={sexOf(ff.from)} />}
       {!cut && <div className="ffwhy">{why}</div>}
       {goal && <GoalMoment rep={goal} />}
       <div className="cardfoot">
@@ -1650,6 +1717,14 @@ function Play(p: {
   // result card is up, so the card lands before the new turn does.
   const [held, setHeld] = useState<RunState | null>(null);
   const [leaving, setLeaving] = useState(false);
+  // 2.6.6 (his note: results show after the animation, across the game): the turn whose result card may show now,
+  // because its moves on the scene have played. Until then the card waits, and so do the meters' new values.
+  const [cardReady, setCardReady] = useState<number | null>(null);
+  const readyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // a new number skips the moves on the scene to their end (Continue pressed while the card waits for them)
+  const [skipN, setSkipN] = useState(0);
+  // 2.6.6: a routine turn's signature note waits for the moves too
+  const sigTimer = useRef<{ t: ReturnType<typeof setTimeout>; turn: number } | null>(null);
   // 2.3.1: the turn whose signature note is on the scene (a routine turn, with no result card to carry it)
   const [sigToast, setSigToast] = useState<number | null>(null);
   // One screen, no scrolling: the details live in sheets that open over the Play screen.
@@ -1678,10 +1753,11 @@ function Play(p: {
   const cardPending = !ff && !!rep && rep.turn > 0 && acked < run.turnsTaken;
   const shown = ff ? (ff.i < 0 ? ff.from : ff.res.steps[ff.i]) : cardPending && held ? held : run;
   const shownView = useMemo(() => getView(shown), [shown]);
+  const cardShown = cardPending && cardReady === run.turnsTaken;
 
   // first-time tips: the first triggered tip you have not seen, unless you turned tips off
   const tutorial = p.account.tutorial;
-  const tipCtx = { run: shown, view: shownView, cardUp: cardPending };
+  const tipCtx = { run: shown, view: shownView, cardUp: cardShown };
   // tips wait until the first-play tour is over, so the two never talk at once
   const tourWaiting = !tutorial.tourSeen && !tourSwitchedOff();
   const activeTip: TipId | null = tutorial.tipsOff || ff || tourWaiting ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
@@ -1700,7 +1776,20 @@ function Play(p: {
     const card = !!after.report && isNotable(after.report, after.ended);
     setHeld(card ? run : null);
     if (!card) setAcked(after.turnsTaken);
-    setSigToast(!card && after.report?.sigs ? after.turnsTaken : null);
+    // 2.6.6: the result card, or a routine turn's signature note, shows once the turn's moves have played
+    const classic = p.account.settings.classicScene;
+    if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; }
+    if (sigTimer.current) { clearTimeout(sigTimer.current.t); sigTimer.current = null; }
+    setSigToast(null);
+    if (card) {
+      const wait = settleMs(after, true, classic);
+      setCardReady(wait ? null : after.turnsTaken);
+      if (wait) readyTimer.current = setTimeout(() => { readyTimer.current = null; setCardReady(after.turnsTaken); }, wait);
+    } else if (after.report?.sigs) {
+      const wait = settleMs(after, false, classic);
+      if (!wait) setSigToast(after.turnsTaken);
+      else sigTimer.current = { turn: after.turnsTaken, t: setTimeout(() => { sigTimer.current = null; setSigToast(after.turnsTaken); }, wait) };
+    }
     logTurn(p.account, run, after, id, target, card ? 'Shown: card' : 'Shown: log line');
     trackTurn(run, after, id, target, card);
     setFeed((f) => pushFeed(f, feedFor(after, (e) => !!eventsSeen[e])));
@@ -1742,6 +1831,22 @@ function Play(p: {
     nextSounds.current = lastSounds.next;
     p.onRun(res.run);
   }, [run, p, activeTip, onTipSeen, eventsSeen, doAct, openMenu]);
+
+  /** 2.6.6: Continue, or a tap on the scene, while the result waits for the moves: they jump to their end, and it shows. */
+  const revealCard = useCallback(() => {
+    if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; }
+    setSkipN((n) => n + 1);
+    setCardReady(run.turnsTaken);
+  }, [run.turnsTaken]);
+  const sceneSkipped = useCallback(() => {
+    if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; setCardReady(run.turnsTaken); }
+    const sg = sigTimer.current;
+    if (sg) { clearTimeout(sg.t); sigTimer.current = null; setSigToast(sg.turn); }
+  }, [run.turnsTaken]);
+  useEffect(() => () => {
+    if (readyTimer.current) clearTimeout(readyTimer.current);
+    if (sigTimer.current) clearTimeout(sigTimer.current.t);
+  }, []);
 
   const skipFf = useCallback(() => setFf((f) => (f && !f.done ? { ...f, i: f.res.steps.length - 1, done: true } : f)), []);
 
@@ -1803,15 +1908,17 @@ function Play(p: {
     ffEnd.current = [];
   }, [ffDone, ffAlarm]);
 
-  // play the shortcut back: one turn every FF_STEP_MS, each with a rush of air, then stop on the last
+  // play the shortcut back: one turn every FF_STEP_MS, each with a rush of air, then stop on the last.
+  // 2.6.6 (his note: results after the animation): the last turn lands on the scene first, and its summary card
+  // comes a beat later, not on the same frame.
   useEffect(() => {
     if (!ff || ff.done) return;
-    playSfx('whoosh');
+    const landing = ff.i >= ff.res.steps.length - 1;
+    if (!landing) playSfx('whoosh');
     const t = setTimeout(() => setFf((f) => {
       if (!f || f.done) return f;
-      const last = f.res.steps.length - 1;
-      return f.i + 1 >= last ? { ...f, i: last, done: true } : { ...f, i: f.i + 1 };
-    }), FF_STEP_MS);
+      return f.i >= f.res.steps.length - 1 ? { ...f, done: true } : { ...f, i: f.i + 1 };
+    }), landing ? FF_LAND_MS : FF_STEP_MS);
     return () => clearTimeout(t);
   }, [ff]);
 
@@ -1889,12 +1996,12 @@ function Play(p: {
     nextSounds.current = [];
   }, [cardPending, ff]);
 
-  // quiet cards fade by themselves
+  // quiet cards fade by themselves, counting from when they show
   useEffect(() => {
-    if (!cardPending || hold || leaving) return;
+    if (!cardShown || hold || leaving) return;
     const t = setTimeout(() => dismiss(), CARD_AUTO_MS);
     return () => clearTimeout(t);
-  }, [cardPending, hold, leaving, dismiss]);
+  }, [cardShown, hold, leaving, dismiss]);
 
   /**
    * Open a sheet, or close it if it is the one already open. Sheets always show the newest turn, so opening one
@@ -1955,9 +2062,11 @@ function Play(p: {
         // Enter or Space on a focused button or link does that control's job, not the card's
         const onControl = e.target instanceof window.Element && !!e.target.closest('button, a, input, select, textarea');
         if ((e.key === 'Enter' || e.key === ' ') && onControl) return;
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); dismiss(); return; }
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); if (cardShown) dismiss(); else revealCard(); return; }
         if (/^[1-9]$/.test(e.key)) {
           e.preventDefault();
+          // 2.6.6: while the card still waits for the moves, a key only plays them to their end and shows it
+          if (!cardShown) { revealCard(); return; }
           // A number key skips the card and also picks that action, but only after a calm turn.
           // Anything else (a threat, a hurt, an ending) would be choosing blind, so the key just dismisses.
           const calm = !hold && !run.ended && run.event?.kind !== 'threat';
@@ -1981,7 +2090,7 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
+  }, [sheet, cardPending, cardShown, revealCard, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
 
   // the first-play tour (1.16): once, on a calm screen with nothing else open
   const [tour, setTour] = useState<TourStep[] | null>(null);
@@ -2020,7 +2129,7 @@ function Play(p: {
   } else if (cardPending) {
     dockClass += ' hascard';
     body = (
-      <button className={`btn center wide ${hold ? 'primary' : ''}`} onClick={() => dismiss()}>
+      <button className={`btn center wide ${hold ? 'primary' : ''}`} onClick={() => (cardShown ? dismiss() : revealCard())}>
         {run.ended ? 'Continue' : `Continue to turn ${rep!.turn + 1}`}
       </button>
     );
@@ -2103,15 +2212,16 @@ function Play(p: {
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className="playmain" ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
-          latest={ff ? undefined : run} holding={!!(cardPending && held)} barsView={!ff && cardPending && held ? view : undefined}
+          latest={ff ? undefined : run} holding={!!(cardPending && held)} barsView={!ff && cardShown && held ? view : undefined}
+          skip={skipN} onSkip={sceneSkipped}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
-          ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
+          ff={ff && !ff.done ? { turn: Math.min(ff.i + 2, ff.res.steps.length), of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
-            : cardPending ? (
+            : cardPending ? (cardShown &&
               <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
             ) : sigToast === run.turnsTaken && rep?.sigs && (
-              <SigFired key={sigToast} sigs={rep.sigs} species={run.species} toast />
+              <SigFired key={sigToast} sigs={rep.sigs} species={run.species} sex={sexOf(run)} toast />
             )} />
         <TurnFeed entries={feed.filter((e) => e.step <= shown.turnsTaken)} />
         {activeTip && (
@@ -2177,9 +2287,13 @@ function levelNote(level: number, into: number, span: number, unit: string): Rea
 }
 
 function Debrief(p: {
-  report: DebriefReport; species: SpeciesId; account: Account; onAgain: () => void; onMenu: () => void;
+  report: DebriefReport; species: SpeciesId; account: Account; onAgain: (sex?: Sex) => void; onMenu: () => void;
 }) {
   const r = p.report;
+  // 2.6.8 (his ask): Live again asks female or male too, for species whose lives differ by sex.
+  // The same button turns into the pick, as on the species screen.
+  const [picking, setPicking] = useState(false);
+  const split = splitsBySex(p.species);
   const pay = r.payout;
   const title = r.end.type === 'win' ? 'Victory' : r.end.type === 'old_age' ? 'A full life' : 'Death';
   useEffect(() => { if (r.levelAfter > r.levelBefore) playSfx('levelup', 0.6); }, [r]);
@@ -2272,7 +2386,15 @@ function Debrief(p: {
       )}
       {r.traitTierUps.map((t, i) => <div key={i} className="card"><b>{t}</b></div>)}
       {r.unlocks.map((u, i) => <div key={i} className="card"><b>{u}</b></div>)}
-      <button className="btn primary center" onClick={p.onAgain}>Live again as {SPECIES[p.species].name}</button>
+      {split && picking ? (
+        <div className="sexpick" role="group" aria-label={`Live again as a female or male ${SPECIES[p.species].name.toLowerCase()}`} data-panel="again-sex">
+          {(['female', 'male'] as Sex[]).map((s) => (
+            <button key={s} type="button" className="btn primary" data-sex={s} onClick={() => p.onAgain(s)}>{sexLabel(p.species, s)}</button>
+          ))}
+        </div>
+      ) : (
+        <button className="btn primary center" data-action="again" onClick={() => (split ? setPicking(true) : p.onAgain())}>Live again as {SPECIES[p.species].name}</button>
+      )}
       <button className="btn center" onClick={p.onMenu}>Main menu</button>
     </div>
   );

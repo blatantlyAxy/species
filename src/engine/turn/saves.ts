@@ -6,6 +6,7 @@ import type { RunState, SpeciesId } from '../types';
 import { FOODS, REST_TURNS } from '../food';
 import { MATE_NEED } from './species';
 import { foodDef } from './eating';
+import { sexBefore, splitsBySex } from '../sexes';
 
 /**
  * Check a run loaded from storage. Returns null when it cannot be played (damaged, or from a build whose
@@ -44,6 +45,33 @@ export function normalizeRun(raw: any): RunState | null {
     // 1.13.3: tigers mate instead of raising cubs; a den from an older save counts as one mating
     if (run.nest) { run.litters = Math.min(MATE_NEED - 1, (run.litters ?? 0) + 1); run.nest = null; }
   } else delete run.territory;
+  // 2.6.0: male and female lives. A tiger or wolf saved before 2.6.0 plays on as a male.
+  // 2.6.7: a mouse or hare saved before 2.6.7 plays on as a female, as it always did.
+  if (splitsBySex(run.species)) {
+    if (run.sex !== 'female' && run.sex !== 'male') run.sex = sexBefore(run.species);
+  } else delete run.sex;
+  const STAGES = ['home', 'alone', 'paired', 'carrying', 'ready', 'den', 'teach'];
+  if (run.breed !== undefined && !(run.breed && typeof run.breed === 'object' && STAGES.includes(run.breed.stage)
+    && (run.breed.loc === undefined || !!LOCATIONS[run.breed.loc]))) delete run.breed;
+  if (run.breed?.stage === 'den' && !run.breed.loc) delete run.breed;
+  if (run.species === 'wolf') {
+    // the old pack ladder is gone: a wolf from before 2.6.0 starts its family life with its family
+    if (!run.breed) { run.breed = { stage: 'home' }; run.standing = 0; }
+  } else if (run.species !== 'tiger') delete run.breed;
+  if (run.species === 'tiger' && run.sex === 'male') {
+    const marks: Record<string, number> = run.marks && typeof run.marks === 'object' ? run.marks : {};
+    for (const id of Object.keys(marks)) if (!(run.territory ?? []).includes(id) || typeof marks[id] !== 'number') delete marks[id];
+    for (const id of run.territory ?? []) if (typeof marks[id] !== 'number') marks[id] = run.age;
+    run.marks = marks;
+    if (run.scent !== undefined && !(run.scent && LOCATIONS[run.scent.loc] && typeof run.scent.left === 'number')) delete run.scent;
+    delete run.breed;
+  } else if ((run.species === 'mouse' || run.species === 'hare') && run.sex === 'male') {
+    // 2.6.7: a male mouse or jack keeps a female's scent and the places he fathered litters at
+    delete run.marks;
+    if (run.scent !== undefined && !(run.scent && LOCATIONS[run.scent.loc] && typeof run.scent.left === 'number')) delete run.scent;
+    run.sired = Array.isArray(run.sired) ? run.sired.filter((id) => !!LOCATIONS[id]) : [];
+    run.nest = null;
+  } else { delete run.marks; delete run.scent; delete run.sired; }
   if (run.species === 'dormouse') run.fat = typeof run.fat === 'number' && run.fat >= 0 ? Math.min(100, Math.round(run.fat)) : 0;
   else delete run.fat;
   // 1.14: the record of the life's young, kept only when it is well formed

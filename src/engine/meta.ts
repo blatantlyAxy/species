@@ -5,6 +5,7 @@ import { STATS } from './types';
 import type {
   Account, CodexId, DebriefReport, HiddenId, PayoutBreakdown, RunState, SignatureId, SpeciesId, TipId, TraitId, TutorialState,
 } from './types';
+import { sexOf, traitName, traitText } from './sexes';
 
 void LEVEL_XP;
 
@@ -257,7 +258,7 @@ export function finishRun(account: Account, run: RunState): { account: Account; 
     acc.traitUses[t] += run.traitUsesRun[t];
     const need = tier2UsesOf(t);
     if (before < need && acc.traitUses[t] >= need) {
-      traitTierUps.push(`${TRAITS[t].name} has awakened (Tier II). ${TRAITS[t].tier2}`);
+      traitTierUps.push(`${traitName(t, sexOf(run))} has awakened (Tier II). ${traitText(t, sexOf(run)).tier2}`);
     }
   }
 

@@ -358,6 +358,12 @@ export interface SceneSpec {
   foe?: SpriteId;
   /** Other animals of your kind standing with you (herd or pack), drawn small. Capped when drawn. */
   companions?: number;
+  /** 2.6.2: your mate, standing beside you (a wolf once paired). */
+  mate?: boolean;
+  /** 2.6.2: your pups or cubs, small at your feet (drawn up to three). */
+  young?: number;
+  /** 2.6.2: your mate and young are running with you on a hunt, so the scene leaves them out. */
+  hideFamily?: boolean;
   nest?: boolean;
   /** 2.1.0: the foods on the eat menu, in menu order; the first four are drawn at FOOD_SPOTS. */
   foods?: FoodSpriteId[];
@@ -378,6 +384,9 @@ export interface Frame { w: number; h: number; px: Uint32Array }
 /** Where things stand, in scene pixels. The UI places name tags from the same numbers. */
 export const PLAYER_X = 40;
 export const FOE_X = 108;
+/** 2.6.2: where your mate stands (a step behind you), and your young at your feet. */
+export const MATE_X = PLAYER_X - 32;
+export const YOUNG_X = [PLAYER_X - 14, PLAYER_X - 27, PLAYER_X - 40] as const;
 export const GROUND_Y = 54;
 
 const rgb = (hex: string): number => {
@@ -737,10 +746,25 @@ function drawPicture(spec: SceneSpec): Frame {
     c.sprite(spec.player, mx, my + ((i + bob) % 2), 1, i % 2 === 1);
   }
   if (spec.nest) c.sprite('nest', PLAYER_X + 30, GROUND_Y - 16, 1);
+  // 2.6.2: your mate stands just behind you, full size, a step back and a beat off your bob
+  const family = !spec.hideFamily;
+  if (family && spec.mate) {
+    c.rect(MATE_X + 4, GROUND_Y - 5, 24, 2, shadow);
+    c.sprite(spec.player, MATE_X, GROUND_Y - SPRITE_PX - 4 - ((bob + 1) % 2), 2);
+  }
   // the player, two scene pixels per sprite pixel; a flyer hangs in the air over its shadow
   if (!spec.away && !spec.hidePlayer) {
     c.rect(PLAYER_X + 4, GROUND_Y - 1, 24, 2, shadow);
     c.sprite(spec.player, PLAYER_X, GROUND_Y - SPRITE_PX - bob - (isFlying(spec.player) ? PLAYER_LIFT : 0), 2);
+  }
+  // 2.6.2: the pups or cubs, small, at your feet in front
+  if (family) {
+    const young = Math.min(YOUNG_X.length, Math.max(0, spec.young ?? 0));
+    for (let i = 0; i < young; i++) {
+      const x = YOUNG_X[i];
+      c.rect(x + 2, GROUND_Y, 12, 1, shadow);
+      c.sprite(spec.player, x, GROUND_Y - 15 - ((i + bob) % 2), 1, i === 1);
+    }
   }
   if (spec.foe && !spec.hideFoe) {
     const flying = isFlying(spec.foe);

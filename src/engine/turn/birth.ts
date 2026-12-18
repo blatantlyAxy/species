@@ -1,11 +1,13 @@
 // Birth and the start of a life: the birth roll, the mutations carried over, and the first turn's state.
+import { isStag, STAG_START_RANK } from './rut';
 import { cleanName } from '../names';
 import { LOCATIONS, START_OFFSETS, SPECIES, MASTERY_STEPS, TRAITS, RULES_VERSION } from '../data';
 import { seededRand, weightedPick, clamp } from '../rng';
 import { initWorld } from '../world';
 import { STATS, STAT_LABEL } from '../types';
-import type { BirthRoll, SpeciesId, Account, Stat, TraitId, RunState } from '../types';
-import { MATE_NEED } from './species';
+import type { BirthRoll, SpeciesId, Account, Stat, TraitId, RunState, Sex } from '../types';
+import { sexBefore, splitsBySex } from '../sexes';
+import { startFamily } from './family';
 import { rnd, say, withNotes } from './dice';
 import { maxHpOf } from './animal';
 import { beginTurn } from './turnStart';
@@ -125,6 +127,7 @@ export function startRun(
   birth: BirthRoll,
   seed: number,
   name?: string,
+  sex?: Sex,
 ): { account: Account; run: RunState } {
   const def = SPECIES[species];
   if (!account.unlocked[species]) throw new Error('Species is locked.');
@@ -155,6 +158,11 @@ export function startRun(
   };
   if (species === 'mayfly') { run.satiety = 100; run.mated = false; }
   if (species === 'tiger') run.territory = [];
+  // 2.6.0: a tiger or wolf is the sex the player picked; the build screen always passes one. A caller that passes none
+  // gets what the species played as before its split: a male tiger or wolf, a female mouse or hare (2.6.7)
+  if (splitsBySex(species)) { run.sex = sex ?? sexBefore(species); startFamily(run); }
+  // 2.6.10: a stag starts at the bottom of the bachelor group's ranks, which he keeps from one rut to the next
+  if (isStag(run)) run.rank = birth.litter === 'strong' ? STAG_START_RANK - 1 : STAG_START_RANK;
   if (species === 'dormouse') run.fat = birth.litter === 'strong' ? 10 : 0;
   const given = cleanName(name);
   if (given) run.name = given;
@@ -171,7 +179,15 @@ export function startRun(
   run.world = initWorld(() => rnd(run), birth, species);
   run.visibilityTier = visibilityFor(acc, species, run.stats, run.traits);
   say(run, `${SPECIES[species].name}, ${birth.lines[0].charAt(0).toLowerCase()}${birth.lines[0].slice(1)}`);
-  if (species === 'tiger') say(run, `Once grown, mark one place as your territory, then mate ${MATE_NEED} times there.`);
+  if (species === 'tiger') say(run, run.sex === 'male'
+    ? 'Once grown, mark two places as your territory, away from your mother\'s ground, and father two litters.'
+    : 'Once grown, mark a territory, raise cubs in a den there, and teach them to hunt.');
+  if (species === 'wolf') say(run, 'Once grown, leave your family, find a mate, and raise pups of your own.');
+  if (species === 'mouse' && run.sex === 'male') say(run, 'Once grown, follow the scent of females nearby and father litters with two of them.');
+  if (species === 'deer' && run.sex === 'male') say(run, 'Once grown, spar your way up the stags, gather three hinds in the autumn rut, and hold them in the Glen as the rut ends.');
+  if (species === 'moose' && run.sex === 'female') say(run, 'Once grown, call a bull in the autumn rut, carry the calf through winter, and keep it safe through its first spring.');
+  if (species === 'hawk' && run.sex === 'male') say(run, 'Once grown, build a nest high with your mate, then hunt for the family and carry each catch home until the chicks fledge.');
+  if (species === 'hare' && run.sex === 'male') say(run, 'Once grown, chase jills in spring and summer and father two litters. Live a full year.');
   const bornLines = run.last;
   run.last = [];
   const snap0 = snapOf(run);

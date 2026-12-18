@@ -105,7 +105,7 @@ function deathKind(run: RunState): Kind {
   if (c.includes('froze')) return 'cold';
   if (c.includes('sickness')) return 'sick';
   if (c.includes('deer')) return 'kick';
-  if (c.includes('pack-mate')) return 'packmate';
+  if (c.includes('pack-mate') || c.includes('strange wolf')) return 'packmate';
   return 'other';
 }
 
@@ -146,9 +146,9 @@ const COACH: Record<Kind, Coaching> = {
     spend: 'Strength and Mobility make a hunt more likely to land.',
   },
   packmate: {
-    ended: 'A pack-mate beat me in a challenge.',
-    suggestion: 'I will only challenge when my Health is high and my rank progress is up. Winning small fights first helps.',
-    spend: 'Strength decides a challenge.',
+    ended: 'A strange wolf beat me.',
+    suggestion: 'When a strange wolf blocks my path and my Health is low, I will give way. I will fight only when I am strong and well.',
+    spend: 'Strength decides a fight.',
   },
   other: {
     ended: 'My life ended.',
