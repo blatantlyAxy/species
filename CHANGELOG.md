@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.12 (on the test copy)
+
+- **Wolves have no rank any more** (his call: "Call it bond"). A wolf with a mate building their bond sees "Back down: Costs a little bond." Backing down from a strange wolf there takes half a point of bond, and the line says your mate saw.
+- **The strange-wolf fix.** At every other wolf stage (with the family, alone, carrying, at the den, teaching) backing down no longer costs anything hidden: you go the long way round, Energy -6, with or without your mate or family.
+- The "You lead the pack now" and "Rank" goal lines are for deer only. Deer keep rank.
+- Built on 2.6.11. The dev copy's 2.6.5 (text overlap fix) is not in this build.
+
 ## 2.6.11 (on the test copy)
 
 - **The hawk plays female or male.** The pick shows plain ♀ Female / ♂ Male. The female keeps the life the hawk always had, and old saves stay female.
