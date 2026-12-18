@@ -22,7 +22,7 @@ import { restMenu, restTurn } from './rest';
 import { FOOD_FULL, NURSE_ALL, repeatOf } from './repeat';
 import { NPC_WIT, hibernate, resolveThreat, threatParams, vieNeed } from './threats';
 import { leadRoute } from './turn';
-import { denMoveTo, familyActions, familyPerform, familyProgress, familyWin } from './family';
+import { BACK_DOWN_ENERGY, denMoveTo, familyActions, familyPerform, familyProgress, familyWin, wolfBackDown } from './family';
 import { isSuitor, suitorActions, suitorPerform, suitorProgress, suitorWin } from './suitors';
 import { isCow, isRutSex, isStag, rutActions, rutPerform, rutProgress, rutWin } from './rut';
 import { deliverCatch, isMaleHawk, PROVIDE_FEEDS, providerActions, providerPerform } from './hawkMale';
@@ -68,7 +68,8 @@ export function getActions(run: RunState): Action[] {
     }
     if (isHunter(run.species)) {
       const tiger = run.species === 'tiger';
-      const submitHint = !tiger ? 'Costs a little rank.'
+      const submitHint = !tiger
+        ? (wolfBackDown(run) === 'bond' ? 'Costs a little bond.' : `Go the long way round. Energy -${BACK_DOWN_ENERGY}.`)
         : pred.id === 'rival_tiger' ? 'Give up this place as your territory.' : 'Leave your kill to them. Food -15.';
       acts.push({ id: 'fight', label: 'Stand your ground', hint: odds('fight', pred) });
       acts.push({ id: 'submit', label: tiger ? 'Give way' : 'Back down', hint: submitHint });
