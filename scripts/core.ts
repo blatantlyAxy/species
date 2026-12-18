@@ -1672,6 +1672,25 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     for (let k = 0; k < 40 && last.nest; k++) last = act({ ...base, nest: { pups: 2, turnsLeft: 1, loc: nestAt }, rng: k + 1, event: null }, 'provide');
     if (last.ended?.type !== 'win') fail('the last catch home fledges the chicks and wins: ' + JSON.stringify(last.ended));
   }
+  // 2.6.12: wolves have no rank. Backing down from a strange wolf costs a little bond when paired, the long way round otherwise.
+  {
+    const acc = openAllSpecies(createAccount());
+    const w0 = startRun(acc, 'wolf', {}, [], rollBirth('wolf', 5), 5, undefined, 'female').run;
+    const strange = (stage: string, extra: Partial<RunState> = {}) => ({ ...w0, age: 8, energy: 60, standing: 2,
+      breed: { stage, loc: w0.loc, left: 2, hunts: 0 } as any, event: { id: 'rival_wolf', name: 'A Strange Wolf', text: '', kind: 'threat', pred: 'rival' } as any, ...extra }) as RunState;
+    const hint = (r: RunState) => getActions(r).find((a) => a.id === 'submit')?.hint ?? '';
+    for (const st of ['home', 'alone', 'paired', 'den', 'teach']) if (/rank/i.test(hint(strange(st)))) fail(`a ${st} wolf's back-down hint says rank`);
+    if (hint(strange('paired')) !== 'Costs a little bond.') fail('a paired wolf backing down costs bond: ' + hint(strange('paired')));
+    const p = act(strange('paired'), 'submit');
+    if (p.standing !== 1.5 || p.energy < 50) fail('backing down with a mate costs half a bond and no extra Energy: ' + JSON.stringify([p.standing, p.energy]));
+    for (const st of ['home', 'alone', 'den']) {
+      const r = act(strange(st), 'submit');
+      if (r.standing !== 2) fail(`a ${st} wolf backing down keeps its standing`);
+      if (!r.last.some((l) => /long way round/.test(l))) fail(`a ${st} wolf goes the long way round`);
+    }
+    const wide = act(strange('den'), 'submit');
+    if (wide.energy > p.energy - 5) fail('going the long way round costs Energy: ' + JSON.stringify([wide.energy, p.energy]));
+  }
   // goal moments in a one-tap run are on the turn it stops on, so the summary card can pop them up for every species
   {
     const fired = new Set<string>();

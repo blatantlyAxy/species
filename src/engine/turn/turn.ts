@@ -119,9 +119,9 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   delete run.sigHits;
   // 2.1.0: a change in rank or herd is shown on the main screen, not only in the log
   const goal: { line: string; good: boolean }[] = [];
-  if ((run.species === 'deer' || run.species === 'wolf') && run.rank !== rank0) {
+  if (run.species === 'deer' && run.rank !== rank0) {
     goal.push(run.rank < rank0
-      ? { line: run.rank <= 1 ? `You lead the ${run.species === 'deer' ? 'herd' : 'pack'} now` : `Rank ${rank0} → ${run.rank}`, good: true }
+      ? { line: run.rank <= 1 ? 'You lead the herd now' : `Rank ${rank0} → ${run.rank}`, good: true }
       : { line: `Rank ${rank0} → ${run.rank}`, good: false });
   }
   if (run.species === 'deer' && report.afterArrival.herd !== before.herd) {

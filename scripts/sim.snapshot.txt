@@ -24,16 +24,16 @@ DEER (male)  (300 lives)
   killers: {"wolf":4,"You collapsed from exhaustion.":4,"You starved.":1}
 
 WOLF (female)  (300 lives)
-  win 41%  death 1%  old age 58%
+  win 41%  death 1%  old age 59%
   first-life win rate (fresh account): 39%
   avg turns 27.9  avg xp 255
-  killers: {"You starved.":3}
+  killers: {"You starved.":2}
 
 WOLF (male)  (300 lives)
   win 35%  death 1%  old age 64%
   first-life win rate (fresh account): 31%
-  avg turns 28.1  avg xp 241
-  killers: {"You starved.":4}
+  avg turns 28.1  avg xp 242
+  killers: {"You starved.":3}
 
 HARE (female)  (300 lives)
   win 51%  death 7%  old age 42%

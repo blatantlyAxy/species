@@ -11,7 +11,7 @@ import {
   hasTrait, moveExtra, sayMeal, sig, sig2, sigSay, tierOf, useTrait,
 } from './animal';
 import { foodAvail, foodDef, foodYield, mealWords } from './eating';
-import { denRaided, moveDen } from './family';
+import { BACK_DOWN_ENERGY, BOND_NEED, denRaided, moveDen, wolfBackDown } from './family';
 
 /** How much worse every response is when the animal was caught resting. */
 export const CAUGHT_PENALTY = 2;
@@ -262,8 +262,17 @@ export function resolveThreat(run: RunState, resp: string) {
         }
         break;
       }
-      run.standing = Math.max(0, run.standing - 0.5);
-      say(run, 'You lower your head and step aside.');
+      // 2.6.12: wolves have no rank. With a mate, backing down costs a little bond; otherwise it costs the long way round.
+      if (wolfBackDown(run) === 'bond') {
+        run.standing = Math.max(0, run.standing - 0.5);
+        say(run, `You lower your head and step aside. Your mate saw. Your bond slips a little (${Math.floor(run.standing)}/${BOND_NEED}).`);
+      } else {
+        energyCost(run, BACK_DOWN_ENERGY);
+        const st = run.breed?.stage;
+        say(run, st === 'alone' ? `You lower your head and go the long way round. Energy -${BACK_DOWN_ENERGY}.`
+          : st === 'home' || !st ? `You and your family give the stranger a wide berth and go the long way round. Energy -${BACK_DOWN_ENERGY}.`
+          : `You and your mate give the stranger a wide berth and go the long way round. Energy -${BACK_DOWN_ENERGY}.`);
+      }
       break;
     }
     default: break;
