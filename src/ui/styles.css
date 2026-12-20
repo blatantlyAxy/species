@@ -1067,6 +1067,7 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .playmain > .tipstrip .tipacts .linkbtn { padding: 1px 4px; font-size: 11px; text-align: right; white-space: nowrap; }
 /* 2.6.13: the end screen's Experience sums, folded under one line below Live again */
 .card.debriefmore { display: grid; gap: 6px; }
+.card.debriefmore:not([open]) { gap: 0; padding-bottom: 6px; }
 .card.debriefmore > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; min-height: 32px; }
 .card.debriefmore > summary::-webkit-details-marker { display: none; }
 .card.debriefmore > summary::before { content: '▸'; color: var(--accent); }
