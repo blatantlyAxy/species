@@ -60,6 +60,7 @@ All carry `species` and `turn` unless noted. Meters are `hp`, `food`, `energy`, 
 | `place_first_visit` | place, from | first visit to a place in this life |
 | `life_abandon` | place, meters | the player abandons a living animal to start again |
 | `life_summary` | outcome, turns, place, meters, litters, rank, herd, rests, gorges, places_seen, traits | a life ends, in more detail than `life_end` |
+| `summary_action` | outcome, action (`again`, `menu`, `details`, `left`), seconds, life_number, first_life (no turn) | on the end screen: Live again, Main menu, opening Experience, or the page hidden or closed there (by beacon); each action once per end screen (2.6.14) |
 
 ## Errors (PostHog only)
 

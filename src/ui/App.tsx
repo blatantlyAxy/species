@@ -31,7 +31,7 @@ import { TestPanel } from './TestPanel';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
 import { Tour, tourSteps, type TourStep } from './Tour';
-import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, watchLeave } from './analytics';
+import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, trackSummaryAction, watchLeave } from './analytics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -2297,6 +2297,20 @@ function Debrief(p: {
   const pay = r.payout;
   const title = r.end.type === 'win' ? 'Victory' : r.end.type === 'old_age' ? 'A full life' : 'Death';
   useEffect(() => { if (r.levelAfter > r.levelBefore) playSfx('levelup', 0.6); }, [r]);
+  // 2.6.14: count what players do here (Live again, Main menu, Details, or leaving the game), and after how long
+  const shownAt = useRef(Date.now());
+  const sent = useRef<Set<string>>(new Set());
+  const note = useCallback((action: 'again' | 'menu' | 'details' | 'left') => {
+    if (sent.current.has(action)) return;
+    sent.current.add(action);
+    trackSummaryAction(p.species, r.end.type, action, (Date.now() - shownAt.current) / 1000, p.account.lives);
+  }, [p.species, r.end.type, p.account.lives]);
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') note('left'); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onHide);
+    return () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide); };
+  }, [note]);
   return (
     <div className="screen pad stack">
       <EndingArt kind={r.end.type === 'win' ? 'win' : r.end.type === 'old_age' ? 'old_age' : 'death'} species={p.species} />
@@ -2325,16 +2339,16 @@ function Debrief(p: {
       {split && picking ? (
         <div className="sexpick" role="group" aria-label={`Live again as a female or male ${SPECIES[p.species].name.toLowerCase()}`} data-panel="again-sex">
           {(['female', 'male'] as Sex[]).map((s) => (
-            <button key={s} type="button" className="btn primary" data-sex={s} onClick={() => p.onAgain(s)}>{sexLabel(p.species, s)}</button>
+            <button key={s} type="button" className="btn primary" data-sex={s} onClick={() => { note('again'); p.onAgain(s); }}>{sexLabel(p.species, s)}</button>
           ))}
         </div>
       ) : (
-        <button className="btn primary center" data-action="again" onClick={() => (split ? setPicking(true) : p.onAgain())}>Live again as {SPECIES[p.species].name}</button>
+        <button className="btn primary center" data-action="again" onClick={() => { if (split) { setPicking(true); return; } note('again'); p.onAgain(); }}>Live again as {SPECIES[p.species].name}</button>
       )}
-      <button className="btn center" onClick={p.onMenu}>Main menu</button>
+      <button className="btn center" onClick={() => { note('menu'); p.onMenu(); }}>Main menu</button>
       {r.young && r.young.length > 0 && <YoungFamily species={p.species} young={r.young} />}
       {/* 2.6.13 (first-life drop-off): the XP sums fold away under one line, so the unlocks and Live again are seen first */}
-      <details className="card debriefmore" data-panel="experience">
+      <details className="card debriefmore" data-panel="experience" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) note('details'); }}>
         <summary><b>Experience</b> <span className="arrow up">▲ +{pay.xp} XP</span>{r.levelAfter > r.levelBefore ? <> · Level {r.levelAfter} reached</> : null}</summary>
         <table>
           <tbody>
