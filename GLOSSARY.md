@@ -34,7 +34,7 @@ When you add a feature that introduces a new term, add it here in the same chang
 
 **Respawn** — Starting a new run after one ends. The account, codex, Gene Points and mastery carry over; the animal does not.
 
-**Debrief** — The screen after a run, reached from the **Your legacy** button: what killed you or what worked, XP earned, Gene Points, codex gains, mastery, unlocks and mutation upgrades.
+**Debrief** — The screen after a run, reached from the **Your legacy** button: what killed you or what worked, then what the life opened (unlocks, a new mutation, mutation upgrades, perks), then Live again and Main menu. XP earned, Gene Points, mastery and codex gains fold under one Experience line below the buttons (2.6.13).
 
 **Unlock flash** (the New species flash) — A full-screen gold flash ("New species: Wolf") shown just before the debrief when a run unlocks a species. It states the condition that triggered it. The debrief keeps its own unlock badge too.
 

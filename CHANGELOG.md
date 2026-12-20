@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.13 (on the dev copy)
+
+- **The end screen leads with what's next.** Right after the line on how the life ended come what it opened (a new species, a new mutation, a mutation upgrade, a new perk), then Live again and Main menu. The Experience sums (the XP table, the level, mastery and codex bars) fold under one line, "Experience ▲ +52 XP", with Details to open them. Your litters and the Gene Points note show below the buttons. Nothing about XP or unlocks changed, only the order. Why: in PostHog, most players who finished a first life closed the game from this screen, where Live again sat under the 8-row table.
+- Built on dev's 2.6.12 with 2.6.5 (text overlap fix).
+
 ## 2.6.12 (on the test copy)
 
 - **Wolves have no rank any more** (his call: "Call it bond"). A wolf with a mate building their bond sees "Back down: Costs a little bond." Backing down from a strange wolf there takes half a point of bond, and the line says your mate saw.
