@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.15 (on the dev copy)
+
+- **A mouse win reads as a beginning.** The end line is now "Two litters weaned. Your line goes on." (was "Two litters weaned."), so the first win doesn't read like the end of the game. PostHog's `life_end` cause for a mouse win changes to match.
+- **The first-hurt tip says how to heal.** "That cost me Health. Tap me to rest, and I will heal." (was "Resting helps me recover."). Tapping your animal in the scene rests, as How to play says.
+- Built on 2.6.14.
+
 ## 2.6.14 (on the dev copy)
 
 - **The end screen is counted.** A new PostHog event, `summary_action`, says what a player did there and after how many seconds: Live again, Main menu, opened Experience, or left the game (the page hidden or closed). It carries the species, how the life ended and which life it was. Nothing on screen changes.
