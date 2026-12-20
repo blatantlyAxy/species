@@ -576,7 +576,7 @@ export function checkWin(run: RunState) {
     const w = rutWin(run);
     if (w) run.ended = { type: 'win', cause: w };
   } else if (run.species === 'mouse' && run.litters >= 2) {
-    run.ended = { type: 'win', cause: 'Two litters weaned.' };
+    run.ended = { type: 'win', cause: 'Two litters weaned. Your line goes on.' };
   } else if (run.species === 'deer' && run.loc === GLEN && run.herd >= 6 && season === 3 && run.age >= 6 && run.rank <= 1) {
     run.ended = { type: 'win', cause: 'You lead the herd to the winter range.' };
   } else if ((run.species === 'wolf' || run.species === 'tiger') && familyWin(run)) {
