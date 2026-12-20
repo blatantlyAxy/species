@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.14 (on the dev copy)
+
+- **The end screen is counted.** A new PostHog event, `summary_action`, says what a player did there and after how many seconds: Live again, Main menu, opened Experience, or left the game (the page hidden or closed). It carries the species, how the life ended and which life it was. Nothing on screen changes.
+- Built on 2.6.13.
+
 ## 2.6.13 (on the dev copy)
 
 - **The end screen leads with what's next.** Right after the line on how the life ended come what it opened (a new species, a new mutation, a mutation upgrade, a new perk), then Live again and Main menu. The Experience sums (the XP table, the level, mastery and codex bars) fold under one line, "Experience ▲ +52 XP", with Details to open them. Your litters and the Gene Points note show below the buttons. Nothing about XP or unlocks changed, only the order. Why: in PostHog, most players who finished a first life closed the game from this screen, where Live again sat under the 8-row table.
