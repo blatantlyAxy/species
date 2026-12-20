@@ -362,6 +362,16 @@ for (const species of ['Field Mouse', 'Deer']) {
       if (!/Level \d+ reached\./.test(note.textContent!)) throw new Error('the level-up note should say the level reached');
     }
   }
+  {
+    // 2.6.13 (first-life drop-off): the new mutation and Live again come before the folded Experience sums
+    const order = (a: Element | null, b: Element | null) => !!a && !!b && !!(a.compareDocumentPosition(b) & 4 /* DOCUMENT_POSITION_FOLLOWING */);
+    const again = q1('[data-action="again"]');
+    const exp = q1('details[data-panel="experience"]') as HTMLDetailsElement | null;
+    if (!exp || exp.open) throw new Error('the Experience sums should start folded');
+    if (!order(q1('[data-panel="signature"]'), again)) throw new Error('the new mutation should show before Live again');
+    if (!order(again, exp)) throw new Error('Live again should come before the Experience sums');
+    if (!/Experience ▲ \+\d+ XP/.test(exp.querySelector('summary')!.textContent!)) throw new Error('the folded line should show the XP gained: ' + exp.querySelector('summary')!.textContent);
+  }
   console.log(species, 'finished after', steps, 'clicks;', document.querySelector('h2')?.textContent);
   if (species === 'Field Mouse') {
     // 2.6.8 (his ask): Live again turns into the female/male pick for a species whose lives differ by sex
@@ -794,6 +804,8 @@ console.log('flash screens seen:', flashes);
   await clickText('Continue');
   if (document.querySelector('.flash') || !document.body.textContent!.includes('Time survived')) throw new Error('debrief should follow the unlock flash');
   if (!document.body.textContent!.includes('Wolf unlocked')) throw new Error('debrief unlock badge missing');
+  if (!((q1('[data-action="again"]')?.compareDocumentPosition(q1('details[data-panel="experience"]')!) ?? 0) & 4 /* DOCUMENT_POSITION_FOLLOWING */)) throw new Error('Live again should come before the Experience sums');
+  if (![...document.querySelectorAll('.card b')].some((b) => b.textContent!.startsWith('Wolf unlocked') && !!(b.compareDocumentPosition(q1('[data-action="again"]')!) & 4 /* DOCUMENT_POSITION_FOLLOWING */))) throw new Error('the unlock should show before Live again');
   console.log('unlock flash ok');
 }
 // v1.0: How to play, Settings (layout switch, save codes, erase), minimap travel, damaged saves
