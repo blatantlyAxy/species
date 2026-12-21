@@ -370,7 +370,7 @@ for (const species of ['Field Mouse', 'Deer']) {
     if (!exp || exp.open) throw new Error('the Experience sums should start folded');
     if (!order(q1('[data-panel="signature"]'), again)) throw new Error('the new mutation should show before Live again');
     if (!order(again, exp)) throw new Error('Live again should come before the Experience sums');
-    if (!/Experience ▲ \+\d+ XP/.test(exp.querySelector('summary')!.textContent!)) throw new Error('the folded line should show the XP gained: ' + exp.querySelector('summary')!.textContent);
+    if (!/^Experience \+\d+ XP(Level \d+ reached)?$/.test(exp.querySelector('summary')!.textContent!.trim())) throw new Error('the folded line should show the XP gained: ' + exp.querySelector('summary')!.textContent);
   }
   console.log(species, 'finished after', steps, 'clicks;', document.querySelector('h2')?.textContent);
   if (species === 'Field Mouse') {

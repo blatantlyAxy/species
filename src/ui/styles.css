@@ -1068,9 +1068,14 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 /* 2.6.13: the end screen's Experience sums, folded under one line below Live again */
 .card.debriefmore { display: grid; gap: 6px; }
 .card.debriefmore:not([open]) { gap: 0; padding-bottom: 6px; }
-.card.debriefmore > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.card.debriefmore > summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; column-gap: 8px; min-height: 36px; }
+/* 2.6.16: "Experience +110 XP" stays on one line; a level-up sits under it in smaller type */
+.card.debriefmore .expsum { display: grid; gap: 2px; min-width: 0; }
+.card.debriefmore .expmain { white-space: nowrap; }
+.card.debriefmore .explevel { font-size: 12px; color: var(--accent); }
 .card.debriefmore > summary::-webkit-details-marker { display: none; }
 .card.debriefmore > summary::before { content: '▸'; color: var(--accent); }
 .card.debriefmore[open] > summary::before { content: '▾'; }
-.card.debriefmore > summary::after { content: 'Details'; margin-left: auto; color: var(--accent); text-decoration: underline; font-size: 12px; }
+.card.debriefmore > summary::after { content: 'Details'; color: var(--accent); text-decoration: underline; font-size: 12px; padding: 6px 0 6px 6px; }
 .card.debriefmore[open] > summary::after { content: 'Hide'; }

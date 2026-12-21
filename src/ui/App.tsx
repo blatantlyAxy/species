@@ -2349,7 +2349,13 @@ function Debrief(p: {
       {r.young && r.young.length > 0 && <YoungFamily species={p.species} young={r.young} />}
       {/* 2.6.13 (first-life drop-off): the XP sums fold away under one line, so the unlocks and Live again are seen first */}
       <details className="card debriefmore" data-panel="experience" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) note('details'); }}>
-        <summary><b>Experience</b> <span className="arrow up">▲ +{pay.xp} XP</span>{r.levelAfter > r.levelBefore ? <> · Level {r.levelAfter} reached</> : null}</summary>
+        {/* 2.6.16: one block beside the arrow and Details, so a narrow phone keeps "Experience +110 XP" on one line */}
+        <summary>
+          <span className="expsum">
+            <span className="expmain"><b>Experience</b> <span className="arrow up">+{pay.xp} XP</span></span>
+            {r.levelAfter > r.levelBefore && <span className="explevel">Level {r.levelAfter} reached</span>}
+          </span>
+        </summary>
         <table>
           <tbody>
             <tr><td>Time survived ({r.turns} turn{r.turns === 1 ? '' : 's'})</td><td className="num">{pay.survival}</td></tr>

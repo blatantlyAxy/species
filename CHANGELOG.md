@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.16 (on the dev copy)
+
+- **The folded Experience line reads cleanly on a phone.** It now shows "Experience +110 XP" on one line, with "Level 2 reached" in smaller type under it on a level-up, and Details at the right. Before, on a narrow phone the ▲, the XP and the level note each wrapped into their own column (his screenshot, iPhone, Dec 21).
+- Built on 2.6.15.
+
 ## 2.6.15 (on the dev copy)
 
 - **A mouse win reads as a beginning.** The end line is now "Two litters weaned. Your line goes on." (was "Two litters weaned."), so the first win doesn't read like the end of the game. PostHog's `life_end` cause for a mouse win changes to match.
@@ -13,7 +18,7 @@
 
 ## 2.6.13 (on the dev copy)
 
-- **The end screen leads with what's next.** Right after the line on how the life ended come what it opened (a new species, a new mutation, a mutation upgrade, a new perk), then Live again and Main menu. The Experience sums (the XP table, the level, mastery and codex bars) fold under one line, "Experience ▲ +52 XP", with Details to open them. Your litters and the Gene Points note show below the buttons. Nothing about XP or unlocks changed, only the order. Why: in PostHog, most players who finished a first life closed the game from this screen, where Live again sat under the 8-row table.
+- **The end screen leads with what's next.** Right after the line on how the life ended come what it opened (a new species, a new mutation, a mutation upgrade, a new perk), then Live again and Main menu. The Experience sums (the XP table, the level, mastery and codex bars) fold under one line, "Experience +52 XP", with Details to open them. Your litters and the Gene Points note show below the buttons. Nothing about XP or unlocks changed, only the order. Why: in PostHog, most players who finished a first life closed the game from this screen, where Live again sat under the 8-row table.
 - Built on dev's 2.6.12 with 2.6.5 (text overlap fix).
 
 ## 2.6.12 (on the test copy)
