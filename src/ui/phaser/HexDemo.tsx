@@ -7,11 +7,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PixelScene } from '../pixel/PixelScene';
 import type { Biome } from '../pixel/art';
 import type { PieceSpec } from '../pixel/piece';
-import * as Phaser from 'phaser';
 import { reducedMotion } from '../motion';
-import { HexScene } from './HexScene';
+import type { HexScene } from './HexScene';
+import HexBoard from './HexBoard';
 import {
-  SEASON_NAME, TERRAIN_NAME, TURNS, bandSeen, bitesLeft, canEat, canStep, choose, closeScene, cropOf, dist, eat, key, newHexLife, rest,
+  SEASON_NAME, TERRAIN_NAME, demoModel, TURNS, bandSeen, bitesLeft, canEat, canStep, choose, closeScene, cropOf, dist, eat, key, newHexLife, rest,
   seasonOf, seenOf, step, terrainOf,
   type Hex, type HexState, type Terrain,
 } from './hexWorld';
@@ -61,7 +61,6 @@ function Bar(p: { label: string; value: number; tone: string }) {
 }
 
 export default function HexDemo(p: { onExit: () => void }) {
-  const host = useRef<HTMLDivElement>(null);
   const scene = useRef<HexScene | null>(null);
   const [s, setS] = useState<HexState>(() => {
     const seed = Number(new URLSearchParams(location.search).get('seed'));
@@ -103,39 +102,8 @@ export default function HexDemo(p: { onExit: () => void }) {
     setPicked(h);
   };
 
-  useEffect(() => {
-    const el = host.current!;
-    const sc = new HexScene((h) => tapHex(h));
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
-    const w0 = el.clientWidth || 360, h0 = el.clientHeight || 360;
-    const game = new Phaser.Game({
-      type: Phaser.AUTO, parent: el, backgroundColor: '#1a1c2c', banner: false, audio: { noAudio: true },
-      antialias: true, roundPixels: true,
-      scale: { mode: Phaser.Scale.NONE, width: Math.round(w0 * dpr), height: Math.round(h0 * dpr) },
-      scene: sc,
-    });
-    const size = () => {
-      const w = el.clientWidth, h = el.clientHeight;
-      if (!w || !h) return;
-      game.scale.resize(Math.round(w * dpr), Math.round(h * dpr));
-      game.canvas.style.width = `${w}px`; game.canvas.style.height = `${h}px`;
-      game.scale.refresh();
-      scene.current?.layout(w, h, dpr);
-    };
-    const ro = new ResizeObserver(size);
-    ro.observe(el);
-    sc.ready.then((r) => {
-      scene.current = r;
-      size();
-      r.sync({ ...live.current, still });
-      (window as unknown as { __hexScene?: HexScene; __hexLife?: () => HexState }).__hexScene = r;
-      (window as unknown as { __hexLife?: () => HexState }).__hexLife = () => live.current.s;
-    });
-    return () => { ro.disconnect(); scene.current = null; game.destroy(true); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => { scene.current?.sync({ s, rings, picked, still }); }, [s, rings, picked, still]);
+  const model = useMemo(() => demoModel(s, rings), [s, rings]);
+  (window as unknown as { __hexLife?: () => HexState }).__hexLife = () => live.current.s;
 
   const setRingCount = (n: 1 | 2) => { setRings(n); localStorage.setItem(RINGS_KEY, String(n)); };
 
@@ -181,7 +149,8 @@ export default function HexDemo(p: { onExit: () => void }) {
         <Bar label="Health" value={s.meters.health} tone="#e0484f" />
       </div>
       <div className={`hexboardbox ${enc && sceneOpen ? 'inscene' : ''}`}>
-        <div className={`hexboard ${hereBand}`} ref={host} />
+        <HexBoard className={`hexboard ${hereBand}`} model={model} rings={rings} picked={picked} still={still}
+          onTap={(h) => tapHex(h)} onScene={(r) => { scene.current = r; }} />
         {enc && sceneOpen && <EncounterScene s={s} />}
       </div>
       <div className={`hexinfo ${(enc && sceneOpen && enc.kind === 'wolves') || (s.last.kind === 'attack' && !picked) ? 'hurt' : ''}`} aria-live="polite">

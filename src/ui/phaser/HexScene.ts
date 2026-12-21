@@ -4,12 +4,10 @@
 // deer stays in the middle. Drawn at the screen's own pixel density so the hex edges stay sharp on a phone.
 import * as Phaser from 'phaser';
 import { FOOD_SPRITES, PAL, SPRITES, type FoodSpriteId, type SpriteId } from '../pixel/art';
-import {
-  around, bandSeen, bitesLeft, cropOf, dist, key, seasonOf, seenOf, terrainOf, toXY,
-  type Hex, type HexState, type Terrain,
-} from './hexWorld';
+import { around, dist, key, terrainOf, toXY, type Hex, type Terrain } from './hexWorld';
+import type { BoardHex, BoardModel } from './hexBoard';
 
-export type HexView = { s: HexState; rings: 1 | 2; picked: Hex | null; still: boolean };
+export type HexView = { m: BoardModel; rings: 1 | 2; picked: Hex | null; still: boolean };
 
 const INK = 0x1a1c2c;
 const GOLD = 0xffd34e;
@@ -44,6 +42,7 @@ export class HexScene extends Phaser.Scene {
   private danger!: Phaser.GameObjects.Graphics;
   private marks!: Phaser.GameObjects.Graphics;
   private icons: Phaser.GameObjects.Image[] = [];
+  private mateImgs: Phaser.GameObjects.Image[] = [];
   private me!: Phaser.GameObjects.Image;
   private mates: Phaser.GameObjects.Image[] = [];
   private fawn!: Phaser.GameObjects.Image;
@@ -82,21 +81,22 @@ export class HexScene extends Phaser.Scene {
     const prev = this.view;
     this.view = v;
     if (!this.ground) return;
-    const moved = prev && (prev.s.at.q !== v.s.at.q || prev.s.at.r !== v.s.at.r);
-    const newTurn = prev && v.s.turn !== this.shownTurn;
+    if (this.busy) return; // the move playing now draws the newest view when it ends
+    const moved = prev && (this.shown.q !== v.m.at.q || this.shown.r !== v.m.at.r);
+    const newTurn = prev && v.m.turn !== this.shownTurn;
     const ringsChanged = prev && prev.rings !== v.rings;
-    if (!prev || prev.s.seed !== v.s.seed || ringsChanged) { this.shown = v.s.at; this.shownTurn = v.s.turn; this.draw(true); return; }
-    if (moved && !v.still) { void this.playStep(prev!.s.at, v); return; }
+    if (!prev || prev.m.key !== v.m.key || ringsChanged) { this.shown = v.m.at; this.shownTurn = v.m.turn; this.draw(true); return; }
+    if (moved && !v.still && dist(this.shown, v.m.at) === 1) { void this.playStep(this.shown, v); return; }
+    if (moved) { this.shown = v.m.at; this.shownTurn = v.m.turn; this.draw(true); return; }
     if (newTurn && !v.still) {
-      this.shownTurn = v.s.turn;
+      this.shownTurn = v.m.turn;
       this.draw(false);
-      if (v.s.last.kind === 'eat') void this.munch();
-      if (v.s.last.kind === 'rest') void this.settle();
-      if (v.s.last.kind === 'attack' && v.s.last.from) void this.attack(v.s.last.from);
+      if (v.m.last === 'eat') void this.munch();
+      if (v.m.last === 'rest') void this.settle();
       return;
     }
-    this.shown = v.s.at; this.shownTurn = v.s.turn;
-    this.draw(!moved);
+    this.shownTurn = v.m.turn;
+    this.draw(false);
   }
 
   // ---- drawing ------------------------------------------------------------------------------------------------------
@@ -120,59 +120,74 @@ export class HexScene extends Phaser.Scene {
 
   private draw(recentre: boolean) {
     const v = this.view!;
-    const s = v.s;
+    const m = v.m;
     this.size = this.fitSize(v.rings);
     const cam = this.cameras.main;
     cam.setZoom(this.dpr);
-    if (recentre) { const c = this.at(s.at); cam.centerOn(c.x, c.y); }
-    const g = this.ground, d = this.danger, m = this.marks;
-    g.clear(); d.clear(); m.clear();
+    if (recentre) { const c = this.at(m.at); cam.centerOn(c.x, c.y); }
+    const g = this.ground, d = this.danger, mk = this.marks;
+    g.clear(); d.clear(); mk.clear();
     for (const i of this.icons) i.destroy();
     this.icons = [];
-    const R = v.rings + 3;
     const inset = this.size * 0.94;
     const px = Math.max(1, Math.round(this.size / 22)); // one art pixel on the board
-    for (const h of around(s.at, R)) {
+    const listed = new Map(m.hexes.map((b) => [key(b.h), b]));
+    for (const h of around(m.at, Math.max(m.fogTo, v.rings + 3))) {
+      const b: BoardHex = listed.get(key(h)) ?? { h, terrain: terrainOf(h, m.seed), seen: 'fog', band: null };
       const c = this.at(h);
-      const seen = seenOf(s, h, v.rings);
-      const t = terrainOf(h, s.seed);
-      const col = SEASON_GROUND[seasonOf(s.turn)][t] ?? GROUND[t];
+      const col = SEASON_GROUND[m.season]?.[b.terrain] ?? GROUND[b.terrain];
       const pts = this.corners(c, inset);
       g.fillStyle(col.fill, 1).fillPoints(pts, true);
-      this.texture(g, h, c, t, px, col.mark);
+      this.texture(g, h, c, b.terrain, px, col.mark);
       // a lighter rim on top, so each hex reads as a raised tile
       g.lineStyle(px, 0xffffff, 0.16).beginPath();
       g.moveTo(pts[3].x, pts[3].y); g.lineTo(pts[4].x, pts[4].y); g.lineTo(pts[5].x, pts[5].y); g.strokePath();
-      if (seen === 'fog') {
+      if (b.seen === 'fog') {
         g.fillStyle(INK, 0.72).fillPoints(pts, true);
         continue;
       }
-      // what grows here: one picture per bite left, bites taken shown faint
-      const { kind, max } = cropOf(h, s.seed);
-      const left = bitesLeft(s, h);
-      const here = h.q === s.at.q && h.r === s.at.r;
-      this.crop(c, kind.sprite, left, max, here);
+      const here = h.q === m.at.q && h.r === m.at.r;
+      if (b.crop) this.crop(c, b.crop.sprite, b.crop.left, b.crop.max, here);
       // danger: the colour of the hex itself
-      const band = bandSeen(s, h, v.rings);
-      const guess = seen === 'guess';
-      if (band && band !== 'calm') {
-        const colr = band === 'danger' ? RED : AMBER;
-        d.fillStyle(colr, guess ? 0.16 : band === 'danger' ? 0.34 : 0.26).fillPoints(pts, true);
+      const guess = b.seen === 'guess';
+      if (b.band && b.band !== 'calm') {
+        const colr = b.band === 'danger' ? RED : AMBER;
+        d.fillStyle(colr, guess ? 0.16 : b.band === 'danger' ? 0.34 : 0.26).fillPoints(pts, true);
         d.lineStyle(guess ? px * 2 : px * 3, colr, guess ? 0.55 : 0.95).strokePoints(this.corners(c, inset - px * 2), true, true);
         // red also gets stripes, so it never depends on telling the colours apart
-        if (band === 'danger') this.stripes(d, c, inset - px * 4, px, colr, guess ? 0.3 : 0.55);
+        if (b.band === 'danger') this.stripes(d, c, inset - px * 4, px, colr, guess ? 0.3 : 0.55);
       }
       if (guess) g.fillStyle(INK, 0.22).fillPoints(pts, true);
-      // you can step to a neighbour: a thin light rim
-      if (dist(h, s.at) === 1 && !s.ended) m.lineStyle(px, 0xffffff, 0.26).strokePoints(this.corners(c, inset - px * 6), true, true);
+      // you can step there: a thin light rim
+      if (b.step && !m.ended) mk.lineStyle(px, 0xffffff, 0.26).strokePoints(this.corners(c, inset - px * 6), true, true);
+      // the place your goal points at: a small gold flag at the top
+      if (b.goal) {
+        const fx = c.x + this.size * 0.32, fy = c.y - this.size * 0.62;
+        mk.fillStyle(INK, 1).fillRect(fx - px, fy - px, px * 3, px * 12);
+        mk.fillStyle(0xe9ecf5, 1).fillRect(fx, fy, px, px * 10);
+        mk.fillStyle(GOLD, 1).fillTriangle(fx + px, fy, fx + px * 8, fy + px * 3, fx + px, fy + px * 6);
+      }
+      if (b.label) this.label(c, b.label, here);
     }
     // the hex you picked, in gold
     if (v.picked) {
       const c = this.at(v.picked);
-      m.lineStyle(px * 3, GOLD, 1).strokePoints(this.corners(c, inset - px), true, true);
-      m.lineStyle(px, INK, 1).strokePoints(this.corners(c, inset + px), true, true);
+      mk.lineStyle(px * 3, GOLD, 1).strokePoints(this.corners(c, inset - px), true, true);
+      mk.lineStyle(px, INK, 1).strokePoints(this.corners(c, inset + px), true, true);
     }
-    if (!this.busy) this.placeHerd(this.at(s.at));
+    if (!this.busy) this.placeHerd(this.at(m.at));
+  }
+
+  /** A place's name on a small dark tab at the bottom of its hex (only names you need to read: the places next door). */
+  private label(c: Pt, text: string, here: boolean) {
+    const fs = this.size >= 60 ? 12 : 10;
+    const t = this.add.text(c.x, c.y + this.size * (here ? 0.86 : 0.6), text, {
+      fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: `${fs}px`, color: '#e9ecf5',
+      backgroundColor: 'rgba(15,17,26,0.82)', padding: { x: 4, y: 2 }, resolution: this.dpr,
+    }).setOrigin(0.5, 0.5).setDepth(25);
+    const max = this.size * 1.6;
+    if (t.width > max) t.setText(text.length > 12 ? `${text.slice(0, 11)}…` : text);
+    this.icons.push(t as unknown as Phaser.GameObjects.Image);
   }
 
   /** Diagonal stripes clipped to a hex: drawn as short segments inside the hex's inner circle. */
@@ -209,7 +224,7 @@ export class HexScene extends Phaser.Scene {
     const y = c.y - this.size * (here ? 0.5 : 0.22);
     for (let i = 0; i < max; i++) {
       const x = c.x + (i - (max - 1) / 2) * gap;
-      const img = this.add.image(x, y, this.food(sprite)).setScale(scale).setDepth(5).setAlpha(i < left ? 1 : 0.22);
+      const img = this.add.image(x, y, this.food(sprite)).setScale(scale).setDepth(5).setAlpha(i < left ? 1 : 0.3);
       this.icons.push(img);
     }
   }
@@ -223,8 +238,14 @@ export class HexScene extends Phaser.Scene {
     const ms = sc - 0.5, off = 8 * sc + 10;
     this.mates[0].setScale(ms).setPosition(c.x - off, c.y + this.size * 0.4);
     this.mates[1].setScale(ms).setPosition(c.x + off, c.y + this.size * 0.4);
-    // your fawn at your feet, from its birth until it leaves
-    this.fawn.setVisible(!!this.view?.s.fawn).setScale(sc / 2).setPosition(c.x + 8 * sc * 0.55, c.y + this.size * 0.7);
+    const herd = this.view?.m.herd;
+    if (herd) {
+      const k = this.animal(herd.player);
+      for (const img of [this.me, ...this.mates, this.fawn]) if (img.texture.key !== k) img.setTexture(k);
+      this.mates[0].setVisible(herd.mates >= 1); this.mates[1].setVisible(herd.mates >= 2);
+    }
+    // your young at your feet
+    this.fawn.setVisible(!!herd?.young).setScale(sc / 2).setPosition(c.x + 8 * sc * 0.55, c.y + this.size * 0.7);
   }
 
   // ---- motion -------------------------------------------------------------------------------------------------------
@@ -235,7 +256,7 @@ export class HexScene extends Phaser.Scene {
 
   private async playStep(from: Hex, v: HexView) {
     this.busy = true;
-    const a = this.at(from), b = this.at(v.s.at);
+    const a = this.at(from), b = this.at(v.m.at);
     const cam = this.cameras.main;
     // draw around the new hex first (it covers the old one too), then hop the herd across and slide the board
     this.size = this.fitSize(v.rings);
@@ -249,9 +270,11 @@ export class HexScene extends Phaser.Scene {
     this.me.setFlipX(dx < 0);
     await Promise.all([hop(this.me, 0), hop(this.mates[0], 90), hop(this.mates[1], 160), hop(this.fawn, 40)]);
     this.busy = false;
-    this.shown = v.s.at; this.shownTurn = v.s.turn;
+    this.shown = v.m.at; this.shownTurn = v.m.turn;
     this.draw(true);
-    if (v.s.last.kind === 'attack' && v.s.last.from) await this.attack(v.s.last.from);
+    // the view may have moved on while the herd hopped
+    const now = this.view!;
+    if (now !== v) this.sync(now);
   }
 
   private async munch() {
@@ -273,7 +296,7 @@ export class HexScene extends Phaser.Scene {
   /** The wolves break out of the hex they came from, lunge, and are gone again. */
   private async attack(from: Hex) {
     this.busy = true;
-    const a = this.at(from), b = this.at(this.view!.s.at);
+    const a = this.at(from), b = this.at(this.view!.m.at);
     const sc = this.beastScale();
     const wolves = [0, 1, 2].map((i) => this.add.image(a.x + (i - 1) * this.size * 0.4, a.y + this.size * (0.5 + (i % 2) * 0.15), this.animal('wolf'))
       .setOrigin(0.5, 1).setScale(sc).setDepth(30).setAlpha(0).setFlipX(b.x < a.x));
@@ -307,7 +330,7 @@ export class HexScene extends Phaser.Scene {
     return { x: (p.x - cam.worldView.x) * cam.zoom / this.dpr, y: (p.y - cam.worldView.y) * cam.zoom / this.dpr };
   }
 
-  debug() { return { size: this.size, at: this.view?.s.at, shown: key(this.shown), busy: this.busy }; }
+  debug() { return { size: this.size, at: this.view?.m.at, shown: key(this.shown), busy: this.busy, hexes: this.view?.m.hexes.filter((b) => b.id).map((b) => ({ id: b.id, h: b.h, step: !!b.step, seen: b.seen })) }; }
 
   private food(id: FoodSpriteId): string {
     const k = `food-${id}`;

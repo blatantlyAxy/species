@@ -306,3 +306,21 @@ export function closeScene(s: HexState): HexState {
   if (e.done?.outcome === 'killed' || next.meters.health <= 0) { next.ended = 'killed'; next.last = { kind: 'end', text: 'The wolves caught you. Your life ends here.' }; }
   return next;
 }
+
+/** The demo's board for HexScene: every hex out to the rings you see, plus one more of fog. */
+export function demoModel(s: HexState, rings: 1 | 2): import('./hexBoard').BoardModel {
+  const hexes = around(s.at, rings + 1).map((h) => {
+    const seen = seenOf(s, h, rings);
+    const { kind, max } = cropOf(h, s.seed);
+    return {
+      h, terrain: terrainOf(h, s.seed), seen, band: bandSeen(s, h, rings),
+      crop: seen === 'fog' ? undefined : { sprite: kind.sprite, left: bitesLeft(s, h), max },
+      step: dist(h, s.at) === 1,
+    };
+  });
+  return {
+    key: `demo-${s.seed}`, turn: s.turn, season: seasonOf(s.turn), at: s.at, hexes, fogTo: rings + 3, seed: s.seed,
+    herd: { player: 'deer', mates: 2, young: s.fawn }, ended: !!s.ended,
+    last: s.last.kind === 'eat' ? 'eat' : s.last.kind === 'rest' ? 'rest' : undefined,
+  };
+}
