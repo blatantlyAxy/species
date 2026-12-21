@@ -49,6 +49,8 @@ import type {
 
 // 2.8.0 groundwork: the Phaser build shows a deer's place as tiles; other builds leave Phaser out
 const TileScene = PHASER_MAP ? lazy(() => import('./phaser/TileScene')) : null;
+// 2.8.0 groundwork: the hex board demo, Phaser preview only (?hex, or the title screen's button)
+const HexDemo = PHASER_MAP ? lazy(() => import('./phaser/HexDemo')) : null;
 /** The tile scene is drawn for a deer in the Phaser build (2.8.0 groundwork). */
 const tilesFor = (species: string) => !!TileScene && species === 'deer';
 
@@ -94,6 +96,7 @@ export function App() {
   const [name, setName] = useState('');
   const [report, setReport] = useState<DebriefReport | null>(null);
   const [customising, setCustomising] = useState(false);
+  const [hexDemo, setHexDemo] = useState(() => !!HexDemo && new URLSearchParams(location.search).has('hex'));
 
   useEffect(() => setAccSaved(saveAccount(account)), [account]);
   useEffect(() => setRunSaved(saveRun(run)), [run]);
@@ -249,6 +252,15 @@ export function App() {
     noteTap(el.getAttribute('aria-label') || el.textContent || '');
   };
 
+  if (hexDemo && HexDemo) {
+    return (
+      <div className="console playing hexconsole">
+        <Suspense fallback={<div className="screen pad dim">Loading the hex board…</div>}>
+          <HexDemo onExit={() => setHexDemo(false)} />
+        </Suspense>
+      </div>
+    );
+  }
   return (
     <div className={`console ${screen === 'play' && run ? 'playing' : ''}`} onClickCapture={tapped}>
       {(!accSaved || !runSaved) && (
@@ -269,6 +281,7 @@ export function App() {
           onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
           onSignatures={TEST_OPEN_ALL ? (open) => setAccount((a) => (open ? openAllSignatures(a) : lockAllSignatures(a))) : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
+          onHexDemo={HexDemo ? () => setHexDemo(true) : undefined}
           onFeedback={openFeedback}
           onSoundToggle={toggleAllSound}
           onGuide={openGuide} />
@@ -348,6 +361,7 @@ function levelProgress(a: Account): number {
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
+  onHexDemo?: () => void;
   onFeedback: () => void; onOpenAll?: () => void; onSignatures?: (open: boolean) => void; liveLife?: { kind: string; name?: string };
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
@@ -393,6 +407,7 @@ function Menu(p: {
         {TEST_OPEN_ALL && p.onSignatures && (SPECIES_ORDER.some((id) => (p.account.livesAs?.[id] ?? 0) > 0)
           ? <button className="btn testonly" data-action="lock-signatures" onClick={() => p.onSignatures!(false)}>Test copy only: lock all signatures again</button>
           : <button className="btn testonly" data-action="open-signatures" onClick={() => p.onSignatures!(true)}>Test copy only: open all signatures</button>)}
+        {p.onHexDemo && <button className="btn testonly" data-action="hex-demo" onClick={p.onHexDemo}>Preview only: try the hex map</button>}
         <button className="btn" onClick={p.onGuide}>How to play</button>
         <button className="btn" onClick={p.onCodex}>Codex</button>
         <button className="btn" onClick={p.onAccount}>Account and perks</button>
