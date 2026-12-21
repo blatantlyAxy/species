@@ -39,7 +39,6 @@ const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { App } = await import('../src/ui/App');
 
-localStorage.setItem('mayfly_first_arm', 'mouse');
 const root = createRoot(document.getElementById('root')!);
 await act(async () => { root.render(React.createElement(App)); });
 // the live game (no stage) never shows the test copy's "open all species" switch (1.12.2)
@@ -58,8 +57,6 @@ let cur = root;
 const remount = async (storage: Record<string, string>) => {
   await act(async () => { cur.unmount(); });
   localStorage.clear();
-  // 2.6.17: the first-life split is drawn at random; the tests play the mouse arm unless a test sets another
-  localStorage.setItem('mayfly_first_arm', 'mouse');
   for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v);
   const d = document.createElement('div'); document.body.appendChild(d);
   cur = createRoot(d);
@@ -580,21 +577,6 @@ console.log('flash screens seen:', flashes);
   if (birthText() !== before) throw new Error('Customise must not reroll the birth');
   await clickText('Back');
   if (!has('Begin') || has('Birth luck')) throw new Error('Back from a first birth returns to the menu');
-
-  // 2.6.17: the random arm of the first-life split: a wolf first life opens the wolf, keeps it through Back, and plays female
-  await remount({ mayfly_first_arm: 'random', mayfly_first_species: 'wolf' });
-  await clickText('Begin');
-  if (q1('[data-intro="0"] .title-art')?.textContent !== '🐺') throw new Error('the first intro card should show the first life\'s animal');
-  await clickText('Skip');
-  if (has('Choose a species') || !has('Birth luck')) throw new Error('a random first life goes straight to the birth');
-  if (!has('Name your female wolf') && !has('Name your wolf')) throw new Error('a random first life should be the wolf: ' + document.body.textContent!.slice(0, 200));
-  if (savedAccount().unlocked?.wolf !== true) throw new Error('a wolf first life should open the wolf');
-  await clickText('Back');
-  await clickText('Begin');
-  if (!has('wolf')) throw new Error('going back must not reroll the first life');
-  await intoTheWild();
-  if (!q1('[data-panel="environment"]') || !has('Turn 1')) throw new Error('a random wolf first life should start play');
-  console.log('2.6.17 random first life (wolf) ok');
 
   // a player who skips the intro still gets the Balanced mouse
   await remount({});

@@ -20,13 +20,6 @@ Both services get the same id: a random number kept in the game's own save (`may
 PostHog runs with `persistence: memory` (no cookies, no storage of its own) and `person_profiles: identified_only`
 (no person profiles, since the game never identifies anyone).
 
-## The first-life split (2.6.17)
-
-Half of new players start as the mouse, the other half as a random one of mouse, hare, deer and wolf (`src/ui/firstLife.ts`).
-Every event carries `first_arm`. To compare: take players whose `life_start` has `first_life` true, group by `first_arm`
-(and `species` for the random arm), and count how many later send a `life_start` with `life_number` 2. `summary_action`
-shows what each arm did on the first end screen.
-
 ## Fields on every event
 
 | Field | Where | Meaning |
@@ -34,7 +27,6 @@ shows what each arm did on the first end screen.
 | `app_version` | GA, PostHog | game version, such as 2.1.0 |
 | `stage` | GA, PostHog | `dev`, `test` or `live`; filter on `live` for real players |
 | `debug_mode` | GA (dev, test) | puts dev and test plays in GA4 DebugView |
-| `first_arm` | GA, PostHog | 2.6.17, players who started fresh since then: `mouse` (first life as the mouse) or `random` (first life as a mouse, hare, deer or wolf at random). Compare second lives by arm. |
 
 PostHog also carries the current game state on every event and every error, from the moment a life starts or is
 resumed until it ends: `species`, `turn`, `place`, `hp`, `food`, `energy`, `safety`, `threat_up` (a threat is showing).
