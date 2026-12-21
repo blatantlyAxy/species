@@ -5,7 +5,7 @@
 import * as Phaser from 'phaser';
 import { FOOD_SPRITES, PAL, SPRITES, type FoodSpriteId, type SpriteId } from '../pixel/art';
 import {
-  around, bandSeen, bitesLeft, cropOf, dist, key, seenOf, terrainOf, toXY,
+  around, bandSeen, bitesLeft, cropOf, dist, key, seasonOf, seenOf, terrainOf, toXY,
   type Hex, type HexState, type Terrain,
 } from './hexWorld';
 
@@ -15,6 +15,14 @@ const INK = 0x1a1c2c;
 const GOLD = 0xffd34e;
 const AMBER = 0xf2b544;
 const RED = 0xe0484f;
+/** The board carries the season on its own: autumn browns the meadows, winter lays snow and ice. */
+const SEASON_GROUND: Record<number, Partial<Record<Terrain, { fill: number; mark: number }>>> = {
+  0: { meadow: { fill: 0x74bc4e, mark: 0x58993e } },
+  1: {},
+  2: { meadow: { fill: 0xa89a48, mark: 0x84743a }, forest: { fill: 0x5a5a2c, mark: 0x8a4a22 }, scrub: { fill: 0x9a6a3c, mark: 0x6e4826 } },
+  3: { meadow: { fill: 0xd6dde8, mark: 0xaab4c6 }, forest: { fill: 0x3a5a4a, mark: 0xe8eef6 }, scrub: { fill: 0xb8b4b0, mark: 0x8a8070 },
+    water: { fill: 0x9ec8e8, mark: 0xe8f4fc }, rock: { fill: 0xa0a6b6, mark: 0xe8eef6 } },
+};
 const GROUND: Record<Terrain, { fill: number; mark: number }> = {
   meadow: { fill: 0x6aae4a, mark: 0x4e8f3c },
   forest: { fill: 0x2f6a3a, mark: 0x1f4a2a },
@@ -38,6 +46,7 @@ export class HexScene extends Phaser.Scene {
   private icons: Phaser.GameObjects.Image[] = [];
   private me!: Phaser.GameObjects.Image;
   private mates: Phaser.GameObjects.Image[] = [];
+  private fawn!: Phaser.GameObjects.Image;
   private shown: Hex = { q: 0, r: 0 };
   private shownTurn = 0;
   private busy = false;
@@ -54,6 +63,7 @@ export class HexScene extends Phaser.Scene {
     // red hexes breathe a little, so danger catches the eye without a word on the board
     this.tweens.add({ targets: this.danger, alpha: 0.55, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.me = this.add.image(0, 0, this.animal('deer')).setOrigin(0.5, 1).setDepth(20);
+    this.fawn = this.add.image(0, 0, this.animal('deer')).setOrigin(0.5, 1).setDepth(21).setVisible(false);
     for (let i = 0; i < 2; i++) this.mates.push(this.add.image(0, 0, this.animal('deer')).setOrigin(0.5, 1).setDepth(19).setFlipX(i === 1));
     this.cameras.main.setBackgroundColor(INK);
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.tapAt(p.worldX, p.worldY));
@@ -126,10 +136,10 @@ export class HexScene extends Phaser.Scene {
       const c = this.at(h);
       const seen = seenOf(s, h, v.rings);
       const t = terrainOf(h, s.seed);
-      const col = GROUND[t];
+      const col = SEASON_GROUND[seasonOf(s.turn)][t] ?? GROUND[t];
       const pts = this.corners(c, inset);
       g.fillStyle(col.fill, 1).fillPoints(pts, true);
-      this.texture(g, h, c, t, px);
+      this.texture(g, h, c, t, px, col.mark);
       // a lighter rim on top, so each hex reads as a raised tile
       g.lineStyle(px, 0xffffff, 0.16).beginPath();
       g.moveTo(pts[3].x, pts[3].y); g.lineTo(pts[4].x, pts[4].y); g.lineTo(pts[5].x, pts[5].y); g.strokePath();
@@ -180,8 +190,7 @@ export class HexScene extends Phaser.Scene {
   }
 
   /** A few marks of the ground's own, the same every time for a hex. */
-  private texture(g: Phaser.GameObjects.Graphics, h: Hex, c: Pt, t: Terrain, px: number) {
-    const col = GROUND[t].mark;
+  private texture(g: Phaser.GameObjects.Graphics, h: Hex, c: Pt, t: Terrain, px: number, col: number) {
     const r = (i: number) => { const x = Math.sin((h.q * 12.9898 + h.r * 78.233 + i * 37.719) * 43758.5453); return x - Math.floor(x); };
     const s = this.size;
     for (let i = 0; i < 5; i++) {
@@ -214,6 +223,8 @@ export class HexScene extends Phaser.Scene {
     const ms = sc - 0.5, off = 8 * sc + 10;
     this.mates[0].setScale(ms).setPosition(c.x - off, c.y + this.size * 0.4);
     this.mates[1].setScale(ms).setPosition(c.x + off, c.y + this.size * 0.4);
+    // your fawn at your feet, from its birth until it leaves
+    this.fawn.setVisible(!!this.view?.s.fawn).setScale(sc / 2).setPosition(c.x + 8 * sc * 0.55, c.y + this.size * 0.7);
   }
 
   // ---- motion -------------------------------------------------------------------------------------------------------
@@ -236,7 +247,7 @@ export class HexScene extends Phaser.Scene {
       targets: img, x: img.x + dx, y: img.y + dy, duration: 480, delay, ease: 'Sine.easeInOut',
     });
     this.me.setFlipX(dx < 0);
-    await Promise.all([hop(this.me, 0), hop(this.mates[0], 90), hop(this.mates[1], 160)]);
+    await Promise.all([hop(this.me, 0), hop(this.mates[0], 90), hop(this.mates[1], 160), hop(this.fawn, 40)]);
     this.busy = false;
     this.shown = v.s.at; this.shownTurn = v.s.turn;
     this.draw(true);

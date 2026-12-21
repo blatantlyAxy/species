@@ -80,6 +80,19 @@ export const TERRAIN_NAME: Record<Terrain, string> = { meadow: 'Meadow', forest:
 // ---- a life on the board --------------------------------------------------------------------------------------------
 
 export type Meters = { food: number; energy: number; health: number };
+export type Season = 0 | 1 | 2 | 3;
+export const SEASON_NAME = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
+/** Thirty turns run from spring into winter: eight each for spring, summer and autumn, the last six in winter. */
+export const seasonOf = (turn: number): Season => (turn <= 8 ? 0 : turn <= 16 ? 1 : turn <= 24 ? 2 : 3);
+
+/** 2nd demo: the moments that open the full scene. The rest of a life plays on the board. */
+export type EncounterKind = 'wolves' | 'birth' | 'leave' | 'stag';
+export type Choice = { id: string; label: string; hint: string };
+export type Encounter = {
+  kind: EncounterKind; turn: number; title: string; text: string; choices: Choice[];
+  /** set once you have chosen: what happened */
+  done?: { choice: string; text: string; outcome?: 'safe' | 'hurt' | 'killed'; mateLost?: boolean };
+};
 export type HexState = {
   seed: number; turn: number; at: Hex; meters: Meters;
   /** hexes eaten from: how many are gone, and the turn the last one went */
@@ -87,8 +100,12 @@ export type HexState = {
   /** the wolf pack's den of the moment: a point on the plane, drifting each turn (never drawn) */
   pack: { x: number; y: number }; packGoal: { x: number; y: number };
   ended: null | 'killed' | 'starved' | 'season';
+  /** your herd (not counting you), your fawn, and whether a stag courted you this autumn */
+  herd: number; fawn: 0 | 1; born: boolean; mated: boolean; stagAsked: boolean;
+  /** a moment waiting to play in the full scene; the board waits until it is over */
+  encounter: Encounter | null;
   /** what the last turn did, for the line under the board */
-  last: { kind: 'start' | 'step' | 'eat' | 'rest' | 'attack' | 'end'; text: string; hurt?: number; from?: Hex };
+  last: { kind: 'start' | 'step' | 'eat' | 'rest' | 'attack' | 'end' | 'scene'; text: string; hurt?: number; from?: Hex };
 };
 
 export const TURNS = 30;
@@ -100,7 +117,8 @@ export function newHexLife(seed = Math.floor(Math.random() * 1e6)): HexState {
   const pack = { x: Math.cos(a) * 3.3 * Math.sqrt(3), y: Math.sin(a) * 3.3 * 1.5 };
   return {
     seed, turn: 1, at: { q: 0, r: 0 }, meters: { food: 62, energy: 80, health: 100 }, eaten: {}, pack, packGoal: { ...pack },
-    ended: null, last: { kind: 'start', text: 'Wolves hunt somewhere near. Tap a hex next to you to see what grows there and how safe it smells.' },
+    herd: 5, fawn: 0, born: false, mated: false, stagAsked: false, encounter: null,
+    ended: null, last: { kind: 'start', text: 'Spring, and you are heavy with a fawn. Tap a hex next to you to see what grows there and how safe it smells.' },
   };
 }
 
@@ -157,22 +175,35 @@ function endTurn(s: HexState, base: HexState['last']): HexState {
     const stepLen = Math.min(gd, 1.1);
     next.pack = { x: s.pack.x + (gx / gd) * stepLen, y: s.pack.y + (gy / gd) * stepLen };
   }
-  // the wolves find you sometimes on a red hex, rarely on an amber one
+  // the wolves find you sometimes on a red hex, rarely on an amber one: that opens the full scene
   const x = dangerAt(next, s.at);
   const roll = hash(s.turn, s.at.q * 31 + s.at.r, s.seed, 13);
+  const turn = next.turn;
   if (roll < x * x * 0.55) {
-    const hurt = terrainOf(s.at, s.seed) === 'forest' ? 14 : 24;
-    next.meters.health = clamp(next.meters.health - hurt);
-    // where they come from: the neighbour nearest the pack
-    const from = neighbours(s.at).sort((a, b) => {
-      const pa = toXY(a), pb = toXY(b);
-      return Math.hypot(pa.x - next.pack.x, pa.y - next.pack.y) - Math.hypot(pb.x - next.pack.x, pb.y - next.pack.y);
-    })[0];
-    next.last = { kind: 'attack', hurt, from, text: `Wolves broke from cover and lunged at the herd. You got away, hurt (Health -${hurt}).` };
-    // they hunted here, so they move on
-    const me = toXY(s.at);
-    const a = hash(s.turn, 9, s.seed, 14) * Math.PI * 2;
-    next.packGoal = { x: me.x + Math.cos(a) * 5 * Math.sqrt(3), y: me.y + Math.sin(a) * 5 * 1.5 };
+    next.encounter = {
+      kind: 'wolves', turn, title: 'Wolves Near the Herd',
+      text: `The herd goes still. A wolf pack has your scent in the ${TERRAIN_NAME[terrainOf(s.at, s.seed)].toLowerCase()}.`,
+      choices: [
+        { id: 'hide', label: 'Stand still in cover', hint: coverHint(terrainOf(s.at, s.seed)) },
+        { id: 'bolt', label: 'Bolt with the herd', hint: openHint(terrainOf(s.at, s.seed)) },
+        { id: 'fight', label: 'Stand and fight', hint: 'A doe against a pack rarely wins.' },
+      ],
+    };
+  } else if (turn >= 4 && !next.born) {
+    next.encounter = { kind: 'birth', turn, title: 'A Fawn Is Born', text: 'In the long grass you give birth to a spotted fawn. It stands on shaky legs and stays by your side.', choices: [{ id: 'ok', label: 'Back to the map', hint: '' }] };
+    next.fawn = 1; next.born = true;
+  } else if (turn >= 18 && next.fawn === 1) {
+    next.encounter = { kind: 'leave', turn, title: 'Your Fawn Goes Its Own Way', text: 'Your fawn is grown now. It wanders off with the other young deer and does not come back to you.', choices: [{ id: 'ok', label: 'Back to the map', hint: '' }] };
+    next.fawn = 0;
+  } else if (seasonOf(turn) === 2 && turn >= 19 && !next.stagAsked && (hash(turn, 3, s.seed, 15) < 0.45 || turn >= 22)) {
+    next.stagAsked = true;
+    next.encounter = {
+      kind: 'stag', turn, title: 'The Rut', text: 'A stag bellows from the edge of the woods and walks out toward you, antlers high.',
+      choices: [
+        { id: 'go', label: 'Go to the stag', hint: 'A fawn next spring.' },
+        { id: 'stay', label: 'Stay with the herd', hint: 'Nothing changes.' },
+      ],
+    };
   }
   if (next.meters.health <= 0) { next.ended = 'killed'; next.last = { ...next.last, kind: 'end', text: 'The wolves caught you. Your life ends here.' }; }
   else if (next.meters.food <= 0) { next.ended = 'starved'; next.last = { kind: 'end', text: 'You grew too weak from hunger. Your life ends here.' }; }
@@ -182,6 +213,7 @@ function endTurn(s: HexState, base: HexState['last']): HexState {
 
 export function canStep(s: HexState, to: Hex): string | null {
   if (s.ended) return 'Your life has ended.';
+  if (s.encounter) return 'Finish the scene first.';
   if (dist(s.at, to) !== 1) return 'Too far to step in one turn.';
   if (s.meters.energy < STEP_COST.energy) return 'Too tired to move. Rest first.';
   return null;
@@ -200,6 +232,7 @@ export function step(s: HexState, to: Hex): HexState {
 
 export function canEat(s: HexState): string | null {
   if (s.ended) return 'Your life has ended.';
+  if (s.encounter) return 'Finish the scene first.';
   return bitesLeft(s, s.at) > 0 ? null : 'Nothing left to eat here.';
 }
 
@@ -215,7 +248,61 @@ export function eat(s: HexState): HexState {
 }
 
 export function rest(s: HexState): HexState {
-  if (s.ended) return s;
+  if (s.ended || s.encounter) return s;
   const rested: HexState = { ...s, meters: { food: clamp(s.meters.food - 3), energy: clamp(s.meters.energy + 22), health: clamp(s.meters.health + 6) } };
   return endTurn(rested, { kind: 'rest', text: 'You rested with the herd (Energy +22).' });
+}
+
+function coverHint(t: Terrain): string {
+  return t === 'forest' || t === 'scrub' ? 'Good cover here.' : t === 'meadow' ? 'Little cover in the open.' : 'Some cover.';
+}
+function openHint(t: Terrain): string {
+  return t === 'meadow' ? 'Open ground to run on.' : t === 'water' ? 'Slow through the water.' : 'Trees slow you down.';
+}
+
+/** Your pick in a wolf scene, or your answer to the stag; a family moment only needs closing. */
+export function choose(s: HexState, id: string): HexState {
+  const e = s.encounter;
+  if (!e || e.done) return s;
+  const t = terrainOf(s.at, s.seed);
+  const r = hash(e.turn, id.length * 13 + s.at.q, s.seed, 17);
+  const next: HexState = { ...s, meters: { ...s.meters } };
+  if (e.kind === 'wolves') {
+    const odds = id === 'hide' ? (t === 'forest' ? 0.78 : t === 'scrub' ? 0.72 : t === 'rock' ? 0.55 : 0.38)
+      : id === 'bolt' ? (t === 'meadow' ? 0.75 : t === 'rock' ? 0.6 : t === 'water' ? 0.4 : 0.5) : 0.28;
+    let done: Encounter['done'];
+    if (r < odds) {
+      // you got away; on a bolt the pack sometimes pulls down one of the herd instead
+      const lost = id === 'bolt' && next.herd > 0 && hash(e.turn, 5, s.seed, 18) < 0.35;
+      if (lost) next.herd -= 1;
+      done = { choice: id, outcome: 'safe', mateLost: lost, text: lost ? 'You got away, but the wolves pulled down one of the herd.' : id === 'hide' ? 'The wolves passed by without seeing you.' : id === 'bolt' ? 'The herd outran the pack.' : 'You drove the wolves off with your hooves.' };
+    } else {
+      const hurt = id === 'fight' ? 40 : 26;
+      next.meters.health = clamp(next.meters.health - hurt);
+      if (next.meters.health <= 0) done = { choice: id, outcome: 'killed', text: 'The wolves caught you.' };
+      else done = { choice: id, outcome: 'hurt', text: `A wolf caught you before you broke free (Health -${hurt}).` };
+    }
+    next.encounter = { ...e, done };
+    // they hunted here, so they move off
+    const me = toXY(s.at);
+    const a = hash(e.turn, 9, s.seed, 14) * Math.PI * 2;
+    next.packGoal = { x: me.x + Math.cos(a) * 5 * Math.sqrt(3), y: me.y + Math.sin(a) * 5 * 1.5 };
+    next.pack = { x: me.x + Math.cos(a) * 4.5 * Math.sqrt(3), y: me.y + Math.sin(a) * 4.5 * 1.5 };
+    return next;
+  }
+  if (e.kind === 'stag') {
+    next.mated = id === 'go';
+    next.encounter = { ...e, done: { choice: id, text: id === 'go' ? 'The stag stays close through the rut. Next spring there will be a fawn.' : 'You stay with the herd and the stag moves on.' } };
+    return next;
+  }
+  return closeScene(s);
+}
+
+/** Back to the board once a scene is over. */
+export function closeScene(s: HexState): HexState {
+  const e = s.encounter;
+  if (!e) return s;
+  const next: HexState = { ...s, encounter: null, last: { kind: 'scene', text: e.done?.text ?? e.text } };
+  if (e.done?.outcome === 'killed' || next.meters.health <= 0) { next.ended = 'killed'; next.last = { kind: 'end', text: 'The wolves caught you. Your life ends here.' }; }
+  return next;
 }
