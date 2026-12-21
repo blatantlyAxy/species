@@ -1070,9 +1070,10 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .card.debriefmore:not([open]) { gap: 0; padding-bottom: 6px; }
 .card.debriefmore > summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center; column-gap: 8px; min-height: 36px; }
-/* 2.6.16: "Experience +110 XP" stays on one line; a level-up sits under it in smaller type */
+/* 2.6.16: "Experience" and "+110 XP" each stay whole (on one line on a phone, two on the narrowest); a level-up sits under them */
 .card.debriefmore .expsum { display: grid; gap: 2px; min-width: 0; }
-.card.debriefmore .expmain { white-space: nowrap; }
+.card.debriefmore .expmain { display: flex; flex-wrap: wrap; column-gap: 1ch; }
+.card.debriefmore .expmain > * { white-space: nowrap; }
 .card.debriefmore .explevel { font-size: 12px; color: var(--accent); }
 .card.debriefmore > summary::-webkit-details-marker { display: none; }
 .card.debriefmore > summary::before { content: '▸'; color: var(--accent); }
