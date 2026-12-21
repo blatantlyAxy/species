@@ -92,6 +92,18 @@ function flags<K extends string>(base: Record<K, boolean>, saved: any): Record<K
  * dropped, and damaged values fall back to defaults instead of crashing the game later. A save from before the
  * tutorial existed that has already played a life skips the intro and the first-death coaching.
  */
+/** 2.6.17: a random first life opens its species, so Live again and the species screen work after it. It gets the
+ * species' starting Gene Points, as an unlock does. The species' own unlock (a mouse win for the hare, a deer win
+ * for the wolf) then has nothing left to open. */
+export function openForFirstLife(account: Account, id: SpeciesId): Account {
+  if (account.unlocked[id]) return account;
+  return {
+    ...account,
+    unlocked: { ...account.unlocked, [id]: true },
+    gp: { ...account.gp, [id]: Math.min(gpCapOf(id), account.gp[id] + SPECIES[id].startGp) },
+  };
+}
+
 export function normalizeAccount(raw: any): Account {
   const base = createAccount();
   if (!raw || typeof raw !== 'object') return base;

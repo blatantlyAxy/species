@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6.17 (on the dev copy)
+
+- **Random first lives, as a split** (his ask: "Plan it on dev"). Half of new players start as the mouse, as before. The other half start as a mouse, hare, deer or wolf at random. The draw is kept on the device, so going back to the menu does not reroll it, and Erase save draws again.
+- A random first life skips the species and prep screens like the mouse did, plays female (the life each species always had), and opens its species for good, with its starting Gene Points, so Live again works after it. A hare or wolf first life therefore skips that species' usual unlock (a mouse win, a deer win).
+- The first intro card shows the first life's animal. The tour needed no change: none of its lines are about the mouse.
+- **Measured:** every event now carries `first_arm` (`mouse` or `random`). ANALYTICS.md says how to compare second lives by arm.
+- Players who have already played a life are not in the split and see no change.
+- Built on 2.6.16.
+
 ## 2.6.16 (on the dev copy)
 
 - **The folded Experience line reads cleanly on a phone.** It now shows "Experience +110 XP" on one line, with "Level 2 reached" in smaller type under it on a level-up, and Details at the right. Before, on a narrow phone the ▲, the XP and the level note each wrapped into their own column (his screenshot, iPhone, Dec 21).
