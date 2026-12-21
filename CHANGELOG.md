@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.6.16 (on the dev copy)
+
+- **The folded Experience line reads cleanly on a phone.** It now shows "Experience +110 XP" on one line, with "Level 2 reached" in smaller type under it on a level-up, and Details at the right. Before, on a narrow phone the ▲, the XP and the level note each wrapped into their own column (his screenshot, iPhone, Dec 21).
+- Built on 2.6.15.
+
+## 2.6.15 (on the dev copy)
+
+- **A mouse win reads as a beginning.** The end line is now "Two litters weaned. Your line goes on." (was "Two litters weaned."), so the first win doesn't read like the end of the game. PostHog's `life_end` cause for a mouse win changes to match.
+- **The first-hurt tip says how to heal.** "That cost me Health. Tap me to rest, and I will heal." (was "Resting helps me recover."). Tapping your animal in the scene rests, as How to play says.
+- Built on 2.6.14.
+
+## 2.6.14 (on the dev copy)
+
+- **The end screen is counted.** A new PostHog event, `summary_action`, says what a player did there and after how many seconds: Live again, Main menu, opened Experience, or left the game (the page hidden or closed). It carries the species, how the life ended and which life it was. Nothing on screen changes.
+- Built on 2.6.13.
+
+## 2.6.13 (on the dev copy)
+
+- **The end screen leads with what's next.** Right after the line on how the life ended come what it opened (a new species, a new mutation, a mutation upgrade, a new perk), then Live again and Main menu. The Experience sums (the XP table, the level, mastery and codex bars) fold under one line, "Experience +52 XP", with Details to open them. Your litters and the Gene Points note show below the buttons. Nothing about XP or unlocks changed, only the order. Why: in PostHog, most players who finished a first life closed the game from this screen, where Live again sat under the 8-row table.
+- Built on dev's 2.6.12 with 2.6.5 (text overlap fix).
+
 ## 2.6.12 (on the test copy)
 
 - **Wolves have no rank any more** (his call: "Call it bond"). A wolf with a mate building their bond sees "Back down: Costs a little bond." Backing down from a strange wolf there takes half a point of bond, and the line says your mate saw.
@@ -44,7 +65,11 @@
 ## 2.6.6 (on the test copy)
 
 - **Results wait for the animation, across the game.** When a turn has a result card (a hunter's attack, a hurt, a birth, a goal step, the end of a life), the card now comes only after the turn has played on the scene: your meal or hunt first, then the hunter's strike or your Hide or Bolt, then the card. Before, the card could land on top of the attack, or before a hunt that only played after you closed the card. The meters change when the card shows. Continue, Enter or a tap on the scene during the moves plays them to their end and shows the card at once. A routine turn's signature note waits for the moves too, and a shortcut (Rest, Nurse, eating on repeat) shows its last turn for a moment before its summary. With reduced motion or the plain emoji scene nothing moves, so results show at once as before.
-- Built on 2.6.4. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+- The test copy gets 2.6.6 on top of 2.6.4, without 2.6.5's text fix, which stays on the dev copy for now.
+
+## 2.6.5 (on the dev copy)
+
+- **Text no longer lands on top of the scene.** On a short phone screen in a threat, the scene squeezed below its own picture and the threat's box spilled over the tip under it. The scene now keeps its height, the older feed lines give way first, and the tip keeps to a few lines with its links stacked at the right, so a threat's turn fits on a phone. On a very short screen the page scrolls a little instead.
 
 ## 2.6.4 (on the test copy)
 

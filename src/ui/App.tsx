@@ -31,7 +31,7 @@ import { TestPanel } from './TestPanel';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
 import { Tour, tourSteps, type TourStep } from './Tour';
-import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, watchLeave } from './analytics';
+import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, trackSummaryAction, watchLeave } from './analytics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -2297,12 +2297,26 @@ function Debrief(p: {
   const pay = r.payout;
   const title = r.end.type === 'win' ? 'Victory' : r.end.type === 'old_age' ? 'A full life' : 'Death';
   useEffect(() => { if (r.levelAfter > r.levelBefore) playSfx('levelup', 0.6); }, [r]);
+  // 2.6.14: count what players do here (Live again, Main menu, Details, or leaving the game), and after how long
+  const shownAt = useRef(Date.now());
+  const sent = useRef<Set<string>>(new Set());
+  const note = useCallback((action: 'again' | 'menu' | 'details' | 'left') => {
+    if (sent.current.has(action)) return;
+    sent.current.add(action);
+    trackSummaryAction(p.species, r.end.type, action, (Date.now() - shownAt.current) / 1000, p.account.lives);
+  }, [p.species, r.end.type, p.account.lives]);
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') note('left'); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onHide);
+    return () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide); };
+  }, [note]);
   return (
     <div className="screen pad stack">
       <EndingArt kind={r.end.type === 'win' ? 'win' : r.end.type === 'old_age' ? 'old_age' : 'death'} species={p.species} />
       <PixelHeading text={title} />
       <p>{r.end.cause} {r.name ?? 'You'} lived {r.turns} turn{r.turns === 1 ? '' : 's'}.</p>
-      {r.young && r.young.length > 0 && <YoungFamily species={p.species} young={r.young} />}
+      {/* 2.6.13 (first-life drop-off): what this life opened, then Live again, come straight after the line on how it ended */}
       {r.coaching && (
         <div className="card coach" data-panel="coaching">
           <b>What I take with me</b>
@@ -2310,73 +2324,6 @@ function Debrief(p: {
           <p>I have {p.account.gp[p.species]} Gene Points to spend on the next screen. {r.coaching.spend}</p>
         </div>
       )}
-      <h3>Experience</h3>
-      <table>
-        <tbody>
-          <tr><td>Time survived ({r.turns} turn{r.turns === 1 ? '' : 's'})</td><td className="num">{pay.survival}</td></tr>
-          <tr><td>Goal progress</td><td className="num">{pay.goal}</td></tr>
-          <tr><td>Goal bonus</td><td className="num">{pay.feats}</td></tr>
-          <tr><td>New discoveries</td><td className="num">{pay.discoveries}</td></tr>
-          <tr><td>Ending bonus</td><td className="num">&times;{pay.endingMult}</td></tr>
-          <tr><td>Difficulty bonus</td><td className="num">&times;{pay.difficulty}</td></tr>
-          <tr><td><b>Account XP</b></td><td className="num"><b className="arrow up">▲ +{pay.xp}</b></td></tr>
-          <tr><td>Gene Points ({SPECIES[p.species].name})</td><td className="num"><span className="arrow up">▲ +{pay.gpGain}</span>{pay.gpLost ? ' (full)' : ''}</td></tr>
-        </tbody>
-      </table>
-      {(() => {
-        const xpAfter = p.account.xp;
-        const xpBefore = xpAfter - pay.xp;
-        const lvl = r.levelAfter;
-        const up = r.levelAfter > r.levelBefore;
-        return (
-          <>
-            <GainBar
-              label={<b>Account level {up ? <span className="arrow up">{r.levelBefore} ▲ {r.levelAfter}</span> : r.levelAfter}</b>}
-              before={xpBefore}
-              after={up ? xpForLevel(lvl) : xpAfter}
-              lo={up ? xpForLevel(r.levelBefore) : xpForLevel(lvl)}
-              hi={up ? xpForLevel(lvl) : xpForLevel(lvl + 1)}
-              right={<span className="arrow up">▲ (+{pay.xp} XP)</span>}
-              note={up ? levelNote(lvl, xpAfter - xpForLevel(lvl), xpForLevel(lvl + 1) - xpForLevel(lvl), ' XP') : undefined}
-            />
-            {up && r.newPerks.map((perk) => (
-              <div key={perk.name} className="card"><b>New perk: {perk.name}</b><div className="small">{perk.text}</div></div>
-            ))}
-          </>
-        );
-      })()}
-      {r.masteryAfter > r.masteryBefore && (() => {
-        const lvA = masteryLevel(r.masteryAfter);
-        const lvB = masteryLevel(r.masteryBefore);
-        const top = MASTERY_STEPS.length - 1;
-        const lo = MASTERY_STEPS[Math.min(lvA, top)];
-        const hi = MASTERY_STEPS[Math.min(top, lvA + 1)];
-        const up = lvA > lvB;
-        // On a level-up the bar shows the level just finished, full, and a line says where the new level starts.
-        // (1.14.1: before this, 30 mastery landing exactly on level 1 drew an empty bar.)
-        return (
-          <GainBar
-            emoji={SPECIES[p.species].emoji}
-            label={<>{SPECIES[p.species].name} mastery, level {up ? <span className="arrow up">{lvB} ▲ {lvA}</span> : lvA}</>}
-            before={r.masteryBefore}
-            after={up ? lo : r.masteryAfter}
-            lo={up ? MASTERY_STEPS[lvB] : lo}
-            hi={up ? lo : Math.max(hi, lo + 1)}
-            right={<Delta from={r.masteryBefore} to={r.masteryAfter} />}
-            note={up ? (lvA >= top ? `Level ${lvA} reached, the highest.` : levelNote(lvA, r.masteryAfter - lo, hi - lo, '')) : undefined}
-          />
-        );
-      })()}
-      {r.famChanges.length > 0 && (
-        <>
-          <h3>Codex</h3>
-          {r.famChanges.map((f) => (
-            <GainBar key={f.id} emoji={CODEX_NOTES[f.id].emoji} label={CODEX_NOTES[f.id].name}
-              before={f.before} after={f.after} hi={100} right={<Delta from={f.before} to={f.after} />} />
-          ))}
-        </>
-      )}
-      {r.notes.map((n, i) => <p key={i} className="small dim">{n}</p>)}
       {r.signatureOpened && (
         <div className="card sigcard newsig" data-panel="signature">
           <b className="pickname"><SpeciesSprite id={p.species} px={2} /> New: {TRAITS[r.signatureOpened].name}</b>
@@ -2386,16 +2333,93 @@ function Debrief(p: {
       )}
       {r.traitTierUps.map((t, i) => <div key={i} className="card"><b>{t}</b></div>)}
       {r.unlocks.map((u, i) => <div key={i} className="card"><b>{u}</b></div>)}
+      {r.levelAfter > r.levelBefore && r.newPerks.map((perk) => (
+        <div key={perk.name} className="card"><b>New perk: {perk.name}</b><div className="small">{perk.text}</div></div>
+      ))}
       {split && picking ? (
         <div className="sexpick" role="group" aria-label={`Live again as a female or male ${SPECIES[p.species].name.toLowerCase()}`} data-panel="again-sex">
           {(['female', 'male'] as Sex[]).map((s) => (
-            <button key={s} type="button" className="btn primary" data-sex={s} onClick={() => p.onAgain(s)}>{sexLabel(p.species, s)}</button>
+            <button key={s} type="button" className="btn primary" data-sex={s} onClick={() => { note('again'); p.onAgain(s); }}>{sexLabel(p.species, s)}</button>
           ))}
         </div>
       ) : (
-        <button className="btn primary center" data-action="again" onClick={() => (split ? setPicking(true) : p.onAgain())}>Live again as {SPECIES[p.species].name}</button>
+        <button className="btn primary center" data-action="again" onClick={() => { if (split) { setPicking(true); return; } note('again'); p.onAgain(); }}>Live again as {SPECIES[p.species].name}</button>
       )}
-      <button className="btn center" onClick={p.onMenu}>Main menu</button>
+      <button className="btn center" onClick={() => { note('menu'); p.onMenu(); }}>Main menu</button>
+      {r.young && r.young.length > 0 && <YoungFamily species={p.species} young={r.young} />}
+      {/* 2.6.13 (first-life drop-off): the XP sums fold away under one line, so the unlocks and Live again are seen first */}
+      <details className="card debriefmore" data-panel="experience" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) note('details'); }}>
+        {/* 2.6.16: one block beside the arrow and Details, so a narrow phone keeps "Experience +110 XP" on one line */}
+        <summary>
+          <span className="expsum">
+            <span className="expmain"><b>Experience</b> <span className="arrow up">+{pay.xp} XP</span></span>
+            {r.levelAfter > r.levelBefore && <span className="explevel">Level {r.levelAfter} reached</span>}
+          </span>
+        </summary>
+        <table>
+          <tbody>
+            <tr><td>Time survived ({r.turns} turn{r.turns === 1 ? '' : 's'})</td><td className="num">{pay.survival}</td></tr>
+            <tr><td>Goal progress</td><td className="num">{pay.goal}</td></tr>
+            <tr><td>Goal bonus</td><td className="num">{pay.feats}</td></tr>
+            <tr><td>New discoveries</td><td className="num">{pay.discoveries}</td></tr>
+            <tr><td>Ending bonus</td><td className="num">&times;{pay.endingMult}</td></tr>
+            <tr><td>Difficulty bonus</td><td className="num">&times;{pay.difficulty}</td></tr>
+            <tr><td><b>Account XP</b></td><td className="num"><b className="arrow up">▲ +{pay.xp}</b></td></tr>
+            <tr><td>Gene Points ({SPECIES[p.species].name})</td><td className="num"><span className="arrow up">▲ +{pay.gpGain}</span>{pay.gpLost ? ' (full)' : ''}</td></tr>
+          </tbody>
+        </table>
+        {(() => {
+          const xpAfter = p.account.xp;
+          const xpBefore = xpAfter - pay.xp;
+          const lvl = r.levelAfter;
+          const up = r.levelAfter > r.levelBefore;
+          return (
+            <>
+              <GainBar
+                label={<b>Account level {up ? <span className="arrow up">{r.levelBefore} ▲ {r.levelAfter}</span> : r.levelAfter}</b>}
+                before={xpBefore}
+                after={up ? xpForLevel(lvl) : xpAfter}
+                lo={up ? xpForLevel(r.levelBefore) : xpForLevel(lvl)}
+                hi={up ? xpForLevel(lvl) : xpForLevel(lvl + 1)}
+                right={<span className="arrow up">▲ (+{pay.xp} XP)</span>}
+                note={up ? levelNote(lvl, xpAfter - xpForLevel(lvl), xpForLevel(lvl + 1) - xpForLevel(lvl), ' XP') : undefined}
+              />
+            </>
+          );
+        })()}
+        {r.masteryAfter > r.masteryBefore && (() => {
+          const lvA = masteryLevel(r.masteryAfter);
+          const lvB = masteryLevel(r.masteryBefore);
+          const top = MASTERY_STEPS.length - 1;
+          const lo = MASTERY_STEPS[Math.min(lvA, top)];
+          const hi = MASTERY_STEPS[Math.min(top, lvA + 1)];
+          const up = lvA > lvB;
+          // On a level-up the bar shows the level just finished, full, and a line says where the new level starts.
+          // (1.14.1: before this, 30 mastery landing exactly on level 1 drew an empty bar.)
+          return (
+            <GainBar
+              emoji={SPECIES[p.species].emoji}
+              label={<>{SPECIES[p.species].name} mastery, level {up ? <span className="arrow up">{lvB} ▲ {lvA}</span> : lvA}</>}
+              before={r.masteryBefore}
+              after={up ? lo : r.masteryAfter}
+              lo={up ? MASTERY_STEPS[lvB] : lo}
+              hi={up ? lo : Math.max(hi, lo + 1)}
+              right={<Delta from={r.masteryBefore} to={r.masteryAfter} />}
+              note={up ? (lvA >= top ? `Level ${lvA} reached, the highest.` : levelNote(lvA, r.masteryAfter - lo, hi - lo, '')) : undefined}
+            />
+          );
+        })()}
+        {r.famChanges.length > 0 && (
+          <>
+            <h3>Codex</h3>
+            {r.famChanges.map((f) => (
+              <GainBar key={f.id} emoji={CODEX_NOTES[f.id].emoji} label={CODEX_NOTES[f.id].name}
+                before={f.before} after={f.after} hi={100} right={<Delta from={f.before} to={f.after} />} />
+            ))}
+          </>
+        )}
+      </details>
+      {r.notes.map((n, i) => <p key={i} className="small dim">{n}</p>)}
     </div>
   );
 }

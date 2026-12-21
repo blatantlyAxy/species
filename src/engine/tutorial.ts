@@ -68,7 +68,7 @@ export function tipText(id: TipId, c: TipContext): string {
         ? 'Each place has its own food and cover. The map shows what is nearby.'
         : 'Each place has its own food and cover. For now I can only see where I stand.';
     case 'hurt':
-      return 'That cost me Health. Resting helps me recover.';
+      return 'That cost me Health. Tap me to rest, and I will heal.';
     case 'season':
       return 'The season changed. Food and cold change with it.';
     case 'nest': {

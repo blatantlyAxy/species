@@ -156,6 +156,20 @@ export function trackLifeEnd(run: RunState): void {
   });
 }
 
+/** 2.6.14: what a player did on the end screen, and how many seconds after it showed. `action` is `again` (Live
+ * again), `menu` (Main menu), `details` (opened the folded Experience sums) or `left` (the page was hidden or closed
+ * there, sent by beacon). Most players who finished one life and stopped left from this screen (Dec 2026). */
+export function trackSummaryAction(species: SpeciesId, outcome: string, action: 'again' | 'menu' | 'details' | 'left', seconds: number, lifeNumber: number): void {
+  trackDetail('summary_action', {
+    species,
+    outcome,
+    action,
+    seconds: Math.round(seconds),
+    life_number: lifeNumber,
+    first_life: lifeNumber === 1,
+  }, action === 'left');
+}
+
 /** A saved life is picked up again from the menu. */
 export function trackLifeResume(run: RunState): void {
   track('life_resume', { species: run.species, turn: run.turnsTaken });
