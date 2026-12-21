@@ -31,15 +31,14 @@ import { TestPanel } from './TestPanel';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
 import { Tour, tourSteps, type TourStep } from './Tour';
-import { firstLifeSpecies } from './firstLife';
 import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, trackSummaryAction, watchLeave } from './analytics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  CODEX_NOTES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
+  CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, gpCapOf, openForFirstLife, wakeEarly, weatherOf, foodDef, goalOf, sexLabel, sexNoun, sexOf, splitsBySex, traitText, companyOf,
+  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexLabel, sexNoun, sexOf, splitsBySex, traitText, companyOf,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Sex, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -132,22 +131,17 @@ export function App() {
   leaveRef.current = { run, screen };
   useEffect(() => watchLeave(() => leaveRef.current), []);
 
-  /** The first life skips the species and prep screens: Balanced, no mutation. 2.6.17: half of new players start as
-   * the mouse, the other half as a mouse, hare, deer or wolf at random (see firstLife.ts). It plays female, the life
-   * each species always had, because the first life has no pick. */
+  /** The first life skips the species and prep screens: the lowest species, Balanced, no mutation. */
   const goSelect = () => {
     // on dev and test, once every species is open the first life can be any of them, so go to the species screen
     const testOpen = TEST_OPEN_ALL && SPECIES_ORDER.every((id) => account.unlocked[id]);
     if (account.lives === 0 && !testOpen) {
-      const first = firstLifeSpecies();
-      if (!account.unlocked[first]) setAccount((a) => openForFirstLife(a, first));
-      setSpecies(first);
-      setSex('female');
+      setSpecies(FIRST_SPECIES);
       setInvest({});
       setTraits([]);
       setCustomising(false);
       if (!account.tutorial.introSeen) setScreen('intro');
-      else beBorn(first);
+      else beBorn(FIRST_SPECIES);
       return;
     }
     setScreen('select');
@@ -155,7 +149,7 @@ export function App() {
 
   const finishIntro = () => {
     setTutorial((t) => ({ ...t, introSeen: true }));
-    beBorn(species);
+    beBorn(FIRST_SPECIES);
   };
 
   const choose = (id: SpeciesId, s?: Sex) => {
@@ -274,7 +268,7 @@ export function App() {
       )}
       {screen === 'intro' && (introReplay
         ? <Intro onDone={() => { setIntroReplay(false); setScreen('settings'); }} lastLabel="Done" />
-        : <Intro onDone={finishIntro} lastLabel="Begin my first life" species={species} />)}
+        : <Intro onDone={finishIntro} lastLabel="Begin my first life" />)}
       {screen === 'select' && <Select account={account} onPick={choose} onBack={() => setScreen('menu')}
         // one step opens every hint; free for now, and the place a rewarded unlock would go (2.0)
         onRevealHints={() => setTutorial((t) => ({ ...t, unlockHints: true }))}
@@ -409,15 +403,13 @@ function Menu(p: {
 
 // ---------------- intro ----------------
 
-function Intro(p: { onDone: () => void; lastLabel: string; species?: SpeciesId }) {
+function Intro(p: { onDone: () => void; lastLabel: string }) {
   const [i, setI] = useState(0);
   const card = INTRO_CARDS[i];
-  // 2.6.17: the first card shows the animal this first life will be (the mouse, or the random one)
-  const emoji = i === 0 && p.species ? SPECIES[p.species].emoji : card.emoji;
   const last = i === INTRO_CARDS.length - 1;
   return (
     <div className="screen pad stack introcard" data-intro={i}>
-      <div className="title-art">{emoji}</div>
+      <div className="title-art">{card.emoji}</div>
       <h2 style={{ textAlign: 'center' }}>{card.title}</h2>
       <p className="introtext">{card.text}</p>
       <div className="dots" aria-label={`Card ${i + 1} of ${INTRO_CARDS.length}`}>

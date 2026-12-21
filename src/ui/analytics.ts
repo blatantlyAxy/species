@@ -1,4 +1,3 @@
-import { currentArm, forgetFirstLife } from './firstLife';
 import type { Account, RunState, SpeciesId } from '../engine';
 import { SIGNATURE_OF } from '../engine/data';
 import { isNativeApp } from './native';
@@ -97,7 +96,7 @@ export function setShareStats(on: boolean): void {
 /** A detailed play event for PostHog only (2.2, see playEvents.ts and ANALYTICS.md). Never throws. */
 export function trackDetail(name: string, params: Params = {}, beacon = false): void {
   if (!shareStats || !statsAvailable()) return;
-  phTrack(name, withArm(params), clientId(), beacon);
+  phTrack(name, params, clientId(), beacon);
 }
 
 /** A crash the game's crash screen caught, to PostHog only. Never throws. */
@@ -106,16 +105,9 @@ export function trackError(error: unknown, extra: Params = {}): void {
   phError(error, extra, clientId());
 }
 
-/** 2.6.17: every event from a player in the first-life split says which arm they are in (`mouse` or `random`). */
-function withArm(params: Params): Params {
-  const arm = currentArm();
-  return arm ? { ...params, first_arm: arm } : params;
-}
-
 /** Send one event, if counting is on. Never throws. */
-export function track(name: string, params0: Params = {}, beacon = false): void {
+export function track(name: string, params: Params = {}, beacon = false): void {
   if (!shareStats || !statsAvailable()) return;
-  const params = withArm(params0);
   try {
     const gtag = start();
     gtag?.('event', name, { ...params, app_version: VERSION, stage: STAGE || 'live', ...(STAGE ? { debug_mode: true } : {}), ...(beacon ? { transport_type: 'beacon' } : {}) });
@@ -221,6 +213,5 @@ export function watchLeave(current: () => { run: RunState | null; screen: string
 /** Forget this device's play id (used by Erase save). */
 export function forgetStatsId(): void {
   try { localStorage.removeItem(CLIENT_KEY); } catch { /* nothing kept */ }
-  forgetFirstLife();
   phForget();
 }
