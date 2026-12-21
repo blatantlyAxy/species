@@ -1,51 +1,75 @@
 
-MOUSE  (300 lives)
+MOUSE (female)  (300 lives)
   win 16%  death 3%  old age 81%
   first-life win rate (fresh account): 16%
   avg turns 23.0  avg xp 130
   killers: {"wolf":3,"You succumbed to sickness.":2,"hawk":1,"fox":1,"You collapsed from exhaustion.":1}
 
-DEER  (300 lives)
+MOUSE (male)  (300 lives)
+  win 19%  death 1%  old age 80%
+  first-life win rate (fresh account): 18%
+  avg turns 22.8  avg xp 124
+  killers: {"You succumbed to sickness.":1,"hawk":1}
+
+DEER (female)  (300 lives)
   win 30%  death 10%  old age 60%
   first-life win rate (fresh account): 35%
   avg turns 25.2  avg xp 115
   killers: {"You collapsed from exhaustion.":14,"wolf":15,"You starved.":2}
 
+DEER (male)  (300 lives)
+  win 30%  death 3%  old age 67%
+  first-life win rate (fresh account): 36%
+  avg turns 26.5  avg xp 100
+  killers: {"wolf":4,"You collapsed from exhaustion.":4,"You starved.":1}
+
 WOLF (female)  (300 lives)
-  win 23%  death 1%  old age 76%
-  first-life win rate (fresh account): 22%
-  avg turns 29.0  avg xp 212
-  killers: {"You starved.":4}
+  win 41%  death 1%  old age 59%
+  first-life win rate (fresh account): 39%
+  avg turns 27.9  avg xp 255
+  killers: {"You starved.":2}
 
 WOLF (male)  (300 lives)
-  win 18%  death 1%  old age 81%
-  first-life win rate (fresh account): 16%
-  avg turns 29.2  avg xp 201
+  win 35%  death 1%  old age 64%
+  first-life win rate (fresh account): 31%
+  avg turns 28.1  avg xp 242
   killers: {"You starved.":3}
 
-HARE  (300 lives)
+HARE (female)  (300 lives)
   win 51%  death 7%  old age 42%
   first-life win rate (fresh account): 50%
   avg turns 26.8  avg xp 187
   killers: {"wolf":4,"You collapsed from exhaustion.":5,"fox":3,"hawk":5,"You froze.":1,"You succumbed to sickness.":1,"You froze on the ridge.":1}
 
-MOOSE  (300 lives)
+HARE (male)  (300 lives)
+  win 50%  death 5%  old age 45%
+  first-life win rate (fresh account): 43%
+  avg turns 27.8  avg xp 191
+  killers: {"hawk":5,"fox":2,"You collapsed from exhaustion.":6,"wolf":2,"You succumbed to sickness.":1}
+
+MOOSE (female)  (300 lives)
+  win 49%  death 7%  old age 45%
+  first-life win rate (fresh account): 52%
+  avg turns 30.5  avg xp 191
+  killers: {"wolf":12,"You collapsed from exhaustion.":1,"You starved.":7}
+
+MOOSE (male)  (300 lives)
   win 46%  death 8%  old age 47%
   first-life win rate (fresh account): 47%
   avg turns 24.6  avg xp 159
   killers: {"wolf":20,"You collapsed from exhaustion.":2,"You starved.":1}
 
 TIGER (female)  (300 lives)
-  win 54%  death 10%  old age 36%
-  first-life win rate (fresh account): 47%
-  avg turns 28.5  avg xp 315
-  killers: {"You starved.":28,"You collapsed from exhaustion.":2,"You froze.":1}
+  win 57%  death 9%  old age 34%
+  first-life win rate (fresh account): 54%
+  avg turns 27.0  avg xp 318
+  killers: {"You starved.":23,"You collapsed from exhaustion.":2,"You succumbed to sickness.":1,"You froze.":1}
 
 TIGER (male)  (300 lives)
-  win 47%  death 6%  old age 46%
-  first-life win rate (fresh account): 48%
-  avg turns 28.5  avg xp 298
-  killers: {"You starved.":14,"You collapsed from exhaustion.":1,"You succumbed to sickness.":4}
+  win 54%  death 3%  old age 43%
+  first-life win rate (fresh account): 51%
+  avg turns 27.8  avg xp 318
+  killers: {"You starved.":5,"You collapsed from exhaustion.":2,"You succumbed to sickness.":2}
 
 MAYFLY  (300 lives)
   win 65%  death 3%  old age 32%
@@ -59,8 +83,14 @@ DORMOUSE  (300 lives)
   avg turns 23.9  avg xp 231
   killers: {"fox":24,"Your fat ran out before spring. You never woke.":12}
 
-HAWK  (300 lives)
+HAWK (female)  (300 lives)
   win 44%  death 28%  old age 28%
   first-life win rate (fresh account): 41%
   avg turns 21.2  avg xp 182
   killers: {"You starved.":41,"You collapsed from exhaustion.":10,"fox":3,"hawk":17,"You succumbed to sickness.":5,"You froze on the ridge.":7,"You froze.":2}
+
+HAWK (male)  (300 lives)
+  win 48%  death 20%  old age 32%
+  first-life win rate (fresh account): 44%
+  avg turns 21.3  avg xp 192
+  killers: {"You starved.":25,"fox":3,"You collapsed from exhaustion.":10,"The crows mobbed you until you fell.":2,"hawk":12,"You froze on the ridge.":3,"You froze.":3,"You succumbed to sickness.":1}

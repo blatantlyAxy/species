@@ -13,6 +13,9 @@ import { pathStep, seasonAt, seasonOf } from './world';
 import type { RunState } from './types';
 import { runGoal } from './sexes';
 import { familyBlockers, familySteps } from './turn/family';
+import { isSuitor, suitorGoal } from './turn/suitors';
+import { HAREM_NEED, isCow, isRutSex, isStag, rutGoal } from './turn/rut';
+import { isMaleHawk, LATE_TURNS, PROVIDE_ENERGY, PROVIDE_FEEDS } from './turn/hawkMale';
 
 export type GoalStepState = 'done' | 'now' | 'later';
 
@@ -107,6 +110,36 @@ export function goalClock(run: RunState): { short: string; line: string } | unde
   if (run.ended || stageOf(run) === 'juvenile') return undefined;
   const season = seasonOf(run);
   const left = turnsLeft(run);
+  // 2.6.10: the stag's rut and winter, and the cow's call
+  if (isStag(run)) {
+    const h = run.hinds ?? 0;
+    if (h >= HAREM_NEED) {
+      if (run.loc === GLEN) return undefined;
+      const dist = pathStep(run.loc, GLEN).dist;
+      const winter = season === 3;
+      const n = winter ? Math.min(seasonLeft(run, 3), left) : turnsUntilSeason(run, 3);
+      if (!winter && n >= left) return undefined;
+      return winter
+        ? { short: `Glen ${dist} away · Winter: ${n} left`, line: `Winter ends in ${plural(n, 'turn')}. Before it does, bring your hinds to the Glen (${away(dist)}).` }
+        : { short: `Glen ${dist} away · Winter in ${n}`, line: `The rut ends in ${plural(n, 'turn')}. Bring your hinds to the Glen by then, or before winter ends (${away(dist)}).` };
+    }
+    const autumn = season === 2;
+    const n = autumn ? Math.min(seasonLeft(run, 2), left) : turnsUntilSeason(run, 2);
+    if (!autumn && (n > 3 || n >= left)) return undefined;
+    const more = HAREM_NEED - h;
+    return autumn
+      ? { short: `Hinds ${h}/${HAREM_NEED} · Autumn: ${n} left`, line: `The rut ends with autumn, in ${plural(n, 'turn')}. Gather ${plural(more, 'more hind')} before then.` }
+      : { short: `Hinds ${h}/${HAREM_NEED} · Autumn in ${n}`, line: `The rut starts in ${plural(n, 'turn')}. Eat and rest so you meet it strong.` };
+  }
+  if (isCow(run)) {
+    if (run.calf) return undefined;
+    const autumn = season === 2;
+    const n = autumn ? Math.min(seasonLeft(run, 2), left) : turnsUntilSeason(run, 2);
+    if (!autumn && (n > 3 || n >= left)) return undefined;
+    return autumn
+      ? { short: `Calf 0/1 · Autumn: ${n} left`, line: `The rut ends with autumn, in ${plural(n, 'turn')}. Call a bull from the water's edge before then.` }
+      : { short: `Calf 0/1 · Autumn in ${n}`, line: `The rut starts in ${plural(n, 'turn')}. Eat well so you can carry a calf through winter.` };
+  }
   switch (run.species) {
     case 'deer': {
       if (run.herd < 6) return undefined;
@@ -169,7 +202,23 @@ export function goalDetail(run: RunState): GoalDetail {
     };
   }
 
-  switch (run.species) {
+  if (isSuitor(run)) {
+    // 2.6.7: a male mouse or a jack (turn/suitors.ts)
+    const g = suitorGoal(run, young, left);
+    steps = markNow(g.steps);
+    if (young) blockers.push(youngBlocker(run));
+    blockers.push(...g.blockers);
+    if (g.next) next = g.next;
+    notes.push(...g.notes);
+  } else if (isRutSex(run)) {
+    // 2.6.10: a stag or a moose cow (turn/rut.ts)
+    const g = rutGoal(run, young, left);
+    steps = markNow(g.steps);
+    if (young) blockers.push(youngBlocker(run));
+    blockers.push(...g.blockers);
+    if (g.next) next = g.next;
+    notes.push(...g.notes);
+  } else switch (run.species) {
     case 'mouse': {
       const litters = run.litters;
       const nest = run.nest;
@@ -279,14 +328,24 @@ export function goalDetail(run: RunState): GoalDetail {
       const nestSeason = HAWK_NEST_SEASONS.includes(season);
       const high = highPlace(run.loc);
       const crag = nearest(run, highPlace);
+      const maleHawk = isMaleHawk(run);
       steps = markNow([
         { label: 'Grow up', done: !young },
         { label: 'Build a nest high up, in spring or summer', done: raised || !!nest, note: !raised && !nest && !nestSeason ? 'not this season' : undefined },
-        { label: `Feed the chicks until they fledge`, done: raised, note: nest ? `${HAWK_NURSE_TURNS - nest.turnsLeft}/${HAWK_NURSE_TURNS} feeds` : undefined },
+        maleHawk
+          ? { label: 'Hunt for the family and bring each catch home', done: raised, note: nest ? `${PROVIDE_FEEDS - nest.turnsLeft}/${PROVIDE_FEEDS} brought` : undefined }
+          : { label: `Feed the chicks until they fledge`, done: raised, note: nest ? `${HAWK_NURSE_TURNS - nest.turnsLeft}/${HAWK_NURSE_TURNS} feeds` : undefined },
       ]);
       if (!raised) {
         if (young) blockers.push(youngBlocker(run));
-        else if (nest) {
+        else if (nest && maleHawk) {
+          const d = nest.loc === run.loc ? 0 : pathStep(run.loc, nest.loc).dist;
+          if (run.carrying) next = d ? `Fly the catch back to the nest at ${LOCATIONS[nest.loc].name}, ${away(d)}.` : 'Bring the catch to the nest.';
+          else if (run.energy < PROVIDE_ENERGY + 2) blockers.push(tired(run.energy, PROVIDE_ENERGY + 2, `a hunt costs ${PROVIDE_ENERGY}`));
+          else next = `Hunt for the chicks: ${plural(nest.turnsLeft, 'more catch', 'more catches')} until they fledge.`;
+          notes.push(`A chick weakens if nothing reaches the nest for ${LATE_TURNS} turns.`);
+          notes.push('Eat for yourself too: your own hunger does not reach the chicks.');
+        } else if (nest) {
           if (nest.loc !== run.loc) {
             const d = pathStep(run.loc, nest.loc).dist;
             blockers.push(`Your chicks are at ${LOCATIONS[nest.loc].name}, ${away(d)}. Fly back to feed them.`);

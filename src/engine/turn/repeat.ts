@@ -1,5 +1,5 @@
 // One tap keeps going (2.0): playing a choice turn after turn, and when the repeat stops.
-import { SEASON_NAMES } from '../data';
+import { LOCATIONS, SEASON_NAMES } from '../data';
 import { seasonOf } from '../world';
 import type { RunState, Action, ActiveEvent, FoodOption } from '../types';
 import { OLD_EAT, PICK_AT, WEATHER, REST_TURNS } from '../food';
@@ -9,6 +9,7 @@ import { YOUNG_HUNGRY, nestAdvice, weatherOf } from './turnStart';
 import { foodDef, foodMenu, pickAtFor } from './eating';
 import { getActions } from './actions';
 import { act } from './turn';
+import { isSuitor } from './suitors';
 
 /** Rest stops itself here: well clear of the warnings, not full. */
 export const WHILE_TARGET = 60;
@@ -173,7 +174,11 @@ export function actWhile(run0: RunState, actionId: string, seen?: (eventId: stri
     }
     // growing up is when a mouse can first nest, so it never plays past it
     if (run.species === 'mouse' && stageOf(prev) === 'juvenile' && stageOf(run) !== 'juvenile' && !run.nest) {
-      return done('grown', `Stopped early: you are mature, and can mate. ${nestAdvice(run)}`);
+      return done('grown', isSuitor(run) ? 'Stopped early: you are grown, and can look for a mate.' : `Stopped early: you are mature, and can mate. ${nestAdvice(run)}`);
+    }
+    // 2.6.7: a female's scent is the male mouse's and the jack's whole goal, so it stops the repeat
+    if (isSuitor(run) && !prev.scent && run.scent) {
+      return done('event', `Stopped early: ${run.species === 'hare' ? 'a jill' : 'a female'} is ready to mate at ${LOCATIONS[run.scent.loc].name}.`);
     }
     if (needsPlayer(ev, id)) return done('event', `Stopped early: ${ev!.name}.`);
     // the litter weaned is the end of nursing anyway: say so, and the card still shows the goal stage

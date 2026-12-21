@@ -1,5 +1,5 @@
 import { frameNote } from './frame';
-import { LOCATIONS, PREDATORS, SPECIES, TRAITS, getView } from '../engine';
+import { LOCATIONS, PREDATORS, SPECIES, TRAITS, getView, sexOf, traitName } from '../engine';
 import type { Account, RollNote, RunState, WhileResult } from '../engine';
 import { BUILD_DATE, VERSION } from './version';
 import { sealText } from '../../worker/seal';
@@ -19,7 +19,7 @@ import { STAGE_TAG } from './stage';
 export const LOG_KEY = 'species_log_v1';
 /** How many lives are kept. The oldest goes when a new one starts. */
 export const LOG_LIVES = 5;
-/** The most turn entries one life keeps (a life is at most 30 turns; this is a backstop). */
+/** The most turn entries one life keeps (a life is at most 36 turns; this is a backstop). */
 const LOG_TURNS = 120;
 /** The most text one turn entry can hold, so a runaway entry cannot fill the device's storage. */
 const ENTRY_MAX = 4000;
@@ -185,7 +185,12 @@ function meters(run: RunState): string {
 
 function goalState(run: RunState): string {
   const parts: string[] = [];
-  if (run.species === 'mouse') {
+  if ((run.species === 'mouse' || run.species === 'hare') && run.sex === 'male') {
+    // 2.6.7: a male mouse or a jack
+    parts.push('male', `litters fathered ${run.litters}/2`);
+    if (run.sired?.length) parts.push(`fathered at ${run.sired.map(place).join(', ')}`);
+    if (run.scent) parts.push(`female scent at ${place(run.scent.loc)}${run.scent.rival ? ' (a rival male is there)' : ''}`);
+  } else if (run.species === 'mouse') {
     parts.push(`litters ${run.litters}/2`);
     if (run.nest) parts.push(`nest at ${place(run.nest.loc)}: ${run.nest.pups} ${run.nest.pups === 1 ? 'pup' : 'pups'}, ${run.nest.turnsLeft} ${run.nest.turnsLeft === 1 ? 'turn' : 'turns'} to wean`);
     if (run.mateCall) parts.push('a mate is calling');
@@ -293,7 +298,7 @@ function plainHead(account: Account, run: RunState, note?: string): string[] {
     `Account level ${account.level}, ${account.lives} lives before this one`,
     `Settings: ${settingsLine(account, run, false)}`,
     `Stats: ${stats}`,
-    `Mutations: ${run.traits.length ? run.traits.map((t) => TRAITS[t]?.name ?? t).join(', ') : 'none'}`,
+    `Mutations: ${run.traits.length ? run.traits.map((t) => (TRAITS[t] ? traitName(t, sexOf(run)) : t)).join(', ') : 'none'}`,
     ...(run.birthQuirk ? [run.birthQuirk] : []),
     `Birth: ${run.birth.lines.join(' ')}`,
     `Device: ${typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown'}`,

@@ -20,6 +20,7 @@ import { mealOf, turnSounds } from './sound/turnSounds';
 import type { MealShow } from './pixel/meal';
 import { mealMs } from './pixel/meal';
 import type { PieceSpec } from './pixel/piece';
+import { hasMoves, pieceMs } from './pixel/piece';
 import { weatherLook, weatherMood } from './pixel/weather';
 import type { WeatherLook } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
@@ -32,14 +33,14 @@ import { TestPanel } from './TestPanel';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
 import { Tour, tourSteps, type TourStep } from './Tour';
-import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, watchLeave } from './analytics';
+import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, trackSummaryAction, watchLeave } from './analytics';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
   actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, foodMenu, goalOf, sexLabel, sexNoun, splitsBySex, traitText,
+  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, foodMenu, goalOf, sexLabel, sexNoun, sexOf, splitsBySex, traitText, companyOf,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Sex, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
@@ -310,7 +311,7 @@ export function App() {
       ) : null}
       {screen === 'debrief' && report && (
         <Debrief report={report} species={report.species} account={account}
-          onAgain={() => choose(report.species)} onMenu={() => setScreen('menu')} />
+          onAgain={(s?: Sex) => choose(report.species, s)} onMenu={() => setScreen('menu')} />
       )}
       {screen === 'codex' && <Codex account={account} onBack={() => setScreen('menu')} />}
       {screen === 'account' && <AccountScreen account={account} onBack={() => setScreen('menu')} />}
@@ -587,20 +588,20 @@ function Select(p: { account: Account; onPick: (id: SpeciesId, sex?: Sex) => voi
                   <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
                   <span className="badge">{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
                 </div>
-                {open ? (
+                {open && sexFor === id ? (
+                  // 2.6.9 (his ask): the tapped card turns into the pick, as Live again does: the same two buttons in place of its text
+                  <div className="sexpick" role="group" aria-label={`Female or male ${d.name.toLowerCase()}`}>
+                    {(['female', 'male'] as Sex[]).map((s) => (
+                      <button key={s} type="button" className="btn primary" data-sex={s}
+                        onClick={(e) => { e.stopPropagation(); p.onPick(id, s); }}>{sexLabel(id, s)}</button>
+                    ))}
+                  </div>
+                ) : open ? (
                   <>
                     <div className="small dim">{d.role}. Goal: {d.goal}</div>
                     {HOW_FOUND[id] && a.wins[id] === 0 && a.mastery[id] === 0 && <div className="small dim">{HOW_FOUND[id]}</div>}
                     <div className="small dim">Mastery {masteryLevel(a.mastery[id])} &middot; {a.wins[id]} wins</div>
                     {signatureOpen(a, id) && <div className="small dim" data-signature-line={id}>Signature: {TRAITS[signatureOf(id)].name}</div>}
-                    {sexFor === id && (
-                      <div className="sexpick" role="group" aria-label={`Female or male ${d.name.toLowerCase()}`}>
-                        {(['female', 'male'] as Sex[]).map((s) => (
-                          <button key={s} type="button" className="btn" data-sex={s}
-                            onClick={(e) => { e.stopPropagation(); p.onPick(id, s); }}>{sexLabel(id, s)}</button>
-                        ))}
-                      </div>
-                    )}
                   </>
                 ) : hidden ? (
                   <div className="small dim">
@@ -1161,13 +1162,45 @@ function placeBackdrop(run: RunState): Backdrop {
 }
 
 /** 2.4.0: how your own hunt looks: a wolf's pack fans out, a tiger crouches then leaps, a hawk stoops from high up. */
+/** 2.6.2: who runs with a wolf on a pack hunt: its birth pack (two shown), or its mate, and the pups once they follow. */
+function runnersOf(run: RunState): MealShow['runners'] {
+  if (run.species !== 'wolf') return undefined;
+  const c = companyOf(run);
+  return { full: c.pack ? 2 : c.mate ? 1 : 0, small: c.young };
+}
+
 function huntStyle(run: RunState): MealShow['style'] {
   const hunt = run.report?.target ? foodDef(run.report.target)?.hunt : undefined;
   if (!hunt) return undefined;
-  if (run.species === 'wolf' && (hunt === 'pack' || hunt === 'calf' || hunt === 'test')) return 'pack';
+  // 2.6.2: a wolf on its own runs its prey down alone; with a pack or a mate, they fan out beside it
+  if (run.species === 'wolf' && (hunt === 'pack' || hunt === 'calf' || hunt === 'test')) {
+    const c = companyOf(run);
+    return c.pack || c.mate ? 'pack' : undefined;
+  }
   if (run.species === 'tiger') return 'leap';
   if (hunt === 'stoop') return 'stoop';
   return undefined;
+}
+
+/** 2.3.0: which meal set piece a turn's meal plays. */
+const mealKind = (ate: NonNullable<ReturnType<typeof mealOf>>): MealShow['kind'] => (ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant');
+
+/** 2.6.6: a short pause after the moves end, so the result does not land on the last frame. */
+const SETTLE_BEAT_MS = 250;
+
+/**
+ * 2.6.6 (his note: "The results banner should show AFTER the animation has played. Across the game."): how long the
+ * turn's moves play on the scene, so its result card or note waits for them. The meal or hunt plays first, then the
+ * hunter's strike or your Hide or Bolt (and, after a calm turn, a hunter arriving). 0 when nothing moves: the plain
+ * emoji scene, a screen that cannot draw pixels, or reduced motion.
+ */
+function settleMs(latest: RunState, holding: boolean, classic: boolean): number {
+  if (classic || !canDrawPixels() || prefersReducedMotion()) return 0;
+  const ate = mealOf(latest);
+  const meal = ate ? mealMs(mealKind(ate)) : 0;
+  const piece = scenePiece(latest, holding);
+  const moves = piece && hasMoves(piece) ? pieceMs(piece) : 0;
+  return meal + moves > 0 ? meal + moves + SETTLE_BEAT_MS : 0;
 }
 
 /**
@@ -1211,6 +1244,9 @@ function EnvironmentPanel(p: {
   onFoe?: () => void;
   /** 2.8.0 groundwork: on the tile scene, the thing tapped once, and what a tap does. */
   scene?: { acts: TileAct[]; ways: ReturnType<typeof sceneActs>['ways']; picked: string | null; onPick: (key: string | null) => void; onAct: (key: string) => void };
+  /** 2.6.6: a new number skips the moves playing on the scene to their end; onSkip says a tap on the scene did that. */
+  skip?: number;
+  onSkip?: () => void;
   /** 2.4.3: while a result card is up, the meters show the turn's result, so the change shows on them, not on the card. */
   barsView?: RunView;
   /** 2.4.0: the turn's set piece, and whether its card is up (then the scene shows the turn before). */
@@ -1221,6 +1257,7 @@ function EnvironmentPanel(p: {
   const pixel = !p.classic && canDrawPixels();
   const foe = view.event?.kind === 'threat' ? view.event.pred : undefined;
   const def = SPECIES[run.species];
+  const company = companyOf(run);
   const ev = view.event;
   const rep = run.report;
   const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
@@ -1231,17 +1268,21 @@ function EnvironmentPanel(p: {
   const tileFoods = tiles && !foods.length && view.actions.some((a) => a.id === 'risky')
     ? foodMenu(run).filter((o) => !o.disabled).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: undefined }))
     : foods;
-  // 2.3.0: the meal just eaten shows by your mouth (or the prey runs in), with its own sound
-  const ate = mealOf(run);
-  const meal: MealShow | undefined = ate && rep ? {
-    key: `${run.turnsTaken}:${rep.target}`, sprite: ate.sprite as FoodSpriteId,
-    kind: ate.hunt ? (ate.ate ? 'catch' : 'miss') : 'plant', big: BIG_PREY.has(ate.sprite), style: huntStyle(run),
+  // 2.3.0: the meal just eaten shows by your mouth (or the prey runs in), with its own sound.
+  // 2.6.6: while the turn's result card waits, the scene still shows the turn before, but the meal you just ate plays
+  // on it now, before the card (it used to play only after the card had gone).
+  const mealRun = p.holding && p.latest ? p.latest : run;
+  const mealRep = mealRun.report;
+  const ate = mealOf(mealRun);
+  const meal: MealShow | undefined = ate && mealRep ? {
+    key: `${mealRun.turnsTaken}:${mealRep.target}`, sprite: ate.sprite as FoodSpriteId,
+    kind: mealKind(ate), big: BIG_PREY.has(ate.sprite), style: huntStyle(mealRun), runners: runnersOf(mealRun),
   } : undefined;
   const test = useTestTools();
   const tested = test.scene && p.latest && !p.still && !p.holding && test.scene.turn === p.latest.turnsTaken ? test.scene : null;
   const piece = p.latest && !p.still ? (tested ? testPiece(p.latest, tested) : scenePiece(p.latest, !!p.holding)) : undefined;
   // a meal eaten this turn plays first, then the hunter arrives
-  const pieceDelay = meal && piece && !p.holding && rep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
+  const pieceDelay = meal && piece && mealRep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''} ${tiles ? 'hastiles' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
@@ -1258,11 +1299,13 @@ function EnvironmentPanel(p: {
             spec={{
               biome: view.biome, season, place: run.loc, player: run.species,
               foe: foe ? FOE_SPRITE[foe] : undefined,
-              companions: run.species === 'deer' ? view.herd! - 1 : run.species === 'wolf' ? 3 : 0,
+              companions: run.species === 'deer' ? view.herd! - 1 : company.pack,
+              mate: company.mate, young: company.young,
               nest: !!view.nest && run.nest?.loc === run.loc,
             }}
             playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
             foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
+            skip={p.skip} onSkip={p.onSkip}
             piece={piece} pieceDelay={pieceDelay} pred={foe} weather={sceneWeather(run, season)} />
         ) : (
           <div className="sprites" data-scene="classic">
@@ -1270,6 +1313,7 @@ function EnvironmentPanel(p: {
             {ev?.kind === 'threat' && ev.pred && <span className="sprite foe">{PRED_EMOJI[ev.pred]}</span>}
             {run.species === 'deer' && <span className="sprite small">{'🦌'.repeat(Math.min(3, Math.max(0, view.herd! - 1)))}</span>}
             {view.nest && run.nest?.loc === run.loc && <span className="sprite small">{run.species === 'tiger' ? '🐾' : '🪺'}</span>}
+            {(company.mate || company.young > 0) && <span className="sprite small" data-family>{(company.mate ? def.emoji : '') + '🐾'.repeat(Math.min(3, company.young))}</span>}
           </div>
         )}
         {p.ff && <FastForwardSky turn={p.ff.turn} biome={view.biome} season={view.seasonName} />}
@@ -1446,14 +1490,14 @@ function GoalMoment(p: { rep: TurnReport }) {
  * edge, the species' own sprite), so it reads as that card coming true. On the result card when there is one,
  * otherwise as a short note at the top of the scene.
  */
-function SigFired(p: { sigs: NonNullable<TurnReport['sigs']>; species: SpeciesId; toast?: boolean }) {
+function SigFired(p: { sigs: NonNullable<TurnReport['sigs']>; species: SpeciesId; sex?: Sex; toast?: boolean }) {
   return (
     <div className={`sigfired ${p.toast ? 'sigtoast' : ''}`} data-panel="signature-fired" role={p.toast ? 'status' : undefined}
       aria-live={p.toast ? 'polite' : undefined}>
       {p.sigs.map((g) => (
         <div key={g.id} className="sigrow" data-signature={g.id}>
           <SpeciesSprite id={p.species} px={2} />
-          <span className="sigwords"><b>{TRAITS[g.id].name}</b> {g.lines.join(' ')}</span>
+          <span className="sigwords"><b>{traitText(g.id, p.sex).name}</b> {g.lines.join(' ')}</span>
         </div>
       ))}
     </div>
@@ -1489,7 +1533,7 @@ function Flashcard(p: { run: RunState; hold: boolean; leaving: boolean; onDismis
       {title && <div className="flashtitle">{title}</div>}
       {/* with no heading, the line and Details share one row, so a hurt or a close call is a single short strip */}
       {title ? <div className="resultline">{line}</div> : <div className="cardfoot"><div className="resultline lead">{line}</div>{details}</div>}
-      {rep.sigs && <SigFired sigs={rep.sigs} species={p.run.species} />}
+      {rep.sigs && <SigFired sigs={rep.sigs} species={p.run.species} sex={sexOf(p.run)} />}
       {rep.young && <YoungMoment young={rep.young} />}
       <GoalMoment rep={rep} />
       {title && <div className="cardfoot"><span />{details}</div>}
@@ -1548,7 +1592,8 @@ function FastForwardSky(p: { turn: number; biome: string; season: string }) {
 interface FastForward { from: RunState; res: WhileResult; id: string; target?: string; label: string; i: number; done: boolean }
 
 const FF_STEP_MS = 850; // each turn going by is one rise and set of the sun or moon (2.0: quicker, was 1.5 s)
-const FF_SUMMARY_MS = 1800; // a shortcut that got there shows its summary this long, then goes on (1.15)
+const FF_SUMMARY_MS = 1800;
+const FF_LAND_MS = 600; // 2.6.6: the last turn of a shortcut shows this long before its summary card // a shortcut that got there shows its summary this long, then goes on (1.15)
 /** Under this many lives, a shortcut stops once at each event never met before. */
 const NEW_PLAYER_LIVES = 3;
 
@@ -1620,7 +1665,7 @@ function FastForwardCard(p: { ff: FastForward; onDismiss: () => void; onDetails:
       {cut && why && <div className={`ffwhy ${tone}`}>{why.replace(/^Stopped( early)?: /, '')}</div>}
       <div className="resultline">{ffChanges(ff)}</div>
       {ffEaten(ff) && <div className="ffwhy dim">{ffEaten(ff)}</div>}
-      {ffSigs(ff) && <SigFired sigs={ffSigs(ff)!} species={ff.from.species} />}
+      {ffSigs(ff) && <SigFired sigs={ffSigs(ff)!} species={ff.from.species} sex={sexOf(ff.from)} />}
       {!cut && <div className="ffwhy">{why}</div>}
       {goal && <GoalMoment rep={goal} />}
       <div className="cardfoot">
@@ -1707,6 +1752,14 @@ function Play(p: {
   // result card is up, so the card lands before the new turn does.
   const [held, setHeld] = useState<RunState | null>(null);
   const [leaving, setLeaving] = useState(false);
+  // 2.6.6 (his note: results show after the animation, across the game): the turn whose result card may show now,
+  // because its moves on the scene have played. Until then the card waits, and so do the meters' new values.
+  const [cardReady, setCardReady] = useState<number | null>(null);
+  const readyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // a new number skips the moves on the scene to their end (Continue pressed while the card waits for them)
+  const [skipN, setSkipN] = useState(0);
+  // 2.6.6: a routine turn's signature note waits for the moves too
+  const sigTimer = useRef<{ t: ReturnType<typeof setTimeout>; turn: number } | null>(null);
   // 2.3.1: the turn whose signature note is on the scene (a routine turn, with no result card to carry it)
   const [sigToast, setSigToast] = useState<number | null>(null);
   // One screen, no scrolling: the details live in sheets that open over the Play screen.
@@ -1735,10 +1788,11 @@ function Play(p: {
   const cardPending = !ff && !!rep && rep.turn > 0 && acked < run.turnsTaken;
   const shown = ff ? (ff.i < 0 ? ff.from : ff.res.steps[ff.i]) : cardPending && held ? held : run;
   const shownView = useMemo(() => getView(shown), [shown]);
+  const cardShown = cardPending && cardReady === run.turnsTaken;
 
   // first-time tips: the first triggered tip you have not seen, unless you turned tips off
   const tutorial = p.account.tutorial;
-  const tipCtx = { run: shown, view: shownView, cardUp: cardPending };
+  const tipCtx = { run: shown, view: shownView, cardUp: cardShown };
   // tips wait until the first-play tour is over, so the two never talk at once
   const tourWaiting = !tutorial.tourSeen && !tourSwitchedOff();
   const activeTip: TipId | null = tutorial.tipsOff || ff || tourWaiting ? null : triggeredTips(tipCtx).find((t) => !tutorial.tipsSeen[t]) ?? null;
@@ -1757,7 +1811,20 @@ function Play(p: {
     const card = !!after.report && isNotable(after.report, after.ended);
     setHeld(card ? run : null);
     if (!card) setAcked(after.turnsTaken);
-    setSigToast(!card && after.report?.sigs ? after.turnsTaken : null);
+    // 2.6.6: the result card, or a routine turn's signature note, shows once the turn's moves have played
+    const classic = p.account.settings.classicScene;
+    if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; }
+    if (sigTimer.current) { clearTimeout(sigTimer.current.t); sigTimer.current = null; }
+    setSigToast(null);
+    if (card) {
+      const wait = settleMs(after, true, classic);
+      setCardReady(wait ? null : after.turnsTaken);
+      if (wait) readyTimer.current = setTimeout(() => { readyTimer.current = null; setCardReady(after.turnsTaken); }, wait);
+    } else if (after.report?.sigs) {
+      const wait = settleMs(after, false, classic);
+      if (!wait) setSigToast(after.turnsTaken);
+      else sigTimer.current = { turn: after.turnsTaken, t: setTimeout(() => { sigTimer.current = null; setSigToast(after.turnsTaken); }, wait) };
+    }
     logTurn(p.account, run, after, id, target, card ? 'Shown: card' : 'Shown: log line');
     trackTurn(run, after, id, target, card);
     setFeed((f) => pushFeed(f, feedFor(after, (e) => !!eventsSeen[e])));
@@ -1799,6 +1866,22 @@ function Play(p: {
     nextSounds.current = lastSounds.next;
     p.onRun(res.run);
   }, [run, p, activeTip, onTipSeen, eventsSeen, doAct, openMenu]);
+
+  /** 2.6.6: Continue, or a tap on the scene, while the result waits for the moves: they jump to their end, and it shows. */
+  const revealCard = useCallback(() => {
+    if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; }
+    setSkipN((n) => n + 1);
+    setCardReady(run.turnsTaken);
+  }, [run.turnsTaken]);
+  const sceneSkipped = useCallback(() => {
+    if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; setCardReady(run.turnsTaken); }
+    const sg = sigTimer.current;
+    if (sg) { clearTimeout(sg.t); sigTimer.current = null; setSigToast(sg.turn); }
+  }, [run.turnsTaken]);
+  useEffect(() => () => {
+    if (readyTimer.current) clearTimeout(readyTimer.current);
+    if (sigTimer.current) clearTimeout(sigTimer.current.t);
+  }, []);
 
   const skipFf = useCallback(() => setFf((f) => (f && !f.done ? { ...f, i: f.res.steps.length - 1, done: true } : f)), []);
 
@@ -1860,15 +1943,17 @@ function Play(p: {
     ffEnd.current = [];
   }, [ffDone, ffAlarm]);
 
-  // play the shortcut back: one turn every FF_STEP_MS, each with a rush of air, then stop on the last
+  // play the shortcut back: one turn every FF_STEP_MS, each with a rush of air, then stop on the last.
+  // 2.6.6 (his note: results after the animation): the last turn lands on the scene first, and its summary card
+  // comes a beat later, not on the same frame.
   useEffect(() => {
     if (!ff || ff.done) return;
-    playSfx('whoosh');
+    const landing = ff.i >= ff.res.steps.length - 1;
+    if (!landing) playSfx('whoosh');
     const t = setTimeout(() => setFf((f) => {
       if (!f || f.done) return f;
-      const last = f.res.steps.length - 1;
-      return f.i + 1 >= last ? { ...f, i: last, done: true } : { ...f, i: f.i + 1 };
-    }), FF_STEP_MS);
+      return f.i >= f.res.steps.length - 1 ? { ...f, done: true } : { ...f, i: f.i + 1 };
+    }), landing ? FF_LAND_MS : FF_STEP_MS);
     return () => clearTimeout(t);
   }, [ff]);
 
@@ -1964,12 +2049,12 @@ function Play(p: {
     nextSounds.current = [];
   }, [cardPending, ff]);
 
-  // quiet cards fade by themselves
+  // quiet cards fade by themselves, counting from when they show
   useEffect(() => {
-    if (!cardPending || hold || leaving) return;
+    if (!cardShown || hold || leaving) return;
     const t = setTimeout(() => dismiss(), CARD_AUTO_MS);
     return () => clearTimeout(t);
-  }, [cardPending, hold, leaving, dismiss]);
+  }, [cardShown, hold, leaving, dismiss]);
 
   /**
    * Open a sheet, or close it if it is the one already open. Sheets always show the newest turn, so opening one
@@ -2030,9 +2115,11 @@ function Play(p: {
         // Enter or Space on a focused button or link does that control's job, not the card's
         const onControl = e.target instanceof window.Element && !!e.target.closest('button, a, input, select, textarea');
         if ((e.key === 'Enter' || e.key === ' ') && onControl) return;
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); dismiss(); return; }
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); if (cardShown) dismiss(); else revealCard(); return; }
         if (/^[1-9]$/.test(e.key)) {
           e.preventDefault();
+          // 2.6.6: while the card still waits for the moves, a key only plays them to their end and shows it
+          if (!cardShown) { revealCard(); return; }
           // A number key skips the card and also picks that action, but only after a calm turn.
           // Anything else (a threat, a hurt, an ending) would be choosing blind, so the key just dismisses.
           const calm = !hold && !run.ended && run.event?.kind !== 'threat';
@@ -2056,7 +2143,7 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
+  }, [sheet, cardPending, cardShown, revealCard, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
 
   // the first-play tour (1.16): once, on a calm screen with nothing else open
   const [tour, setTour] = useState<TourStep[] | null>(null);
@@ -2095,7 +2182,7 @@ function Play(p: {
   } else if (cardPending) {
     dockClass += ' hascard';
     body = (
-      <button className={`btn center wide ${hold ? 'primary' : ''}`} onClick={() => dismiss()}>
+      <button className={`btn center wide ${hold ? 'primary' : ''}`} onClick={() => (cardShown ? dismiss() : revealCard())}>
         {run.ended ? 'Continue' : `Continue to turn ${rep!.turn + 1}`}
       </button>
     );
@@ -2180,16 +2267,17 @@ function Play(p: {
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
       <div className={`playmain ${tileActs ? 'tilemode' : ''}`} ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
-          latest={ff ? undefined : run} holding={!!(cardPending && held)} barsView={!ff && cardPending && held ? view : undefined}
+          latest={ff ? undefined : run} holding={!!(cardPending && held)} barsView={!ff && cardShown && held ? view : undefined}
+          skip={skipN} onSkip={sceneSkipped}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
           scene={tileActs ? { ...tileActs, picked: scenePick, onPick: pickOnScene, onAct: actOnScene } : undefined}
-          ff={ff && !ff.done ? { turn: ff.i + 2, of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
+          ff={ff && !ff.done ? { turn: Math.min(ff.i + 2, ff.res.steps.length), of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
-            : cardPending ? (
+            : cardPending ? (cardShown &&
               <Flashcard run={run} hold={hold} leaving={leaving} onDismiss={() => dismiss()} onDetails={() => toggleSheet('log')} />
             ) : sigToast === run.turnsTaken && rep?.sigs && (
-              <SigFired key={sigToast} sigs={rep.sigs} species={run.species} toast />
+              <SigFired key={sigToast} sigs={rep.sigs} species={run.species} sex={sexOf(run)} toast />
             )} />
         <TurnFeed entries={feed.filter((e) => e.step <= shown.turnsTaken)} />
         {activeTip && (
@@ -2255,18 +2343,36 @@ function levelNote(level: number, into: number, span: number, unit: string): Rea
 }
 
 function Debrief(p: {
-  report: DebriefReport; species: SpeciesId; account: Account; onAgain: () => void; onMenu: () => void;
+  report: DebriefReport; species: SpeciesId; account: Account; onAgain: (sex?: Sex) => void; onMenu: () => void;
 }) {
   const r = p.report;
+  // 2.6.8 (his ask): Live again asks female or male too, for species whose lives differ by sex.
+  // The same button turns into the pick, as on the species screen.
+  const [picking, setPicking] = useState(false);
+  const split = splitsBySex(p.species);
   const pay = r.payout;
   const title = r.end.type === 'win' ? 'Victory' : r.end.type === 'old_age' ? 'A full life' : 'Death';
   useEffect(() => { if (r.levelAfter > r.levelBefore) playSfx('levelup', 0.6); }, [r]);
+  // 2.6.14: count what players do here (Live again, Main menu, Details, or leaving the game), and after how long
+  const shownAt = useRef(Date.now());
+  const sent = useRef<Set<string>>(new Set());
+  const note = useCallback((action: 'again' | 'menu' | 'details' | 'left') => {
+    if (sent.current.has(action)) return;
+    sent.current.add(action);
+    trackSummaryAction(p.species, r.end.type, action, (Date.now() - shownAt.current) / 1000, p.account.lives);
+  }, [p.species, r.end.type, p.account.lives]);
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') note('left'); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onHide);
+    return () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide); };
+  }, [note]);
   return (
     <div className="screen pad stack">
       <EndingArt kind={r.end.type === 'win' ? 'win' : r.end.type === 'old_age' ? 'old_age' : 'death'} species={p.species} />
       <PixelHeading text={title} />
       <p>{r.end.cause} {r.name ?? 'You'} lived {r.turns} turn{r.turns === 1 ? '' : 's'}.</p>
-      {r.young && r.young.length > 0 && <YoungFamily species={p.species} young={r.young} />}
+      {/* 2.6.13 (first-life drop-off): what this life opened, then Live again, come straight after the line on how it ended */}
       {r.coaching && (
         <div className="card coach" data-panel="coaching">
           <b>What I take with me</b>
@@ -2274,73 +2380,6 @@ function Debrief(p: {
           <p>I have {p.account.gp[p.species]} Gene Points to spend on the next screen. {r.coaching.spend}</p>
         </div>
       )}
-      <h3>Experience</h3>
-      <table>
-        <tbody>
-          <tr><td>Time survived ({r.turns} turn{r.turns === 1 ? '' : 's'})</td><td className="num">{pay.survival}</td></tr>
-          <tr><td>Goal progress</td><td className="num">{pay.goal}</td></tr>
-          <tr><td>Goal bonus</td><td className="num">{pay.feats}</td></tr>
-          <tr><td>New discoveries</td><td className="num">{pay.discoveries}</td></tr>
-          <tr><td>Ending bonus</td><td className="num">&times;{pay.endingMult}</td></tr>
-          <tr><td>Difficulty bonus</td><td className="num">&times;{pay.difficulty}</td></tr>
-          <tr><td><b>Account XP</b></td><td className="num"><b className="arrow up">▲ +{pay.xp}</b></td></tr>
-          <tr><td>Gene Points ({SPECIES[p.species].name})</td><td className="num"><span className="arrow up">▲ +{pay.gpGain}</span>{pay.gpLost ? ' (full)' : ''}</td></tr>
-        </tbody>
-      </table>
-      {(() => {
-        const xpAfter = p.account.xp;
-        const xpBefore = xpAfter - pay.xp;
-        const lvl = r.levelAfter;
-        const up = r.levelAfter > r.levelBefore;
-        return (
-          <>
-            <GainBar
-              label={<b>Account level {up ? <span className="arrow up">{r.levelBefore} ▲ {r.levelAfter}</span> : r.levelAfter}</b>}
-              before={xpBefore}
-              after={up ? xpForLevel(lvl) : xpAfter}
-              lo={up ? xpForLevel(r.levelBefore) : xpForLevel(lvl)}
-              hi={up ? xpForLevel(lvl) : xpForLevel(lvl + 1)}
-              right={<span className="arrow up">▲ (+{pay.xp} XP)</span>}
-              note={up ? levelNote(lvl, xpAfter - xpForLevel(lvl), xpForLevel(lvl + 1) - xpForLevel(lvl), ' XP') : undefined}
-            />
-            {up && r.newPerks.map((perk) => (
-              <div key={perk.name} className="card"><b>New perk: {perk.name}</b><div className="small">{perk.text}</div></div>
-            ))}
-          </>
-        );
-      })()}
-      {r.masteryAfter > r.masteryBefore && (() => {
-        const lvA = masteryLevel(r.masteryAfter);
-        const lvB = masteryLevel(r.masteryBefore);
-        const top = MASTERY_STEPS.length - 1;
-        const lo = MASTERY_STEPS[Math.min(lvA, top)];
-        const hi = MASTERY_STEPS[Math.min(top, lvA + 1)];
-        const up = lvA > lvB;
-        // On a level-up the bar shows the level just finished, full, and a line says where the new level starts.
-        // (1.14.1: before this, 30 mastery landing exactly on level 1 drew an empty bar.)
-        return (
-          <GainBar
-            emoji={SPECIES[p.species].emoji}
-            label={<>{SPECIES[p.species].name} mastery, level {up ? <span className="arrow up">{lvB} ▲ {lvA}</span> : lvA}</>}
-            before={r.masteryBefore}
-            after={up ? lo : r.masteryAfter}
-            lo={up ? MASTERY_STEPS[lvB] : lo}
-            hi={up ? lo : Math.max(hi, lo + 1)}
-            right={<Delta from={r.masteryBefore} to={r.masteryAfter} />}
-            note={up ? (lvA >= top ? `Level ${lvA} reached, the highest.` : levelNote(lvA, r.masteryAfter - lo, hi - lo, '')) : undefined}
-          />
-        );
-      })()}
-      {r.famChanges.length > 0 && (
-        <>
-          <h3>Codex</h3>
-          {r.famChanges.map((f) => (
-            <GainBar key={f.id} emoji={CODEX_NOTES[f.id].emoji} label={CODEX_NOTES[f.id].name}
-              before={f.before} after={f.after} hi={100} right={<Delta from={f.before} to={f.after} />} />
-          ))}
-        </>
-      )}
-      {r.notes.map((n, i) => <p key={i} className="small dim">{n}</p>)}
       {r.signatureOpened && (
         <div className="card sigcard newsig" data-panel="signature">
           <b className="pickname"><SpeciesSprite id={p.species} px={2} /> New: {TRAITS[r.signatureOpened].name}</b>
@@ -2350,8 +2389,93 @@ function Debrief(p: {
       )}
       {r.traitTierUps.map((t, i) => <div key={i} className="card"><b>{t}</b></div>)}
       {r.unlocks.map((u, i) => <div key={i} className="card"><b>{u}</b></div>)}
-      <button className="btn primary center" onClick={p.onAgain}>Live again as {SPECIES[p.species].name}</button>
-      <button className="btn center" onClick={p.onMenu}>Main menu</button>
+      {r.levelAfter > r.levelBefore && r.newPerks.map((perk) => (
+        <div key={perk.name} className="card"><b>New perk: {perk.name}</b><div className="small">{perk.text}</div></div>
+      ))}
+      {split && picking ? (
+        <div className="sexpick" role="group" aria-label={`Live again as a female or male ${SPECIES[p.species].name.toLowerCase()}`} data-panel="again-sex">
+          {(['female', 'male'] as Sex[]).map((s) => (
+            <button key={s} type="button" className="btn primary" data-sex={s} onClick={() => { note('again'); p.onAgain(s); }}>{sexLabel(p.species, s)}</button>
+          ))}
+        </div>
+      ) : (
+        <button className="btn primary center" data-action="again" onClick={() => { if (split) { setPicking(true); return; } note('again'); p.onAgain(); }}>Live again as {SPECIES[p.species].name}</button>
+      )}
+      <button className="btn center" onClick={() => { note('menu'); p.onMenu(); }}>Main menu</button>
+      {r.young && r.young.length > 0 && <YoungFamily species={p.species} young={r.young} />}
+      {/* 2.6.13 (first-life drop-off): the XP sums fold away under one line, so the unlocks and Live again are seen first */}
+      <details className="card debriefmore" data-panel="experience" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) note('details'); }}>
+        {/* 2.6.16: one block beside the arrow and Details, so a narrow phone keeps "Experience +110 XP" on one line */}
+        <summary>
+          <span className="expsum">
+            <span className="expmain"><b>Experience</b> <span className="arrow up">+{pay.xp} XP</span></span>
+            {r.levelAfter > r.levelBefore && <span className="explevel">Level {r.levelAfter} reached</span>}
+          </span>
+        </summary>
+        <table>
+          <tbody>
+            <tr><td>Time survived ({r.turns} turn{r.turns === 1 ? '' : 's'})</td><td className="num">{pay.survival}</td></tr>
+            <tr><td>Goal progress</td><td className="num">{pay.goal}</td></tr>
+            <tr><td>Goal bonus</td><td className="num">{pay.feats}</td></tr>
+            <tr><td>New discoveries</td><td className="num">{pay.discoveries}</td></tr>
+            <tr><td>Ending bonus</td><td className="num">&times;{pay.endingMult}</td></tr>
+            <tr><td>Difficulty bonus</td><td className="num">&times;{pay.difficulty}</td></tr>
+            <tr><td><b>Account XP</b></td><td className="num"><b className="arrow up">▲ +{pay.xp}</b></td></tr>
+            <tr><td>Gene Points ({SPECIES[p.species].name})</td><td className="num"><span className="arrow up">▲ +{pay.gpGain}</span>{pay.gpLost ? ' (full)' : ''}</td></tr>
+          </tbody>
+        </table>
+        {(() => {
+          const xpAfter = p.account.xp;
+          const xpBefore = xpAfter - pay.xp;
+          const lvl = r.levelAfter;
+          const up = r.levelAfter > r.levelBefore;
+          return (
+            <>
+              <GainBar
+                label={<b>Account level {up ? <span className="arrow up">{r.levelBefore} ▲ {r.levelAfter}</span> : r.levelAfter}</b>}
+                before={xpBefore}
+                after={up ? xpForLevel(lvl) : xpAfter}
+                lo={up ? xpForLevel(r.levelBefore) : xpForLevel(lvl)}
+                hi={up ? xpForLevel(lvl) : xpForLevel(lvl + 1)}
+                right={<span className="arrow up">▲ (+{pay.xp} XP)</span>}
+                note={up ? levelNote(lvl, xpAfter - xpForLevel(lvl), xpForLevel(lvl + 1) - xpForLevel(lvl), ' XP') : undefined}
+              />
+            </>
+          );
+        })()}
+        {r.masteryAfter > r.masteryBefore && (() => {
+          const lvA = masteryLevel(r.masteryAfter);
+          const lvB = masteryLevel(r.masteryBefore);
+          const top = MASTERY_STEPS.length - 1;
+          const lo = MASTERY_STEPS[Math.min(lvA, top)];
+          const hi = MASTERY_STEPS[Math.min(top, lvA + 1)];
+          const up = lvA > lvB;
+          // On a level-up the bar shows the level just finished, full, and a line says where the new level starts.
+          // (1.14.1: before this, 30 mastery landing exactly on level 1 drew an empty bar.)
+          return (
+            <GainBar
+              emoji={SPECIES[p.species].emoji}
+              label={<>{SPECIES[p.species].name} mastery, level {up ? <span className="arrow up">{lvB} ▲ {lvA}</span> : lvA}</>}
+              before={r.masteryBefore}
+              after={up ? lo : r.masteryAfter}
+              lo={up ? MASTERY_STEPS[lvB] : lo}
+              hi={up ? lo : Math.max(hi, lo + 1)}
+              right={<Delta from={r.masteryBefore} to={r.masteryAfter} />}
+              note={up ? (lvA >= top ? `Level ${lvA} reached, the highest.` : levelNote(lvA, r.masteryAfter - lo, hi - lo, '')) : undefined}
+            />
+          );
+        })()}
+        {r.famChanges.length > 0 && (
+          <>
+            <h3>Codex</h3>
+            {r.famChanges.map((f) => (
+              <GainBar key={f.id} emoji={CODEX_NOTES[f.id].emoji} label={CODEX_NOTES[f.id].name}
+                before={f.before} after={f.after} hi={100} right={<Delta from={f.before} to={f.after} />} />
+            ))}
+          </>
+        )}
+      </details>
+      {r.notes.map((n, i) => <p key={i} className="small dim">{n}</p>)}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { clamp } from '../rng';
 import type { RunState, YoungKind, Stage, Stat, TraitId, SignatureId, SpeciesId, CodexId, TurnReport } from '../types';
 import { DUSK, FAT_PER_SLEEP, HARE_NURSE_TURNS } from './species';
 import { note, rnd, say } from './dice';
+import { sexOf, traitName } from '../sexes';
 
 // A record of each litter, and a note on the turn's report so the card can show them. None of it draws a random
 // number or changes play: the cosmetic counts (cubs, eggs, calves) come from a fixed mix of the life's own numbers.
@@ -16,15 +17,16 @@ export function quietCount(run: RunState, salt: number, lo: number, hi: number):
   return lo + (Math.abs(h) % (hi - lo + 1));
 }
 
-export function youngBorn(run: RunState, kind: YoungKind, count: number) {
+export function youngBorn(run: RunState, kind: YoungKind, count: number, sired?: boolean) {
   const place = LOCATIONS[run.loc].name;
   // pups and leverets count as raised once weaned, chicks once fledged; cubs (their mother raises them), eggs and
   // calves once born
-  const nursed = kind === 'pups' || kind === 'leverets' || kind === 'chicks';
+  // 2.6.7: a male mouse's or a jack's young are their mother's to raise, so they count once born
+  const nursed = !sired && (kind === 'pups' || kind === 'leverets' || kind === 'chicks');
   // 2.6.0: a tigress's cubs and a wolf's pups are born in a den the player raises them in
   const den = (run.species === 'tiger' || run.species === 'wolf') && run.breed?.stage === 'den';
-  (run.young ??= []).push({ kind, born: count, ...(nursed || den ? {} : { raised: count }), place, turn: run.age + 1, ...(den ? { den } : {}) });
-  run.youngNote = { kind, count, place, moment: kind === 'eggs' ? 'laid' : 'born', species: run.species, ...(den ? { den } : {}) };
+  (run.young ??= []).push({ kind, born: count, ...(nursed || den ? {} : { raised: count }), place, turn: run.age + 1, ...(den ? { den } : {}), ...(sired ? { sired } : {}) });
+  run.youngNote = { kind, count, place, moment: kind === 'eggs' ? 'laid' : 'born', species: run.species, ...(den ? { den } : {}), ...(sired ? { sired } : {}) };
 }
 
 export function youngWeaned(run: RunState, count: number) {
@@ -58,7 +60,7 @@ export function useTrait(run: RunState, t: TraitId) {
 }
 /** 2.2.3 (his test note): a signature that just worked says so in the log, by name, so you know it did something. */
 export function sigSay(run: RunState, t: SignatureId, s: string) {
-  say(run, `${TRAITS[t].name}: ${s}`);
+  say(run, `${traitName(t, sexOf(run))}: ${s}`);
   // 2.3.1 (his test note: Burrow Dash worked and nothing on screen said so): the turn report carries it too
   (run.sigHits ??= []).push({ id: t, text: s });
 }

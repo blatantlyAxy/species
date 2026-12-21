@@ -6,10 +6,12 @@ import {
   CAUGHT_PENALTY, CRITICAL, FOOD_FULL, NURSE_ALL, RULES_VERSION, SEASON_LEN, SPECIES, START_OFFSETS, WHILE_MAX, WHILE_TARGET, actWhile, urgentNeed, foodState, wakeChance, PREDATORS,
 } from '../src/engine';
 import type { Account, RunState } from '../src/engine';
-import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF, foodDef } from '../src/engine';
+import { EVENTS, needsPlayer, foodMenu, restMenu, weatherOf, DEEP_SLEEP, TRAITS, SIGNATURE_OF, foodDef, companyOf, foodLabel, sexLabel, splitsBySex, traitName } from '../src/engine';
 import { leadRoute, NPC_WIT } from '../src/engine/run';
 import { goalDetail } from '../src/engine/goal';
 import { FOODS } from '../src/engine/food';
+import { CALF_GUARD, HAREM_NEED } from '../src/engine/turn/rut';
+import { LATE_TURNS, PROVIDE_FEEDS } from '../src/engine/turn/hawkMale';
 import { gpCapOf, mergeAccounts } from '../src/engine';
 import { feedFor } from '../src/ui/Feed';
 import { pickForTrace } from './policy';
@@ -614,7 +616,8 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq([foodState(100), foodState(30), foodState(29), foodState(15), foodState(14), foodState(0)],
     ['fed', 'fed', 'hungry', 'hungry', 'starving', 'starving'], 'Food bar states');
   eq(SEASON_LEN, 6, 'six turns a season');
-  eq([SPECIES.mouse.maxAge, SPECIES.deer.maxAge, SPECIES.wolf.maxAge], [24, 30, 30], 'shorter lives');
+  eq([SPECIES.mouse.maxAge, SPECIES.deer.maxAge, SPECIES.wolf.maxAge, SPECIES.tiger.maxAge], [24, 30, 30, 34], 'shorter lives');
+  eq([SPECIES.wolf.adultAt, SPECIES.tiger.adultAt], [3, 4], '2.6.4: wolves and tigers grow up 2 turns sooner, for the family life');
   for (const sp of ['mouse', 'deer', 'wolf'] as const) {
     const d = SPECIES[sp];
     if (!(d.adultAt < d.elderAt && d.elderAt < d.maxAge)) fail(`${sp}: life stages out of order`);
@@ -1027,6 +1030,39 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     if (slept.ended?.type !== 'win') fail('a well-fed sleeper in deep cover wakes in spring');
     const thin = act({ ...autumn, fat: E.FAT_TO_SLEEP }, 'hibernate');
     if (thin.ended?.type !== 'death') fail('a sleeper whose fat runs out never wakes');
+  }
+  // 2.6.2 (his ask): who is with a wolf follows its life, and the deer hunt says so. The pack only while home,
+  // alone after leaving, the mate once paired, the pups once born; a tigress's cubs at the den and on hunts.
+  {
+    const a = createAccount(); a.unlocked.wolf = true; a.unlocked.tiger = true;
+    const w0 = startRun(a, 'wolf', {}, [], rollBirth('wolf', 5), 5, undefined, 'female').run;
+    const at = (r: RunState, breed: RunState['breed']) => ({ ...r, breed });
+    const label = (r: RunState) => foodLabel(r, foodDef('pack_deer')!);
+    const co = (r: RunState) => { const c = companyOf(r); return `${c.pack}/${c.mate ? 1 : 0}/${c.young}`; };
+    const want: [RunState['breed'], string, string][] = [
+      [{ stage: 'home' }, '3/0/0', 'Hunt deer with the pack'],
+      [{ stage: 'alone' }, '0/0/0', 'Hunt a deer alone'],
+      [{ stage: 'paired' }, '0/1/0', 'Hunt deer with your mate'],
+      [{ stage: 'carrying', left: 2 }, '0/1/0', 'Hunt deer with your mate'],
+      [{ stage: 'den', left: 2, loc: w0.loc, young: 4 }, '0/1/4', 'Hunt deer with your mate and pups'],
+      [{ stage: 'den', left: 2, loc: LOC_IDS.find((id) => id !== w0.loc)!, young: 4 }, '0/0/0', 'Hunt a deer alone'],
+      [{ stage: 'teach', hunts: 0, young: 3 }, '0/1/3', 'Hunt deer with your mate and pups'],
+    ];
+    for (const [b, c, l] of want) {
+      const r = at(w0, b);
+      if (co(r) !== c) fail(`wolf ${b!.stage}: company ${co(r)}, want ${c}`);
+      if (label(r) !== l) fail(`wolf ${b!.stage}: hunt reads "${label(r)}", want "${l}"`);
+    }
+    if (co({ ...w0, breed: undefined }) !== '3/0/0') fail('a wolf saved before 2.6.0 still runs with its pack');
+    const menu = foodMenu({ ...at(w0, { stage: 'alone' }), event: null, world: { ...w0.world, deer: Object.fromEntries(Object.keys(w0.world.deer).map((k) => [k, 3])) } });
+    if (menu.find((o) => o.id === 'pack_deer')?.label !== 'Hunt a deer alone') fail('the food menu should say the lone wolf hunts alone');
+    const t0 = startRun(a, 'tiger', {}, [], rollBirth('tiger', 9), 9, undefined, 'female').run;
+    if (co(t0) !== '0/0/0') fail('a tigress starts alone');
+    if (co(at(t0, { stage: 'den', left: 2, loc: t0.loc, young: 2 })) !== '0/0/2') fail('a tigress at her den is with her cubs');
+    if (co(at(t0, { stage: 'teach', hunts: 0, young: 2 })) !== '0/0/2') fail('a teaching tigress has her cubs with her');
+    const m0 = startRun(a, 'tiger', {}, [], rollBirth('tiger', 9), 9, undefined, 'male').run;
+    if (co(m0) !== '0/0/0') fail('a male tiger is always alone');
+    console.log('2.6.2 company and hunt words ok');
   }
   // the tiger (2.6.0): a tigress marks, calls a mate, carries, dens in thick cover, nurses, then teaches on two kills;
   // a male marks two places away from his mother's ground, keeps them fresh, and courts two tigresses
@@ -1509,14 +1545,161 @@ console.log('core checks ok: map graph, minimap view, save codes, account and ru
     const hawk = { ...startRun(acc, 'hawk', {}, [], rollBirth('hawk', 5), 5).run, startOffset: 0, age: 8, event: null, nest: null, litters: 0 } as RunState;
     if (stageOf(hawk) !== 'juvenile' && !/Summer: \d+ left/.test(getView(hawk).goalShort)) fail(`a hawk with no nest in summer sees summer's turns left (got ${getView(hawk).goalShort})`);
   }
+  // 2.6.7: the mouse and the hare play female and male; old saves are female
+  {
+    const acc = openAllSpecies(createAccount());
+    const ids = (r: RunState) => getActions(r).map((x) => x.id);
+    const ok = (r: RunState, id: string) => !!getActions(r).find((x) => x.id === id && !x.disabled);
+    const grown = (r: RunState): RunState => ({ ...r, age: SPECIES[r.species].adultAt + 2 });
+    eq([sexLabel('hare', 'female'), sexLabel('hare', 'male'), sexLabel('mouse', 'male')], ['\u2640 Jill', '\u2642 Jack', '\u2642 Male'], 'hare and mouse sex labels');
+    for (const sp of ['mouse', 'hare'] as const) {
+      const old = startRun(acc, sp, {}, [], rollBirth(sp, 5), 5).run;
+      if (old.sex !== 'female') fail(`a ${sp} with no sex picked is a female (old saves)`);
+      const m0 = startRun(acc, sp, {}, [], rollBirth(sp, 5), 5, undefined, 'male').run;
+      let m: RunState = { ...grown(m0), event: null, world: { ...m0.world, preds: [] }, satiety: 90, energy: 90, startOffset: 0 };
+      if (ids(m).includes('nest') || ids(m).includes('breed')) fail(`a male ${sp} makes no nest of his own`);
+      if (ok({ ...m, scent: undefined }, 'court')) fail(`no courting without a female's scent (${sp})`);
+      const here = LOC_IDS.find((id) => ok({ ...m, loc: id, scent: { loc: id, left: 3 } }, 'court'));
+      if (!here) { fail(`a male ${sp} can court somewhere`); continue; }
+      let fathered = 0;
+      for (let k = 0; k < 80 && !m.ended; k++) {
+        m = { ...m, loc: here, sired: [], event: null, satiety: 90, energy: 90, hp: 50, cooldown: 0, scent: { loc: here, left: 3 }, ...(sp === 'hare' ? { age: 23, startOffset: 0 } : {}) };
+        const before = m.litters;
+        m = act(m, 'court');
+        if (m.litters > before) {
+          fathered++;
+          if (!m.young?.at(-1)?.sired) fail(`a male ${sp}'s litter is marked as fathered`);
+          if (m.nest) fail(`a male ${sp} has no nest to tend`);
+        }
+      }
+      if (m.ended?.type !== 'win' || fathered !== 2) fail(`two litters fathered win for a male ${sp}: ` + JSON.stringify(m.ended));
+    }
+  }
+  // 2.6.10: the deer and the moose play female and male. The doe and the bull keep their old lives (and old saves)
+  {
+    const acc = openAllSpecies(createAccount());
+    const ids = (r: RunState) => getActions(r).map((x) => x.id);
+    const ok = (r: RunState, id: string) => !!getActions(r).find((x) => x.id === id && !x.disabled);
+    const at = (r: RunState, season: number): RunState => ({ ...r, startOffset: season * 6 - r.age + 48 });
+    eq([sexLabel('deer', 'female'), sexLabel('deer', 'male'), sexLabel('moose', 'female'), sexLabel('moose', 'male')],
+      ['\u2640 Doe', '\u2642 Stag', '\u2640 Cow', '\u2642 Bull'], 'deer and moose sex labels');
+    if (startRun(acc, 'deer', {}, [], rollBirth('deer', 5), 5).run.sex !== 'female') fail('a deer with no sex picked is a doe (old saves)');
+    if (startRun(acc, 'moose', {}, [], rollBirth('moose', 5), 5).run.sex !== 'male') fail('a moose with no sex picked is a bull (old saves)');
+
+    // the stag: spar in the ranks, roar in the rut, hold three hinds in the Glen
+    const s0 = startRun(acc, 'deer', {}, [], rollBirth('deer', 5), 5, undefined, 'male').run;
+    if (s0.rank > 4) fail('a stag starts at stag rank 4 or 3');
+    let st: RunState = at({ ...s0, age: 8, event: null, world: { ...s0.world, preds: [] }, satiety: 90, energy: 90, cooldown: 0 }, 1);
+    for (const id of ['lead', 'follow', 'vie', 'settle']) if (ids(st).includes(id)) fail(`a stag does not ${id} the doe herd`);
+    if (!ok(st, 'spar')) fail('a grown stag can spar in summer');
+    if (ok(st, 'roar')) fail('a stag roars only in the autumn rut');
+    if (!ok(at(st, 2), 'roar')) fail('a stag can roar in the autumn rut');
+    if (ok(at(st, 3), 'spar')) fail('no sparring in winter');
+    let rose = false;
+    for (let k = 0; k < 30 && !rose; k++) { const r = act({ ...st, rng: k + 1, cooldown: 0, energy: 90, event: null }, 'spar'); if (r.rank < st.rank) rose = true; }
+    if (!rose) fail('a won spar lowers the stag rank number');
+    let hinds = 0;
+    for (let k = 0; k < 40 && hinds < 1; k++) hinds = act({ ...at(st, 2), rng: k + 7, energy: 90, event: null }, 'roar').hinds ?? 0;
+    if (hinds < 1) fail('a won roar gathers a hind');
+    const home = act({ ...at(st, 3), loc: 'sheltered_glen', hinds: HAREM_NEED, event: null }, 'rest');
+    if (home.ended?.type !== 'win') fail('three hinds held in the Glen in winter win for a stag: ' + JSON.stringify(home.ended));
+    if (!home.young?.at(-1)?.sired) fail("the stag's calves are marked as fathered");
+    if (act({ ...at(st, 3), loc: 'open_meadow', hinds: HAREM_NEED, event: null }, 'rest').ended?.type === 'win') fail('a stag away from the Glen has not won');
+    // the rut's last turn counts: a stag born in autumn has his first rut at the end of his life
+    const lastAutumn = { ...st, startOffset: 17 - st.age + 48, loc: 'sheltered_glen', hinds: HAREM_NEED, event: null };
+    if (act(lastAutumn, 'rest').ended?.type !== 'win') fail("three hinds in the Glen on the rut's last turn win for a stag");
+    const spring = act({ ...st, startOffset: 23 - st.age + 48, hinds: 2, event: null }, 'rest');
+    if (!spring.ended && (spring.hinds ?? 0) !== 0) fail('a stag\'s hinds leave him in spring');
+
+    // the cow: call from the water in the rut, carry through winter, guard the calf through its first spring
+    const c0 = startRun(acc, 'moose', {}, [], rollBirth('moose', 5), 5, undefined, 'female').run;
+    let cow: RunState = at({ ...c0, age: 10, event: null, world: { ...c0.world, preds: [] }, satiety: 90, energy: 90, cooldown: 0, loc: 'shallow_ford' }, 2);
+    if (ids(cow).includes('rut')) fail('a moose cow does not clash in the rut');
+    if (!ok(cow, 'call')) fail('a cow can call from the water in the autumn rut');
+    if (ok({ ...cow, loc: 'open_meadow' }, 'call')) fail('a cow calls only from the water');
+    if (ok(at(cow, 1), 'call')) fail('a cow calls only in autumn');
+    let carry: RunState | undefined;
+    for (let k = 0; k < 40 && !carry; k++) { const r = act({ ...cow, rng: k + 3, cooldown: 0, energy: 90, event: null }, 'call'); if (r.calf) carry = r; }
+    if (!carry || carry.calf?.stage !== 'carry') { fail('a cow who calls well carries a calf'); }
+    else {
+      let r: RunState = { ...carry, startOffset: 23 - carry.age + 48, event: null, world: { ...carry.world, preds: [] }, satiety: 95, energy: 90 };
+      r = act(r, 'rest');
+      if (r.calf?.stage !== 'with') fail('the calf is born in spring: ' + JSON.stringify(r.calf));
+      for (let k = 0; k < CALF_GUARD + 2 && !r.ended; k++) r = act({ ...r, event: null, satiety: 95, energy: 90, world: { ...r.world, preds: [] } }, 'rest');
+      if (r.ended?.type !== 'win') fail('a calf kept through its first spring wins for a cow: ' + JSON.stringify(r.ended));
+      if (!r.young?.at(-1)?.raised) fail("the cow's calf counts as raised");
+    }
+  }
+  // 2.6.11: the hawk plays female and male. The female keeps her old life; the male hunts and carries each catch home.
+  // The cow moose's Broad Antlers has its own name (his call: a cow has no antlers).
+  {
+    const acc = openAllSpecies(createAccount());
+    const ok = (r: RunState, id: string) => !!getActions(r).find((x) => x.id === id && !x.disabled);
+    eq([sexLabel('hawk', 'female'), sexLabel('hawk', 'male')], ['\u2640 Female', '\u2642 Male'], 'hawk sex labels');
+    if (startRun(acc, 'hawk', {}, [], rollBirth('hawk', 5), 5).run.sex !== 'female') fail('a hawk with no sex picked is a female (old saves)');
+    eq([traitName('broad_antlers', 'female'), traitName('broad_antlers', 'male'), traitName('broad_antlers')], ['Strong Kick', 'Broad Antlers', 'Broad Antlers'], "the cow's mutation name");
+    const h0 = startRun(acc, 'hawk', {}, [], rollBirth('hawk', 5), 5, undefined, 'male').run;
+    const nestAt = 'deep_pines';
+    const base: RunState = { ...h0, age: 8, event: null, world: { ...h0.world, preds: [] }, satiety: 90, energy: 90, cooldown: 0, loc: nestAt,
+      nest: { pups: 3, turnsLeft: PROVIDE_FEEDS, loc: nestAt }, late: 0 };
+    if (ok(base, 'nurse')) fail('a male hawk does not feed the chicks from his own crop');
+    if (!ok(base, 'provide')) fail('a male hawk with chicks can hunt for them');
+    // a catch made by the nest goes straight up
+    let up: RunState | undefined;
+    for (let k = 0; k < 40 && !up; k++) { const r = act({ ...base, rng: k + 1, event: null }, 'provide'); if ((r.nest?.turnsLeft ?? 0) < PROVIDE_FEEDS) up = r; }
+    if (!up) fail('a catch by the nest reaches the chicks');
+    else if (up.carrying || up.late !== 1) fail('a catch by the nest is not left in his talons: ' + JSON.stringify([up.carrying, up.late]));
+    // away from the nest, a catch is carried, and flying home drops it on the nest
+    const away0: RunState = { ...base, loc: 'open_meadow' };
+    let held: RunState | undefined;
+    for (let k = 0; k < 40 && !held; k++) { const r = act({ ...away0, rng: k + 1, event: null }, 'provide'); if (r.carrying) held = r; }
+    if (!held) fail('a catch away from the nest is carried');
+    else {
+      if (!ok({ ...held, event: null }, 'eatcatch')) fail('a carried catch can be eaten');
+      const ate = act({ ...held, event: null }, 'eatcatch');
+      if (ate.carrying || ate.satiety <= held.satiety - 12) fail('eating the catch feeds him');
+      const home = act({ ...held, event: null, energy: 90 }, 'travel', nestAt);
+      if (home.loc === nestAt && (home.carrying || home.nest?.turnsLeft !== PROVIDE_FEEDS - 1)) fail('flying home drops the catch on the nest');
+    }
+    // too long with nothing brought costs a chick; his own hunger does not
+    let late: RunState = { ...base, loc: 'open_meadow', satiety: 10 };
+    late = act({ ...late, event: null, satiety: 10 }, 'rest');
+    if (late.nest?.pups !== 3) fail("a male hawk's hunger alone does not starve the chicks");
+    for (let k = 0; k < LATE_TURNS; k++) late = act({ ...late, event: null, satiety: 90, energy: 90, world: { ...late.world, preds: [] } }, 'rest');
+    if ((late.nest?.pups ?? 0) >= 3) fail('a chick weakens when nothing reaches the nest for too long');
+    // the last catch fledges the chicks: a win
+    let last: RunState = { ...base, nest: { pups: 2, turnsLeft: 1, loc: nestAt } };
+    for (let k = 0; k < 40 && last.nest; k++) last = act({ ...base, nest: { pups: 2, turnsLeft: 1, loc: nestAt }, rng: k + 1, event: null }, 'provide');
+    if (last.ended?.type !== 'win') fail('the last catch home fledges the chicks and wins: ' + JSON.stringify(last.ended));
+  }
+  // 2.6.12: wolves have no rank. Backing down from a strange wolf costs a little bond when paired, the long way round otherwise.
+  {
+    const acc = openAllSpecies(createAccount());
+    const w0 = startRun(acc, 'wolf', {}, [], rollBirth('wolf', 5), 5, undefined, 'female').run;
+    const strange = (stage: string, extra: Partial<RunState> = {}) => ({ ...w0, age: 8, energy: 60, standing: 2,
+      breed: { stage, loc: w0.loc, left: 2, hunts: 0 } as any, event: { id: 'rival_wolf', name: 'A Strange Wolf', text: '', kind: 'threat', pred: 'rival' } as any, ...extra }) as RunState;
+    const hint = (r: RunState) => getActions(r).find((a) => a.id === 'submit')?.hint ?? '';
+    for (const st of ['home', 'alone', 'paired', 'den', 'teach']) if (/rank/i.test(hint(strange(st)))) fail(`a ${st} wolf's back-down hint says rank`);
+    if (hint(strange('paired')) !== 'Costs a little bond.') fail('a paired wolf backing down costs bond: ' + hint(strange('paired')));
+    const p = act(strange('paired'), 'submit');
+    if (p.standing !== 1.5 || p.energy < 50) fail('backing down with a mate costs half a bond and no extra Energy: ' + JSON.stringify([p.standing, p.energy]));
+    for (const st of ['home', 'alone', 'den']) {
+      const r = act(strange(st), 'submit');
+      if (r.standing !== 2) fail(`a ${st} wolf backing down keeps its standing`);
+      if (!r.last.some((l) => /long way round/.test(l))) fail(`a ${st} wolf goes the long way round`);
+    }
+    const wide = act(strange('den'), 'submit');
+    if (wide.energy > p.energy - 5) fail('going the long way round costs Energy: ' + JSON.stringify([wide.energy, p.energy]));
+  }
   // goal moments in a one-tap run are on the turn it stops on, so the summary card can pop them up for every species
   {
     const fired = new Set<string>();
-    for (const sp of SPECIES_ORDER) for (let seed = 1; seed <= 20; seed++) {
-      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed).run;
+    // 2.6.4: tigers and wolves play both sexes, since a tiger grown at turn 4 has its first goal moments as a tigress
+    for (const sp of SPECIES_ORDER) for (const sex of (splitsBySex(sp) ? ['male', 'female'] as const : [undefined])) for (let seed = 1; seed <= 20; seed++) {
+      let r: RunState = startRun(openAllSignatures(openAllSpecies(createAccount())), sp, {}, [], rollBirth(sp, seed), seed, undefined, sex).run;
       for (let t = 0; t < 80 && !r.ended; t++) {
         const acts = getActions(r).filter((a) => !a.disabled);
-        const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle', 'mark', 'mate', 'rut', 'hibernate', 'lay', 'swarm'].includes(x.id))
+        const a = acts.find((x) => ['vie', 'challenge', 'lead', 'breed', 'nest', 'settle', 'mark', 'mate', 'rut', 'hibernate', 'lay', 'swarm', 'spar', 'roar', 'call', 'provide'].includes(x.id))
           ?? acts.find((x) => x.repeat) ?? acts[(seed + t) % acts.length];
         if (a.repeat) {
           const res = actWhile(r, a.id, undefined, a.target);

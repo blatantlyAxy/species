@@ -1,6 +1,6 @@
 // Headless playtest: a simple bot plays many lives so we can check balance.
 import {
-  act, createAccount, finishRun, getActions, getView, rollBirth, startRun,
+  act, createAccount, finishRun, getActions, getView, rollBirth, splitsBySex, startRun,
 } from '../src/engine';
 import type { Account, RunState, Sex, SpeciesId, Stat, TraitId } from '../src/engine';
 import { pickForTrace as pick } from './policy';
@@ -36,9 +36,9 @@ function playLife(acc: Account, species: SpeciesId, seed: number, policy: Policy
 const N = Number(process.argv[2] ?? 300);
 // the 1.12 species come after the first three, so the first three's lines (and the RNG they use) stay as they were
 const species: SpeciesId[] = ['mouse', 'deer', 'wolf', 'hare', 'moose', 'tiger', 'mayfly', 'dormouse', 'hawk'];
-// 2.6.0: the tiger and the wolf play each sex as its own line
+// 2.6.0: the tiger and the wolf play each sex as its own line; 2.6.7: the mouse and the hare too
 const lines: [SpeciesId, Sex | undefined][] = species.flatMap((s): [SpeciesId, Sex | undefined][] =>
-  s === 'tiger' || s === 'wolf' ? [[s, 'female'], [s, 'male']] : [[s, undefined]]);
+  splitsBySex(s) ? [[s, 'female'], [s, 'male']] : [[s, undefined]]);
 for (const [sp, sex] of lines.filter(([s]) => !process.env.ONLY || process.env.ONLY.split(',').includes(s))) {
   let acc = createAccount();
   acc.unlocked.wolf = true;

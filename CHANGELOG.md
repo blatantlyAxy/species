@@ -1,5 +1,89 @@
 # Changelog
 
+## 2.6.16 (on the dev copy)
+
+- **The folded Experience line reads cleanly on a phone.** It now shows "Experience +110 XP" on one line, with "Level 2 reached" in smaller type under it on a level-up, and Details at the right. Before, on a narrow phone the ▲, the XP and the level note each wrapped into their own column (his screenshot, iPhone, Dec 21).
+- Built on 2.6.15.
+
+## 2.6.15 (on the dev copy)
+
+- **A mouse win reads as a beginning.** The end line is now "Two litters weaned. Your line goes on." (was "Two litters weaned."), so the first win doesn't read like the end of the game. PostHog's `life_end` cause for a mouse win changes to match.
+- **The first-hurt tip says how to heal.** "That cost me Health. Tap me to rest, and I will heal." (was "Resting helps me recover."). Tapping your animal in the scene rests, as How to play says.
+- Built on 2.6.14.
+
+## 2.6.14 (on the dev copy)
+
+- **The end screen is counted.** A new PostHog event, `summary_action`, says what a player did there and after how many seconds: Live again, Main menu, opened Experience, or left the game (the page hidden or closed). It carries the species, how the life ended and which life it was. Nothing on screen changes.
+- Built on 2.6.13.
+
+## 2.6.13 (on the dev copy)
+
+- **The end screen leads with what's next.** Right after the line on how the life ended come what it opened (a new species, a new mutation, a mutation upgrade, a new perk), then Live again and Main menu. The Experience sums (the XP table, the level, mastery and codex bars) fold under one line, "Experience +52 XP", with Details to open them. Your litters and the Gene Points note show below the buttons. Nothing about XP or unlocks changed, only the order. Why: in PostHog, most players who finished a first life closed the game from this screen, where Live again sat under the 8-row table.
+- Built on dev's 2.6.12 with 2.6.5 (text overlap fix).
+
+## 2.6.12 (on the test copy)
+
+- **Wolves have no rank any more** (his call: "Call it bond"). A wolf with a mate building their bond sees "Back down: Costs a little bond." Backing down from a strange wolf there takes half a point of bond, and the line says your mate saw.
+- **The strange-wolf fix.** At every other wolf stage (with the family, alone, carrying, at the den, teaching) backing down no longer costs anything hidden: you go the long way round, Energy -6, with or without your mate or family.
+- The "You lead the pack now" and "Rank" goal lines are for deer only. Deer keep rank.
+- Built on 2.6.11. The dev copy's 2.6.5 (text overlap fix) is not in this build.
+
+## 2.6.11 (on the test copy)
+
+- **The hawk plays female or male.** The pick shows plain ♀ Female / ♂ Male. The female keeps the life the hawk always had, and old saves stay female.
+- **The male hawk** builds the nest with his mate; then she broods the chicks and he hunts for the family with his Senses and Mobility. A catch made away from the nest is carried in his talons: fly it home and it drops on the nest as he lands, or eat it yourself (Food +12). The voles right by the nest are warier (-1), but a catch there goes straight up. If nothing reaches the nest for 3 turns a chick weakens; his own hunger does not starve them. While she sits on the nest a rival hawk raids it half as often. Four catches home and the chicks fledge: the same win as hers.
+- **The cow moose's mutation is now Strong Kick** (his call: a cow has no antlers). Same effect: +1 when she kicks at wolves, and awakened, wolves take a calf half as often. Its price now reads as her big frame in the close trees. The bull keeps Broad Antlers.
+- In the 300-life bot test the male hawk wins 48% (female 44%).
+- Built on 2.6.10. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.10 (on the test copy)
+
+- **The deer and the moose play female or male.** The pick shows ♀ Doe / ♂ Stag for the deer and ♀ Cow / ♂ Bull for the moose. The doe and the bull keep the lives they always had, and old saves stay a doe and a bull. The mayfly and the dormouse stay unsplit (his call).
+- **The stag** keeps his own stag rank, from 4 at birth, and it does not reset after the rut. Grown, he spars the stag ranked just above him with Strength and Stamina in any season but winter; his warnings earn respect that steadies his next spar. In the autumn rut he roars to gather hinds: the higher his rank, the better his roar, and the top stag draws two at once. Roars cost Food as well as Energy, and rivals may walk in and take a hind. He wins by holding three hinds in the Sheltered Glen, the winter range, as the rut ends or in winter. His calves are fathered, and their mothers raise them.
+- **The moose cow** calls a bull from the water's edge (Shallow Ford or Reed Bank) in the autumn rut, with her Senses. She carries the calf through winter, which costs more Food, and it is born at the start of spring, sometimes twins. Wolves at her place may take a calf, so she keeps it away from them. She wins when her calf lives through its first spring. Broad Antlers reads differently for her: +1 when she kicks at wolves, and awakened, wolves take a calf half as often.
+- In the 300-life bot test the stag wins 30% (doe 30%) and the cow 49% (bull 46%).
+- Built on 2.6.9. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.9 (on the test copy)
+
+- **The species screen's pick works like Live again.** Tapping the mouse, hare, tiger or wolf now turns its card into the two ♀/♂ buttons in place of its text, the same main buttons as on the end screen, rather than small buttons under the goal. Tapping the card again goes back. Other species start as before.
+- Built on 2.6.8. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.8 (on the test copy)
+
+- **Live again asks female or male.** On the end screen, "Live again as" for the mouse, hare, tiger or wolf turns into the same ♀/♂ pick as the species screen, so the next life starts as the sex you choose. Before, it quietly reused the last pick. Other species go straight on as before.
+- Built on 2.6.7. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.7 (on the test copy)
+
+- **The mouse and the hare play female or male.** The picker after the species shows ♀ Female / ♂ Male for the mouse and ♀ Jill / ♂ Jack for the hare. Old saves and lives started before this are female, the life they always were.
+- **The male mouse** has no nest. When he catches a female's scent he goes to her nest and courts her with his Wits and Senses; sometimes another male is there first and he has to chase him off. He wins by fathering litters with two different females, and she raises the pups.
+- **The jack** runs in spring and summer. He chases jills across the meadows and open ground with his Speed and Stamina, gets boxed off when she says no, and sometimes has to drive off another jack. He wins with two litters fathered and a full year lived. Scattered Young, the hare's signature, gives him speed on every chase.
+- In the 300-life bot test the male mouse wins 19% (female 16%) and the jack 50% (jill 51%).
+- Built on 2.6.6. The dev copy's 2.6.5 (text overlap fix) is not in this test build.
+
+## 2.6.6 (on the test copy)
+
+- **Results wait for the animation, across the game.** When a turn has a result card (a hunter's attack, a hurt, a birth, a goal step, the end of a life), the card now comes only after the turn has played on the scene: your meal or hunt first, then the hunter's strike or your Hide or Bolt, then the card. Before, the card could land on top of the attack, or before a hunt that only played after you closed the card. The meters change when the card shows. Continue, Enter or a tap on the scene during the moves plays them to their end and shows the card at once. A routine turn's signature note waits for the moves too, and a shortcut (Rest, Nurse, eating on repeat) shows its last turn for a moment before its summary. With reduced motion or the plain emoji scene nothing moves, so results show at once as before.
+- The test copy gets 2.6.6 on top of 2.6.4, without 2.6.5's text fix, which stays on the dev copy for now.
+
+## 2.6.5 (on the dev copy)
+
+- **Text no longer lands on top of the scene.** On a short phone screen in a threat, the scene squeezed below its own picture and the threat's box spilled over the tip under it. The scene now keeps its height, the older feed lines give way first, and the tip keeps to a few lines with its links stacked at the right, so a threat's turn fits on a phone. On a very short screen the page scrolls a little instead.
+
+## 2.6.4 (on the test copy)
+
+- **Wolves and tigers grow up sooner, in place of 2.6.3's longer lives.** A wolf is grown at turn 3 (was 5) and a tiger at turn 4 (was 6), so there is time to finish the family life. Lives are back to their old lengths: wolf 30 turns, tiger 34.
+
+## 2.6.3 (tried on the test copy, replaced by 2.6.4)
+
+- **Wolves and tigers live 4 turns longer.** The family lives added in 2.6.0 take more steps, so there is more time to finish them. Wolf: 30 to 34 turns (old age now starts at turn 28, was 24). Tiger: 34 to 38 turns (old age at 32, was 28). Other animals are unchanged.
+
+## 2.6.2 (on the test copy)
+
+- **Your wolf's company follows its life.** Your birth pack stands behind you only while you live with it. Once you leave, you are alone in the scene and the deer hunt reads "Hunt a deer alone". When a mate answers, they stand beside you and run with you on hunts ("Hunt deer with your mate"). Once the pups are born they sit at your feet at the den, and follow you and your mate on the hunt ("Hunt deer with your mate and pups").
+- **The tigress's cubs show too.** They sit with her at the den and follow her once she starts teaching them.
+
 ## 2.6.1 (on the test copy)
 
 - **Pick the sex right after the species.** Tapping the tiger or the wolf on the species screen turns its card into a Female / Male pick, so you choose before the build screen. The build screen shows your pick beside the goal.

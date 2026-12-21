@@ -1,4 +1,5 @@
 // Threats and clashes: the odds of each answer to a hunter, getting hit, foraging under threat, the dormouse's sleep.
+import { isStag } from './rut';
 import { LOCATIONS, PREDATORS, SPECIES } from '../data';
 import { seasonOf, countPred } from '../world';
 import type { RunState, PredatorDef, CodexId, SpeciesId, Snap } from '../types';
@@ -10,7 +11,7 @@ import {
   hasTrait, moveExtra, sayMeal, sig, sig2, sigSay, tierOf, useTrait,
 } from './animal';
 import { foodAvail, foodDef, foodYield, mealWords } from './eating';
-import { denRaided, moveDen } from './family';
+import { BACK_DOWN_ENERGY, BOND_NEED, denRaided, moveDen, wolfBackDown } from './family';
 
 /** How much worse every response is when the animal was caught resting. */
 export const CAUGHT_PENALTY = 2;
@@ -196,7 +197,13 @@ export function resolveThreat(run: RunState, resp: string) {
         say(run, 'Your warning sends the herd away in time.');
         // Sentinel: every herd-mate safe, and double the rank progress (2.2.0)
         const sentinel = run.species === 'deer' && sig(run, 'sentinel');
-        if (run.species === 'deer') { run.standing += sentinel ? 2 : 1; if (sentinel) sigSay(run, 'sentinel', 'the whole herd is safe, and they look to you. Rank progress +2.'); else say(run, 'The herd takes note of you.'); }
+        if (run.species === 'deer') {
+          run.standing += sentinel ? 2 : 1;
+          // 2.6.10: a stag's warning earns his group's respect, which steadies his next spar (rut.ts)
+          const stag = isStag(run);
+          if (sentinel) sigSay(run, 'sentinel', stag ? 'every deer near you is safe, and the stags look to you. Respect +2.' : 'the whole herd is safe, and they look to you. Rank progress +2.');
+          else say(run, stag ? 'The other stags take note of you.' : 'The herd takes note of you.');
+        }
         if (codex) addFam(run, codex, 4, 'spotted it');
         herdP = sentinel ? 0 : 0.15;
         if (sentinel) useTrait(run, 'sentinel');
@@ -255,8 +262,17 @@ export function resolveThreat(run: RunState, resp: string) {
         }
         break;
       }
-      run.standing = Math.max(0, run.standing - 0.5);
-      say(run, 'You lower your head and step aside.');
+      // 2.6.12: wolves have no rank. With a mate, backing down costs a little bond; otherwise it costs the long way round.
+      if (wolfBackDown(run) === 'bond') {
+        run.standing = Math.max(0, run.standing - 0.5);
+        say(run, `You lower your head and step aside. Your mate saw. Your bond slips a little (${Math.floor(run.standing)}/${BOND_NEED}).`);
+      } else {
+        energyCost(run, BACK_DOWN_ENERGY);
+        const st = run.breed?.stage;
+        say(run, st === 'alone' ? `You lower your head and go the long way round. Energy -${BACK_DOWN_ENERGY}.`
+          : st === 'home' || !st ? `You and your family give the stranger a wide berth and go the long way round. Energy -${BACK_DOWN_ENERGY}.`
+          : `You and your mate give the stranger a wide berth and go the long way round. Energy -${BACK_DOWN_ENERGY}.`);
+      }
       break;
     }
     default: break;

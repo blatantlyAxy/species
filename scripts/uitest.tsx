@@ -279,6 +279,8 @@ for (const species of ['Field Mouse', 'Deer']) {
       ['Live an unusual life', !(open.mayfly && open.dormouse)]];
     for (const [w, shown] of hints) if (shown && !has(w)) throw new Error('species screen missing: ' + w);
     await clickText(species);
+    // 2.6.10: the deer and the moose ask female or male too
+    { const pick = q1('.card.choosing [data-sex="female"]'); if (pick) await click(pick); }
     await exerciseMutations();
     await clickText('Be born');
     if (has('Customise your')) throw new Error('only the first life offers Customise');
@@ -360,8 +362,31 @@ for (const species of ['Field Mouse', 'Deer']) {
       if (!/Level \d+ reached\./.test(note.textContent!)) throw new Error('the level-up note should say the level reached');
     }
   }
+  {
+    // 2.6.13 (first-life drop-off): the new mutation and Live again come before the folded Experience sums
+    const order = (a: Element | null, b: Element | null) => !!a && !!b && !!(a.compareDocumentPosition(b) & 4 /* DOCUMENT_POSITION_FOLLOWING */);
+    const again = q1('[data-action="again"]');
+    const exp = q1('details[data-panel="experience"]') as HTMLDetailsElement | null;
+    if (!exp || exp.open) throw new Error('the Experience sums should start folded');
+    if (!order(q1('[data-panel="signature"]'), again)) throw new Error('the new mutation should show before Live again');
+    if (!order(again, exp)) throw new Error('Live again should come before the Experience sums');
+    if (!/^Experience \+\d+ XP(Level \d+ reached)?$/.test(exp.querySelector('summary')!.textContent!.trim())) throw new Error('the folded line should show the XP gained: ' + exp.querySelector('summary')!.textContent);
+  }
   console.log(species, 'finished after', steps, 'clicks;', document.querySelector('h2')?.textContent);
-  await clickText('Main menu');
+  if (species === 'Field Mouse') {
+    // 2.6.8 (his ask): Live again turns into the female/male pick for a species whose lives differ by sex
+    await clickText('Live again as');
+    const picks = Array.from(document.querySelectorAll('[data-panel="again-sex"] [data-sex]')).map((b) => b.textContent);
+    if (picks.join('|') !== '\u2640 Female|\u2642 Male') throw new Error('Live again should offer the sex pick: ' + picks.join('|'));
+    await click(q1('[data-panel="again-sex"] [data-sex="male"]') as HTMLElement);
+    if ((q1('.sexnow')?.textContent ?? '').replace(/\s*·\s*$/, '').trim() !== '\u2642 Male') throw new Error('Live again as a male should carry the pick: ' + q1('.sexnow')?.textContent);
+    await clickText('Back');
+    await clickText('Back');
+  } else {
+    // a species with one life goes straight on
+    if (q1('[data-panel="again-sex"]')) throw new Error('no sex pick for a one-life species');
+    await clickText('Main menu');
+  }
 }
 console.log('level-up bars checked:', levelUpBars);
 await clickText('Codex'); console.log('codex ok'); await clickText('Back');
@@ -387,7 +412,7 @@ console.log('flash screens seen:', flashes);
   const endFf = async () => { for (let k = 0; k < 6 && inFf(); k++) { await key('Enter'); await wait(30); } };
 
   await clickText('Begin');
-  await clickText('Field Mouse');
+  await clickText('Field Mouse'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement);
   await clickText('Be born');
   await intoTheWild();
   for (const panel of ['topbar', 'status', 'environment', 'scene-bars', 'cornermap', 'actions']) {
@@ -779,6 +804,8 @@ console.log('flash screens seen:', flashes);
   await clickText('Continue');
   if (document.querySelector('.flash') || !document.body.textContent!.includes('Time survived')) throw new Error('debrief should follow the unlock flash');
   if (!document.body.textContent!.includes('Wolf unlocked')) throw new Error('debrief unlock badge missing');
+  if (!((q1('[data-action="again"]')?.compareDocumentPosition(q1('details[data-panel="experience"]')!) ?? 0) & 4 /* DOCUMENT_POSITION_FOLLOWING */)) throw new Error('Live again should come before the Experience sums');
+  if (![...document.querySelectorAll('.card b')].some((b) => b.textContent!.startsWith('Wolf unlocked') && !!(b.compareDocumentPosition(q1('[data-action="again"]')!) & 4 /* DOCUMENT_POSITION_FOLLOWING */))) throw new Error('the unlock should show before Live again');
   console.log('unlock flash ok');
 }
 // v1.0: How to play, Settings (layout switch, save codes, erase), minimap travel, damaged saves
@@ -815,7 +842,7 @@ console.log('flash screens seen:', flashes);
 
   // minimap: every place drawn, fog on far places, a small copy in the scene's corner, tap a neighbour in the Map sheet to travel
   await clickText('Begin');
-  await clickText('Field Mouse');
+  await clickText('Field Mouse'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement);
   await clickText('Be born');
   await intoTheWild();
   {
@@ -957,7 +984,7 @@ console.log('flash screens seen:', flashes);
   if (!has('Patrick "Patch" Lacey')) throw new Error('How to play needs a Credits section');
   await clickText('Back');
   await clickText('Begin');
-  await clickText('Deer');
+  await clickText('Deer'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement);
   await clickText('Be born');
   await intoTheWild('Fern');
   if (!q1('[data-scene="pixel"] canvas') || q1('[data-scene="classic"]')) throw new Error('the pixel scene should be the default');
@@ -1024,7 +1051,7 @@ console.log('flash screens seen:', flashes);
   dom.window.HTMLCanvasElement.prototype.getContext = (() => null) as any;
   resetCanvasCheck();
   await remount({ species_account_v1: JSON.stringify(played) });
-  await clickText('Begin'); await clickText('Field Mouse'); await clickText('Be born'); await intoTheWild();
+  await clickText('Begin'); await clickText('Field Mouse'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement); await clickText('Be born'); await intoTheWild();
   if (!q1('[data-scene="classic"]')) throw new Error('no canvas should mean the Classic scene');
   delete (globalThis as any).ResizeObserver;
   console.log('v1.1 pixel scene and credit ok');
@@ -1883,6 +1910,54 @@ console.log('flash screens seen:', flashes);
   dom.window.HTMLCanvasElement.prototype.getContext = was.ctx;
   resetCanvasCheck();
   console.log('2.3.3 hunt plays once and stops on time ok');
+}
+
+// 2.6.6 (his note: "The results banner should show AFTER the animation has played. Across the game."): a turn's result
+// card waits while its moves play on the scene; Continue during the moves plays them to their end and shows the card
+{
+  const { createAccount, startRun, rollBirth } = await import('../src/engine');
+  const { resetCanvasCheck } = await import('../src/ui/pixel/PixelScene');
+  type Run = ReturnType<typeof startRun>['run'];
+  const was = { rm: g.__reduceMotion, ctx: dom.window.HTMLCanvasElement.prototype.getContext };
+  g.__reduceMotion = false;
+  dom.window.HTMLCanvasElement.prototype.getContext = (() => ({
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    putImageData() {}, clearRect() {}, fillRect() {}, fillStyle: '',
+  })) as any;
+  resetCanvasCheck();
+  const played = { ...createAccount(), lives: 3, xp: 140, tutorial: { introSeen: true, tipsOff: true, coached: true, tourSeen: true } };
+  const born = startRun(createAccount(), 'mouse', {}, [], rollBirth('mouse', 5), 11).run;
+  const fox: Run = { ...born, age: 6, satiety: 80, energy: 80, hp: born.hp, event: { id: 'fox_stalk', name: 'Fox', text: 'A fox.', kind: 'threat', pred: 'fox' } as Run['event'] };
+  const hideBtn = () => Array.from(document.querySelectorAll('[data-panel="actions"] button.btn')).find((b) => /hide|freeze/i.test(b.textContent!)) as HTMLButtonElement;
+  const goOn = () => Array.from(document.querySelectorAll('[data-panel="actions"] button.btn')).find((b) => b.textContent!.startsWith('Continue')) as HTMLButtonElement | undefined;
+  const resumeFox = async () => {
+    await remount({ species_account_v1: JSON.stringify(played), species_run_v1: JSON.stringify(fox) });
+    await clickText('Continue your life');
+    if (!hideBtn()) throw new Error('a mouse facing a fox can hide');
+  };
+  // Continue while the fox's move plays: the move jumps to its end and the card shows
+  await resumeFox();
+  await click(hideBtn());
+  if (q1('.flashcard')) throw new Error('the result card should wait while the fox plays out on the scene');
+  if (!goOn()) throw new Error('Continue stays on the dock while the moves play');
+  await click(goOn()!);
+  if (!q1('.flashcard')) throw new Error('Continue during the moves should show the result card at once');
+  // left alone, the card comes once the moves have played
+  await resumeFox();
+  await click(hideBtn());
+  if (q1('.flashcard')) throw new Error('the result card should wait for the moves');
+  let shownAfter = 0;
+  for (let t = 0; t < 4000 && !q1('.flashcard'); t += 100) { await wait(100); shownAfter = t + 100; }
+  if (!q1('.flashcard')) throw new Error('the result card should show once the moves have played');
+  if (shownAfter < 800) throw new Error(`the card came too soon, at ${shownAfter} ms`);
+  g.__reduceMotion = was.rm;
+  dom.window.HTMLCanvasElement.prototype.getContext = was.ctx;
+  resetCanvasCheck();
+  // with reduced motion nothing moves, so the card shows straight away
+  await resumeFox();
+  await click(hideBtn());
+  if (!q1('.flashcard')) throw new Error('with reduced motion the card shows at once');
+  console.log(`2.6.6 result card waits for the moves ok (${shownAfter} ms)`);
 }
 
 console.log('UI smoke test passed');

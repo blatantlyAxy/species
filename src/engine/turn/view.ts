@@ -1,5 +1,6 @@
 // What the screen shows: the view of a run and the map.
 import { goalClock } from '../goal';
+import { isMaleHawk, providerGoalLine } from './hawkMale';
 import { LOCATIONS, SPECIES, PREDATORS, SEASON_NAMES, PATHS } from '../data';
 import { threatsAt, seasonOf, pathStep } from '../world';
 import { STATS } from '../types';
@@ -13,6 +14,8 @@ import { duskOf, effStat, maxHpOf, stageOf } from './animal';
 import { weatherOf } from './turnStart';
 import { getActions } from './actions';
 import { familyGoalLine } from './family';
+import { isSuitor, suitorGoalLine } from './suitors';
+import { isRutSex, rutGoalLine } from './rut';
 
 function foodLabel(stock: number, max: number): string {
   const r = stock / Math.max(1, max);
@@ -47,7 +50,7 @@ export function getView(run: RunState): RunView {
   });
   let goalLine = '';
   let goalShort = '';
-  if (run.species === 'mouse') {
+  if (run.species === 'mouse' && !isSuitor(run)) {
     goalLine = `Litters weaned: ${run.litters}/2. Mice nest only under cover.`;
     goalShort = `Litters ${run.litters}/2`;
   }
@@ -56,7 +59,8 @@ export function getView(run: RunState): RunView {
     goalShort = `Rank ${run.rank} · Herd ${run.herd}/8`;
   }
   if (run.species === 'wolf' || run.species === 'tiger') ({ goalLine, goalShort } = familyGoalLine(run));
-  if (run.species === 'hare') {
+  if (isSuitor(run)) ({ goalLine, goalShort } = suitorGoalLine(run));
+  if (run.species === 'hare' && !isSuitor(run)) {
     goalLine = `Litter raised: ${Math.min(1, run.litters)}/1. Turns lived: ${run.age + 1}/${HARE_YEAR}.`;
     goalShort = `Litter ${Math.min(1, run.litters)}/1 · Year ${Math.min(run.age + 1, HARE_YEAR)}/${HARE_YEAR}`;
   }
@@ -64,6 +68,7 @@ export function getView(run: RunState): RunView {
     goalLine = `Rut wins this autumn: ${run.standing}/${RUT_NEED}. The rut is only in autumn.`;
     goalShort = `Rut ${run.standing}/${RUT_NEED}`;
   }
+  if (isRutSex(run)) ({ goalLine, goalShort } = rutGoalLine(run));
   if (run.species === 'mayfly') {
     goalLine = run.mated ? 'You have a mate. Lay your eggs on the river.' : `The swarm rises over the river at dusk, from turn ${duskOf(run) + 1}.`;
     goalShort = run.mated ? 'Mated · lay eggs' : 'Find the swarm';
@@ -77,6 +82,7 @@ export function getView(run: RunState): RunView {
       ? `${run.nest.pups} chick${run.nest.pups === 1 ? '' : 's'} in the nest: ${run.nest.turnsLeft} more feed${run.nest.turnsLeft === 1 ? '' : 's'} until they fledge.`
       : 'Nest high, in the forest or the highlands, in spring or summer. Then feed the chicks until they fledge.';
     goalShort = run.nest ? `Chicks · ${HAWK_NURSE_TURNS - run.nest.turnsLeft}/${HAWK_NURSE_TURNS} fed` : 'Brood 0/1';
+    if (isMaleHawk(run)) ({ goalLine, goalShort } = providerGoalLine(run));
   }
   // a season-timed goal with little time left shows the time on the chip, in amber (2.1.0)
   const clock = goalClock(run);
@@ -140,7 +146,7 @@ function mapOf(run: RunState): RunView['map'] {
       id: l.id, name: l.name, biome: l.biome, x: l.x, y: l.y, here: isHere, adjacent, known, goal,
       exposed: known && winter && !!l.harsh,
     };
-    if (run.species === 'mouse' && run.litters < 2 && known && l.cover >= NEST_COVER) n.nest = true;
+    if (run.species === 'mouse' && !isSuitor(run) && run.litters < 2 && known && l.cover >= NEST_COVER) n.nest = true;
     if (run.species === 'hawk' && run.litters < 1 && !run.nest && known && highPlace(l.id)) n.nest = true;
     if (adjacent && tier >= 1) {
       const t = threatsAt(run.world, l.id, run.species).length;

@@ -40,6 +40,10 @@ export const WOLF_CARRY = 2;        // turns a female wolf carries the pups
 export const DEN_FOOD = 6;          // a male wolf's food for the den, each turn
 export const DEN_FOOD_AWAKE = 3;    // with Rally Howl awakened
 export const LEAVE_ENERGY = 10;
+export const BACK_DOWN_ENERGY = 6;  // 2.6.12: a wolf going the long way round a strange wolf
+/** 2.6.12: how a wolf backs down from a strange wolf. With a mate and bonding ('paired'), it costs a little bond;
+ *  at any other stage the wolf goes the long way round for some Energy. Wolves have no rank any more. */
+export const wolfBackDown = (run: RunState): 'bond' | 'wide' => (run.breed?.stage === 'paired' ? 'bond' : 'wide');
 
 const female = (run: RunState) => sexOf(run) === 'female';
 const cubsWord = (run: RunState) => (run.species === 'tiger' ? 'cubs' : 'pups');
@@ -652,7 +656,7 @@ export function familyBlockers(run: RunState): { blockers: string[]; next?: stri
       else next = run.species === 'tiger' ? 'Nurse the cubs.' : female(run) ? 'Guard the pups.' : 'Bring food to the den.';
       notes.push(`If your Food drops under 15, the ${cubsWord(run)} go hungry.`);
       break;
-    case 'teach': next = run.species === 'tiger' ? 'Stalk, ambush or take a calf with the cubs watching.' : 'Hunt deer with the pack. The pups run with you.'; break;
+    case 'teach': next = run.species === 'tiger' ? 'Stalk, ambush or take a calf with the cubs watching.' : 'Hunt deer with your mate. The pups run with you.'; break;
     default: break;
   }
   return { blockers, next, notes };

@@ -8,6 +8,8 @@ import { DUSK, GLEN, HAWK_NEST_SEASONS, reachFrom, turnsToSpring } from './speci
 import { rnd, say, withNotes } from './dice';
 import { LOW_ENERGY, duskOf, fatPerSleep, sigSay, sigsOf, stageOf } from './animal';
 import { beginTurn, nestAdvice } from './turnStart';
+import { isSuitor, suitorExposure } from './suitors';
+import { isStag } from './rut';
 import { foodDef, foodExposure } from './eating';
 import { restMenu } from './rest';
 import { playedAs } from './repeat';
@@ -51,7 +53,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   if (target && a.foods) label = a.foods.find((o) => o.id === target)?.label ?? label;
   if (target && actionId === 'rest') label = restMenu(run).find((r) => r.id === target)?.label ?? label;
   const eaten = actionId === 'eat' && target ? foodDef(target) : undefined;
-  const exposure = eaten ? foodExposure(run, eaten) : undefined;
+  const exposure = eaten ? foodExposure(run, eaten) : suitorExposure(run, actionId);
   const wasGroggy = !!run.groggy;
   perform(run, actionId, target);
   if (wasGroggy) delete run.groggy;
@@ -67,7 +69,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     run.cohesion = false;
     const wasYoung = stageOf(run) === 'juvenile';
     run.age++;
-    if (run.species === 'deer' && stageOf(run) === 'adult' && run.herd >= 4) run.standing += 0.5;
+    if (run.species === 'deer' && !isStag(run) && stageOf(run) === 'adult' && run.herd >= 4) run.standing += 0.5;
     if (run.age >= SPECIES[run.species].maxAge) {
       if (run.species === 'mayfly') {
         run.ended = { type: 'old_age', cause: 'Night falls. Your one day is over.' };
@@ -100,7 +102,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
           : 'You are mature. Hawks nest high, in spring and summer.');
       }
       if (!run.ended && run.species === 'mouse' && wasYoung && stageOf(run) !== 'juvenile' && !run.nest) {
-        say(run, `You are mature, and can mate. ${nestAdvice(run)}`);
+        say(run, isSuitor(run) ? 'You are grown. Follow the scent of a female nearby when it comes.' : `You are mature, and can mate. ${nestAdvice(run)}`);
       }
     }
   }
@@ -117,9 +119,9 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   delete run.sigHits;
   // 2.1.0: a change in rank or herd is shown on the main screen, not only in the log
   const goal: { line: string; good: boolean }[] = [];
-  if ((run.species === 'deer' || run.species === 'wolf') && run.rank !== rank0) {
+  if (run.species === 'deer' && run.rank !== rank0) {
     goal.push(run.rank < rank0
-      ? { line: run.rank <= 1 ? `You lead the ${run.species === 'deer' ? 'herd' : 'pack'} now` : `Rank ${rank0} → ${run.rank}`, good: true }
+      ? { line: run.rank <= 1 ? 'You lead the herd now' : `Rank ${rank0} → ${run.rank}`, good: true }
       : { line: `Rank ${rank0} → ${run.rank}`, good: false });
   }
   if (run.species === 'deer' && report.afterArrival.herd !== before.herd) {

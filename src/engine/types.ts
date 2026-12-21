@@ -154,6 +154,8 @@ export interface YoungRecord {
   turn: number;
   /** 2.6.0: born in a den the player raised them in (a tigress's cubs, a wolf's pups), so grown means hunting. */
   den?: boolean;
+  /** 2.6.7: fathered by a male mouse or a jack; the mother raises them. */
+  sired?: boolean;
 }
 
 export interface TurnReport {
@@ -173,7 +175,7 @@ export interface TurnReport {
   /** Every roll made this turn, in order, for the player's log. Missing on reports saved before 1.9. */
   rolls?: RollNote[];
   /** Young born, weaned or laid this turn, for the card that shows them (1.14). */
-  young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid'; species?: SpeciesId; den?: boolean };
+  young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid'; species?: SpeciesId; den?: boolean; sired?: boolean };
   /** 2.1.0: a step toward or away from the goal this turn (a rank won or lost, a herd-mate lost), for the main screen. */
   goal?: { line: string; good: boolean }[];
   /** 2.1.0: the goal's stages as a checklist, shown with a goal moment; `fresh` marks a stage this turn completed. */
@@ -238,7 +240,17 @@ export interface RunState {
   /** 2.6.0, male tiger: each marked place and the turn its mark was last renewed. */
   marks?: Record<string, number>;
   /** 2.6.0, male tiger: the scent of a tigress in heat, where and for how many more turns. */
-  scent?: { loc: string; left: number };
+  scent?: { loc: string; left: number; rival?: boolean };
+  /** 2.6.7, male mouse and jack: the places where he fathered a litter. */
+  sired?: string[];
+  /** 2.6.10: a stag's hinds held in this rut (kept into winter, gone in spring) */
+  hinds?: number;
+  /** 2.6.10: a moose cow's calf: carried through winter, then at her side in spring until it is strong */
+  calf?: { stage: 'carry' | 'with'; left: number; count: number };
+  /** 2.6.11, male hawk: a catch held in his talons, for the nest or himself */
+  carrying?: boolean;
+  /** 2.6.11, male hawk: turns since he last brought a catch to the nest */
+  late?: number;
   rng: number;
   age: number; // completed turns
   turnsTaken: number;

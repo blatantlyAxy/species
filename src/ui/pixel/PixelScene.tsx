@@ -41,8 +41,13 @@ export function paintMeal(cv: HTMLCanvasElement, m: MealShow | undefined, t: num
   // 2.4.0: your pack-mates running with you, a little darker, and the dust of a stoop
   for (const w of d.pack) {
     ctx.fillStyle = PAL.k;
-    ctx.fillRect(w.x + 4, sky + GROUND_Y - 1, 24, 2);
-    paintSprite(ctx, player, w.x, sky + GROUND_Y - SPRITE_PX, 2, w.flip, false, true);
+    if (w.small) {
+      ctx.fillRect(w.x + 2, sky + GROUND_Y, 12, 1);
+      paintSprite(ctx, player, w.x, sky + GROUND_Y - 15, 1, w.flip, false, false);
+    } else {
+      ctx.fillRect(w.x + 4, sky + GROUND_Y - 1, 24, 2);
+      paintSprite(ctx, player, w.x, sky + GROUND_Y - SPRITE_PX, 2, w.flip, false, true);
+    }
   }
   ctx.fillStyle = '#d8d0bc';
   d.puffs.forEach((pf) => ctx.fillRect(pf.x, sky + pf.y, 1, 1));
@@ -188,6 +193,10 @@ export function PixelScene(p: {
   piece?: PieceSpec;
   /** 2.4.0: wait this long before the piece starts (a meal plays first). */
   pieceDelay?: number;
+  /** 2.6.6: a new number skips whatever is playing to its end (Continue pressed while a result waits for the moves). */
+  skip?: number;
+  /** 2.6.6: a tap on the scene skipped the moves, so a result waiting for them can show now. */
+  onSkip?: () => void;
   /** 2.4.0: the hunter on the scene, so it can wait in its own way (a pack crouches, a hawk circles). */
   pred?: string;
   /** 2.4.0: the weather to draw over the scene (a storm, rain, mist, frost, warm light...). */
@@ -221,10 +230,10 @@ export function PixelScene(p: {
     ro.observe(box);
     return () => ro.disconnect();
   }, [p.fill]);
-  const { biome, season, place, player, foe, companions, nest } = p.spec;
+  const { biome, season, place, player, foe, companions, mate, young, nest } = p.spec;
   const shown = (p.foods ?? []).slice(0, FOOD_SPOTS.length);
   const foodKey = shown.map((f) => f.sprite).join(',');
-  const sceneKey = `${biome}|${season}|${place}|${player}|${foe ?? ''}|${companions ?? 0}|${nest ? 1 : 0}`;
+  const sceneKey = `${biome}|${season}|${place}|${player}|${foe ?? ''}|${companions ?? 0}|${mate ? 1 : 0}|${young ?? 0}|${nest ? 1 : 0}`;
   const lastKey = useRef(sceneKey);
   const lastPlace = useRef(place);
 
@@ -266,12 +275,13 @@ export function PixelScene(p: {
     const ctx = ref.current?.getContext('2d');
     if (!ctx) return;
     const foods = foodKey ? (foodKey.split(',') as FoodSpriteId[]) : undefined;
-    const f = drawScene({ biome, season, place, player, foe, companions, nest, foods, frame, away, pred: p.pred,
-      hideFoe: hide.foe, hidePlayer: hide.player, hideMates: Math.max(hide.mates, away && p.meal?.style === 'pack' ? 2 : 0) }, sky);
+    const f = drawScene({ biome, season, place, player, foe, companions, mate, young, nest, foods, frame, away, pred: p.pred,
+      hideFoe: hide.foe, hidePlayer: hide.player, hideMates: Math.max(hide.mates, away && p.meal?.style === 'pack' ? 2 : 0),
+      hideFamily: away && p.meal?.style === 'pack' }, sky);
     const img = ctx.createImageData(f.w, f.h);
     img.data.set(new Uint8ClampedArray(f.px.buffer));
     ctx.putImageData(img, 0, 0);
-  }, [biome, season, place, player, foe, companions, nest, foodKey, frame, sky, away, p.pred, hide, p.meal?.style]);
+  }, [biome, season, place, player, foe, companions, mate, young, nest, foodKey, frame, sky, away, p.pred, hide, p.meal?.style]);
 
   // 2.3.0: play the meal set piece when a new meal comes in. A meal already there when the scene opens (a saved
   // life coming back) shows only its end state.
@@ -424,15 +434,28 @@ export function PixelScene(p: {
     return () => { alive = false; if (id !== undefined) clearTimeout(id); };
   }, [wxLook, sky, p.still]);
 
-  /** A tap during a set piece (the meal's or 2.4.0's) skips it to its end, and does nothing else. */
-  const skipMeal = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+  /** Skip the meal's and 2.4.0's set pieces to their ends. Says whether anything was playing. */
+  const skipAll = (): boolean => {
     const a = mealAnim.current;
     const b = pieceAnim.current;
-    if ((a.start === null || !mealRef.current) && (b.start === null || !pieceRef.current)) return;
+    if ((a.start === null || !mealRef.current) && (b.start === null || !pieceRef.current)) return false;
     if (a.start !== null) { a.start = null; stopRaf(a.raf); a.raf = 0; paintNow(endOf()); }
     if (b.start !== null) { b.start = null; stopRaf(b.raf); b.raf = 0; clearTimers(b); paintPieceAt(pieceEnd()); }
-    e.stopPropagation(); e.preventDefault();
+    return true;
   };
+  /** A tap during a set piece (the meal's or 2.4.0's) skips it to its end, and does nothing else. */
+  const skipMeal = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+    if (!skipAll()) return;
+    e.stopPropagation(); e.preventDefault();
+    p.onSkip?.();
+  };
+  // 2.6.6: Continue pressed while the turn's result waits for the moves: they jump to their end
+  const skipSeen = useRef(p.skip);
+  useEffect(() => {
+    if (p.skip === skipSeen.current) return;
+    skipSeen.current = p.skip;
+    skipAll();
+  }, [p.skip]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div ref={wrapRef} onClickCapture={skipMeal} className={`pixelwrap${p.fill ? ' fill' : ''}`} data-scene="pixel" data-sky={sky}>
