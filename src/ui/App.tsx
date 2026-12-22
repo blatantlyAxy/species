@@ -1258,7 +1258,7 @@ function boardTour(name: string | undefined, eatLabel: string | undefined,
   // his note (Dec 22): an arrow to the one spot to tap. The tour picks a ringed spot next to the animal, above it if it
   // can, so the bubble below keeps clear of it; on the guided first life that is the same spot every time.
   let goal: string | null = null;
-  const scene = () => (window as unknown as { __hexScene?: { screenOf(h: Hex): { x: number; y: number }; cssSize(): number } }).__hexScene;
+  const scene = () => (window as unknown as { __hexScene?: { screenOf(h: Hex): { x: number; y: number }; cssSize(): number; debug?(): { at?: Hex } } }).__hexScene;
   const boxOf = (id: string): Box | null => {
     const s = scene(); const el = document.querySelector('.hexboard.ingame'); const h = area.parseHex(id);
     if (!s || !el || !h) return null;
@@ -1267,25 +1267,30 @@ function boardTour(name: string | undefined, eatLabel: string | undefined,
   };
   const pickGoal = (): string | null => {
     if (goal && tr.current.walkTo.includes(goal)) return goal;
-    const me = area.parseHex(tr.current.pos);
+    // his note (Dec 22): never the spot the animal stands on. Where the board draws the animal is what counts, so the
+    // scene's own spot comes first; the spot is two steps off, so the walk is easy to see.
+    const me = scene()?.debug?.().at ?? area.parseHex(tr.current.pos);
     if (!me) return null;
-    const near = tr.current.walkTo.map((id) => ({ id, h: area.parseHex(id)! })).filter((x) => x.h && area.hexDist(x.h, me) === 1);
-    near.sort((a, b) => (a.h.r - b.h.r) || (a.h.q - b.h.q));
-    goal = near[0]?.id ?? tr.current.walkTo[0] ?? null;
+    const meKey = `${me.q},${me.r}`;
+    const all = tr.current.walkTo.filter((id) => id !== meKey && id !== tr.current.pos).map((id) => ({ id, h: area.parseHex(id)! })).filter((x) => x.h);
+    const far = all.filter((x) => area.hexDist(x.h, me) === 2);
+    const pool = far.length ? far : all;
+    pool.sort((a, b) => (a.h.r - b.h.r) || (Math.abs(a.h.q - me.q) - Math.abs(b.h.q - me.q)));
+    goal = pool[0]?.id ?? null;
     return goal;
   };
   const hexSpot = () => { const g = pickGoal(); return g ? boxOf(g) : null; };
   return [
     { target: board, title: name ? `This is ${name}` : 'This is you', text: 'Tap the spot with the bright ring.',
-      spot: hexSpot, round: true, done: () => !!tr.current.pickId && tr.current.pickId === pickGoal() },
-    { target: board, title: 'Walk there', text: 'Tap it again to walk to it.', spot: hexSpot, round: true, ...turnOf() },
-    { target: '.boardzoombtn', title: 'The world', text: 'Tap World.', done: () => tr.current.world },
-    { target: '.boardzoombtn', title: 'Back to your place', text: 'Tap Back.', done: () => !tr.current.world },
+      spot: hexSpot, round: true, beat: 700, done: () => !!tr.current.pickId && tr.current.pickId === pickGoal() },
+    { target: board, title: 'Walk there', text: 'Tap it again to walk to it.', spot: hexSpot, round: true, beat: 1400, ...turnOf() },
+    { target: '.boardzoombtn', title: 'The world', text: 'Tap World.', beat: 1600, done: () => tr.current.world },
+    { target: '.boardzoombtn', title: 'Back to your place', text: 'Tap Back.', beat: 1200, done: () => !tr.current.world },
     ...(eatLabel ? [
-      { target: '.dock .dockcell[data-act="eat"] > button.btn', title: 'Food', text: `Tap ${eatLabel}.`, done: () => tr.current.picking === 'eat' },
-      { target: '.dock button.foodopt:not([disabled])', title: 'Eat', text: 'Tap this food to eat it.', ...turnOf() },
+      { target: '.dock .dockcell[data-act="eat"] > button.btn', title: 'Food', text: `Tap ${eatLabel}.`, beat: 700, done: () => tr.current.picking === 'eat' },
+      { target: '.dock button.foodopt:not([disabled])', title: 'Eat', text: 'Tap this food to eat it.', beat: 1600, ...turnOf() },
     ] : []),
-    { target: '[data-panel="topbar"] .goalpill', title: 'Your goal', text: 'Tap your goal to see how this life is won.', done: () => tr.current.sheet === 'goal' },
+    { target: '[data-panel="topbar"] .goalpill', title: 'Your goal', text: 'Tap your goal to see how this life is won.', beat: 2500, done: () => tr.current.sheet === 'goal' },
     { target: '[data-panel="status"]', title: 'Your meters', text: 'Tap Status.', done: () => tr.current.sheet === 'status' },
   ];
 }

@@ -23,6 +23,11 @@ export interface TourStep {
   spot?: () => Box | null;
   /** the spot is round (a spot on the board) */
   round?: boolean;
+  /**
+   * 2.8.0 (his note, Dec 22: let them see what their tap did before the next tip): how long the tour waits, with the
+   * screen still locked, once the step is done. 900 ms if not given.
+   */
+  beat?: number;
 }
 
 /** The tour's steps for a life, in order. Only parts that are on screen right now are kept. */
@@ -129,6 +134,8 @@ export function Tour(p: { steps: TourStep[]; onDone: (skipped: boolean, seen: nu
   paused?: boolean }) {
   const { steps, onDone } = p;
   const [i, setI] = useState(0);
+  // between a step the player did and the next tip: nothing shows, nothing can be pressed, the game plays out
+  const [resting, setResting] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
   const [bubble, setBubble] = useState({ w: 320, h: 140 });
   const bubbleRef = useRef<HTMLDivElement>(null);
@@ -176,8 +183,13 @@ export function Tour(p: { steps: TourStep[]; onDone: (skipped: boolean, seen: nu
     step.start?.();
     // a step whose part is not on screen, or cannot be pressed, for a few seconds is passed over, so the tour never sticks
     let missing = 0;
+    let rest: ReturnType<typeof setTimeout> | undefined;
     const t = setInterval(() => {
-      if (step.done!()) { clearInterval(t); next(); return; }
+      if (step.done!()) {
+        clearInterval(t); setResting(true);
+        rest = setTimeout(() => { setResting(false); next(); }, step.beat ?? 900);
+        return;
+      }
       // the spot can move as the board settles or zooms, so the light and the arrow follow it
       setBox((b) => { const n = measureStep(step); return same(b, n) ? b : n; });
       const el = document.querySelector(step.target);
@@ -185,7 +197,7 @@ export function Tour(p: { steps: TourStep[]; onDone: (skipped: boolean, seen: nu
       missing = off && !p.paused ? missing + 1 : 0;
       if (missing > 20) { clearInterval(t); next(); }
     }, 150);
-    return () => clearInterval(t);
+    return () => { clearInterval(t); if (rest) clearTimeout(rest); };
   }, [step, next]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the game behind the tour is out of reach while it is up, except on a step the player does there
@@ -217,11 +229,14 @@ export function Tour(p: { steps: TourStep[]; onDone: (skipped: boolean, seen: nu
   }, [next, back, finish, doing]);
 
   if (!step || (doing && p.paused)) return null;
+  if (resting) return createPortal(<div className="tour doing resting" aria-hidden="true"><div className="tourblock" style={{ inset: 0 }} /></div>, document.body);
   const vw = window.innerWidth || 400;
   const vh = window.innerHeight || 700;
   const lit = box ?? { top: vh / 2, left: vw / 2, width: 0, height: 0 };
   // on a step the player does, the bubble keeps clear of the arrow too
-  const roomy = doing && box ? (box.top > 52 ? { ...lit, top: lit.top - 44, height: lit.height + 44 } : { ...lit, height: lit.height + 44 }) : lit;
+  const whole = doing && step.spot ? measure(step.target) : null;
+  const anchor = whole ?? lit;
+  const roomy = whole ? whole : doing && box ? (box.top > 52 ? { ...anchor, top: anchor.top - 44, height: anchor.height + 44 } : { ...anchor, height: anchor.height + 44 }) : anchor;
   const place = bubblePlace(roomy, bubble.h, bubble.w, vw, vh);
 
   return createPortal(
