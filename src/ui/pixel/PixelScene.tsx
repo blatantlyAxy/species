@@ -96,7 +96,9 @@ function paintSprite(ctx: CanvasRenderingContext2D, id: SpriteId, x: number, y: 
       if (dark) ch = ch === 'G' ? 'D' : ch === 'g' ? 'G' : ch;
       if (!PAL[ch]) continue;
       ctx.fillStyle = flash ? '#ffffff' : PAL[ch];
-      ctx.fillRect(hx + col * scale, hy + r * scale, scale, scale);
+      // 2.8.0: a size between the steps (an animal growing up) still lands on whole pixels, so it stays crisp
+      const x0 = Math.round(col * scale); const y0 = Math.round(r * scale);
+      ctx.fillRect(hx + x0, hy + y0, Math.round((col + 1) * scale) - x0, Math.round((r + 1) * scale) - y0);
     }
   }
 }
@@ -116,7 +118,7 @@ export function paintPiece(cv: HTMLCanvasElement, d: PieceDraw | null, sky: numb
   for (const a of d.actors) {
     if (!a.shadow) continue;
     const sc = a.scale ?? 2;
-    ctx.fillRect(Math.round(a.x) + 2 * sc, sky + GROUND_Y - 1, 12 * sc, 2);
+    ctx.fillRect(Math.round(a.x + 2 * sc), sky + GROUND_Y - 1, Math.round(12 * sc), 2);
   }
   for (const a of d.actors) paintSprite(ctx, a.sprite, a.x, sky + a.y, a.scale ?? 2, a.flip, a.flash, a.dark);
   ctx.fillStyle = 'rgba(236, 240, 246, 0.7)';

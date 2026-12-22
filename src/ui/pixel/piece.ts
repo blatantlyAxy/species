@@ -37,7 +37,7 @@ export interface PieceSpec {
    * circles in); young: little ones are born (or an egg is laid, or the grown young leave); proud: a rank won or a goal
    * step; startle: hurt by the world; still: the end of a life that no hunter took.
    */
-  moment?: { kind: 'mate' | 'young' | 'proud' | 'startle' | 'still'; count?: number; young?: 'born' | 'weaned' | 'laid';
+  moment?: { kind: 'mate' | 'young' | 'proud' | 'startle' | 'still' | 'grow'; count?: number; young?: 'born' | 'weaned' | 'laid';
     /** how a mate moment goes (his note: mating, a rival and a mate running off must look different): love, the two of
      * you nuzzle and a heart pops; box, hares box and then a heart; sky, a hawk's mate circles in; rival, a darker one of
      * your kind fights you; away, the mate comes close, then bolts. */
@@ -643,10 +643,19 @@ const youngMoment: Play = (spec, t) => {
   for (let i = 0; i < n; i++) {
     const x = YOUNG_X[i];
     if (m.young === 'weaned') {
-      // they bounce off to the left, one after another
-      const u = easeIn(seg(t, 300 + i * 250, 1100 + i * 250));
+      // 2.8.0 (his note: growing up needs a small to big animation): each grows to full size where it stands, with a
+      // sparkle, then they bounce off to the left, one after another
+      // they trot out past you to their own spot on the right as they grow, so the grown ones have room
+      const g = ease(seg(t, 150 + i * 200, 750 + i * 200));
+      const sc = lerp(1, 2, g);
+      const size = Math.round(16 * sc);
+      const home = PLAYER_X + 34 + i * 28;
+      const gx = lerp(x, home, g);
+      sparkle(t, 300 + i * 200, gx + size / 2, GROUND_Y - Math.round(size / 2), 6, d.puffs);
+      const u = easeIn(seg(t, 1200 + i * 250, 1900 + i * 250));
       if (u >= 1) continue;
-      d.actors.push({ sprite: spec.player, x: lerp(x, -30, u), y: GROUND_Y - 15 - (u > 0 ? stepBob(t + i * 40) * 2 : 0), flip: true, scale: 1, shadow: false });
+      const moving = (g > 0 && g < 1) || u > 0;
+      d.actors.push({ sprite: spec.player, x: lerp(gx, SCENE_W + 10, u), y: GROUND_Y + 1 - size - (moving ? stepBob(t + i * 40) : 0), flip: false, scale: sc, shadow: false });
       continue;
     }
     const at = 200 + i * 300;
@@ -657,6 +666,61 @@ const youngMoment: Play = (spec, t) => {
     if (up < 1) d.tufts.push(x - 2, x + 8);
     dust(t, at, x + 8, GROUND_Y - 3, d.puffs);
   }
+  return d;
+};
+
+/** Where a growing animal stands: its feet stay on the ground (or its perch line) and it grows up and out from there. */
+function grownAt(spec: PieceSpec, sc: number, dy = 0): Actor {
+  const full = SPRITE_PX;
+  const h = Math.round((full / 2) * sc);
+  return { sprite: spec.player, x: Math.round(PLAYER_X + full / 2 - h / 2), y: playerTop(spec.player) + full - h + dy, flip: false, scale: sc, shadow: !isFlying(spec.player) };
+}
+
+/** A ring of little sparkles around a point, out and gone over 350 ms from `at`. */
+function sparkle(t: number, at: number, x: number, y: number, r0: number, out: PieceDraw['puffs']) {
+  const u = seg(t, at, at + 350);
+  if (u <= 0 || u >= 1) return;
+  const r = r0 + Math.round(u * 6);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.3;
+    out.push({ x: Math.round(x + Math.cos(a) * r), y: Math.round(y + Math.sin(a) * r * 0.8) });
+  }
+}
+
+/**
+ * 2.8.0 (his note, Dec 22: "a proper small to big grow up animation"): you start small, and grow in three spurts. Each
+ * spurt crouches a beat, then shoots up a size with sparkles round you and lines rising at your sides. Full grown, you
+ * rear up once, proud.
+ */
+const SPURTS = [{ at: 350, from: 1, to: 1.34 }, { at: 950, from: 1.34, to: 1.67 }, { at: 1550, from: 1.67, to: 2 }];
+const growMoment: Play = (spec, t) => {
+  const d = blank();
+  d.hidePlayer = true;
+  let sc = 1;
+  let dy = 0;
+  for (const s of SPURTS) {
+    if (t < s.at) break;
+    const crouch = t < s.at + 90;
+    const u = ease(seg(t, s.at + 90, s.at + 330));
+    // a little overshoot, then it settles at the new size
+    const over = t > s.at + 330 && t < s.at + 430 ? 0.08 : 0;
+    sc = crouch ? s.from : lerp(s.from, s.to, u) + over;
+    dy = crouch ? 1 : 0;
+    const cx = PLAYER_X + SPRITE_PX / 2;
+    const top = playerTop(spec.player) + SPRITE_PX - Math.round((SPRITE_PX / 2) * s.to);
+    sparkle(t, s.at + 120, cx, top + Math.round((SPRITE_PX / 4) * s.to), Math.round(8 * s.to), d.puffs);
+    if (t > s.at + 90 && t < s.at + 360) {
+      const rise = Math.round(seg(t, s.at + 90, s.at + 360) * 6);
+      d.streaks.push({ x: cx - Math.round(9 * s.to) - 2, y: GROUND_Y - 4 - rise, dx: 0, dy: -5 }, { x: cx + Math.round(9 * s.to) + 2, y: GROUND_Y - 4 - rise, dx: 0, dy: -5 });
+    }
+  }
+  if (t >= 2150) {
+    const rear = t < 2750 ? Math.round(Math.abs(Math.sin(((t - 2150) / 600) * Math.PI)) * 5) : 0;
+    d.actors.push(youAt(spec, PLAYER_X, -rear));
+    if (t < 2750) dust(t, 2550, PLAYER_X + 16, GROUND_Y - 2, d.puffs);
+    return d;
+  }
+  d.actors.push(grownAt(spec, sc, dy));
   return d;
 };
 
@@ -697,6 +761,7 @@ const MOMENTS: Record<NonNullable<PieceSpec['moment']>['kind'], { ms: number; pl
   proud: { ms: 1000, play: proudMoment, sounds: [] },
   startle: { ms: 850, play: startleMoment, sounds: [] },
   still: { ms: 1800, play: stillMoment, sounds: [] },
+  grow: { ms: 2900, play: growMoment, sounds: [] },
 };
 
 // ---------------- the piece as a whole ----------------
@@ -712,7 +777,11 @@ function parts(spec: PieceSpec): { ms: number; play: Play; sounds: { at: number;
   if (r && rp) out.push({ ms: rp.ms, play: rp.play, sounds: rp.sounds(r.outcome, !!r.mateLost) });
   else if (spec.move) out.push(MOVES[spec.move]);
   // 2.8.0 groundwork: this turn's moment (a mate, a birth...) plays before a new hunter comes in, never alongside it
-  if (spec.moment && !(r && r.outcome === 'killed')) out.push(MOMENTS[spec.moment.kind]);
+  if (spec.moment && !(r && r.outcome === 'killed')) {
+    const mo = MOMENTS[spec.moment.kind];
+    // grown young take longer: they grow up first, then leave
+    out.push(spec.moment.kind === 'young' && spec.moment.young === 'weaned' ? { ...mo, ms: 2500 } : mo);
+  }
   if (!spec.approachFirst && ap && !(r && r.outcome === 'killed')) out.push(ap);
   return out;
 }

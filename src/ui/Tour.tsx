@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { PHASER_MAP } from './phaser/flag';
 
 // The first-play tour (1.16): a spotlight walks over each part of the Play screen with one short line on what it
 // does. It shows once, on the first life, before the first action. Skip ends it at any step, and Settings can bring
@@ -13,12 +14,26 @@ export interface TourStep {
 }
 
 /** The tour's steps for a life, in order. Only parts that are on screen right now are kept. */
-export function tourSteps(name: string | undefined, doc: Pick<Document, 'querySelector'> = document): TourStep[] {
-  const all: TourStep[] = [
-    { target: '[data-panel="environment"] .scenestage', title: name ? `This is ${name}` : 'This is you',
+export function tourSteps(name: string | undefined, doc: Pick<Document, 'querySelector'> = document, board = PHASER_MAP): TourStep[] {
+  const you = name ? `This is ${name}` : 'This is you';
+  // 2.8.0 board build: the board is the place you are in, you walk it spot by spot and cross at its edges
+  const top: TourStep[] = board ? [
+    { target: '[data-panel="environment"] .scenestage', title: you,
+      text: 'The board is the place you are in. Colour shows danger, clumps show food and leaves show cover. When something happens, it flips over to show it.' },
+    { target: '[data-panel="environment"] .scenestage', title: 'Getting around',
+      text: 'Tap a spot, then tap it again to walk there. Near an edge you can see the place next door: tap it twice to cross over.' },
+    { target: '[data-panel="topbar"] .place', title: 'Where you are',
+      text: 'The name of the place you are in now.' },
+    { target: '.boardzoombtn', title: 'The world',
+      text: 'World shows all eight places, with this one in the middle. You can also swipe left to see it and right to come back.' },
+  ] : [
+    { target: '[data-panel="environment"] .scenestage', title: you,
       text: 'Your animal lives here. Predators, mates and weather show up in this scene.' },
     { target: '[data-panel="topbar"] .place', title: 'Where you are',
       text: 'The place you are in now. The map below shows where you can go.' },
+  ];
+  const all: TourStep[] = [
+    ...top,
     { target: '[data-panel="topbar"] .when', title: 'When',
       text: 'The turn, out of how many this life can last, then the season and the weather.' },
     { target: '[data-panel="topbar"] .goalpill', title: 'Your goal',
@@ -27,8 +42,8 @@ export function tourSteps(name: string | undefined, doc: Pick<Document, 'querySe
       text: 'It warns you when Food, Energy or Safety run low. Tap it to see every meter.' },
     { target: '[data-panel="scene-bars"]', title: 'Health and Food',
       text: 'Food drops as time passes. If Health reaches zero, this life ends.' },
-    { target: '.cornermap', title: 'The map',
-      text: 'Nearby places, with their danger and food. Tap it to look around or travel.' },
+    ...(board ? [] : [{ target: '.cornermap', title: 'The map',
+      text: 'Nearby places, with their danger and food. Tap it to look around or travel.' }]),
     { target: '[data-panel="environment"] .eventbox', title: 'This turn',
       text: 'What is happening around you right now.' },
     { target: '[data-panel="feed"]', title: 'What just happened',

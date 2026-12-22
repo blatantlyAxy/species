@@ -1262,6 +1262,8 @@ function momentOf(latest: RunState, attacked: boolean): PieceSpec['moment'] {
   }
   if (attacked) return undefined;
   if (latest.ended) return { kind: 'still' };
+  // his note (Dec 22): growing up gets its own small to big animation
+  if (rep.grew) return { kind: 'grow' };
   if (rep.young) return { kind: 'young', young: rep.young.moment, count: rep.young.count };
   if (rep.goal?.some((g) => g.good)) return { kind: 'proud' };
   if (rep.afterArrival.hp < rep.before.hp) return { kind: 'startle' };
@@ -1373,7 +1375,9 @@ function EnvironmentPanel(p: {
   const latestRun = p.latest ?? run;
   const huntNow = !!meal && meal.kind !== 'plant' && mealRun.turnsTaken === latestRun.turnsTaken;
   // 2.8.0 groundwork (his note): mating turns over to the scene: your mate shows, a heart, then back to the board
-  const mateKey = BOARD_BUILD && p.latest?.report && MATING_ACTS.has(p.latest.report.actionId ?? '') && !p.still ? p.latest.turnsTaken : null;
+  // and so does growing up (his note, Dec 22: "a proper small to big grow up animation")
+  const growNow = !!p.latest?.report?.grew;
+  const mateKey = BOARD_BUILD && p.latest?.report && (MATING_ACTS.has(p.latest.report.actionId ?? '') || growNow) && !p.still ? p.latest.turnsTaken : null;
   const [mateShown, setMateShown] = useState<number | null>(null);
   const mateSeen = useRef<number | null | undefined>(undefined);
   useEffect(() => {
@@ -1381,9 +1385,10 @@ function EnvironmentPanel(p: {
     mateSeen.current = mateKey;
     if (mateKey === null || first) return;
     setMateShown(mateKey);
-    const t = setTimeout(() => setMateShown((k) => (k === mateKey ? null : k)), FLIP_MS + 2600 + 600);
+    const t = setTimeout(() => setMateShown((k) => (k === mateKey ? null : k)), FLIP_MS + (growNow ? 2900 : 2600) + 600
+      + (MOVE_ACTS.has(p.latest?.report?.actionId ?? '') ? ARRIVE_MS : 0));
     return () => clearTimeout(t);
-  }, [mateKey]);
+  }, [mateKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const mating = mateShown !== null && mateShown === mateKey;
   // his rule (Dec 22): a crossing into a new place plays out first; the board turns over to an event only after it
   const [arriveHold, setArriveHold] = useState(false);
