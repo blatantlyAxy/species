@@ -2503,7 +2503,7 @@ function Play(p: {
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
           scene={tileActs ? { ...tileActs, picked: scenePick, onPick: pickOnScene, onAct: actOnScene } : undefined}
           board={boardProp}
-          sleeping={ff && !ff.done && ff.res.steps.length >= 3 ? (ff.id === 'rest' ? 'sleep' : ff.id === 'nurse' ? 'nurse' : undefined) : undefined}
+          sleeping={boardProp && ff && !ff.done && ff.res.steps.length >= 3 ? (ff.id === 'rest' ? 'sleep' : ff.id === 'nurse' ? 'nurse' : undefined) : undefined}
           ff={ff && !ff.done ? { turn: Math.min(ff.i + 2, ff.res.steps.length), of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
             : cardPending ? (cardShown &&
