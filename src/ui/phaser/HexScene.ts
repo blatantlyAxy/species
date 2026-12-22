@@ -136,6 +136,7 @@ export class HexScene extends Phaser.Scene {
     const inset = this.size * 0.94;
     const px = Math.max(1, Math.round(this.size / 22)); // one art pixel on the board
     const listed = new Map(m.hexes.map((b) => [key(b.h), b]));
+    this.hasSteps = !m.ended && m.hexes.some((x) => x.step);
     for (const h of around(m.look ?? m.at, Math.max(m.fogTo, v.rings + 3))) {
       const b: BoardHex = listed.get(key(h)) ?? { h, terrain: terrainOf(h, m.seed), seen: 'fog', band: null };
       const c = this.at(h);
@@ -164,8 +165,15 @@ export class HexScene extends Phaser.Scene {
         if (b.band === 'danger') this.stripes(d, c, inset - px * 4, px, colr, guess ? 0.3 : 0.55);
       }
       if (guess) g.fillStyle(INK, 0.22).fillPoints(pts, true);
-      // you can step there: a thin light rim
-      if (b.step && !m.ended) mk.lineStyle(px, 0xffffff, 0.26).strokePoints(this.corners(c, inset - px * 6), true, true);
+      // you can step there this turn: a bright rim with a dark edge, so it reads before any tap (his note, Dec 22);
+      // the spots out of reach this turn sit a little darker, so the walkable ones stand out
+      if (!m.ended && !here) {
+        if (b.step) {
+          const ring = this.corners(c, inset - px * 5);
+          mk.lineStyle(px * 3, INK, 0.45).strokePoints(ring, true, true);
+          mk.lineStyle(px * 2, 0xfff6d8, 0.85).strokePoints(ring, true, true);
+        } else if (!guess && this.hasSteps) g.fillStyle(INK, 0.22).fillPoints(pts, true);
+      }
       // the place your goal points at: a small gold flag at the top
       if (b.goal) {
         const fx = c.x + this.size * 0.32, fy = c.y - this.size * 0.62;
@@ -390,6 +398,8 @@ export class HexScene extends Phaser.Scene {
     const cam = this.cameras.main; const p = this.at(h);
     return { x: (p.x - cam.worldView.x) * cam.zoom / this.dpr, y: (p.y - cam.worldView.y) * cam.zoom / this.dpr };
   }
+
+  private hasSteps = false;
 
   debug() { return { size: this.size, at: this.view?.m.at, shown: key(this.shown), busy: this.busy, hexes: this.view?.m.hexes.filter((b) => b.id).map((b) => ({ id: b.id, h: b.h, step: !!b.step, seen: b.seen, cover: b.cover ?? 0, food: b.crop?.left ?? 0, mate: !!b.mate })) }; }
 
