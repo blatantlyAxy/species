@@ -1315,7 +1315,7 @@ function EnvironmentPanel(p: {
   skip?: number;
   onSkip?: () => void;
   /** 2.8.0 groundwork: the hex board, and the place picked on it. peek shows the board while a scene is up. */
-  board?: { rings: 1 | 2; onRings: (n: 1 | 2) => void; picked: string | null; onTap: (id: string | null) => void; travelTo: Set<string>;
+  board?: { rings: 1 | 2; onRings: (n: 1 | 2) => void; picked: string | null; pickedAt?: Hex | null; onTap: (id: string | null, at?: Hex) => void; travelTo: Set<string>;
     walkTo: Set<string>; peek: boolean; onPeek: (on: boolean) => void;
     /** 2.8.0 groundwork, his idea: zoomed out to the whole world (a swipe left, or the button), back in with a swipe right */
     world: boolean; onWorld: (on: boolean) => void; zoomed: boolean };
@@ -1407,13 +1407,17 @@ function EnvironmentPanel(p: {
       young: company.young, lifeKey, turn: bRun.turnsTaken, last, ended: !!bRun.ended,
     });
   }, [boardOn, boardWorld, bView, bRun, p.board?.travelTo, p.board?.walkTo, foods, company.pack, company.mate, company.young, lifeKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const boardPicked: Hex | null = boardModel && p.board?.picked ? boardModel.hexes.find((b) => b.id === p.board!.picked)?.h ?? null : null;
+  // the spot you tapped is the one outlined, even where a place next door shows as several spots (his note, Dec 22)
+  const pickedAt = p.board?.pickedAt;
+  const boardPicked: Hex | null = boardModel && p.board?.picked
+    ? (pickedAt && boardModel.hexes.some((b) => b.id === p.board!.picked && b.h.q === pickedAt.q && b.h.r === pickedAt.r) ? pickedAt
+      : boardModel.hexes.find((b) => b.id === p.board!.picked)?.h ?? null) : null;
   const tapBoard = (h: Hex) => {
     const b = boardModel?.hexes.find((x) => x.h.q === h.q && x.h.r === h.r);
     // zoomed out, a tap anywhere goes back into the place you are in
     if (boardWorld) { p.board?.onWorld(false); return; }
     const id = b && b.seen !== 'fog' ? b.id ?? null : null;
-    p.board?.onTap(id);
+    p.board?.onTap(id, h);
   };
   // 2.8.0 groundwork (his note: moving between places needs more of a transition): when you cross into a new place,
   // the board glides in from the way you are heading, and the place's name shows for a moment
@@ -1893,6 +1897,7 @@ function foodLine(o: FoodOption): string {
 /** 2.8.0 groundwork: a thing on the tile scene tapped once: what a second tap does, and its odds or why it cannot. */
 /** 2.8.0 groundwork: the line for a place picked on the hex board: its name, its danger and food, and how to go there. */
 function boardPickLine(view: RunView, run: RunState, id: string, travelTo: Set<string>, walkTo: Set<string>, travel?: Action): ReactNode {
+  const canWalk = walkTo.size > 0;
   // a place past the edge
   if (id.startsWith('to:')) {
     const pid = id.slice(3);
@@ -1902,8 +1907,13 @@ function boardPickLine(view: RunView, run: RunState, id: string, travelTo: Set<s
     const danger = n?.danger === 'dangerous' ? 'Dangerous' : n?.danger === 'wary' ? 'Some danger' : n?.danger === 'calm' ? 'Looks calm' : null;
     const food = n?.food ? `Food: ${n.food}` : null;
     const fly = run.species === 'hawk';
+    // standing on its edge but too tired, the reason; elsewhere, a second tap walks you toward it
+    const atEdge = !fly && area.crossingFrom(run) === pid;
     const why = travelTo.has(pid) ? <span className="dim">{fly ? 'Tap it again to fly there.' : 'Tap it again to cross into it.'}</span>
-      : <span className="why">{fly ? (travel?.disabled ?? 'You can\'t fly there this turn.') : 'Walk to the edge facing it to cross.'}</span>;
+      : fly ? <span className="why">{travel?.disabled ?? 'You can\'t fly there this turn.'}</span>
+      : atEdge ? <span className="why">{travel?.disabled ? `Too tired to cross. ${travel.disabled}.` : 'You can\'t cross this turn.'}</span>
+      : canWalk ? <span className="dim">Tap it again to head that way.</span>
+      : <span className="why">Too tired to walk.</span>;
     return <span><b>{name}.</b> {[danger, food].filter(Boolean).join('. ')}{danger || food ? '. ' : ''}{why}</span>;
   }
   // a hex of the place you are in
@@ -2237,6 +2247,7 @@ function Play(p: {
   // head), a second tap travels there; a tap on your own hex opens the eat menu.
   const [boardRings, setBoardRings] = useState<1 | 2>(boardRingsSaved);
   const [boardPick, setBoardPick] = useState<string | null>(null);
+  const [boardPickAt, setBoardPickAt] = useState<Hex | null>(null);
   const [boardPeek, setBoardPeek] = useState(false);
   const [boardWorldOn, setBoardWorldOn] = useState(false);
   const [boardZoomed, setBoardZoomed] = useState(false);
@@ -2248,7 +2259,23 @@ function Play(p: {
   const travelTo = useMemo(() => new Set(travelAct && !travelAct.disabled ? (travelAct.targets ?? []).map((t) => t.id) : []), [travelAct]);
   const walkTo = useMemo(() => new Set(walkAct && !walkAct.disabled ? (walkAct.targets ?? []).map((t) => t.id) : []), [walkAct]);
   const posKey = `${run.pos?.q ?? 0},${run.pos?.r ?? 0}`;
-  const tapBoard = useCallback((id: string | null) => {
+  // his note (Dec 22): any spot of a place next door heads there. Standing on its edge, a second tap crosses; anywhere
+  // else, it walks you toward the nearest spot of that edge you can reach this turn.
+  const stepToward = useCallback((place: string): string | null => {
+    const side = area.sidesOf(run.loc).get(place);
+    if (side === undefined) return null;
+    const edge = area.areaHexes().filter((h) => area.sideOfEdge(h) === side);
+    let best: string | null = null, bd = 99;
+    for (const k of walkTo) {
+      const h = area.parseHex(k);
+      if (!h) continue;
+      const d = Math.min(...edge.map((e) => area.hexDist(e, h)));
+      if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+  }, [run.loc, walkTo]);
+  const tapBoard = useCallback((id: string | null, at?: Hex) => {
+    setBoardPickAt(at ?? null);
     if (!sceneCalm) return;
     if (picking) { setPicking(null); setChosen(null); }
     if (!id) { setBoardPick(null); return; }
@@ -2262,13 +2289,15 @@ function Play(p: {
     if (boardPick === id) {
       const place = id.startsWith('to:') ? id.slice(3) : null;
       if (place && travelTo.has(place)) { setBoardPick(null); doAct('travel', place); return; }
+      const toward = place ? stepToward(place) : null;
+      if (toward) { setBoardPick(null); doAct('walk', toward); return; }
       if (!place && walkTo.has(id)) { setBoardPick(null); doAct('walk', id); return; }
     }
     setBoardPick(id);
-  }, [sceneCalm, picking, posKey, eatAction, openMenu, boardPick, travelTo, walkTo, doAct]);
+  }, [sceneCalm, picking, posKey, eatAction, openMenu, boardPick, travelTo, walkTo, doAct, stepToward]);
   const boardProp = HexBoard ? {
     rings: boardRings, onRings: (n: 1 | 2) => { setBoardRings(n); try { localStorage.setItem(BOARD_RINGS_KEY, String(n)); } catch { /* private mode */ } },
-    picked: boardPick, onTap: tapBoard, travelTo, walkTo, peek: boardPeek, onPeek: setBoardPeek,
+    picked: boardPick, pickedAt: boardPickAt, onTap: tapBoard, travelTo, walkTo, peek: boardPeek, onPeek: setBoardPeek,
     world: boardWorldOn, zoomed: boardZoomed,
     onWorld: (on: boolean) => { setBoardPick(null); setBoardZoomed(true); setBoardWorldOn(on); },
   } : undefined;
