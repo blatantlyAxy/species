@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.18 (on the dev copy)
+
+- **The first life is the mouse again, for everyone** (his call: "Let's scratch that idea altogether. Mouse only for now."). 2.6.17's random first lives and its `first_arm` tag are taken out; the game plays as 2.6.16 did. The version moves on to 2.6.18 so test never steps backwards.
+
 ## 2.6.16 (on the dev copy)
 
 - **The folded Experience line reads cleanly on a phone.** It now shows "Experience +110 XP" on one line, with "Level 2 reached" in smaller type under it on a level-up, and Details at the right. Before, on a narrow phone the ▲, the XP and the level note each wrapped into their own column (his screenshot, iPhone, Dec 21).
