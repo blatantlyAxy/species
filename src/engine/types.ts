@@ -175,7 +175,9 @@ export interface TurnReport {
   /** Every roll made this turn, in order, for the player's log. Missing on reports saved before 1.9. */
   rolls?: RollNote[];
   /** Young born, weaned or laid this turn, for the card that shows them (1.14). */
-  young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid'; species?: SpeciesId; den?: boolean; sired?: boolean };
+/** 2.8.0: you grew up this turn (the last turn of your youth ended). */
+  grew?: true;
+    young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid'; species?: SpeciesId; den?: boolean; sired?: boolean };
   /** 2.1.0: a step toward or away from the goal this turn (a rank won or lost, a herd-mate lost), for the main screen. */
   goal?: { line: string; good: boolean }[];
   /** 2.1.0: the goal's stages as a checklist, shown with a goal moment; `fresh` marks a stage this turn completed. */

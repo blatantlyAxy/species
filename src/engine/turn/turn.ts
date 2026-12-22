@@ -63,12 +63,14 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   const afterAction = snapOf(run);
   const resolve = run.last;
   run.last = [];
+  let grew = false;
   if (!run.ended) {
     worldStep(run, () => rnd(run));
     if (run.cooldown > 0) run.cooldown--;
     run.cohesion = false;
     const wasYoung = stageOf(run) === 'juvenile';
     run.age++;
+    if (wasYoung && stageOf(run) !== 'juvenile') grew = true;
     if (run.species === 'deer' && !isStag(run) && stageOf(run) === 'adult' && run.herd >= 4) run.standing += 0.5;
     if (run.age >= SPECIES[run.species].maxAge) {
       if (run.species === 'mayfly') {
@@ -114,6 +116,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     young: run.youngNote,
     sigs: sigsOf(run.sigHits),
   };
+  if (grew && !run.ended) report.grew = true;
   if (!report.sigs) delete report.sigs;
   delete run.youngNote;
   delete run.sigHits;

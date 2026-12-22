@@ -1,6 +1,7 @@
 import { meterAlerts } from './alerts';
 import { LOCATIONS, SEASON_LEN } from './data';
 import { stageOf } from './run';
+import { stepTravel } from './stepTravel';
 import type { Coaching, RunState, RunView, SpeciesId, TipId } from './types';
 
 // First-time tips and first-death coaching. Pure rules, no UI. Wording is a draft in the narrator-as-the-animal
@@ -29,7 +30,7 @@ export function triggeredTips(c: TipContext): TipId[] {
   if (!run.ended && rep && rep.turn > 0 && !rep.threat && rep.afterArrival.hp >= rep.before.hp && !rep.young) has('feed');
   if (!run.ended && meterAlerts(view).some((a) => a.meter !== 'safety')) has('meter_low');
   if (!run.ended && run.event?.kind === 'threat' && run.event.pred) has('predator');
-  if (!run.ended && rep && rep.turn > 0 && /^(Travel|Lead the herd|Follow the herd)/.test(rep.action)) has('travel');
+  if (!run.ended && rep && rep.turn > 0 && (stepTravel() ? /^(Travel|Walk|Fly|Lead the herd|Follow the herd)/ : /^(Travel|Lead the herd|Follow the herd)/).test(rep.action)) has('travel');
   if (!run.ended && rep && rep.turn > 0 && rep.afterArrival.hp < rep.before.hp) has('hurt');
   if (!run.ended && run.age > 0 && (run.age + run.startOffset) % SEASON_LEN === 0) has('season');
   if (!run.ended && run.turnsTaken > 0 && view.actions.some((a) => a.repeat)) has('shortcut');
@@ -64,6 +65,8 @@ export function tipText(id: TipId, c: TipContext): string {
     case 'feed':
       return 'Small things go in the log. A card stops me only to choose, or when I am hurt.';
     case 'travel':
+      // the board build: a place is a board you walk, and the place next door shows up near its edge
+      if (stepTravel()) return 'Each spot has its own food and cover. Near an edge I can see the place next door, and cross into it.';
       return view.tier >= 1
         ? 'Each place has its own food and cover. The map shows what is nearby.'
         : 'Each place has its own food and cover. For now I can only see where I stand.';
@@ -76,7 +79,7 @@ export function tipText(id: TipId, c: TipContext): string {
       if (here.cover >= 2) return `I am mature, and can mate. ${here.name} has cover.`;
       const near = here.adj.filter((id) => LOCATIONS[id].cover >= 2).map((id) => LOCATIONS[id].name);
       return 'I am mature, and can mate. Cover needed. ' +
-        (near.length ? `Nearest cover in ${near[0]}.` : 'The map shows where to find it.');
+        (near.length ? `Nearest cover in ${near[0]}.` : stepTravel() ? 'World shows where to find it.' : 'The map shows where to find it.');
     }
     case 'shortcut':
     {

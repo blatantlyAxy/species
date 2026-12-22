@@ -1,10 +1,11 @@
 import { PixelHeading } from './pixel/PixelText';
 import { useState } from 'react';
 import type { HiddenId } from '../engine/types';
+import { PHASER_MAP } from './phaser/flag';
 
 // How to play: the short in-game version of GLOSSARY.md. Keep the two in step when a term changes.
 
-const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
+const BASE_SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'loop', title: 'The loop', items: [
     ['One life at a time', 'You live as one animal from birth until it wins, dies, or grows old. Most lives are 24 to 36 turns.'],
     ['Dying is progress', 'Every life pays out: account XP, Gene Points for that species, mastery, and codex knowledge. The next life starts with more options.'],
@@ -92,6 +93,27 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
     ['Made by', 'Mayfly.'],
   ] },
 ];
+
+/**
+ * 2.8.0 board build: each place is a board you walk spot by spot and cross at its edges, so the entries about the
+ * Travel button and the corner map are swapped for these. An empty text drops the entry.
+ */
+const BOARD_TEXT: Record<string, [string, string] | null> = {
+  'Sheets': ['Sheets', 'Status and the Turn log open over the screen when you need them. Close them to get back to play.'],
+  'Energy': ['Energy', 'Moving, fleeing, hunting and foraging cost Energy. Rest to get it back.\n\nLow on Energy, you cannot bolt or walk far.\n\nRun out, and every turn costs Health until you rest.'],
+  'Places and paths': ['Places', 'The world is eight places. Each place fills the board, and you walk around it spot by spot.'],
+  'Minimap': ['Walking and crossing', 'Tap a spot to pick it, and tap it again to walk there. Walking costs a little Energy, and you can go two spots in one turn.\n\nNear an edge you can see the place next door. Tap one of its spots twice to cross over. If you are not at that edge yet, you walk toward it first.\n\nHawks fly straight to the place they pick.'],
+  'Pixel scene': ['Pixel scene', 'The picture on the back of the board. The board flips over to it when something happens: a hunter near, a mate, your young, a hunt, a card. It shows your animal, your herd or pack, and whatever is hunting you, in the place and season you are in.'],
+  'Markers': ['Reading the board', 'Each spot shows its own danger, food and cover.\n\nAmber means take care, and red with stripes means danger. Clumps of plants show food: more clumps, more to eat. Leaves show cover: the more leaves, the better you hide.\n\nA heart marks a mate nearby.'],
+};
+const WORLD_ENTRY: [string, string] = ['The world', 'World at the top left shows all eight places, with yours in the middle. You can also swipe left to see it and swipe right to come back.\n\nPlaces you have not seen stay hidden in fog.'];
+
+const SECTIONS = PHASER_MAP ? BASE_SECTIONS.map((sec) => {
+  const items = sec.items.map(([term, text]): [string, string] | null => (term in BOARD_TEXT ? BOARD_TEXT[term] : [term, text]))
+    .filter((it): it is [string, string] => !!it);
+  if (sec.id === 'map') items.splice(2, 0, WORLD_ENTRY);
+  return { ...sec, title: sec.id === 'map' ? 'The board and the world' : sec.title, items };
+}) : BASE_SECTIONS;
 
 /** Guide entries that name a hidden species, shown only once it is found (2.0.1). */
 const HIDDEN_TERM: Record<string, HiddenId> = { 'Mayfly (hidden)': 'mayfly', 'Dormouse (hidden)': 'dormouse' };
