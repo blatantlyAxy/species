@@ -103,6 +103,8 @@ export class HexScene extends Phaser.Scene {
 
   /** Hex size: the rings you see, plus a sliver of the next, across the width; never taller than the box. */
   private fitSize(rings: 1 | 2) {
+    const fit = this.view?.m.fit;
+    if (fit) return Math.max(24, Math.min(this.w / fit.w, this.h / fit.h));
     // the outer ring may run a little off the sides: it is only a guess (two rings) or fog (one ring)
     const across = 2 * rings + 0.7;
     const byW = this.w / (across * Math.sqrt(3));
@@ -166,6 +168,17 @@ export class HexScene extends Phaser.Scene {
         mk.fillStyle(INK, 1).fillRect(fx - px, fy - px, px * 3, px * 12);
         mk.fillStyle(0xe9ecf5, 1).fillRect(fx, fy, px, px * 10);
         mk.fillStyle(GOLD, 1).fillTriangle(fx + px, fy, fx + px * 8, fy + px * 3, fx + px, fy + px * 6);
+      }
+      // a trail: a worn path of pale dots from one side of the hex to the other
+      if (b.trail) {
+        const t = toXY(b.trail);
+        const len = Math.hypot(t.x, t.y) || 1;
+        const ux = t.x / len, uy = t.y / len;
+        for (let k = -3; k <= 3; k++) {
+          const x = c.x + ux * k * this.size * 0.3, y = c.y + uy * k * this.size * 0.3;
+          mk.fillStyle(INK, 0.5).fillRect(x - px * 1.5, y - px * 0.5, px * 4, px * 3);
+          mk.fillStyle(0xe8d8a8, 0.95).fillRect(x - px, y - px, px * 3, px * 2);
+        }
       }
       if (b.label) this.label(c, b.label, here);
     }

@@ -19,6 +19,8 @@ export type BoardHex = {
   id?: string;
   /** a short name drawn under the hex (places next door in the real game) */
   label?: string;
+  /** a trail between two places: drawn as a worn path across the hex, along this direction */
+  trail?: Hex;
 };
 
 export type BoardModel = {
@@ -36,4 +38,6 @@ export type BoardModel = {
   /** the last thing you did on your hex, played once per turn */
   last?: 'eat' | 'rest';
   ended?: boolean;
+  /** how many hex sizes (centre to corner) the box must hold across and down; without it the rings decide */
+  fit?: { w: number; h: number };
 };

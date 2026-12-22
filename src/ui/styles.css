@@ -1180,4 +1180,11 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .boardpeek:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .hexflip { transition: none; } }
 .playmain.boardmode .cornermap { --mapw: 84px; top: 6px; }
+/* the flipped-over scene is the place itself: keep the little map off it, so nothing sits over the sky or floats while the card turns */
+.playmain.boardmode .scene:has(.hexflip.flipped) .cornermap { opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.playmain.boardmode .cornermap { transition: opacity 0.3s 0.3s; }
 .hexback > .boardpeek { top: 6px; bottom: auto; }
+/* iOS Safari draws the front face's buttons through the back (mirrored), so each face is also hidden outright from
+   the middle of the flip, when it turns edge-on */
+.hexface { transition: visibility 0s linear 0.3s; }
+.hexflip:not(.flipped) > .hexback, .hexflip.flipped > .hexfront { visibility: hidden; }

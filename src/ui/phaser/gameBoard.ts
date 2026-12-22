@@ -23,7 +23,9 @@ function angleOf(a: MapNode, b: MapNode) { return Math.atan2(b.y - a.y, b.x - a.
 function dirAngle(d: Hex) { return Math.atan2(1.5 * d.r, Math.sqrt(3) * (d.q + d.r / 2)); }
 function angleGap(a: number, b: number) { const d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; }
 
-/** Put the places near you on hexes: next door on the first ring, the places beyond them on the second. */
+/** 2.8.0 groundwork, his note "one area represents the visible space in the game, and travel isn't instantaneous":
+ * each place is one hex, and the places next door sit two hexes away along a straight line, with one trail hex between.
+ * Walking next door takes two turns: out onto the trail hex, then in. Placements are kept from turn to turn. */
 export function placeAround(view: RunView, here: string, keep: Placement): Placement {
   const nodes = new Map(view.map.nodes.map((n) => [n.id, n]));
   const adj = new Map<string, Set<string>>();
@@ -34,62 +36,80 @@ export function placeAround(view: RunView, here: string, keep: Placement): Place
   const out: Placement = new Map();
   const centre = keep.get(here) ?? { q: 0, r: 0 };
   out.set(here, centre);
-  const taken = new Set([key(centre)]);
+  const taken = new Set([key(centre), ...DIRS.map((d) => key(add(centre, d)))]);
   const me = nodes.get(here)!;
-  const put = (id: string, parent: Hex, from: MapNode, want: (h: Hex) => boolean) => {
+  const ring = [...(adj.get(here) ?? [])].sort((a, b) => Number(!keep.has(a)) - Number(!keep.has(b)));
+  const usedDirs = new Set<number>();
+  for (const id of ring) {
     const n = nodes.get(id);
-    if (!n || out.has(id)) return;
+    if (!n) continue;
     const old = keep.get(id);
-    if (old && want(old) && !taken.has(key(old))) { out.set(id, old); taken.add(key(old)); return; }
-    const a = angleOf(from, n);
-    const free = DIRS.map((d) => add(parent, d)).filter((h) => want(h) && !taken.has(key(h)));
-    if (!free.length) return;
-    const best = free.sort((x, y) => angleGap(dirAngle({ q: x.q - parent.q, r: x.r - parent.r }), a) - angleGap(dirAngle({ q: y.q - parent.q, r: y.r - parent.r }), a))[0];
-    out.set(id, best); taken.add(key(best));
-  };
-  const ring1 = [...(adj.get(here) ?? [])];
-  // the places already on the first ring keep their hexes first, so nothing jumps around
-  ring1.sort((a, b) => Number(!keep.has(a)) - Number(!keep.has(b)));
-  for (const id of ring1) put(id, centre, me, (h) => dist(h, centre) === 1);
-  for (const id of ring1) {
-    const at = out.get(id); const from = nodes.get(id);
-    if (!at || !from) continue;
-    for (const id2 of adj.get(id) ?? []) if (id2 !== here && !ring1.includes(id2)) put(id2, at, from, (h) => dist(h, centre) === 2 && dist(h, at) === 1);
+    const oldDir = old ? DIRS.findIndex((d) => old.q === centre.q + 2 * d.q && old.r === centre.r + 2 * d.r) : -1;
+    let di = oldDir >= 0 && !usedDirs.has(oldDir) ? oldDir : -1;
+    if (di < 0) {
+      const a = angleOf(me, n);
+      const free = DIRS.map((d, i) => i).filter((i) => !usedDirs.has(i));
+      if (!free.length) continue;
+      di = free.sort((x, y) => angleGap(dirAngle(DIRS[x]), a) - angleGap(dirAngle(DIRS[y]), a))[0];
+    }
+    usedDirs.add(di);
+    const h = { q: centre.q + 2 * DIRS[di].q, r: centre.r + 2 * DIRS[di].r };
+    out.set(id, h); taken.add(key(h));
   }
   return out;
 }
 
+/** The trail hex between two places two steps apart. */
+export const midHex = (a: Hex, b: Hex): Hex => ({ q: (a.q + b.q) / 2, r: (a.r + b.r) / 2 });
+
 export function gameModel(a: {
-  view: RunView; here: string; place: Placement; rings: 1 | 2; species: string; player: SpriteId;
+  view: RunView; here: string; trail?: { from: string; to: string }; place: Placement; species: string; player: SpriteId;
   foodsHere: FoodSpriteId[]; mates: number; young: number; travelTo: Set<string>; lifeKey: string; turn: number;
   last?: 'eat' | 'rest'; ended: boolean;
 }): BoardModel {
   const { view, place } = a;
   const nodes = new Map(view.map.nodes.map((n) => [n.id, n]));
   const nb = new Map<string, Neighbour>(view.neighbours.map((n) => [n.id, n]));
-  const centre = place.get(a.here)!;
+  const home = place.get(a.here)!;
+  const trailTo = a.trail ? place.get(a.trail.to) : undefined;
+  const at = trailTo ? midHex(home, trailTo) : home;
   const hexes: BoardHex[] = [];
+  const band = (id: string) => bandOfDanger(nodes.get(id)?.danger ?? nb.get(id)?.danger);
+  const terrainOfPlace = (id: string): Terrain => TERRAIN[nodes.get(id)?.biome ?? 'meadow'] ?? 'meadow';
+  const worse = (x: DangerBand | null, y: DangerBand | null): DangerBand | null => {
+    const r = (b: DangerBand | null) => (b === 'danger' ? 3 : b === 'wary' ? 2 : b === 'calm' ? 1 : 0);
+    return r(x) >= r(y) ? x : y;
+  };
   for (const [id, h] of place) {
     const n = nodes.get(id);
     if (!n) continue;
-    const d = dist(h, centre);
-    if (d > a.rings) continue;
-    const here = d === 0;
-    const known = n.known || here || n.adjacent;
-    const seen = !known ? 'fog' : d <= 1 ? 'clear' : 'guess';
+    const isHome = id === a.here;
+    const d = dist(h, home);
+    if (d > 2) continue;
+    const known = n.known || isHome || n.adjacent;
+    const seen = !known ? 'fog' : 'clear';
     const prey = n.foodKind === 'prey';
-    const sprite: FoodSpriteId = here && a.foodsHere.length ? a.foodsHere[0] : prey ? (PREY[a.species] ?? 'grubs') : PLANT[n.biome] ?? 'grass';
+    const sprite: FoodSpriteId = isHome && a.foodsHere.length ? a.foodsHere[0] : prey ? (PREY[a.species] ?? 'grubs') : PLANT[n.biome] ?? 'grass';
     const food = n.food;
+    const ends = a.trail && (id === a.trail.to || id === a.trail.from);
     hexes.push({
-      h, id, terrain: TERRAIN[n.biome] ?? 'meadow', seen,
-      crop: seen === 'fog' || food === undefined ? undefined : { sprite, left: food, max: Math.max(food, here ? 3 : food) },
-      band: seen === 'fog' ? null : bandOfDanger(n.danger ?? nb.get(id)?.danger),
-      step: d === 1 && a.travelTo.has(id), goal: n.goal && seen !== 'fog',
-      label: d === 1 && seen !== 'fog' ? n.name : undefined,
+      h, id, terrain: terrainOfPlace(id), seen,
+      crop: seen === 'fog' || food === undefined ? undefined : { sprite, left: food, max: Math.max(food, isHome ? 3 : food) },
+      band: seen === 'fog' ? null : band(id),
+      step: a.trail ? !!ends : false, goal: n.goal && seen !== 'fog',
+      label: !isHome && seen !== 'fog' ? n.name : (a.trail && isHome ? n.name : undefined),
     });
+    // the trail from your place to this one
+    if (!isHome && d === 2) {
+      const m = midHex(home, h);
+      hexes.push({
+        h: m, id: `trail:${id}`, terrain: terrainOfPlace(id), seen: 'clear', trail: { q: (h.q - home.q) / 2, r: (h.r - home.r) / 2 },
+        band: worse(band(id), band(a.here)), step: !a.trail && a.travelTo.has(id),
+      });
+    }
   }
   return {
-    key: a.lifeKey, turn: a.turn, season: view.map.season, at: centre, hexes, fogTo: a.rings + 3,
+    key: a.lifeKey, turn: a.turn, season: view.map.season, at, hexes, fogTo: 4, fit: { w: 8.7, h: 8.2 },
     seed: [...a.lifeKey].reduce((s, c) => (s * 31 + c.charCodeAt(0)) | 0, 7),
     herd: { player: a.player, mates: Math.min(2, a.mates), young: Math.min(1, a.young) }, last: a.last, ended: a.ended,
   };

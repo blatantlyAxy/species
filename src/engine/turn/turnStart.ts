@@ -245,6 +245,8 @@ function eligibleEvents(run: RunState, exposure?: Exposure, nursed?: boolean): {
       // 2.1.0: a low-exposure meal makes a threat 40% less likely, a high one 60% more
       if (exposure === 'low') w *= 0.6;
       if (exposure === 'high') w *= 1.6;
+      // 2.8.0 groundwork: out on a trail between places you are in the open, and the hunters of both ends are near
+      if (run.trail) w *= 1.4;
       // the crows come for a hawk that raided a songbird nest
       if (e.pred === 'crows' && run.raided) w *= 3;
       // a rival tiger smells a kill left lying
