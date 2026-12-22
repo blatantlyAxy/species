@@ -8,6 +8,7 @@ Getting the iPhone and Android apps ready for the App Store and Google Play.
 - **Clear of the clock and the home bar.** In the iPhone app the page runs under the status bar, the camera and the home bar; the game now keeps clear of them. A normal browser tab doesn't move.
 - **Android's back button closes the open menu, sheet or card first**, and otherwise sends the app to the background instead of closing it.
 - **New app icon and launch screen.** The phone apps used the old 1.5.0 yellow icon. They now use the deer-under-the-sun icon the website has (`npm run icons` writes the sources in assets/, `npm run app:icons` makes every size), with an Android adaptive version and the icon on the dark launch screen.
+- **Privacy policy and terms of use for the stores.** The privacy policy names Akshay Rathore as the maker (publishing as Mayfly), says the apps now count plays and report errors like the website, how long counts are kept (Google Analytics 2 months, PostHog up to 2 years), that the game isn't directed at children under 13, and what rights players have. A new terms of use page (/terms) comes from the 2.5.0 draft, without cloud saves, which aren't built yet. Both dates are set to the store release day when it ships.
 - **Play counts and error reports work in the apps**, with the Settings switch as on the site. Every event says which one it came from: `platform` is `ios`, `android` or `web`.
 
 ## 2.8.0 (on the dev and test copies)
