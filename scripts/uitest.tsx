@@ -975,9 +975,12 @@ console.log('flash screens seen:', flashes);
     // the policy must keep up with what leaves the device: Send log, the 90-day keep, and no stored network address
     const { readFileSync } = await import('node:fs');
     const policy = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8');
-    for (const must of ['Send log', '90 days', 'does not store your network']) {
+    for (const must of ['Send log', '90 days', 'does not store your network', 'iPhone and Android apps and on the website', 'not directed at children under 13']) {
       if (!policy.includes(must)) throw new Error(`the privacy policy should mention "${must}"`);
     }
+    // store launch: the policy links the terms page, and it exists
+    const terms = readFileSync(new URL('../public/terms.html', import.meta.url), 'utf8');
+    if (!policy.includes('href="./terms"') || !terms.includes('terms of use')) throw new Error('the privacy policy should link a terms of use page');
   }
   await clickText('How to play');
   await clickText('Credits');
