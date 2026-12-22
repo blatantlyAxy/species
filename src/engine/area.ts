@@ -72,6 +72,25 @@ export function arrivalPos(from: string, to: string): Hex {
   return s === undefined ? { q: 0, r: 0 } : scaleDir(s, AREA_R);
 }
 
+/**
+ * 2.8.0 (his note, Dec 22: following the herd must not jump places in one tap): the spot within a turn's walk that
+ * brings you closest to the edge facing `toward`, or null if that place is not next door. Ties go to the shorter walk.
+ */
+export function stepTowardPlace(run: RunState, toward: string): Hex | null {
+  const side = sidesOf(run.loc).get(toward);
+  if (side === undefined) return null;
+  const here = posOf(run);
+  const edge = areaHexes().filter((h) => sideOfEdge(h) === side);
+  let best: Hex | null = null, bd = 99, bs = 99;
+  for (const h of areaHexes()) {
+    const s = hexDist(h, here);
+    if (s === 0 || s > WALK_REACH) continue;
+    const d = Math.min(...edge.map((e) => hexDist(e, h)));
+    if (d < bd || (d === bd && s < bs)) { best = h; bd = d; bs = s; }
+  }
+  return best;
+}
+
 /** How close you must be to an edge to see the place beyond it: one hex in from it. */
 export function seesSide(pos: Hex, side: number): boolean {
   return areaHexes().some((h) => sideOfEdge(h) === side && hexDist(h, pos) <= 1);

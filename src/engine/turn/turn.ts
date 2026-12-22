@@ -55,6 +55,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   const eaten = actionId === 'eat' && target ? foodDef(target) : undefined;
   const exposure = eaten ? foodExposure(run, eaten) : suitorExposure(run, actionId);
   const wasGroggy = !!run.groggy;
+  const locBefore = run.loc;
   perform(run, actionId, target);
   if (wasGroggy) delete run.groggy;
   // events that were not threats are spent after the turn
@@ -117,6 +118,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     sigs: sigsOf(run.sigHits),
   };
   if (grew && !run.ended) report.grew = true;
+  if (run.loc !== locBefore) report.crossed = true;
   if (!report.sigs) delete report.sigs;
   delete run.youngNote;
   delete run.sigHits;

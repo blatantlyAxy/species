@@ -19,6 +19,8 @@ import {
   clash, effStat, energyCost, gainSatiety, quietCount, sig, sig2, sigSay, stageOf, useTrait, youngBorn, youngWeaned,
 } from './animal';
 import { matureIn, needs, recoverIn } from './eating';
+import { stepTravel } from '../stepTravel';
+import { arrivalPos } from '../area';
 
 export const MALE_MARKS = 2;        // a male tiger holds two places
 export const MARK_FADE = 10;        // a mark not passed through for this many turns fades away
@@ -446,8 +448,10 @@ export function moveDen(run: RunState) {
   energyCost(run, 8);
   b.loc = to;
   b.left = (b.left ?? 0) + 1;
+  const from = run.loc;
   run.loc = to;
-  delete run.pos;
+  // 2.8.0: on the board you come in at the edge facing the den you left
+  if (stepTravel()) run.pos = arrivalPos(from, to); else delete run.pos;
   if (!(run.visited ??= []).includes(to)) run.visited.push(to);
   say(run, `You carry the cubs one by one to ${LOCATIONS[to].name}. The dogs find an empty den. Energy -8.`);
 }

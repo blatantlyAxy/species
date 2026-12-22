@@ -1226,7 +1226,7 @@ function settleMs(latest: RunState, holding: boolean, classic: boolean): number 
   const moves = piece && hasMoves(piece) ? pieceMs(piece) : 0;
   // 2.8.0 groundwork: on the hex board the card waits for the board to turn over too, and (his rule) for a crossing
   // into a new place to play out first
-  const crossed = BOARD_BUILD && MOVE_ACTS.has(latest.report?.actionId ?? '') ? ARRIVE_MS : 0;
+  const crossed = BOARD_BUILD && latest.report?.crossed ? ARRIVE_MS : 0;
   if (meal + moves > 0) return meal + moves + SETTLE_BEAT_MS + (BOARD_BUILD ? FLIP_MS : 0) + crossed;
   return crossed ? crossed + FLIP_MS : 0;
 }
@@ -1238,7 +1238,6 @@ const BOARD_BUILD = !!HexBoard;
 const MATING_ACTS = new Set(['breed', 'court', 'mate', 'rut']);
 /** The actions that take you into another place, and how long that crossing plays before anything else may (his rule,
  * Dec 22: the area change takes priority; an event's flip waits until it has played out). */
-const MOVE_ACTS = new Set(['travel', 'lead', 'follow']);
 const ARRIVE_MS = 1500;
 
 /**
@@ -1386,7 +1385,7 @@ function EnvironmentPanel(p: {
     if (mateKey === null || first) return;
     setMateShown(mateKey);
     const t = setTimeout(() => setMateShown((k) => (k === mateKey ? null : k)), FLIP_MS + (growNow ? 2900 : 2600) + 600
-      + (MOVE_ACTS.has(p.latest?.report?.actionId ?? '') ? ARRIVE_MS : 0));
+      + (p.latest?.report?.crossed ? ARRIVE_MS : 0));
     return () => clearTimeout(t);
   }, [mateKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const mating = mateShown !== null && mateShown === mateKey;

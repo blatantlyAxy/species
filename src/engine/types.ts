@@ -177,6 +177,8 @@ export interface TurnReport {
   /** Young born, weaned or laid this turn, for the card that shows them (1.14). */
 /** 2.8.0: you grew up this turn (the last turn of your youth ended). */
   grew?: true;
+  /** 2.8.0: your action took you into another place this turn. */
+  crossed?: true;
     young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid'; species?: SpeciesId; den?: boolean; sired?: boolean };
   /** 2.1.0: a step toward or away from the goal this turn (a rank won or lost, a herd-mate lost), for the main screen. */
   goal?: { line: string; good: boolean }[];
