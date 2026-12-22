@@ -1,6 +1,7 @@
 // The action list, and doing an action, with the win check and the goal's progress.
 import { LOCATIONS, SPECIES, PREDATORS } from '../data';
 import { stepTravel } from '../stepTravel';
+import { AREA_R, WALK_REACH, areaHexes, arrivalPos, crossingFrom, hexDist, hexKey, parseHex, posOf, ringOf } from '../area';
 import { clamp } from '../rng';
 import { seasonOf, pathStep } from '../world';
 import type { RunState, Action, PredatorDef, SpeciesId } from '../types';
@@ -149,14 +150,9 @@ export function getActions(run: RunState): Action[] {
   });
 
   const tooTiredToMove = run.energy < 8;
-  // 2.8.0 groundwork: halfway along a trail there are two ways to go
-  if (run.trail && stepTravel()) {
-    const tired = run.energy < 4 ? needs(4, 'Energy') : undefined;
-    return [
-      { id: 'onward', label: `Go on to ${LOCATIONS[run.trail.to].name}`, hint: 'The second half of the way', disabled: tired },
-      { id: 'turnback', label: `Turn back to ${LOCATIONS[run.trail.from].name}`, hint: 'Back the way you came', disabled: tired },
-    ];
-  }
+  // 2.8.0 groundwork (preview): you walk the place's hexes, and cross into the next place from the edge facing it
+  const walking = stepTravel() && !isFlyer(run.species);
+  const crossing = walking ? crossingFrom(run) : undefined;
   // a mouse sees which places have cover for a nest, so where to raise a litter is never a guess
   const suitor = isSuitor(run);
   const nestNote = (id: string) => (suitor ? (run.scent?.loc === id ? (run.species === 'hare' ? 'A jill is here' : 'A female is here') : undefined)
@@ -164,7 +160,7 @@ export function getActions(run: RunState): Action[] {
     ? (LOCATIONS[id].cover >= NEST_COVER ? 'Cover: can nest' : 'Open: no nest')
     : run.species === 'tiger' && (run.territory ?? []).includes(id) ? 'Your territory'
     : run.species === 'mayfly' && LOCATIONS[id].biome === 'river' ? 'River: the swarm' : undefined);
-  const moves = reachFrom(run.species, run.loc).map((id) => ({
+  const moves = reachFrom(run.species, run.loc).filter((id) => !walking || id === crossing).map((id) => ({
     id, label: LOCATIONS[id].name,
     // a hawk sees which places are high enough to nest in, and which are two paths off in one flight
     note: isFlyer(run.species)
@@ -204,8 +200,17 @@ export function getActions(run: RunState): Action[] {
       : 'Your young stay hidden here. Come back to feed them.')
       : run.species === 'moose' ? 'Move to a neighbouring place. Your size costs 2 more Energy.'
       : isFlyer(run.species) ? `Fly next door, or up to ${FLY_RANGE} paths away in one flight (more Energy).` : 'Move to a neighbouring place',
-    targets: moves, disabled: tooTiredToMove ? needs(8, 'Energy') : undefined,
+    targets: moves, disabled: walking && !moves.length ? 'Walk to an edge of this place first' : tooTiredToMove ? needs(8, 'Energy') : undefined,
   });
+  if (stepTravel()) {
+    const here = posOf(run);
+    const reach = areaHexes().filter((h) => { const d = hexDist(h, here); return d > 0 && d <= WALK_REACH; });
+    acts.push({
+      id: 'walk', label: 'Walk', hint: `Move up to ${WALK_REACH} hexes in this place. Energy -1 a hex.`,
+      targets: reach.map((h) => ({ id: hexKey(h), label: `${hexDist(h, here)} hex${hexDist(h, here) === 1 ? '' : 'es'}` })),
+      disabled: run.energy < 2 ? needs(2, 'Energy') : undefined,
+    });
+  }
 
   // 2.0: one turn of nursing is its own tap; the turns left to weaning are an option of their own
   function nurseAll(label: string, _until: string, disabled: string | undefined) {
@@ -471,8 +476,10 @@ export function perform(run: RunState, id: string, target?: string) {
         if (round) say(run, id === 'lead' ? 'You steer the herd round the danger. They follow your lead.' : 'You warn the herd and turn aside. They follow you round the danger.');
       }
       if (!dest || !reachFrom(run.species, run.loc).includes(dest)) { say(run, 'There is no path that way.'); break; }
-      // 2.8.0 groundwork: on the preview, walking next door takes two turns: out onto the trail, then in
+      // 2.8.0 groundwork: on the preview you cross from the edge you walked to, and come in at the far side's edge
       const stepped = stepTravel() && !isFlyer(run.species);
+      const from = run.loc;
+      if (stepTravel()) run.pos = isFlyer(run.species) ? { q: 0, r: 0 } : arrivalPos(from, dest);
       if (run.nest && run.species === 'mouse') {
         say(run, 'You leave the nest behind. The pups are lost.');
         run.nest = null;
@@ -495,16 +502,10 @@ export function perform(run: RunState, id: string, target?: string) {
         }
         break;
       }
-      if (stepped) {
-        const half = Math.ceil((6 + moveExtra(run) + (run.species === 'moose' ? 2 : 0)) / 2);
-        energyCost(run, half);
-        run.trail = { from: run.loc, to: dest };
-        say(run, `You set out for ${LOCATIONS[dest].name}. You are halfway there, out in the open. Energy -${half}.`);
-        break;
-      }
       // Broad Antlers snag in the trees (2.2.0)
       const snag = sig(run, 'broad_antlers') && (dest === 'birch_edge' || dest === 'deep_pines') ? ANTLER_SNAG : 0;
-      energyCost(run, 6 + moveExtra(run) + (run.species === 'moose' ? 2 : 0) + snag);
+      // 2.8.0 groundwork: the walk to the edge was most of the way, so the crossing itself is cheaper
+      energyCost(run, (stepped && id === 'travel' ? 3 : 6) + moveExtra(run) + (run.species === 'moose' ? 2 : 0) + snag);
       run.loc = dest;
       if (snag) say(run, isCow(run) ? `The close trees slow your big frame. Energy -${snag} more.` : `Your antlers catch in the branches. Energy -${snag} more.`);
       if (!(run.visited ??= []).includes(dest)) run.visited.push(dest);
@@ -515,27 +516,15 @@ export function perform(run: RunState, id: string, target?: string) {
       }
       break;
     }
-    case 'onward': case 'turnback': {
-      const t = run.trail;
-      if (!t) { say(run, 'You are not on a trail.'); break; }
-      delete run.trail;
-      if (id === 'turnback') {
-        energyCost(run, 3);
-        say(run, `You turn back to ${LOCATIONS[t.from].name}. Energy -3.`);
-        break;
-      }
-      const dest = t.to;
-      const snag = sig(run, 'broad_antlers') && (dest === 'birch_edge' || dest === 'deep_pines') ? ANTLER_SNAG : 0;
-      const half = Math.floor((6 + moveExtra(run) + (run.species === 'moose' ? 2 : 0)) / 2) + snag;
-      energyCost(run, half);
-      run.loc = dest;
-      if (snag) say(run, isCow(run) ? `The close trees slow your big frame. Energy -${snag} more.` : `Your antlers catch in the branches. Energy -${snag} more.`);
-      if (!(run.visited ??= []).includes(dest)) run.visited.push(dest);
-      say(run, `You come in to ${LOCATIONS[dest].name}. Energy -${half}.`);
-      if (run.species === 'mayfly' && LOCATIONS[dest].biome === 'river') say(run, 'The river is where the swarm gathers.');
-      if (run.species === 'mouse' && !isSuitor(run) && stageOf(run) !== 'juvenile' && LOCATIONS[dest].cover >= 2) {
-        say(run, run.mateCall ? 'There is cover here, and your mate is close. You can nest.' : 'There is cover here for a nest.');
-      }
+    case 'walk': {
+      const to = target ? parseHex(target) : null;
+      const here = posOf(run);
+      if (!to || ringOf(to) > AREA_R || hexDist(to, here) > WALK_REACH || hexDist(to, here) === 0) { say(run, 'You cannot walk there this turn.'); break; }
+      const n = hexDist(to, here);
+      energyCost(run, n);
+      run.pos = to;
+      const edge = !isFlyer(run.species) ? crossingFrom(run) : undefined;
+      say(run, `You walk ${n} hex${n === 1 ? '' : 'es'} across ${loc.name}. Energy -${n}.${edge ? ` ${LOCATIONS[edge].name} lies just ahead.` : ''}`);
       break;
     }
     case 'settle':

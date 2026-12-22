@@ -86,7 +86,7 @@ export class HexScene extends Phaser.Scene {
     const newTurn = prev && v.m.turn !== this.shownTurn;
     const ringsChanged = prev && prev.rings !== v.rings;
     if (!prev || prev.m.key !== v.m.key || ringsChanged) { this.shown = v.m.at; this.shownTurn = v.m.turn; this.draw(true); return; }
-    if (moved && !v.still && dist(this.shown, v.m.at) === 1) { void this.playStep(this.shown, v); return; }
+    if (moved && !v.still && dist(this.shown, v.m.at) <= 2) { void this.playStep(this.shown, v); return; }
     if (moved) { this.shown = v.m.at; this.shownTurn = v.m.turn; this.draw(true); return; }
     if (newTurn && !v.still) {
       this.shownTurn = v.m.turn;

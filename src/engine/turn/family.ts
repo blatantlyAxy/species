@@ -447,7 +447,7 @@ export function moveDen(run: RunState) {
   b.loc = to;
   b.left = (b.left ?? 0) + 1;
   run.loc = to;
-  delete run.trail;
+  delete run.pos;
   if (!(run.visited ??= []).includes(to)) run.visited.push(to);
   say(run, `You carry the cubs one by one to ${LOCATIONS[to].name}. The dogs find an empty den. Energy -8.`);
 }
