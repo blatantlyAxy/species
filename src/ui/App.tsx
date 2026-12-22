@@ -1242,10 +1242,16 @@ function momentOf(latest: RunState, attacked: boolean): PieceSpec['moment'] {
   const rep = latest.report;
   if (!rep) return undefined;
   const ev = latest.event;
-  const hawkOrHare = latest.species === 'hawk' ? 'sky' as const : latest.species === 'hare' ? 'box' as const : undefined;
-  if (MATING_ACTS.has(rep.actionId ?? '') && !attacked) return { kind: 'mate', style: hawkOrHare };
+  if (MATING_ACTS.has(rep.actionId ?? '') && !attacked) {
+    // how it went, from the roll the game made: a rival fought, a mate that ran off, or mating
+    const roll = rep.rolls?.find((r) => /Driving off|Chasing off|Chasing the jill|Courting|Sparring|Roaring|Calling a bull|rival stag/i.test(r.what));
+    const rival = !!roll && /Driving off|Chasing off|Sparring|rival stag/i.test(roll.what);
+    if (rival) return { kind: 'mate', style: 'rival', won: roll!.ok !== false };
+    if (roll?.ok === false) return { kind: 'mate', style: 'away' };
+    return { kind: 'mate', style: latest.species === 'hawk' ? 'sky' : 'love' };
+  }
   if (ev?.kind === 'social' && ev.name === rep.newEvent) {
-    return { kind: 'mate', style: ev.id === 'hare_box' ? 'box' : ev.id === 'sky_dance' ? 'sky' : undefined };
+    return { kind: 'mate', style: ev.id === 'hare_box' ? 'box' : ev.id === 'sky_dance' ? 'sky' : 'love' };
   }
   if (attacked) return undefined;
   if (latest.ended) return { kind: 'still' };
@@ -1359,7 +1365,7 @@ function EnvironmentPanel(p: {
     mateSeen.current = mateKey;
     if (mateKey === null || first) return;
     setMateShown(mateKey);
-    const t = setTimeout(() => setMateShown((k) => (k === mateKey ? null : k)), FLIP_MS + 2200 + 700);
+    const t = setTimeout(() => setMateShown((k) => (k === mateKey ? null : k)), FLIP_MS + 2600 + 600);
     return () => clearTimeout(t);
   }, [mateKey]);
   const mating = mateShown !== null && mateShown === mateKey;
@@ -1390,6 +1396,22 @@ function EnvironmentPanel(p: {
     const id = b && b.seen !== 'fog' ? b.id ?? null : null;
     p.board?.onTap(id);
   };
+  // 2.8.0 groundwork (his note: moving between places needs more of a transition): when you cross into a new place,
+  // the board glides in from the way you are heading, and the place's name shows for a moment
+  const lastLoc = useRef(run.loc);
+  const [arrive, setArrive] = useState<{ n: number; dx: number; dy: number; name: string } | null>(null);
+  useEffect(() => {
+    if (lastLoc.current === run.loc) return;
+    lastLoc.current = run.loc;
+    if (!boardOn || p.still || boardWorld) return;
+    // you come in on the edge facing where you left, so you are heading the other way
+    const pos = run.pos ?? { q: 0, r: 0 };
+    const x = Math.sqrt(3) * (pos.q + pos.r / 2), y = 1.5 * pos.r;
+    const len = Math.hypot(x, y) || 1;
+    setArrive((a) => ({ n: (a?.n ?? 0) + 1, dx: -x / len, dy: -y / len, name: view.locName }));
+    const t = setTimeout(() => setArrive(null), 2000);
+    return () => clearTimeout(t);
+  }, [run.loc]); // eslint-disable-line react-hooks/exhaustive-deps
   // 2.8.0 groundwork, his idea: swipe left to zoom out to the whole world, right to come back into the place
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const swipeStart = (e: React.PointerEvent) => { swipe.current = { x: e.clientX, y: e.clientY }; };
@@ -1422,11 +1444,15 @@ function EnvironmentPanel(p: {
           <div className={`hexflip ${flipped ? 'flipped' : ''}`} data-flipped={flipped ? 'scene' : 'board'}>
             <div className="hexface hexfront" aria-hidden={flipped} onPointerDown={swipeStart} onPointerUp={swipeEnd}>
               <div className="hexzoom" data-zoom={p.board!.zoomed ? (boardWorld ? 'world' : 'area') : undefined}>
-                <Suspense fallback={null}>
-                  <HexBoard className={`hexboard ingame`} model={boardModel} rings={2} picked={boardPicked} still={!!p.still}
-                    onTap={tapBoard} />
-                </Suspense>
+                <div className="hexarrive" data-arrive={arrive ? (arrive.n % 2 ? 'a' : 'b') : undefined}
+                  style={arrive ? { ['--adx' as string]: `${(arrive.dx * 55).toFixed(1)}%`, ['--ady' as string]: `${(arrive.dy * 55).toFixed(1)}%` } : undefined}>
+                  <Suspense fallback={null}>
+                    <HexBoard className={`hexboard ingame`} model={boardModel} rings={2} picked={boardPicked} still={!!p.still}
+                      onTap={tapBoard} />
+                  </Suspense>
+                </div>
               </div>
+              {arrive && <div key={arrive.n} className="placebanner" aria-hidden="true">{arrive.name}</div>}
               <button className="boardzoombtn" onClick={() => p.board!.onWorld(!boardWorld)}
                 aria-label={boardWorld ? `Back to ${view.locName}` : 'Show the whole world'}>{boardWorld ? 'Back' : 'World'}</button>
               {sceneTime && <button className="boardpeek" onClick={() => p.board!.onPeek(false)}>Back to the scene</button>}
@@ -1867,8 +1893,8 @@ function boardPickLine(view: RunView, run: RunState, id: string, travelTo: Set<s
   const food = p.food === 'rich' ? 'Good eating' : p.food === 'some' ? 'Some food' : 'Bare ground';
   const cover = p.shelter === 'cover' ? 'good cover' : p.shelter === 'open' ? 'out in the open' : 'some cover';
   const n = area.hexDist(h, run.pos ?? { q: 0, r: 0 });
-  const why = walkTo.has(id) ? <span className="dim">Tap it again to walk there ({n} hex{n === 1 ? '' : 'es'}).</span>
-    : <span className="why">{n > area.WALK_REACH ? `Too far for one turn. You walk up to ${area.WALK_REACH} hexes.` : 'Too tired to walk.'}</span>;
+  const why = walkTo.has(id) ? <span className="dim">Tap it again to walk there.</span>
+    : <span className="why">{n > area.WALK_REACH ? 'Too far to reach this turn.' : 'Too tired to walk.'}</span>;
   return <span><b>{food}, {cover}.</b> {why}</span>;
 }
 

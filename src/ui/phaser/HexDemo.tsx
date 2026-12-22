@@ -121,11 +121,11 @@ export default function HexDemo(p: { onExit: () => void }) {
     const food = max === 0 ? 'Nothing to eat.' : left === 0 ? `The ${kind.label} is eaten down.` : `${left} ${left === 1 ? 'bite' : 'bites'} of ${kind.label}.`;
     const band = bandSeen(s, picked, rings);
     const safe = band ? `${BAND_WORD[band]}${seen === 'guess' ? ', as far as you can tell' : ''}.` : '';
-    const where = d === 0 ? 'Your hex' : d === 1 ? 'Next to you' : 'Two steps away';
+    const where = d === 0 ? 'Where you stand' : d === 1 ? 'Next to you' : 'Two steps away';
     return { head: `${t}. ${where}.`, body: `${food} ${safe}${d === 1 ? ' Tap it again to step there.' : d === 0 && left > 0 ? ' Tap it again to eat.' : ''}` };
   }, [s, picked, rings, enc, sceneOpen]);
 
-  const stepWhy = picked && dist(picked, s.at) === 1 ? canStep(s, picked) : 'Pick a hex next to you first.';
+  const stepWhy = picked && dist(picked, s.at) === 1 ? canStep(s, picked) : 'Pick a spot next to you first.';
   const eatWhy = canEat(s);
   const crop = cropOf(s.at, s.seed);
   const hereBand = bandSeen(s, s.at, rings) ?? 'calm';

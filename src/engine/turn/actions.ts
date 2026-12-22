@@ -206,8 +206,8 @@ export function getActions(run: RunState): Action[] {
     const here = posOf(run);
     const reach = areaHexes().filter((h) => { const d = hexDist(h, here); return d > 0 && d <= WALK_REACH; });
     acts.push({
-      id: 'walk', label: 'Walk', hint: `Move up to ${WALK_REACH} hexes in this place. Energy -1 a hex.`,
-      targets: reach.map((h) => ({ id: hexKey(h), label: `${hexDist(h, here)} hex${hexDist(h, here) === 1 ? '' : 'es'}` })),
+      id: 'walk', label: 'Walk', hint: 'Walk a little way across this place.',
+      targets: reach.map((h) => ({ id: hexKey(h), label: hexDist(h, here) === 1 ? 'A few steps' : 'A little way' })),
       disabled: run.energy < 2 ? needs(2, 'Energy') : undefined,
     });
   }
@@ -524,7 +524,7 @@ export function perform(run: RunState, id: string, target?: string) {
       energyCost(run, n);
       run.pos = to;
       const edge = !isFlyer(run.species) ? crossingFrom(run) : undefined;
-      say(run, `You walk ${n} hex${n === 1 ? '' : 'es'} across ${loc.name}. Energy -${n}.${edge ? ` ${LOCATIONS[edge].name} lies just ahead.` : ''}`);
+      say(run, `${n === 1 ? 'You take a few steps' : `You walk a little way across ${loc.name}`}. Energy -${n}.${edge ? ` ${LOCATIONS[edge].name} lies just ahead.` : ''}`);
       break;
     }
     case 'settle':

@@ -37,7 +37,13 @@ export interface PieceSpec {
    * circles in); young: little ones are born (or an egg is laid, or the grown young leave); proud: a rank won or a goal
    * step; startle: hurt by the world; still: the end of a life that no hunter took.
    */
-  moment?: { kind: 'mate' | 'young' | 'proud' | 'startle' | 'still'; count?: number; young?: 'born' | 'weaned' | 'laid'; style?: 'box' | 'sky' };
+  moment?: { kind: 'mate' | 'young' | 'proud' | 'startle' | 'still'; count?: number; young?: 'born' | 'weaned' | 'laid';
+    /** how a mate moment goes (his note: mating, a rival and a mate running off must look different): love, the two of
+     * you nuzzle and a heart pops; box, hares box and then a heart; sky, a hawk's mate circles in; rival, a darker one of
+     * your kind fights you; away, the mate comes close, then bolts. */
+    style?: 'love' | 'box' | 'sky' | 'rival' | 'away';
+    /** a rival: you won and it runs off (else it pushes you back) */
+    won?: boolean };
 }
 
 export interface Actor {
@@ -526,43 +532,97 @@ const MOVES: Record<'hide' | 'bolt', { ms: number; play: Play; sounds: { at: num
 
 // ---------------- 2.8.0 groundwork: the moments that are not an attack ----------------
 
-/** A mate comes in from the right and stops beside you; you both greet, and hearts rise between you. Hares rear and
- * box first; a hawk's mate circles in from the sky and the two of you rise and fall together. */
+/** A rising heart: a few small ones drifting up from a point, starting at `at`. */
+function risingHearts(t: number, at: number, x: number, y: number, d: PieceDraw, n = 3) {
+  for (let i = 0; i < n; i++) {
+    const a0 = at + i * 200;
+    const u = seg(t, a0, a0 + 760);
+    if (u <= 0 || u >= 1) continue;
+    d.hearts.push({ x: Math.round(x + (i - 1) * 7 + Math.sin(u * 6 + i) * 2), y: Math.round(y - u * 18) });
+  }
+}
+
+/** A mate comes to you. How it goes depends on the style: see PieceSpec.moment. */
 const mateMoment: Play = (spec, t) => {
   const d = blank();
-  const st = spec.moment?.style;
-  const fly = st === 'sky' || isFlying(spec.player);
+  const m = spec.moment!;
+  const st = m.style ?? 'love';
   const top = playerTop(spec.player);
-  const stopX = PLAYER_X + 30;
-  const walk = ease(seg(t, 0, 900));
   d.hidePlayer = true;
-  if (fly) {
-    // the mate sweeps a wide curve in from the top right and settles alongside, then you dip and rise together
+  const other = (x: number, y: number, flip = true, dark = false): Actor => ({ sprite: spec.player, x, y, flip, dark, shadow: !isFlying(spec.player) });
+  if (st === 'sky' || isFlying(spec.player)) {
+    // the mate sweeps a wide curve in from the top right and settles alongside; you dip and rise together
+    const walk = ease(seg(t, 0, 900));
     const a = lerp(Math.PI * 0.15, Math.PI, walk);
-    const mx = lerp(SCENE_W + 10, stopX, walk) + Math.sin(a) * 10 * (1 - walk);
+    const mx = lerp(SCENE_W + 10, PLAYER_X + 30, walk) + Math.sin(a) * 10 * (1 - walk);
     const my = lerp(-24, top, walk) - Math.sin(a) * 6 * (1 - walk);
     const dip = t > 900 ? Math.round(Math.sin((t - 900) / 140) * 3) : 0;
-    d.actors.push(youAt(spec, PLAYER_X, dip));
-    d.actors.push({ sprite: spec.player, x: mx, y: my + (t > 900 ? -dip : 0), flip: true, shadow: false });
-  } else {
-    const mx = lerp(SCENE_W + 8, stopX, walk);
-    const moving = walk > 0 && walk < 1;
-    // hares rear up and box twice; the rest bob their heads to each other
-    const box = st === 'box' && t > 900 && t < 1500 ? (Math.floor((t - 900) / 150) % 2) * 3 : 0;
-    const bob = st !== 'box' && t > 900 && t < 1500 ? Math.floor((t - 900) / 200) % 2 : 0;
-    d.actors.push(youAt(spec, PLAYER_X + (box ? 2 : 0), -box - bob));
-    d.actors.push({ sprite: spec.player, x: mx - (box ? 2 : 0), y: top + (moving ? stepBob(t) : 0) - (box ? 3 - box : 0) - bob, flip: true, shadow: true });
-    if (box) dust(t, 900 + Math.floor((t - 900) / 300) * 300, PLAYER_X + 30, GROUND_Y - 4, d.puffs);
-    if (moving) dust(t, 0, mx + 20, GROUND_Y - 2, d.puffs);
+    d.actors.push(youAt(spec, PLAYER_X, dip), other(mx, my + (t > 900 ? -dip : 0)));
+    risingHearts(t, 1000, PLAYER_X + 30, top - 4, d);
+    return d;
   }
-  // hearts float up between you two from the greeting on, and stay small and faint at the end
-  const hx = (PLAYER_X + stopX) / 2 + 14;
-  [0, 1, 2].forEach((i) => {
-    const at = 1000 + i * 200;
-    const u = seg(t, at, at + 790);
-    if (u <= 0 || u >= 1) return;
-    d.hearts.push({ x: Math.round(hx + (i - 1) * 7 + Math.sin(u * 6 + i) * 2), y: Math.round(top - 4 - u * 18) });
-  });
+  if (st === 'rival') {
+    // a darker one of your kind walks in, you face off, clash three times with sparks, and one of you gives way
+    const walk = ease(seg(t, 0, 700));
+    let rx = lerp(SCENE_W + 8, PLAYER_X + 34, walk);
+    let yx = PLAYER_X;
+    const clashT = t - 900;
+    if (clashT > 0 && clashT < 700) {
+      const beat = clashT % 233;
+      const lunge = beat < 90 ? Math.round(ease(beat / 90) * 6) : Math.round(6 * (1 - seg(beat, 90, 233)));
+      rx -= lunge; yx += lunge;
+      if (beat < 40) { d.shake = 1; dust(t, t - beat, PLAYER_X + 30, top + 10, d.puffs); }
+      if (beat < 60) d.streaks.push({ x: PLAYER_X + 30, y: top + 6, dx: 0, dy: -6 }, { x: PLAYER_X + 26, y: top + 8, dx: -4, dy: -4 }, { x: PLAYER_X + 34, y: top + 8, dx: 4, dy: -4 });
+    }
+    const after = seg(t, 1650, 2150);
+    if (m.won) {
+      // it turns and runs off fast to the right
+      if (after > 0) {
+        rx = lerp(PLAYER_X + 34, SCENE_W + 40, easeIn(after));
+        if (after < 1) d.streaks.push({ x: rx - 10, y: GROUND_Y - 12, dx: -12, dy: 0 });
+        dust(t, 1650, PLAYER_X + 50, GROUND_Y - 2, d.puffs);
+      }
+      const proud = t > 2050 ? -2 : 0;
+      d.actors.push(youAt(spec, yx, proud));
+      if (after < 1) d.actors.push(other(rx, top + (walk > 0 && walk < 1 ? stepBob(t) : 0), after <= 0, true));
+    } else {
+      // it shoves you back and stands its ground
+      if (after > 0) yx = PLAYER_X - Math.round(ease(after) * 12);
+      d.actors.push(youAt(spec, yx), other(rx, top - (t > 2000 ? 2 : 0), true, true));
+      if (after > 0 && after < 1) dust(t, 1650, PLAYER_X + 10, GROUND_Y - 2, d.puffs);
+    }
+    return d;
+  }
+  if (st === 'away') {
+    // the mate comes close, you step toward it, and it bolts off: speed lines and dust, no heart
+    const walk = ease(seg(t, 0, 800));
+    const step = Math.round(ease(seg(t, 800, 1100)) * 6);
+    const bolt = easeIn(seg(t, 1100, 1600));
+    const mx = bolt > 0 ? lerp(PLAYER_X + 40, SCENE_W + 40, bolt) : lerp(SCENE_W + 8, PLAYER_X + 40, walk);
+    d.actors.push(youAt(spec, PLAYER_X + step));
+    if (bolt < 1) d.actors.push(other(mx, top + ((walk > 0 && walk < 1) || (bolt > 0) ? stepBob(t) : 0), bolt === 0));
+    if (bolt > 0 && bolt < 1) d.streaks.push({ x: mx - 12, y: GROUND_Y - 14, dx: -14, dy: 0 }, { x: mx - 8, y: GROUND_Y - 8, dx: -10, dy: 0 });
+    dust(t, 1100, PLAYER_X + 46, GROUND_Y - 2, d.puffs);
+    return d;
+  }
+  if (st === 'box') {
+    // hares meet, rear up and box twice, then a heart
+    const walk = ease(seg(t, 0, 900));
+    const mx = lerp(SCENE_W + 8, PLAYER_X + 30, walk);
+    const box = t > 900 && t < 1500 ? (Math.floor((t - 900) / 150) % 2) * 3 : 0;
+    d.actors.push(youAt(spec, PLAYER_X + (box ? 2 : 0), -box), other(mx - (box ? 2 : 0), top + (walk > 0 && walk < 1 ? stepBob(t) : 0) - (box ? 3 - box : 0)));
+    if (box) dust(t, 900 + Math.floor((t - 900) / 300) * 300, PLAYER_X + 30, GROUND_Y - 4, d.puffs);
+    risingHearts(t, 1550, PLAYER_X + 30, top - 4, d, 1);
+    return d;
+  }
+  // love: it walks up close, you both lower your heads and touch noses, a big heart pops, then small ones drift up
+  const walk = ease(seg(t, 0, 900));
+  const mx = lerp(SCENE_W + 8, PLAYER_X + 24, walk);
+  const nuzzle = t > 900 && t < 1700 ? 2 : 0;
+  d.actors.push(youAt(spec, PLAYER_X + (nuzzle ? 1 : 0), nuzzle), other(mx - (nuzzle ? 1 : 0), top + (walk > 0 && walk < 1 ? stepBob(t) : 0) + nuzzle));
+  if (walk > 0 && walk < 1) dust(t, 0, mx + 20, GROUND_Y - 2, d.puffs);
+  if (t > 1100 && t < 1500) d.hearts.push({ x: PLAYER_X + 28, y: top - 6 - Math.round(seg(t, 1100, 1300) * 4) });
+  risingHearts(t, 1400, PLAYER_X + 30, top - 8, d);
   return d;
 };
 
@@ -632,7 +692,7 @@ const stillMoment: Play = (spec, t) => {
 };
 
 const MOMENTS: Record<NonNullable<PieceSpec['moment']>['kind'], { ms: number; play: Play; sounds: { at: number; id: SfxId }[] }> = {
-  mate: { ms: 2200, play: mateMoment, sounds: [] },
+  mate: { ms: 2600, play: mateMoment, sounds: [] },
   young: { ms: 1500, play: youngMoment, sounds: [] },
   proud: { ms: 1000, play: proudMoment, sounds: [] },
   startle: { ms: 850, play: startleMoment, sounds: [] },

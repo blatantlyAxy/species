@@ -1217,3 +1217,32 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .hexfront { touch-action: pan-y; overflow: hidden; }
 .boardzoombtn { position: absolute; top: 6px; left: 6px; z-index: 4; font: inherit; font-size: 12px; font-weight: bold;
   padding: 5px 10px; border: 2px solid #0c0e15; border-radius: 6px; background: rgba(20, 22, 31, 0.88); color: var(--accent); }
+
+/* 2.8.0 groundwork (his note): crossing into a new place. The board pulls back a little and glides in from the way you
+   are heading, then settles; the place's name shows in the middle for a moment, like arriving somewhere new. */
+.hexarrive { position: absolute; inset: 0; }
+.hexarrive[data-arrive='a'] { animation: arriveA 1.1s cubic-bezier(0.25, 0.7, 0.2, 1); }
+.hexarrive[data-arrive='b'] { animation: arriveB 1.1s cubic-bezier(0.25, 0.7, 0.2, 1); }
+@keyframes arriveA {
+  0% { transform: translate(var(--adx), var(--ady)) scale(0.82); opacity: 0; filter: brightness(0.4); }
+  35% { opacity: 1; }
+  70% { transform: translate(0, 0) scale(0.92); filter: brightness(0.9); }
+  100% { transform: none; filter: none; }
+}
+@keyframes arriveB {
+  0% { transform: translate(var(--adx), var(--ady)) scale(0.82); opacity: 0; filter: brightness(0.4); }
+  35% { opacity: 1; }
+  70% { transform: translate(0, 0) scale(0.92); filter: brightness(0.9); }
+  100% { transform: none; filter: none; }
+}
+.placebanner { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); z-index: 5; pointer-events: none;
+  white-space: nowrap; font-weight: bold; font-size: 22px; color: var(--accent); letter-spacing: 0.02em;
+  padding: 6px 14px; border: 3px solid #0c0e15; border-radius: 6px; background: rgba(20, 22, 31, 0.9);
+  animation: bannerin 2s ease-out forwards; }
+@keyframes bannerin {
+  0% { opacity: 0; transform: translate(-50%, 8px); }
+  20% { opacity: 1; transform: translate(-50%, 0); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -6px); }
+}
+@media (prefers-reduced-motion: reduce) { .hexarrive[data-arrive] { animation: none; } .placebanner { animation-duration: 0.01s; animation-delay: 1.6s; animation-fill-mode: both; } }
