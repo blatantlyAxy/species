@@ -21,6 +21,10 @@ export type BoardHex = {
   label?: string;
   /** a trail between two places: drawn as a worn path across the hex, along this direction */
   trail?: Hex;
+  /** his pick (Dec 22): how much cover, 0 to 3, drawn as leaves shading the hex, denser with more */
+  cover?: number;
+  /** a mate is here: drawn standing on the hex, with a heart */
+  mate?: boolean;
 };
 
 export type BoardModel = {
@@ -42,4 +46,6 @@ export type BoardModel = {
   fit?: { w: number; h: number };
   /** where the camera looks, when not at you (the zoomed-out world looks at its middle) */
   look?: Hex;
+  /** his pick (Dec 22): food drawn as clumps you can count, scattered over the hex, not a row of bites */
+  clumps?: boolean;
 };

@@ -15,18 +15,22 @@ export const bandOfDanger = (d?: string): DangerBand | null => (d === 'dangerous
 const BANDS: DangerBand[] = ['calm', 'wary', 'danger'];
 const shift = (b: DangerBand | null, by: number): DangerBand | null => (b ? BANDS[Math.max(0, Math.min(2, BANDS.indexOf(b) + by))] : b);
 
-/** A hex's ground: the place's own, with the odd clearing, thicket or pool so the area reads as a place. */
+/** A hex's ground: the place's own, with the odd clearing, bare patch or pool so the area reads as a place. Cover is
+ * not the ground any more: it is drawn as leaves over it (his pick, Dec 22). */
 function groundOf(biome: string, shelter: area.Shelter, food: area.Patch): Terrain {
-  if (biome === 'forest') return shelter === 'open' ? 'meadow' : shelter === 'part' && food === 'bare' ? 'scrub' : 'forest';
-  if (biome === 'river') return shelter === 'open' && food !== 'rich' ? 'water' : shelter === 'cover' ? 'scrub' : 'meadow';
-  if (biome === 'highlands') return shelter === 'cover' ? 'forest' : food === 'bare' ? 'rock' : 'scrub';
-  return shelter === 'cover' ? 'forest' : shelter === 'part' && food === 'bare' ? 'scrub' : 'meadow';
+  if (biome === 'forest') return shelter === 'open' ? 'meadow' : 'forest';
+  if (biome === 'river') return shelter === 'open' && food !== 'rich' ? 'water' : 'meadow';
+  if (biome === 'highlands') return food === 'bare' ? 'rock' : 'scrub';
+  return food === 'bare' && shelter === 'open' ? 'scrub' : 'meadow';
 }
+const COVER: Record<area.Shelter, number> = { open: 0, part: 1, cover: 3 };
 const TERRAIN: Record<string, Terrain> = { meadow: 'meadow', forest: 'forest', river: 'water', highlands: 'rock' };
 
 export function gameModel(a: {
   view: RunView; here: string; pos: Hex; seed: number; species: string; player: SpriteId; flyer: boolean;
   foodsHere: FoodSpriteId[]; mates: number; young: number; walkTo: Set<string>; crossTo: Set<string>; visited: string[];
+  /** a mate is somewhere in this place (a call, a scent, a dance): shown standing on one spot of it */
+  mateNear?: boolean;
   lifeKey: string; turn: number; last?: 'eat' | 'rest'; ended: boolean;
 }): BoardModel {
   const { view } = a;
@@ -36,17 +40,24 @@ export function gameModel(a: {
   const biome = me?.biome ?? 'meadow';
   const placeBand = bandOfDanger(me?.danger);
   const placeFood = me?.food ?? 2;
-  const sprite: FoodSpriteId = a.foodsHere[0] ?? (me?.foodKind === 'prey' ? (PREY[a.species] ?? 'grubs') : PLANT[biome] ?? 'grass');
+  const hunter = me?.foodKind === 'prey';
+  // a mate stands two steps from you, on a spot that stays put for the turn
+  const ring2 = area.areaHexes().filter((h) => area.hexDist(h, a.pos) === 2);
+  const mateAt = a.mateNear && ring2.length ? area.hexKey(ring2[Math.abs(a.turn * 7 + a.seed) % ring2.length]) : null;
+  const sprite: FoodSpriteId = a.foodsHere[0] ?? (hunter ? (PREY[a.species] ?? 'grubs') : PLANT[biome] ?? 'grass');
   const hexes: BoardHex[] = [];
 
   // the place itself: every hex of it
   for (const h of area.areaHexes()) {
     const p = area.areaHex(a.here, h, a.seed);
-    // food is drawn on the good patches only, so the board stays readable; how much shows follows what the place has
-    const left = p.food === 'rich' ? Math.min(placeFood, 3) : 0;
-    const crop = left > 0 ? { sprite, left, max: 3 } : undefined;
+    // his pick (Dec 22, painted in): food is clumps you can count, three on a rich patch, one where there is some;
+    // a hunter sees prey only on the richest ground. How much shows also follows what the place has left.
+    const want = p.food === 'rich' ? 3 : p.food === 'some' && !hunter ? 1 : 0;
+    const left = Math.min(placeFood, want);
+    const crop = left > 0 ? { sprite, left, max: left } : undefined;
     hexes.push({
-      h, id: area.hexKey(h), terrain: groundOf(biome, p.shelter, p.food), seen: 'clear', crop,
+      h, id: area.hexKey(h), terrain: groundOf(biome, p.shelter, p.food), seen: 'clear', crop, cover: COVER[p.shelter],
+      mate: area.hexKey(h) === mateAt,
       band: shift(placeBand, p.shelter === 'cover' ? -1 : p.shelter === 'open' ? 1 : 0),
       step: a.walkTo.has(area.hexKey(h)),
     });
@@ -75,7 +86,7 @@ export function gameModel(a: {
   }
 
   return {
-    key: `${a.lifeKey}|${a.here}`, turn: a.turn, season: view.map.season, at: a.pos, hexes, fogTo: 7, fit: { w: 9.6, h: 9 },
+    key: `${a.lifeKey}|${a.here}`, turn: a.turn, season: view.map.season, at: a.pos, hexes, fogTo: 7, fit: { w: 9.6, h: 9 }, clumps: true,
     seed: [...a.lifeKey, ...a.here].reduce((s, c) => (s * 31 + c.charCodeAt(0)) | 0, 7),
     herd: { player: a.player, mates: Math.min(2, a.mates), young: Math.min(1, a.young) }, last: a.last, ended: a.ended,
   };

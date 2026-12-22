@@ -1224,8 +1224,11 @@ function settleMs(latest: RunState, holding: boolean, classic: boolean): number 
   const meal = ate ? mealMs(mealKind(ate)) : 0;
   const piece = scenePiece(latest, holding);
   const moves = piece && hasMoves(piece) ? pieceMs(piece) : 0;
-  // 2.8.0 groundwork: on the hex board the card waits for the board to turn over too
-  return meal + moves > 0 ? meal + moves + SETTLE_BEAT_MS + (BOARD_BUILD ? FLIP_MS : 0) : 0;
+  // 2.8.0 groundwork: on the hex board the card waits for the board to turn over too, and (his rule) for a crossing
+  // into a new place to play out first
+  const crossed = BOARD_BUILD && MOVE_ACTS.has(latest.report?.actionId ?? '') ? ARRIVE_MS : 0;
+  if (meal + moves > 0) return meal + moves + SETTLE_BEAT_MS + (BOARD_BUILD ? FLIP_MS : 0) + crossed;
+  return crossed ? crossed + FLIP_MS : 0;
 }
 
 /** 2.8.0 groundwork: the hex board turns over to the scene in this long, so what plays there waits for it. */
@@ -1233,6 +1236,10 @@ const FLIP_MS = 600;
 const BOARD_BUILD = !!HexBoard;
 /** The actions that are mating, for the moment the scene shows them. */
 const MATING_ACTS = new Set(['breed', 'court', 'mate', 'rut']);
+/** The actions that take you into another place, and how long that crossing plays before anything else may (his rule,
+ * Dec 22: the area change takes priority; an event's flip waits until it has played out). */
+const MOVE_ACTS = new Set(['travel', 'lead', 'follow']);
+const ARRIVE_MS = 1500;
 
 /**
  * 2.8.0 groundwork (his note: every event that flips the board needs an animation, or the flip looks wasted): the
@@ -1349,8 +1356,11 @@ function EnvironmentPanel(p: {
   const tested = test.scene && p.latest && !p.still && !p.holding && test.scene.turn === p.latest.turnsTaken ? test.scene : null;
   const piece = p.latest && !p.still ? (tested ? testPiece(p.latest, tested) : scenePiece(p.latest, !!p.holding)) : undefined;
   // a meal eaten this turn plays first, then the hunter arrives
-  const pieceDelay = (meal && piece && mealRep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0) + (BOARD_BUILD ? FLIP_MS : 0);
-  const mealDelay = BOARD_BUILD ? FLIP_MS : 0;
+  // what plays on the scene waits for the board to turn over, and before that for a crossing to play out (his rule)
+  const lastLoc = useRef(run.loc);
+  const crossWait = BOARD_BUILD && p.board && !p.board.world && !p.still && lastLoc.current !== run.loc ? ARRIVE_MS : 0;
+  const pieceDelay = (meal && piece && mealRep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0) + (BOARD_BUILD ? FLIP_MS : 0) + crossWait;
+  const mealDelay = (BOARD_BUILD ? FLIP_MS : 0) + crossWait;
   // 2.8.0 groundwork: the hex board. You live on it; the scene is on its back and flips into view for the moments that
   // matter: a hunter near, a social moment (a mate, a rival), a hunt you just made, a result card, the shortcut.
   const boardOn = !!(pixel && HexBoard && p.board);
@@ -1369,8 +1379,12 @@ function EnvironmentPanel(p: {
     return () => clearTimeout(t);
   }, [mateKey]);
   const mating = mateShown !== null && mateShown === mateKey;
+  // his rule (Dec 22): a crossing into a new place plays out first; the board turns over to an event only after it
+  const [arriveHold, setArriveHold] = useState(false);
+  const movingNow = BOARD_BUILD && !!p.board && !p.board.world && !p.still && lastLoc.current !== run.loc;
+  const arriving = movingNow || arriveHold;
   const sceneTime = !!p.ff || !!p.holding || !!p.result || ev?.kind === 'threat' || ev?.kind === 'social' || huntNow || !!run.ended || mating;
-  const flipped = boardOn && sceneTime && !p.board!.peek;
+  const flipped = boardOn && sceneTime && !p.board!.peek && !arriving;
   const lifeKey = `${run.species}|${run.birth?.seed ?? 0}`;
   const boardWorld = !!p.board?.world;
   const boardModel = useMemo(() => {
@@ -1383,7 +1397,8 @@ function EnvironmentPanel(p: {
     const last = rep2?.actionId === 'eat' || rep2?.actionId === 'graze' || rep2?.actionId === 'forage' ? 'eat' as const : rep2?.actionId === 'rest' ? 'rest' as const : undefined;
     return gameModel({
       view, here: run.loc, pos: run.pos ?? { q: 0, r: 0 }, seed: run.birth?.seed ?? 0, species: run.species, player: run.species as SpriteId,
-      flyer: run.species === 'hawk', walkTo: p.board!.walkTo, crossTo: p.board!.travelTo, visited: run.visited ?? [],
+      flyer: run.species === 'hawk', walkTo: p.board!.walkTo,
+      mateNear: !!run.mateCall || run.scent?.loc === run.loc || view.event?.kind === 'social', crossTo: p.board!.travelTo, visited: run.visited ?? [],
       foodsHere: [...new Set(foods.map((f) => f.sprite))].slice(0, 3), mates: run.species === 'deer' ? (view.herd ?? 1) - 1 : company.pack + (company.mate ? 1 : 0),
       young: company.young, lifeKey, turn: run.turnsTaken, last, ended: !!run.ended,
     });
@@ -1398,7 +1413,6 @@ function EnvironmentPanel(p: {
   };
   // 2.8.0 groundwork (his note: moving between places needs more of a transition): when you cross into a new place,
   // the board glides in from the way you are heading, and the place's name shows for a moment
-  const lastLoc = useRef(run.loc);
   const [arrive, setArrive] = useState<{ n: number; dx: number; dy: number; name: string } | null>(null);
   useEffect(() => {
     if (lastLoc.current === run.loc) return;
@@ -1409,8 +1423,10 @@ function EnvironmentPanel(p: {
     const x = Math.sqrt(3) * (pos.q + pos.r / 2), y = 1.5 * pos.r;
     const len = Math.hypot(x, y) || 1;
     setArrive((a) => ({ n: (a?.n ?? 0) + 1, dx: -x / len, dy: -y / len, name: view.locName }));
+    setArriveHold(true);
     const t = setTimeout(() => setArrive(null), 2000);
-    return () => clearTimeout(t);
+    const h = setTimeout(() => setArriveHold(false), ARRIVE_MS);
+    return () => { clearTimeout(t); clearTimeout(h); };
   }, [run.loc]); // eslint-disable-line react-hooks/exhaustive-deps
   // 2.8.0 groundwork, his idea: swipe left to zoom out to the whole world, right to come back into the place
   const swipe = useRef<{ x: number; y: number } | null>(null);

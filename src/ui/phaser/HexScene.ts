@@ -150,7 +150,9 @@ export class HexScene extends Phaser.Scene {
         continue;
       }
       const here = h.q === m.at.q && h.r === m.at.r;
+      if (b.cover) this.leaves(g, h, c, inset, px, b.cover);
       if (b.crop) this.crop(c, b.crop.sprite, b.crop.left, b.crop.max, here);
+      if (b.mate) this.mateOn(mk, c, px, v.m.herd.player);
       // danger: the colour of the hex itself
       const guess = b.seen === 'guess';
       if (b.band && b.band !== 'calm') {
@@ -231,9 +233,52 @@ export class HexScene extends Phaser.Scene {
     }
   }
 
+  /** His pick (Dec 22, the tile glows' cover): leaves shade the hex, denser with more cover, so cover reads at a
+   * glance. Pairs of dark leaf pixels on a grid, kept off the hex's rim. */
+  private leaves(g: Phaser.GameObjects.Graphics, h: Hex, c: Pt, inset: number, px: number, cover: number) {
+    const step = this.size * [0, 0.42, 0.3, 0.21][Math.min(3, cover)];
+    if (!step) return;
+    if (cover >= 3) g.fillStyle(0x1d3a22, 0.18).fillPoints(this.corners(c, inset), true);
+    const r = inset * 0.82, half = r * Math.sqrt(3) / 2;
+    const shift = ((h.q * 7 + h.r * 13) % 5) * px;
+    for (let y = -r; y <= r; y += step) {
+      const row = Math.round((y + r) / step);
+      for (let x = -half + (row % 2 ? step / 2 : 0) + shift % step; x <= half; x += step) {
+        if (Math.abs(x) > half || Math.abs(y) > r - Math.abs(x) * 0.577) continue;
+        const X = Math.round(c.x + x), Y = Math.round(c.y + y);
+        g.fillStyle(0x2f6038, 1).fillRect(X, Y, px * 2, px * 2);
+        g.fillStyle(0x24492b, 1).fillRect(X + px * 2, Y + px * 2, px * 2, px * 2);
+      }
+    }
+  }
+
+  /** A mate on this hex: one of your kind, standing, with a small pixel heart over it. */
+  private mateOn(mk: Phaser.GameObjects.Graphics, c: Pt, px: number, player: SpriteId) {
+    const sc = this.beastScale();
+    const img = this.add.image(c.x + this.size * 0.12, c.y + this.size * 0.45, this.animal(player)).setOrigin(0.5, 1).setScale(sc).setFlipX(true).setDepth(6);
+    this.icons.push(img);
+    // the heart floats just over its head, with a thin dark outline so it reads on any ground
+    const p2 = px * 2;
+    const hx = c.x + this.size * 0.12 - p2 * 2.5, hy = c.y + this.size * 0.45 - 16 * sc - p2 * 6;
+    const rows = [[0, 0, 2], [3, 0, 2], [0, 1, 5], [1, 2, 3], [2, 3, 1]];
+    mk.fillStyle(INK, 1);
+    for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) for (const [dx, dy, w] of rows) mk.fillRect(hx + (dx + ox) * p2, hy + (dy + oy) * p2, w * p2, p2);
+    mk.fillStyle(0xe8728f, 1);
+    for (const [dx, dy, w] of rows) mk.fillRect(hx + dx * p2, hy + dy * p2, w * p2, p2);
+  }
+
   private crop(c: Pt, sprite: FoodSpriteId, left: number, max: number, here: boolean) {
     if (max <= 0) return;
     const scale = this.size >= 60 ? 3 : 2;
+    // his pick (Dec 22, painted in): food is clumps you can count, scattered over the hex (on your own hex, above you)
+    if (this.view?.m.clumps) {
+      const spots = here ? [[-0.42, -0.5], [0.4, -0.45], [0, -0.68]] : [[-0.3, -0.22], [0.3, -0.05], [-0.06, 0.24]];
+      for (let i = 0; i < left && i < spots.length; i++) {
+        const img = this.add.image(c.x + spots[i][0] * this.size, c.y + spots[i][1] * this.size, this.food(sprite)).setScale(scale).setDepth(5);
+        this.icons.push(img);
+      }
+      return;
+    }
     const gap = 8 * scale + 2;
     const y = c.y - this.size * (here ? 0.5 : 0.22);
     for (let i = 0; i < max; i++) {
@@ -344,7 +389,7 @@ export class HexScene extends Phaser.Scene {
     return { x: (p.x - cam.worldView.x) * cam.zoom / this.dpr, y: (p.y - cam.worldView.y) * cam.zoom / this.dpr };
   }
 
-  debug() { return { size: this.size, at: this.view?.m.at, shown: key(this.shown), busy: this.busy, hexes: this.view?.m.hexes.filter((b) => b.id).map((b) => ({ id: b.id, h: b.h, step: !!b.step, seen: b.seen })) }; }
+  debug() { return { size: this.size, at: this.view?.m.at, shown: key(this.shown), busy: this.busy, hexes: this.view?.m.hexes.filter((b) => b.id).map((b) => ({ id: b.id, h: b.h, step: !!b.step, seen: b.seen, cover: b.cover ?? 0, food: b.crop?.left ?? 0, mate: !!b.mate })) }; }
 
   private food(id: FoodSpriteId): string {
     const k = `food-${id}`;
