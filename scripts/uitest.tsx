@@ -700,8 +700,8 @@ console.log('flash screens seen:', flashes);
   // Settings can bring it back for the next visit to the Play screen
   await clickLabel('Menu');
   await clickText('Settings');
-  await clickText('Show the Play screen tour again');
-  if (savedAccount().tutorial?.tourSeen !== false || !has('The tour shows when you next play')) throw new Error('Settings should bring the tour back');
+  await clickText('Show the tour again');
+  if (savedAccount().tutorial?.tourSeen !== false || !has('The tour shows next time you play')) throw new Error('Settings should bring the tour back');
   g.__MAYFLY_TOUR_OFF__ = true;
   console.log('tour ok');
   console.log('tutorial flow ok');

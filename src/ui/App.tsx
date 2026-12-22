@@ -478,10 +478,10 @@ function SettingsScreen(p: {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(saveCode);
-      setStatus({ ok: true, text: 'Save code copied. Keep it somewhere safe, or paste it into Settings on another device.' });
+      setStatus({ ok: true, text: 'Save code copied.' });
     } catch {
       exportRef.current?.select();
-      setStatus({ ok: false, text: 'Could not copy automatically. The code is selected below: copy it by hand.' });
+      setStatus({ ok: false, text: 'Couldn\'t copy it. The code is selected below, so copy it by hand.' });
     }
   };
   const load = () => {
@@ -496,32 +496,32 @@ function SettingsScreen(p: {
       <h3>Sound</h3>
       <Switch label="Sound effects" on={p.account.settings.sound} onChange={p.onSound} />
       <Switch label="Music and nature sounds" on={p.account.settings.music} onChange={p.onMusic} />
-      <p className="small dim">Music plays on the menus, and each place has its own background sound during a life. On iPhone the game stays quiet while the silent switch is on. The speaker button at the top of the Play screen mutes everything at once.</p>
+      <p className="small dim">The speaker button while you play mutes everything. On iPhone, so does the silent switch.</p>
       <Switch label="Vibration" on={p.account.settings.vibration} onChange={p.onVibration} />
-      <p className="small dim">Your phone buzzes when a hunter's attack hits you. Works on Android and in the phone apps. iPhone browsers can't vibrate.</p>
+      <p className="small dim">Buzzes when a hunter hits you. Not in iPhone browsers.</p>
       <h3>Motion</h3>
       <Switch label="Reduce motion" on={p.account.settings.reduceMotion} onChange={p.onReduceMotion} />
-      <p className="small dim">Hunts, weather and flashes show only how they end, with nothing moving. This also turns on by itself when your device is set to reduce motion.</p>
+      <p className="small dim">Hunts and weather show only how they end. On by itself if your device reduces motion.</p>
       <h3>Play</h3>
       <Switch label="Don't show tips" on={p.account.tutorial.tipsOff} onChange={p.onTipsOff} />
-      <p className="small dim">Tips are the one-line hints that appear the first time something comes up. Turning this on hides them all.</p>
-      <Switch label="Classic view (no pixel scene)" on={p.account.settings.classicScene} onChange={p.onClassicScene} />
-      <p className="small dim">On swaps the pixel scene for the original emoji scene. Use it if the scene looks wrong or feels slow on this device.</p>
+      <p className="small dim">Hides the short hints shown the first time something happens.</p>
+      <Switch label="Classic view" on={p.account.settings.classicScene} onChange={p.onClassicScene} />
+      <p className="small dim">Shows the simple emoji scene. Try it if the pixel scene is slow.</p>
       <Switch label="Actions as a single list" on={p.account.settings.actionList} onChange={p.onActionList} />
-      <p className="small dim">Off shows the action buttons two across, which keeps more of the screen in view.</p>
+      <p className="small dim">Off puts two buttons in a row, so more fits on screen.</p>
       <button className="btn" onClick={p.onShowIntro}>Show the intro again</button>
       <button className="btn" disabled={!p.account.tutorial.tourSeen} onClick={p.onShowTour}>
-        {p.account.tutorial.tourSeen ? 'Show the Play screen tour again' : 'The tour shows when you next play'}
+        {p.account.tutorial.tourSeen ? 'Show the tour again' : 'The tour shows next time you play'}
       </button>
       {statsAvailable() && (
         <>
           <h3>Privacy</h3>
           <Switch label="Count my plays anonymously" on={p.account.settings.shareStats} onChange={p.onShareStats} />
-          <p className="small dim">Sends which species you play, how long each life lasts, how it ends and where you stop, with no name and no account. It helps decide what to fix next.</p>
+          <p className="small dim">Sends how your lives go, with no name or account. It shows what to fix next.</p>
         </>
       )}
       <h3>Your save</h3>
-      <p className="small dim">Progress is kept on this device only. A save code moves it to another device or keeps a backup. It holds your account, not a life in progress.</p>
+      <p className="small dim">Progress stays on this device. A save code backs it up or moves it, but not a life in progress.</p>
       <button className="btn" onClick={copy}>Copy save code</button>
       <textarea ref={exportRef} className="fbtext codebox" rows={2} readOnly value={saveCode} aria-label="Your save code" onFocus={(e) => e.currentTarget.select()} />
       {!importing ? (
@@ -530,7 +530,7 @@ function SettingsScreen(p: {
         <>
           <textarea className="fbtext codebox" rows={3} value={code} placeholder="Paste a save code here" aria-label="Save code to load"
             onChange={(e) => { setCode(e.target.value); setLoadArmed(false); setStatus(null); }} />
-          <p className="small warnline">Loading a code replaces the progress on this device{p.hasRun ? ' and ends the life in progress' : ''}.</p>
+          <p className="small warnline">This replaces your progress here{p.hasRun ? ' and ends your current life' : ''}.</p>
           <button className="btn" disabled={!code.trim()} onClick={load}>{loadArmed ? 'Tap again to replace my progress' : 'Load this code'}</button>
         </>
       )}
@@ -539,7 +539,7 @@ function SettingsScreen(p: {
       <button className="btn danger" onClick={() => (eraseArmed ? p.onErase() : setEraseArmed(true))}>
         {eraseArmed ? 'Tap again to erase everything' : 'Erase save'}
       </button>
-      {eraseArmed && <p className="small warnline">This erases all progress on this device. It cannot be undone.</p>}
+      {eraseArmed && <p className="small warnline">This erases all progress on this device for good.</p>}
       <button className="btn center" onClick={p.onBack}>Back</button>
     </div>
   );
