@@ -1224,7 +1224,31 @@ function settleMs(latest: RunState, holding: boolean, classic: boolean): number 
   const meal = ate ? mealMs(mealKind(ate)) : 0;
   const piece = scenePiece(latest, holding);
   const moves = piece && hasMoves(piece) ? pieceMs(piece) : 0;
-  return meal + moves > 0 ? meal + moves + SETTLE_BEAT_MS : 0;
+  // 2.8.0 groundwork: on the hex board the card waits for the board to turn over too
+  return meal + moves > 0 ? meal + moves + SETTLE_BEAT_MS + (BOARD_BUILD ? FLIP_MS : 0) : 0;
+}
+
+/** 2.8.0 groundwork: the hex board turns over to the scene in this long, so what plays there waits for it. */
+const FLIP_MS = 600;
+const BOARD_BUILD = !!HexBoard;
+
+/**
+ * 2.8.0 groundwork (his note: every event that flips the board needs an animation, or the flip looks wasted): the
+ * moment this turn shows on the scene when it is not a hunter's attack. A hunter's own arrival and result already play.
+ */
+function momentOf(latest: RunState, attacked: boolean): PieceSpec['moment'] {
+  const rep = latest.report;
+  if (!rep) return undefined;
+  const ev = latest.event;
+  if (ev?.kind === 'social' && ev.name === rep.newEvent) {
+    return { kind: 'mate', style: ev.id === 'hare_box' ? 'box' : ev.id === 'sky_dance' ? 'sky' : undefined };
+  }
+  if (attacked) return undefined;
+  if (latest.ended) return { kind: 'still' };
+  if (rep.young) return { kind: 'young', young: rep.young.moment, count: rep.young.count };
+  if (rep.goal?.some((g) => g.good)) return { kind: 'proud' };
+  if (rep.afterArrival.hp < rep.before.hp) return { kind: 'startle' };
+  return undefined;
 }
 
 /**
@@ -1242,11 +1266,13 @@ function scenePiece(latest: RunState, holding: boolean): PieceSpec | undefined {
   const result = threat && FOE_SPRITE[threat.pred] ? { pred: threat.pred, foe: FOE_SPRITE[threat.pred], outcome: threat.outcome, mateLost } : undefined;
   const move = rep.actionId === 'hide' || rep.actionId === 'bolt' ? rep.actionId : undefined;
   const marks = threat && threat.outcome !== 'safe' ? (mateLost ? 'mate' as const : 'you' as const) : mateLost ? 'mate' as const : undefined;
-  if (holding) return { key: `r:${t}`, player, result, move, marks };
+  const moment = BOARD_BUILD ? momentOf(latest, !!result) : undefined;
+  if (holding) return { key: `r:${t}`, player, result, move, marks, moment: moment?.kind === 'mate' ? undefined : moment };
   const ev = latest.event;
   const arrive = ev?.kind === 'threat' && ev.pred && ev.name === rep.newEvent && FOE_SPRITE[ev.pred] ? { pred: ev.pred, foe: FOE_SPRITE[ev.pred] } : undefined;
-  if (isNotable(rep, latest.ended)) return { key: `a:${t}`, player, arrive, marks };
-  return { key: `t:${t}`, player, result, move, arrive, marks };
+  const meet = moment?.kind === 'mate' ? moment : undefined;
+  if (isNotable(rep, latest.ended)) return { key: `a:${t}`, player, arrive, marks, moment: meet };
+  return { key: `t:${t}`, player, result, move, arrive, marks, moment: arrive ? undefined : moment };
 }
 
 /**
@@ -1309,7 +1335,8 @@ function EnvironmentPanel(p: {
   const tested = test.scene && p.latest && !p.still && !p.holding && test.scene.turn === p.latest.turnsTaken ? test.scene : null;
   const piece = p.latest && !p.still ? (tested ? testPiece(p.latest, tested) : scenePiece(p.latest, !!p.holding)) : undefined;
   // a meal eaten this turn plays first, then the hunter arrives
-  const pieceDelay = meal && piece && mealRep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
+  const pieceDelay = (meal && piece && mealRep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0) + (BOARD_BUILD ? FLIP_MS : 0);
+  const mealDelay = BOARD_BUILD ? FLIP_MS : 0;
   // 2.8.0 groundwork: the hex board. You live on it; the scene is on its back and flips into view for the moments that
   // matter: a hunter near, a social moment (a mate, a rival), a hunt you just made, a result card, the shortcut.
   const boardOn = !!(pixel && HexBoard && p.board);
@@ -1347,7 +1374,7 @@ function EnvironmentPanel(p: {
       playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
       foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
       skip={p.skip} onSkip={p.onSkip}
-      piece={piece} pieceDelay={pieceDelay} pred={foe} weather={sceneWeather(run, season)} />
+      piece={piece} pieceDelay={pieceDelay} mealDelay={mealDelay} pred={foe} weather={sceneWeather(run, season)} />
   ) : null;
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''} ${tiles ? 'hastiles' : ''} ${boardOn ? 'hasboard' : ''}`} data-panel="environment">

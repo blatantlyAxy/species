@@ -127,6 +127,11 @@ export function paintPiece(cv: HTMLCanvasElement, d: PieceDraw | null, sky: numb
   ctx.fillStyle = '#d8d0bc';
   d.puffs.forEach((pf) => ctx.fillRect(pf.x, sky + pf.y, 1, 1));
   d.splash.forEach((sp, i) => { ctx.fillStyle = i % 3 ? PAL.u : PAL.w; ctx.fillRect(sp.x, sky + sp.y, 1, 1); });
+  // 2.8.0 groundwork: a small pixel heart, five wide
+  ctx.fillStyle = '#e8728f';
+  for (const h of d.hearts) {
+    for (const [dx, dy, w] of [[0, 0, 2], [3, 0, 2], [0, 1, 5], [1, 2, 3], [2, 3, 1]] as const) ctx.fillRect(h.x + dx, sky + h.y + dy, w, 1);
+  }
   if (d.tail) {
     ctx.fillStyle = PAL.o; ctx.fillRect(d.tail.x, sky + d.tail.y, 3, 2); ctx.fillRect(d.tail.x + 1, sky + d.tail.y - 2, 2, 2);
     ctx.fillStyle = PAL.w; ctx.fillRect(d.tail.x + 1, sky + d.tail.y - 3, 1, 1);
@@ -193,6 +198,8 @@ export function PixelScene(p: {
   piece?: PieceSpec;
   /** 2.4.0: wait this long before the piece starts (a meal plays first). */
   pieceDelay?: number;
+  /** 2.8.0 groundwork: wait this long before a meal starts (the hex board turning over to this scene). */
+  mealDelay?: number;
   /** 2.6.6: a new number skips whatever is playing to its end (Continue pressed while a result waits for the moves). */
   skip?: number;
   /** 2.6.6: a tap on the scene skipped the moves, so a result waiting for them can show now. */
@@ -217,7 +224,7 @@ export function PixelScene(p: {
   // 2.4.0: the set piece on show, like the meal's; `hide` is what it is drawing itself, so the scene leaves it out
   const pieceRef = useRef<HTMLCanvasElement>(null);
   const pieceAnim = useRef<{ key?: string; start: number | null; raf: number; timers: ReturnType<typeof setTimeout>[] }>({ start: null, raf: 0, timers: [] });
-  const [hide, setHide] = useState<{ foe: boolean; player: boolean; mates: number }>({ foe: false, player: false, mates: 0 });
+  const [hide, setHide] = useState<{ foe: boolean; player: boolean; mates: number; young: boolean }>({ foe: false, player: false, mates: 0, young: false });
 
   // measure the box this scene fills, and again whenever it changes size (a rotation, the dock growing or shrinking)
   useLayoutEffect(() => {
@@ -275,7 +282,7 @@ export function PixelScene(p: {
     const ctx = ref.current?.getContext('2d');
     if (!ctx) return;
     const foods = foodKey ? (foodKey.split(',') as FoodSpriteId[]) : undefined;
-    const f = drawScene({ biome, season, place, player, foe, companions, mate, young, nest, foods, frame, away, pred: p.pred,
+    const f = drawScene({ biome, season, place, player, foe, companions, mate, young: hide.young ? 0 : young, nest, foods, frame, away, pred: p.pred,
       hideFoe: hide.foe, hidePlayer: hide.player, hideMates: Math.max(hide.mates, away && p.meal?.style === 'pack' ? 2 : 0),
       hideFamily: away && p.meal?.style === 'pack' }, sky);
     const img = ctx.createImageData(f.w, f.h);
@@ -322,11 +329,12 @@ export function PixelScene(p: {
       return;
     }
     const end = endOf();
-    a.start = performance.now();
+    a.start = performance.now() + Math.max(0, p.mealDelay ?? 0);
+    paintNow(0);
     const step = (now: number) => {
       if (a.start === null) return;
       const t = now - a.start;
-      paintNow(Math.min(t, end));
+      paintNow(Math.max(0, Math.min(t, end)));
       if (t < end) a.raf = requestAnimationFrame(step); else { a.start = null; a.raf = 0; }
     };
     a.raf = requestAnimationFrame(step);
@@ -354,8 +362,8 @@ export function PixelScene(p: {
     const d = spec ? pieceAt(spec, t) : null;
     if (cv) paintPiece(cv, d, skyNow.current, lookNow.current);
     shakeTo(d?.shake ?? 0);
-    const next = { foe: !!d?.hideFoe, player: !!d?.hidePlayer, mates: d?.hideMates ?? 0 };
-    setHide((h) => (h.foe === next.foe && h.player === next.player && h.mates === next.mates ? h : next));
+    const next = { foe: !!d?.hideFoe, player: !!d?.hidePlayer, mates: d?.hideMates ?? 0, young: !!d?.hideYoung };
+    setHide((h) => (h.foe === next.foe && h.player === next.player && h.mates === next.mates && h.young === next.young ? h : next));
   };
   const pieceEnd = () => (pieceNow.current ? pieceMs(pieceNow.current) + 10 : 0);
   const clearTimers = (a: typeof pieceAnim.current) => { a.timers.forEach((x) => clearTimeout(x)); a.timers = []; };

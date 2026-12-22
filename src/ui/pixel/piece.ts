@@ -1,4 +1,4 @@
-import { FOE_X, GROUND_Y, PACK_X, PLAYER_LIFT, PLAYER_X, SCENE_W, SPRITE_PX, foeTop, isFlying } from './art';
+import { FOE_X, GROUND_Y, PACK_X, PLAYER_LIFT, PLAYER_X, SCENE_W, SPRITE_PX, YOUNG_X, foeTop, isFlying } from './art';
 import type { SpriteId } from './art';
 import type { SfxId } from '../sound/recipes';
 
@@ -31,6 +31,13 @@ export interface PieceSpec {
    * strikes. Without it the result plays first: last turn's hunter strikes, then a new one arrives.
    */
   approachFirst?: boolean;
+  /**
+   * 2.8.0 groundwork (the hex board's flip, Phaser preview): the moments that are not a hunter's attack, so every
+   * time the board turns over to the scene something plays. mate: a mate comes to you (hares box first, a hawk
+   * circles in); young: little ones are born (or an egg is laid, or the grown young leave); proud: a rank won or a goal
+   * step; startle: hurt by the world; still: the end of a life that no hunter took.
+   */
+  moment?: { kind: 'mate' | 'young' | 'proud' | 'startle' | 'still'; count?: number; young?: 'born' | 'weaned' | 'laid'; style?: 'box' | 'sky' };
 }
 
 export interface Actor {
@@ -65,6 +72,10 @@ export interface PieceDraw {
   hideFoe: boolean;
   hidePlayer: boolean;
   hideMates: number;
+  /** 2.8.0 groundwork: little hearts rising (a mate). */
+  hearts: { x: number; y: number }[];
+  /** 2.8.0 groundwork: the scene leaves your young out while the piece draws them. */
+  hideYoung: boolean;
 }
 
 export const SPECK = '#7a1f1f';
@@ -81,7 +92,7 @@ const playerTop = (player: SpriteId) => GROUND_Y - SPRITE_PX - (isFlying(player)
 const GROUND_TOP = GROUND_Y - SPRITE_PX;
 
 function blank(): PieceDraw {
-  return { actors: [], specks: [], streaks: [], puffs: [], splash: [], tufts: [], tail: null, shake: 0, hideFoe: false, hidePlayer: false, hideMates: 0 };
+  return { actors: [], specks: [], streaks: [], puffs: [], splash: [], tufts: [], tail: null, shake: 0, hideFoe: false, hidePlayer: false, hideMates: 0, hearts: [], hideYoung: false };
 }
 
 /** The red marks under you (or where your herd-mate stood), left by a hit. */
@@ -513,6 +524,121 @@ const MOVES: Record<'hide' | 'bolt', { ms: number; play: Play; sounds: { at: num
   bolt: { ms: 1100, play: boltMove, sounds: [] },
 };
 
+// ---------------- 2.8.0 groundwork: the moments that are not an attack ----------------
+
+/** A mate comes in from the right and stops beside you; you both greet, and hearts rise between you. Hares rear and
+ * box first; a hawk's mate circles in from the sky and the two of you rise and fall together. */
+const mateMoment: Play = (spec, t) => {
+  const d = blank();
+  const st = spec.moment?.style;
+  const fly = st === 'sky' || isFlying(spec.player);
+  const top = playerTop(spec.player);
+  const stopX = PLAYER_X + 30;
+  const walk = ease(seg(t, 0, 900));
+  d.hidePlayer = true;
+  if (fly) {
+    // the mate sweeps a wide curve in from the top right and settles alongside, then you dip and rise together
+    const a = lerp(Math.PI * 0.15, Math.PI, walk);
+    const mx = lerp(SCENE_W + 10, stopX, walk) + Math.sin(a) * 10 * (1 - walk);
+    const my = lerp(-24, top, walk) - Math.sin(a) * 6 * (1 - walk);
+    const dip = t > 900 ? Math.round(Math.sin((t - 900) / 140) * 3) : 0;
+    d.actors.push(youAt(spec, PLAYER_X, dip));
+    d.actors.push({ sprite: spec.player, x: mx, y: my + (t > 900 ? -dip : 0), flip: true, shadow: false });
+  } else {
+    const mx = lerp(SCENE_W + 8, stopX, walk);
+    const moving = walk > 0 && walk < 1;
+    // hares rear up and box twice; the rest bob their heads to each other
+    const box = st === 'box' && t > 900 && t < 1500 ? (Math.floor((t - 900) / 150) % 2) * 3 : 0;
+    const bob = st !== 'box' && t > 900 && t < 1500 ? Math.floor((t - 900) / 200) % 2 : 0;
+    d.actors.push(youAt(spec, PLAYER_X + (box ? 2 : 0), -box - bob));
+    d.actors.push({ sprite: spec.player, x: mx - (box ? 2 : 0), y: top + (moving ? stepBob(t) : 0) - (box ? 3 - box : 0) - bob, flip: true, shadow: true });
+    if (box) dust(t, 900 + Math.floor((t - 900) / 300) * 300, PLAYER_X + 30, GROUND_Y - 4, d.puffs);
+    if (moving) dust(t, 0, mx + 20, GROUND_Y - 2, d.puffs);
+  }
+  // hearts float up between you two from the greeting on, and stay small and faint at the end
+  const hx = (PLAYER_X + stopX) / 2 + 14;
+  [0, 1, 2].forEach((i) => {
+    const at = 1000 + i * 200;
+    const u = seg(t, at, at + 790);
+    if (u <= 0 || u >= 1) return;
+    d.hearts.push({ x: Math.round(hx + (i - 1) * 7 + Math.sin(u * 6 + i) * 2), y: Math.round(top - 4 - u * 18) });
+  });
+  return d;
+};
+
+/** Little ones come up out of the grass at your feet one by one, with a puff, and hop once. Grown young (weaned)
+ * hop off out of the picture to their own lives; an egg is laid: the nest appears with a little bounce. */
+const youngMoment: Play = (spec, t) => {
+  const d = blank();
+  const m = spec.moment!;
+  const n = Math.max(1, Math.min(YOUNG_X.length, m.count ?? 1));
+  if (m.young === 'laid') {
+    const u = ease(seg(t, 200, 700));
+    const bounce = t > 700 && t < 1000 ? Math.round(Math.sin(((t - 700) / 300) * Math.PI) * 3) : 0;
+    if (u > 0) d.actors.push({ sprite: 'nest', x: PLAYER_X + 30, y: GROUND_Y - 16 + Math.round((1 - u) * 8) - bounce, flip: false, scale: 1 });
+    dust(t, 300, PLAYER_X + 38, GROUND_Y - 8, d.puffs);
+    return d;
+  }
+  d.hideYoung = true;
+  for (let i = 0; i < n; i++) {
+    const x = YOUNG_X[i];
+    if (m.young === 'weaned') {
+      // they bounce off to the left, one after another
+      const u = easeIn(seg(t, 300 + i * 250, 1100 + i * 250));
+      if (u >= 1) continue;
+      d.actors.push({ sprite: spec.player, x: lerp(x, -30, u), y: GROUND_Y - 15 - (u > 0 ? stepBob(t + i * 40) * 2 : 0), flip: true, scale: 1, shadow: false });
+      continue;
+    }
+    const at = 200 + i * 300;
+    const up = ease(seg(t, at, at + 350));
+    if (up <= 0) continue;
+    const hop = t > at + 450 && t < at + 650 ? 3 : 0;
+    d.actors.push({ sprite: spec.player, x, y: GROUND_Y - 15 + Math.round((1 - up) * 14) - hop, flip: i === 1, scale: 1 });
+    if (up < 1) d.tufts.push(x - 2, x + 8);
+    dust(t, at, x + 8, GROUND_Y - 3, d.puffs);
+  }
+  return d;
+};
+
+/** A rank won or a step toward the goal: you rear up tall twice, dust at your feet. */
+const proudMoment: Play = (spec, t) => {
+  const d = blank();
+  const rear = t < 900 ? Math.round(Math.abs(Math.sin((t / 450) * Math.PI)) * 5) : 0;
+  d.hidePlayer = true;
+  d.actors.push(youAt(spec, PLAYER_X, -rear));
+  if (t < 900) dust(t, Math.floor(t / 450) * 450 + 380, PLAYER_X + 16, GROUND_Y - 2, d.puffs);
+  return d;
+};
+
+/** Hurt by the world (cold, a fall, hunger): you flinch back with a shiver, and settle. */
+const startleMoment: Play = (spec, t) => {
+  const d = blank();
+  const back = Math.round(5 * ease(seg(t, 0, 160)) * (1 - seg(t, 500, 800)));
+  const shiver = t > 160 && t < 600 ? (Math.floor(t / 50) % 2) : 0;
+  d.hidePlayer = true;
+  d.actors.push({ ...youAt(spec, PLAYER_X - back + shiver, t < 200 ? -3 : 0), flash: flashAt(t, 0) });
+  dust(t, 60, PLAYER_X + 16, GROUND_Y - 2, d.puffs);
+  return d;
+};
+
+/** The end of a life no hunter took: you lower slowly to the ground and stay there, still and darker. */
+const stillMoment: Play = (spec, t) => {
+  const d = blank();
+  const u = ease(seg(t, 200, 1500));
+  d.hidePlayer = true;
+  d.actors.push({ ...youAt(spec, PLAYER_X - Math.round(u * 2), Math.round(u * 7)), dark: u > 0.6 });
+  if (u > 0.85) d.tufts.push(PLAYER_X + 4, PLAYER_X + 18);
+  return d;
+};
+
+const MOMENTS: Record<NonNullable<PieceSpec['moment']>['kind'], { ms: number; play: Play; sounds: { at: number; id: SfxId }[] }> = {
+  mate: { ms: 2200, play: mateMoment, sounds: [] },
+  young: { ms: 1500, play: youngMoment, sounds: [] },
+  proud: { ms: 1000, play: proudMoment, sounds: [] },
+  startle: { ms: 850, play: startleMoment, sounds: [] },
+  still: { ms: 1800, play: stillMoment, sounds: [] },
+};
+
 // ---------------- the piece as a whole ----------------
 
 /** The parts of a piece that have moves, in the order they play: your move or the attack's end, then an arrival. */
@@ -526,6 +652,7 @@ function parts(spec: PieceSpec): { ms: number; play: Play; sounds: { at: number;
   if (r && rp) out.push({ ms: rp.ms, play: rp.play, sounds: rp.sounds(r.outcome, !!r.mateLost) });
   else if (spec.move) out.push(MOVES[spec.move]);
   if (!spec.approachFirst && ap && !(r && r.outcome === 'killed')) out.push(ap);
+  if (spec.moment) out.push(MOMENTS[spec.moment.kind]);
   return out;
 }
 
