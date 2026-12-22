@@ -1,5 +1,6 @@
 import posthog from 'posthog-js/dist/module.slim.no-external';
 // the two parts of PostHog's error tracking, taken alone so the rest of the full bundle stays out
+import { platformName } from './native';
 import { STAGE } from './stage';
 import { VERSION } from './version';
 
@@ -99,7 +100,7 @@ function init(distinctId: string, ext: unknown): boolean {
         return ev;
       },
     });
-    posthog.register({ app_version: VERSION, stage: STAGE || 'live' });
+    posthog.register({ app_version: VERSION, stage: STAGE || 'live', platform: platformName() });
     ready = true;
     return true;
   } catch {

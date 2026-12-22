@@ -52,7 +52,8 @@ import type {
 // 2.8.0 groundwork: the Phaser build shows a deer's place as tiles; other builds leave Phaser out
 const TileScene = PHASER_MAP ? lazy(() => import('./phaser/TileScene')) : null;
 // 2.8.0 groundwork: the hex board demo, Phaser preview only (?hex, or the title screen's button)
-const HexDemo = PHASER_MAP ? lazy(() => import('./phaser/HexDemo')) : null;
+// the hex demo is a test-copy preview only: never in the live site or the store apps
+const HexDemo = PHASER_MAP && TEST_OPEN_ALL ? lazy(() => import('./phaser/HexDemo')) : null;
 // 2.8.0 groundwork: the real game on the hex board (Phaser preview only): you live on the board, and the full scene
 // flips into view for the moments that matter (a hunter, a hunt, a mate, your young, a result)
 const HexBoard = PHASER_MAP ? lazy(() => import('./phaser/HexBoard')) : null;
@@ -427,7 +428,7 @@ function Menu(p: {
         {TEST_OPEN_ALL && p.onSignatures && (SPECIES_ORDER.some((id) => (p.account.livesAs?.[id] ?? 0) > 0)
           ? <button className="btn testonly" data-action="lock-signatures" onClick={() => p.onSignatures!(false)}>Test copy only: lock all signatures again</button>
           : <button className="btn testonly" data-action="open-signatures" onClick={() => p.onSignatures!(true)}>Test copy only: open all signatures</button>)}
-        {p.onHexDemo && <button className="btn testonly" data-action="hex-demo" onClick={p.onHexDemo}>Preview only: try the hex map</button>}
+        {TEST_OPEN_ALL && p.onHexDemo && <button className="btn testonly" data-action="hex-demo" onClick={p.onHexDemo}>Preview only: try the hex map</button>}
         <button className="btn" onClick={p.onGuide}>How to play</button>
         <button className="btn" onClick={p.onCodex}>Codex</button>
         <button className="btn" onClick={p.onAccount}>Account and perks</button>
@@ -2526,7 +2527,8 @@ function Play(p: {
         return;
       }
       if (run.ended) return;
-      if (e.key === 'Escape') { openMenu(null); setAbout(null); return; }
+      // 2.8.1: preventDefault tells the Android back button (native.ts) that Esc closed something, so the app stays open
+      if (e.key === 'Escape') { if (picking || about || chosen || scenePick) e.preventDefault(); openMenu(null); setAbout(null); return; }
       const n = Number(e.key);
       if (!n || n < 1) return;
       if (picking) {
@@ -2539,7 +2541,7 @@ function Play(p: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, cardShown, revealCard, leaving, hold, run.ended, run.event, picking, shownActions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
+  }, [sheet, cardPending, cardShown, revealCard, leaving, hold, run.ended, run.event, picking, shownActions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption, about, chosen, scenePick]);
 
   // 2.8.0 (his note, Dec 22: "It's show, not tell"): on the board the tour asks you to do each thing, and goes on
   // when you have. It reads the game through this ref.

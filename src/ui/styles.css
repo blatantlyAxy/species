@@ -464,6 +464,10 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
 
 /* v1.2: the Play screen fits one screen. The page does not scroll; only the Log or Map tab does. */
 .console.playing { height: 100vh; height: 100dvh; min-height: 540px; padding-block: 6px; display: flex; flex-direction: column; gap: 6px; }
+/* 2.8.1: in the iPhone app (and a home-screen web app) the page runs under the clock, the camera and the home bar.
+   Keep the game clear of them. On a normal browser tab both insets are 0, so nothing moves. */
+.console { padding-top: max(12px, env(safe-area-inset-top, 0px)); padding-bottom: max(14px, env(safe-area-inset-bottom, 0px)); }
+.console.playing { padding-top: max(6px, env(safe-area-inset-top, 0px)); padding-bottom: max(6px, env(safe-area-inset-bottom, 0px)); }
 .console.playing > .savewarn { flex: none; }
 .playshell .scene { min-height: 0; padding: 0; background: #0f111a; color: var(--ink); }
 .playbar { display: grid; grid-template-columns: minmax(64px, 1fr) minmax(0, auto) auto; align-items: center; gap: 6px; padding: 4px 6px; }

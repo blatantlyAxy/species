@@ -1,6 +1,6 @@
 import type { Account, RunState, SpeciesId } from '../engine';
 import { SIGNATURE_OF } from '../engine/data';
-import { isNativeApp } from './native';
+import { platformName } from './native';
 import { STAGE } from './stage';
 import { VERSION } from './version';
 import { phError, phForget, phSetOn, phStart, phTrack } from './posthog';
@@ -35,7 +35,6 @@ let started = false;
 /** True when the game may count plays at all on this build, before the player's own switch. */
 export function statsAvailable(id: string = GA_MEASUREMENT_ID): boolean {
   if (!VALID_ID.test(id)) return false;
-  if (isNativeApp()) return false;
   if (typeof navigator !== 'undefined') {
     const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
     if (nav.globalPrivacyControl === true || nav.doNotTrack === '1') return false;
@@ -110,7 +109,7 @@ export function track(name: string, params: Params = {}, beacon = false): void {
   if (!shareStats || !statsAvailable()) return;
   try {
     const gtag = start();
-    gtag?.('event', name, { ...params, app_version: VERSION, stage: STAGE || 'live', ...(STAGE ? { debug_mode: true } : {}), ...(beacon ? { transport_type: 'beacon' } : {}) });
+    gtag?.('event', name, { ...params, app_version: VERSION, stage: STAGE || 'live', platform: platformName(), ...(STAGE ? { debug_mode: true } : {}), ...(beacon ? { transport_type: 'beacon' } : {}) });
   } catch { /* counting must never break the game */ }
   // the same event, with the same fields, to PostHog (2.2); see posthog.ts
   phTrack(name, params, clientId(), beacon);

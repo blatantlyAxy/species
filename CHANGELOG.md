@@ -1,5 +1,14 @@
 # Changelog
 
+## Store apps (on the dev copy, version still 2.8.0)
+
+Getting the iPhone and Android apps ready for the App Store and Google Play.
+
+- **The apps build the board.** `npm run build:app` makes the live build with the Phaser board switched on and sets the apps' version to the game's (2.8.0, build 2080000). `npm run app:sync` uses it. The hex demo button is test-copy only, and the live check now fails if it slips in.
+- **Clear of the clock and the home bar.** In the iPhone app the page runs under the status bar, the camera and the home bar; the game now keeps clear of them. A normal browser tab doesn't move.
+- **Android's back button closes the open menu, sheet or card first**, and otherwise sends the app to the background instead of closing it.
+- **Play counts and error reports work in the apps**, with the Settings switch as on the site. Every event says which one it came from: `platform` is `ios`, `android` or `web`.
+
 ## 2.8.0 (on the dev and test copies)
 
 The first Phaser version of the map: each place is a board of spots you walk around. Dev and test build it; live does not yet.
