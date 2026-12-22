@@ -1,7 +1,7 @@
 // The action list, and doing an action, with the win check and the goal's progress.
 import { LOCATIONS, SPECIES, PREDATORS } from '../data';
 import { stepTravel } from '../stepTravel';
-import { AREA_R, WALK_REACH, areaHexes, arrivalPos, crossingFrom, hexDist, hexKey, parseHex, posOf, ringOf, stepTowardPlace } from '../area';
+import { AREA_R, WALK_REACH, areaHexes, arrivalPos, crossingFrom, hexDist, hexKey, parseHex, posOf, ringOf, stepTowardPlace, HERD_REACH } from '../area';
 import { clamp } from '../rng';
 import { seasonOf, pathStep } from '../world';
 import type { RunState, Action, PredatorDef, SpeciesId } from '../types';
@@ -478,7 +478,7 @@ export function perform(run: RunState, id: string, target?: string) {
         // 2.8.0 (his note, Dec 22: no changing places in one tap): on the board the herd walks to the edge facing the
         // next place first, a turn's walk at a time, and crosses only from there. Each turn with the herd earns trust.
         if (stepTravel() && dest && reachFrom(run.species, run.loc).includes(dest) && crossingFrom(run) !== dest) {
-          const to = stepTowardPlace(run, dest);
+          const to = stepTowardPlace(run, dest, HERD_REACH);
           if (to) {
             const n = hexDist(to, posOf(run));
             energyCost(run, n);

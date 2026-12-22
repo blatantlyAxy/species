@@ -12,6 +12,8 @@ export const DIRS: Hex[] = [{ q: 1, r: 0 }, { q: 1, r: -1 }, { q: 0, r: -1 }, { 
 export const AREA_R = 3;
 /** How many hexes you can walk in one turn. */
 export const WALK_REACH = 2;
+/** 2.8.0 (his pick, Dec 22: "Three spots a turn"): how far the deer herd walks in one turn of following or leading. */
+export const HERD_REACH = 3;
 
 export const hexKey = (h: Hex) => `${h.q},${h.r}`;
 export const parseHex = (s: string): Hex | null => {
@@ -76,7 +78,7 @@ export function arrivalPos(from: string, to: string): Hex {
  * 2.8.0 (his note, Dec 22: following the herd must not jump places in one tap): the spot within a turn's walk that
  * brings you closest to the edge facing `toward`, or null if that place is not next door. Ties go to the shorter walk.
  */
-export function stepTowardPlace(run: RunState, toward: string): Hex | null {
+export function stepTowardPlace(run: RunState, toward: string, reach = WALK_REACH): Hex | null {
   const side = sidesOf(run.loc).get(toward);
   if (side === undefined) return null;
   const here = posOf(run);
@@ -84,7 +86,7 @@ export function stepTowardPlace(run: RunState, toward: string): Hex | null {
   let best: Hex | null = null, bd = 99, bs = 99;
   for (const h of areaHexes()) {
     const s = hexDist(h, here);
-    if (s === 0 || s > WALK_REACH) continue;
+    if (s === 0 || s > reach) continue;
     const d = Math.min(...edge.map((e) => hexDist(e, h)));
     if (d < bd || (d === bd && s < bs)) { best = h; bd = d; bs = s; }
   }

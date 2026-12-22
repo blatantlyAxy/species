@@ -87,7 +87,8 @@ export class HexScene extends Phaser.Scene {
     const newTurn = prev && v.m.turn !== this.shownTurn;
     const ringsChanged = prev && prev.rings !== v.rings;
     if (!prev || prev.m.key !== v.m.key || ringsChanged) { this.shown = v.m.at; this.shownTurn = v.m.turn; this.draw(true); return; }
-    if (moved && !v.still && dist(this.shown, v.m.at) <= 2) { void this.playStep(this.shown, v); return; }
+    // a herd walks up to three spots a turn (his pick, Dec 22), so a walk that far still plays, not jumps
+    if (moved && !v.still && dist(this.shown, v.m.at) <= 3) { void this.playStep(this.shown, v); return; }
     if (moved) { this.shown = v.m.at; this.shownTurn = v.m.turn; this.draw(true); return; }
     if (newTurn && !v.still) {
       this.shownTurn = v.m.turn;
@@ -322,9 +323,10 @@ export class HexScene extends Phaser.Scene {
     this.draw(false);
     this.placeHerd(a);
     const dx = b.x - a.x, dy = b.y - a.y;
-    cam.pan(b.x, b.y, 520, 'Sine.easeInOut');
+    const far = Math.max(0, dist(from, v.m.at) - 2) * 160;
+    cam.pan(b.x, b.y, 520 + far, 'Sine.easeInOut');
     const hop = (img: Phaser.GameObjects.Image, delay: number) => this.tween({
-      targets: img, x: img.x + dx, y: img.y + dy, duration: 480, delay, ease: 'Sine.easeInOut',
+      targets: img, x: img.x + dx, y: img.y + dy, duration: 480 + far, delay, ease: 'Sine.easeInOut',
     });
     this.me.setFlipX(dx < 0);
     await Promise.all([hop(this.me, 0), hop(this.mates[0], 90), hop(this.mates[1], 160), hop(this.fawn, 40)]);
