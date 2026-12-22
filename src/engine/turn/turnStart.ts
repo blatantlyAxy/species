@@ -1,6 +1,8 @@
 // The start of each turn: hunger and Energy drain, the weather, scent, and which event comes.
 import { SPECIES, LOCATIONS, PREDATORS, EVENTS } from '../data';
 import { clamp, weightedPick } from '../rng';
+import { stepTravel } from '../stepTravel';
+import { patchExposure } from '../area';
 import { seasonOf, countPred, threatsAt } from '../world';
 import type { RunState, EventDef, PredatorDef, SpeciesId, ActiveEvent, CodexId } from '../types';
 import { DOZE_FAT, defaultWeather, FOODS, DEEP_WAKE_PENALTY, SPELL_TURNS } from '../food';
@@ -245,6 +247,8 @@ function eligibleEvents(run: RunState, exposure?: Exposure, nursed?: boolean): {
       // 2.1.0: a low-exposure meal makes a threat 40% less likely, a high one 60% more
       if (exposure === 'low') w *= 0.6;
       if (exposure === 'high') w *= 1.6;
+      // 2.8.0 groundwork: where you stand in the place matters: cover hides you, open ground shows you
+      if (stepTravel()) w *= patchExposure(run);
       // the crows come for a hawk that raided a songbird nest
       if (e.pred === 'crows' && run.raided) w *= 3;
       // a rival tiger smells a kill left lying

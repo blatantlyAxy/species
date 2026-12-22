@@ -42,6 +42,9 @@ jobs:
         env:
           # the `next` preview has no stage of its own: it builds as dev (DEV label, open-all button)
           SPECIES_STAGE: ${{ github.ref_name == 'next' && 'dev' || github.ref_name }}
+          # 2.8.0 (his word, Dec 22: "start building on dev instead of preview"): dev plays on the Phaser hex board.
+          # Test and live build without it, so they stay exactly as they are.
+          SPECIES_PHASER: ${{ github.ref_name == 'dev' && '1' || '' }}
       # --name deploys the same wrangler.jsonc under another Worker name, so prod's config stays exactly as it is.
       # A new name is a new Worker: its own workers.dev address, its own Durable Object (so its own player logs)
       # and its own secrets. The first deploy creates it.

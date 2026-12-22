@@ -233,6 +233,9 @@ export interface BreedState {
 
 export interface RunState {
   species: SpeciesId;
+  /** 2.8.0 groundwork (Phaser preview, step travel on): where you stand in the place's area of hexes, from its
+   * middle hex. Missing means the middle. */
+  pos?: { q: number; r: number };
   /** 2.6.0: tiger and wolf only. Missing on runs saved before 2.6.0, which play as male. */
   sex?: Sex;
   /** 2.6.0: tiger and wolf family life. */

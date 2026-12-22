@@ -1,0 +1,35 @@
+name: Deploy the Phaser map preview
+# 2.8.0 groundwork: the game with its map drawn by Phaser (SPECIES_PHASER=1), on its own Worker:
+#   push to `phaser-map` -> species-phaser -> https://species-phaser.startswithakshay.workers.dev
+# Built like dev (DEV label, open-all button). It never deploys dev, test or live, and their builds leave Phaser out.
+on:
+  push:
+    branches: [phaser-map]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-phaser
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_ACCOUNT_ID: c4ec4ff88720275b11386041ea9b9374
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx tsx scripts/phaserwalk.ts
+      - name: Build the Phaser preview
+        run: npm run build
+        env:
+          SPECIES_STAGE: dev
+          SPECIES_PHASER: '1'
+      - name: Deploy to species-phaser
+        run: npx --yes wrangler@4 deploy --name species-phaser

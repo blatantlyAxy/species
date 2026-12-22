@@ -2,6 +2,8 @@
 import { SPECIES, LOCATIONS } from '../data';
 import { clamp } from '../rng';
 import { seasonOf } from '../world';
+import { stepTravel } from '../stepTravel';
+import { patchYield } from '../area';
 import type { RunState, Stat, FoodOption } from '../types';
 import { PICK_AT, FOODS, EAT_ANYTHING, FOOD_BY_ID } from '../food';
 import type { FoodDef, Exposure } from '../food';
@@ -240,6 +242,8 @@ export function eatFood(run: RunState, id: string) {
   if (!c) {
     // plants, grubs and the like: no contest, a share of what is here
     let gain = foodYield(run, f) * (0.8 + 0.4 * spreadRoll(run, 'Food found'));
+    // 2.8.0 groundwork: a rich patch gives more, bare ground less
+    if (stepTravel()) gain *= patchYield(run);
     if (f.stock && run.world.food[run.loc] < 0.5) gain = Math.min(gain, 4 + spreadRoll(run, 'Scraps found') * 3);
     gain = Math.round(gain);
     const ate = eat(run, gain, f.id === 'hazel' || f.id === 'wf_hazel' ? 2 : 1);

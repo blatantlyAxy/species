@@ -12,6 +12,8 @@ export type { WhileResult, WhileStop } from './run';
 export * from './save';
 export * from './sync';
 export * from './names';
+export { setStepTravel, stepTravel } from './stepTravel';
+export * as area from './area';
 export { WEATHER, REST_TURNS, DEEP_SLEEP, EAT_LABEL } from './food';
 export type { WeatherId, FoodSprite, RestKind } from './food';
 export * from './sexes';

@@ -1060,6 +1060,42 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .testbtn.small { min-height: 30px; font-size: 12px; padding: 3px 8px; }
 .testbtn.on { border-color: #f2b544; color: #f2b544; }
 .testbtn:hover, .testbtn:focus-visible { border-color: var(--accent); outline: none; }
+
+/* 2.8.0 groundwork: the Phaser tile map (only in SPECIES_PHASER builds). Phaser sizes its canvas to fit this box. */
+.phaserhost { position: absolute; inset: 0; }
+.phaserhost canvas { display: block; image-rendering: crisp-edges; image-rendering: pixelated; }
+/* 2.8.0 groundwork: the tile scene (Phaser build only), over the side view's place, above the meters' strip */
+.scenestage > .tilescene { position: absolute; left: 0; right: 0; top: 0; bottom: var(--sbstrip, 40px); overflow: hidden; }
+.tilescene > .tilehost { position: absolute; inset: 0; }
+.tilescene canvas { display: block; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: manipulation; }
+.vhide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* With the tile scene nothing sits on top of the scene: it keeps room for its picture and the threat's box below it,
+   the feed shows only its newest line, and on a very short screen the page scrolls a little instead. */
+.playmain.tilemode > .scene { min-height: min-content; }
+.playmain.tilemode > .scene.hastiles > .scenestage { min-height: calc(128px + var(--sbstrip)); }
+.playmain.tilemode > .feed { min-height: 0; }
+.playmain.tilemode > .feed { display: none; }
+/* the action of the thing tapped once on the tile scene */
+.playshell .actions .btn.picked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 4px 0 #0c0e15; }
+/* the ways out, on the edge of the tile scene: gold to your goal, red into danger */
+.tileways { position: absolute; inset: 0; pointer-events: none; }
+.tileway { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; width: 32px; height: 32px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%; border: 2px solid #f4f4f4; background: rgba(15, 17, 26, 0.78); color: #f4f4f4;
+  cursor: pointer; box-shadow: 0 2px 0 #0c0e15; }
+.tileway.goal { border-color: var(--accent); color: var(--accent); }
+.tileway.danger { border-color: var(--bad); color: var(--bad); }
+.tileway.off { opacity: 0.5; }
+.tileway:disabled { opacity: 0.3; cursor: default; }
+.tileway.on { opacity: 1; background: var(--accent); border-color: var(--accent); color: #0c0e15; box-shadow: 0 0 0 2px #0c0e15, 0 0 0 4px var(--accent); }
+.tileway:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* With the tile scene, the map keeps to the top left corner, and the tip and the dock's head take less room, so the
+   whole turn fits on a phone without scrolling. */
+.playmain.tilemode .cornermap { --mapw: 84px; top: 6px; }
+.playmain.tilemode > .tipstrip { padding: 3px 4px 3px 8px; gap: 6px; flex-wrap: nowrap; font-size: 11.5px; line-height: 1.3; }
+.playmain.tilemode > .tipstrip .tiptext { flex: 1 1 auto; }
+.playmain.tilemode > .tipstrip .tipacts { flex-direction: column; align-items: stretch; gap: 0; }
+.playmain.tilemode > .tipstrip .tipacts .linkbtn { padding: 1px 4px; font-size: 11px; text-align: right; white-space: nowrap; }
+.playmain.tilemode .dockhead { min-height: 0; padding-top: 2px; }
 /* 2.6.5: in play the tip keeps to a few lines, its links stacked at the right, so a threat's turn fits on a phone */
 .playmain > .tipstrip { padding: 3px 4px 3px 8px; gap: 6px; flex-wrap: nowrap; font-size: 11.5px; line-height: 1.3; }
 .playmain > .tipstrip .tiptext { flex: 1 1 auto; }
@@ -1080,3 +1116,133 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .card.debriefmore[open] > summary::before { content: '▾'; }
 .card.debriefmore > summary::after { content: 'Details'; color: var(--accent); text-decoration: underline; font-size: 12px; padding: 6px 0 6px 6px; }
 .card.debriefmore[open] > summary::after { content: 'Hide'; }
+
+/* 2.8.0 groundwork: the hex board demo (Phaser preview only). The board takes all the height it can; the bar,
+   the meters, one line about the hex you picked and three actions sit around it, and nothing is drawn on top of it. */
+.hexdemo { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.hexdemo > * { flex: none; }
+.hexbar { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.hexturn { font-size: 14px; display: grid; line-height: 1.15; }
+.hexseason { font-size: 11px; color: var(--dim); }
+.hexturn .dim { color: var(--dim); }
+.hexrings { margin-left: auto; display: flex; border: 2px solid var(--bezel-hi); border-radius: 8px; overflow: hidden; }
+.hexrings button { font: inherit; font-size: 12px; padding: 5px 10px; border: none; background: var(--panel); color: var(--dim); cursor: pointer; }
+.hexrings button.on { background: var(--accent); color: #1a1c2c; font-weight: bold; }
+.hexrings button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hexmeters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.hexmeter { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 5px; padding: 3px 6px;
+  background: #0f111a; border: 2px solid #0c0e15; border-radius: 6px; font-size: 11px; }
+.hexmeterlabel { color: var(--tone); font-weight: bold; }
+.hexmetertrack { height: 6px; background: #2b2f42; border-radius: 3px; overflow: hidden; }
+.hexmeterfill { display: block; height: 100%; background: var(--tone); transition: width 0.3s ease-out; }
+.hexmeternum { min-width: 2ch; text-align: right; }
+.hexmeter.low { border-color: var(--warn, #f2b544); }
+.hexboardbox { flex: 1 1 auto; min-height: 220px; position: relative; }
+.hexboard { position: absolute; inset: 0; overflow: hidden; border-radius: 10px; border: 3px solid var(--bezel); touch-action: manipulation; }
+.hexboard.wary { border-color: #f2b544; }
+.hexboard.danger { border-color: #e0484f; }
+.hexboard canvas { display: block; }
+.hexinfo { min-height: calc(2 * 1.35em + 12px); padding: 6px 10px; border-radius: 8px; background: #0f111a; border: 2px solid #0c0e15;
+  font-size: 12.5px; line-height: 1.35; }
+.hexinfo b { color: var(--accent); }
+.hexinfo.hurt { border-color: var(--bad); }
+.hexinfo.hurt b { color: var(--bad); }
+.hexacts { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; }
+.hexacts .btn { min-height: 48px; padding: 6px 8px; font-size: 13px; line-height: 1.2; }
+.hexacts .btn:only-child { grid-column: 1 / -1; }
+/* 2nd demo: an encounter opens the game's full scene over the board, sliding up from the bottom, and the board waits under it */
+.hexboardbox.inscene > .hexboard::after { content: ''; position: absolute; inset: 0; background: rgba(15, 17, 26, 0.55); }
+.hexboardbox > .hexencounter { position: absolute; left: 0; right: 0; bottom: 0; height: min(100%, 260px); z-index: 2; min-height: 0; overflow: hidden; border-radius: 10px;
+  border: 3px solid var(--bezel); background: #1a1c2c; --sbstrip: 0px; animation: hexscenein 0.35s ease-out both; }
+@keyframes hexscenein { from { transform: translateY(24%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hexboardbox > .hexencounter { animation: none; } }
+.hexacts > .hexchoices { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.hexchoices .btn { display: grid; align-content: start; gap: 3px; text-align: left; }
+.hexchoices .btn .hint { display: block; margin: 0; padding: 0; font-size: 10.5px; line-height: 1.25; color: var(--dim); }
+.hexchoices:has(> :nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
+/* 2.8.0 groundwork: the real game on the hex board. The board takes the scene's place and as much height as the turn
+   leaves; the scene is on its back and the card flips over to show it for the moments that matter (his note: "just
+   flip over the hex map to show the animated scene"). The meters stay on their strip under both sides. */
+.playmain.boardmode > .scene { min-height: min-content; }
+.playmain.boardmode > .scene.hasboard > .scenestage { min-height: calc(200px + var(--sbstrip)); perspective: 1100px; }
+.playmain.boardmode > .feed { min-height: 0; }
+.playmain.boardmode > .feed > .feedline:not(:last-child) { display: none; }
+.hexflip { position: absolute; left: 0; right: 0; top: 0; bottom: var(--sbstrip, 40px); transform-style: preserve-3d;
+  transition: transform 0.6s cubic-bezier(0.45, 0.05, 0.25, 1); z-index: 0; }
+.hexflip.flipped { transform: rotateY(180deg); }
+.hexface { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+.hexface.hexback { transform: rotateY(180deg); min-height: 0; }
+.hexfront .hexboard.ingame { border: none; border-radius: 0; touch-action: pan-y; }
+.hexrings.onboard { position: absolute; top: 6px; right: 6px; z-index: 2; font-size: 11px; background: rgba(15, 17, 26, 0.8); }
+.hexrings.onboard button { font-size: 11px; padding: 4px 8px; }
+.boardpeek { position: absolute; right: 6px; bottom: 6px; z-index: 4; font: inherit; font-size: 11px; padding: 5px 9px; border-radius: 8px;
+  border: 2px solid var(--bezel-hi); background: rgba(15, 17, 26, 0.85); color: var(--ink); cursor: pointer; }
+.boardpeek:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .hexflip { transition: none; } }
+.playmain.boardmode .cornermap { --mapw: 84px; top: 6px; }
+/* the flipped-over scene is the place itself: keep the little map off it, so nothing sits over the sky or floats while the card turns */
+.playmain.boardmode .scene:has(.hexflip.flipped) .cornermap { opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.playmain.boardmode .cornermap { transition: opacity 0.3s 0.3s; }
+.hexback > .boardpeek { top: 6px; bottom: auto; }
+/* iOS Safari draws the front face's buttons through the back (mirrored), so each face is also hidden outright from
+   the middle of the flip, when it turns edge-on */
+.hexface { transition: visibility 0s linear 0.3s; }
+.hexflip:not(.flipped) > .hexback, .hexflip.flipped > .hexfront { visibility: hidden; }
+
+/* 2.8.0 groundwork (his note): a long rest on the scene: z's drift up from your head, one after another */
+.pzzz { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 3; }
+.pzzz i { position: absolute; left: 0; bottom: 0; font-style: normal; font-weight: bold; font-family: inherit;
+  color: #e8eefc; text-shadow: 2px 2px 0 #0c0e15; font-size: 15px; line-height: 1; opacity: 0;
+  animation: zfloat 2.4s linear infinite; }
+.pzzz i:nth-child(2) { animation-delay: 0.8s; font-size: 19px; }
+.pzzz i:nth-child(3) { animation-delay: 1.6s; font-size: 24px; }
+.pzzz.nurse i { color: #e8728f; font-size: 14px; }
+@keyframes zfloat {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { opacity: 1; }
+  50% { transform: translate(10px, -16px); }
+  85% { opacity: 1; }
+  100% { transform: translate(4px, -34px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .pzzz i { animation: none; opacity: 1; } .pzzz i:nth-child(2) { transform: translate(8px, -14px); } .pzzz i:nth-child(3) { transform: translate(4px, -30px); } }
+
+/* 2.8.0 groundwork, his idea: the little map gives way to a zoom. The button (top left) and a swipe left zoom out to
+   the whole world, one hex a place; a swipe right comes back in. The board scales as it changes, like a camera. */
+.hexzoom { position: absolute; inset: 0; }
+.hexzoom[data-zoom='world'] { animation: zoomout 0.45s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.hexzoom[data-zoom='area'] { animation: zoomin 0.45s cubic-bezier(0.2, 0.7, 0.2, 1); }
+@keyframes zoomout { from { transform: scale(2.4); opacity: 0.15; } to { transform: scale(1); opacity: 1; } }
+@keyframes zoomin { from { transform: scale(0.4); opacity: 0.15; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hexzoom[data-zoom] { animation: none; } }
+.hexfront { touch-action: pan-y; overflow: hidden; }
+.boardzoombtn { position: absolute; top: 6px; left: 6px; z-index: 4; font: inherit; font-size: 12px; font-weight: bold;
+  padding: 5px 10px; border: 2px solid #0c0e15; border-radius: 6px; background: rgba(20, 22, 31, 0.88); color: var(--accent); }
+
+/* 2.8.0 groundwork (his note): crossing into a new place. The board pulls back a little and glides in from the way you
+   are heading, then settles; the place's name shows in the middle for a moment, like arriving somewhere new. */
+.hexarrive { position: absolute; inset: 0; }
+.hexarrive[data-arrive='a'] { animation: arriveA 1.1s cubic-bezier(0.25, 0.7, 0.2, 1); }
+.hexarrive[data-arrive='b'] { animation: arriveB 1.1s cubic-bezier(0.25, 0.7, 0.2, 1); }
+@keyframes arriveA {
+  0% { transform: translate(var(--adx), var(--ady)) scale(0.82); opacity: 0; filter: brightness(0.4); }
+  35% { opacity: 1; }
+  70% { transform: translate(0, 0) scale(0.92); filter: brightness(0.9); }
+  100% { transform: none; filter: none; }
+}
+@keyframes arriveB {
+  0% { transform: translate(var(--adx), var(--ady)) scale(0.82); opacity: 0; filter: brightness(0.4); }
+  35% { opacity: 1; }
+  70% { transform: translate(0, 0) scale(0.92); filter: brightness(0.9); }
+  100% { transform: none; filter: none; }
+}
+.placebanner { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); z-index: 5; pointer-events: none;
+  white-space: nowrap; font-weight: bold; font-size: 22px; color: var(--accent); letter-spacing: 0.02em;
+  padding: 6px 14px; border: 3px solid #0c0e15; border-radius: 6px; background: rgba(20, 22, 31, 0.9);
+  animation: bannerin 2s ease-out forwards; }
+@keyframes bannerin {
+  0% { opacity: 0; transform: translate(-50%, 8px); }
+  20% { opacity: 1; transform: translate(-50%, 0); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -6px); }
+}
+@media (prefers-reduced-motion: reduce) { .hexarrive[data-arrive] { animation: none; } .placebanner { animation-duration: 0.01s; animation-delay: 1.6s; animation-fill-mode: both; } }
