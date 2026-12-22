@@ -21,7 +21,7 @@ export function tourSteps(name: string | undefined, doc: Pick<Document, 'querySe
     { target: '[data-panel="environment"] .scenestage', title: you,
       text: 'The board is the place you are in. Colour shows danger, clumps show food and leaves show cover. When something happens, it flips over to show it.' },
     { target: '[data-panel="environment"] .scenestage', title: 'Getting around',
-      text: 'Tap a spot, then tap it again to walk there. Near an edge you can see the place next door: tap it twice to cross over.' },
+      text: 'Spots with a bright ring are in reach this turn. Tap one twice to walk there. Near an edge you can see the place next door: tap it twice to cross over.' },
     { target: '[data-panel="topbar"] .place', title: 'Where you are',
       text: 'The name of the place you are in now.' },
     { target: '.boardzoombtn', title: 'The world',

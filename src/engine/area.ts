@@ -3,6 +3,7 @@
 // walk toward an edge and you start to see the place that lies that way; reach the edge and you can cross into it.
 // The direction you head picks where you go. Off everywhere else, so dev, test, live and the simulation are unchanged.
 import { LOCATIONS } from './data';
+import { pathStep } from './world';
 import type { RunState } from './types';
 
 export interface Hex { q: number; r: number }
@@ -91,6 +92,30 @@ export function stepTowardPlace(run: RunState, toward: string, reach = WALK_REAC
     if (d < bd || (d === bd && s < bs)) { best = h; bd = d; bs = s; }
   }
   return best;
+}
+
+/**
+ * 2.8.0 (his pick, Dec 22: "Show turns"): about how many turns it takes to walk from where you stand to `dest`,
+ * crossing each place on the way edge to edge at `reach` spots a turn, plus a turn for each crossing.
+ */
+export function turnsTo(run: RunState, dest: string, reach = WALK_REACH): number {
+  let loc = run.loc;
+  let pos = posOf(run);
+  let turns = 0;
+  for (let guard = 0; loc !== dest && guard < 12; guard++) {
+    const next = pathStep(loc, dest).next;
+    if (!next) break;
+    const side = sidesOf(loc).get(next);
+    if (side !== undefined) {
+      const edge = areaHexes().filter((h) => sideOfEdge(h) === side);
+      const far = Math.min(...edge.map((e) => hexDist(e, pos)));
+      turns += Math.ceil(far / reach);
+    }
+    turns += 1;
+    pos = arrivalPos(loc, next);
+    loc = next;
+  }
+  return turns;
 }
 
 /** How close you must be to an edge to see the place beyond it: one hex in from it. */
