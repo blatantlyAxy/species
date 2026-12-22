@@ -43,7 +43,7 @@ Rules that keep the three in step:
   Save codes move a save between them if you want your live progress on test.
 - **Player logs.** Each copy is its own Worker with its own Durable Object, so logs sent from test land in test's
   `/logs`, never in prod's. Each copy needs its own `LOG_ADMIN_KEY` (below) to read them.
-- **Phone apps.** The App Store and Google Play builds are always built as prod (`npm run app:sync`, no stage) and
+- **Phone apps.** The App Store and Google Play builds are always built as prod (`npm run app:sync` -> `npm run build:app`: no stage, board on) and
   send logs to the live server.
 
 - **Open all species (dev and test only).** The main menu (and species screen) on dev and test has a "Test copy
