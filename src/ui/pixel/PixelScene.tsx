@@ -200,6 +200,9 @@ export function PixelScene(p: {
   pieceDelay?: number;
   /** 2.8.0 groundwork: wait this long before a meal starts (the hex board turning over to this scene). */
   mealDelay?: number;
+  /** 2.8.0 groundwork (his note): you are asleep through a long rest (z's drift up from your head), or nursing
+   * your young through a long nurse (small hearts drift up). */
+  zzz?: 'sleep' | 'nurse';
   /** 2.6.6: a new number skips whatever is playing to its end (Continue pressed while a result waits for the moves). */
   skip?: number;
   /** 2.6.6: a tap on the scene skipped the moves, so a result waiting for them can show now. */
@@ -474,6 +477,8 @@ export function PixelScene(p: {
       <canvas ref={mealRef} className="pixelscene pixelmeal" data-meal={mealKey ?? ''} width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
       <canvas ref={pieceRef} className="pixelscene pixelmeal pixelpiece" data-piece={pieceKey ?? ''} width={SCENE_W} height={SCENE_H + sky} aria-hidden="true" />
       <span className="ptag you" aria-hidden="true" style={{ left: `${((PLAYER_X + 16) / SCENE_W) * 100}%`, ...tagAboveStanding(sky), ...(away ? { visibility: 'hidden' as const } : {}) }}>{p.playerTag}</span>
+      {p.zzz && <span className={`pzzz ${p.zzz}`} aria-hidden="true" style={{ left: `${((PLAYER_X + (p.zzz === 'nurse' ? 4 : 30)) / SCENE_W) * 100}%`, ...tagAboveStanding(sky) }}>
+        {p.zzz === 'nurse' ? <><i>♥</i><i>♥</i><i>♥</i></> : <><i>z</i><i>z</i><i>Z</i></>}</span>}
       {p.foeTag && foe && !hide.foe && <span key={foe} className="ptag foe" aria-hidden="true" style={{ left: `${((FOE_X + 16) / SCENE_W) * 100}%`, ...foeTagPlace(foe, sky) }}>{p.foeTag}</span>}
       {/* 2.1.0: taps on the scene. The numbered buttons and keys do the same, so these stay out of the tab order */}
       {p.onFood && shown.map((f, i) => (

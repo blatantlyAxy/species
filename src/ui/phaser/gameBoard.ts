@@ -80,3 +80,29 @@ export function gameModel(a: {
     herd: { player: a.player, mates: Math.min(2, a.mates), young: Math.min(1, a.young) }, last: a.last, ended: a.ended,
   };
 }
+
+/** 2.8.0 groundwork, his idea (Dec 22): zoomed out, the whole world, each place one hex, laid out the way its edges
+ * face. Places you have not seen or heard of stay in fog. You stand on the hex of the place you are in. */
+export function worldModel(a: { view: RunView; here: string; visited: string[]; player: SpriteId; mates: number; young: number; lifeKey: string; turn: number }): BoardModel {
+  const nodes = new Map(a.view.map.nodes.map((n) => [n.id, n]));
+  const hexes: BoardHex[] = [];
+  const at = area.worldHexes();
+  let sq = 0, sr = 0;
+  for (const [id, h] of at) {
+    sq += h.q; sr += h.r;
+    const n = nodes.get(id);
+    if (!n) continue;
+    const known = id === a.here || a.visited.includes(id) || n.known || n.adjacent;
+    hexes.push({
+      // a place you have not seen yet still shows as a faint hex, so the world keeps its shape
+      h, id: `world:${id}`, terrain: TERRAIN[n.biome] ?? 'meadow', seen: known ? 'clear' : 'guess',
+      band: known ? bandOfDanger(n.danger) : null, goal: known && n.goal, label: known ? n.name : undefined,
+    });
+  }
+  const look = { q: Math.round(sq / at.size), r: Math.round(sr / at.size) };
+  return {
+    key: `${a.lifeKey}|world|${a.here}`, turn: a.turn, season: a.view.map.season, at: at.get(a.here) ?? look, look, hexes, fogTo: 5,
+    fit: { w: 9.6, h: 6 }, seed: [...a.lifeKey].reduce((s, c) => (s * 31 + c.charCodeAt(0)) | 0, 11),
+    herd: { player: a.player, mates: Math.min(2, a.mates), young: Math.min(1, a.young) }, ended: false,
+  };
+}

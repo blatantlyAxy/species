@@ -10,7 +10,7 @@ import { YoungFamily, YoungMoment } from './Young';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
 import { PHASER_MAP } from './phaser/flag';
 import { sceneActs, type TileAct } from './phaser/sceneActs';
-import { gameModel } from './phaser/gameBoard';
+import { gameModel, worldModel } from './phaser/gameBoard';
 import type { Hex } from './phaser/hexWorld';
 import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
@@ -1231,6 +1231,8 @@ function settleMs(latest: RunState, holding: boolean, classic: boolean): number 
 /** 2.8.0 groundwork: the hex board turns over to the scene in this long, so what plays there waits for it. */
 const FLIP_MS = 600;
 const BOARD_BUILD = !!HexBoard;
+/** The actions that are mating, for the moment the scene shows them. */
+const MATING_ACTS = new Set(['breed', 'court', 'mate', 'rut']);
 
 /**
  * 2.8.0 groundwork (his note: every event that flips the board needs an animation, or the flip looks wasted): the
@@ -1240,6 +1242,8 @@ function momentOf(latest: RunState, attacked: boolean): PieceSpec['moment'] {
   const rep = latest.report;
   if (!rep) return undefined;
   const ev = latest.event;
+  const hawkOrHare = latest.species === 'hawk' ? 'sky' as const : latest.species === 'hare' ? 'box' as const : undefined;
+  if (MATING_ACTS.has(rep.actionId ?? '') && !attacked) return { kind: 'mate', style: hawkOrHare };
   if (ev?.kind === 'social' && ev.name === rep.newEvent) {
     return { kind: 'mate', style: ev.id === 'hare_box' ? 'box' : ev.id === 'sky_dance' ? 'sky' : undefined };
   }
@@ -1267,7 +1271,7 @@ function scenePiece(latest: RunState, holding: boolean): PieceSpec | undefined {
   const move = rep.actionId === 'hide' || rep.actionId === 'bolt' ? rep.actionId : undefined;
   const marks = threat && threat.outcome !== 'safe' ? (mateLost ? 'mate' as const : 'you' as const) : mateLost ? 'mate' as const : undefined;
   const moment = BOARD_BUILD ? momentOf(latest, !!result) : undefined;
-  if (holding) return { key: `r:${t}`, player, result, move, marks, moment: moment?.kind === 'mate' ? undefined : moment };
+  if (holding) return { key: `r:${t}`, player, result, move, marks, moment };
   const ev = latest.event;
   const arrive = ev?.kind === 'threat' && ev.pred && ev.name === rep.newEvent && FOE_SPRITE[ev.pred] ? { pred: ev.pred, foe: FOE_SPRITE[ev.pred] } : undefined;
   const meet = moment?.kind === 'mate' ? moment : undefined;
@@ -1299,7 +1303,11 @@ function EnvironmentPanel(p: {
   onSkip?: () => void;
   /** 2.8.0 groundwork: the hex board, and the place picked on it. peek shows the board while a scene is up. */
   board?: { rings: 1 | 2; onRings: (n: 1 | 2) => void; picked: string | null; onTap: (id: string | null) => void; travelTo: Set<string>;
-    walkTo: Set<string>; peek: boolean; onPeek: (on: boolean) => void };
+    walkTo: Set<string>; peek: boolean; onPeek: (on: boolean) => void;
+    /** 2.8.0 groundwork, his idea: zoomed out to the whole world (a swipe left, or the button), back in with a swipe right */
+    world: boolean; onWorld: (on: boolean) => void; zoomed: boolean };
+  /** 2.8.0 groundwork: a rest of three turns or more is playing on the scene, so you sleep (zzz); or a long nurse. */
+  sleeping?: 'sleep' | 'nurse';
   /** 2.4.3: while a result card is up, the meters show the turn's result, so the change shows on them, not on the card. */
   barsView?: RunView;
   /** 2.4.0: the turn's set piece, and whether its card is up (then the scene shows the turn before). */
@@ -1342,11 +1350,29 @@ function EnvironmentPanel(p: {
   const boardOn = !!(pixel && HexBoard && p.board);
   const latestRun = p.latest ?? run;
   const huntNow = !!meal && meal.kind !== 'plant' && mealRun.turnsTaken === latestRun.turnsTaken;
-  const sceneTime = !!p.ff || !!p.holding || !!p.result || ev?.kind === 'threat' || ev?.kind === 'social' || huntNow || !!run.ended;
+  // 2.8.0 groundwork (his note): mating turns over to the scene: your mate shows, a heart, then back to the board
+  const mateKey = BOARD_BUILD && p.latest?.report && MATING_ACTS.has(p.latest.report.actionId ?? '') && !p.still ? p.latest.turnsTaken : null;
+  const [mateShown, setMateShown] = useState<number | null>(null);
+  const mateSeen = useRef<number | null | undefined>(undefined);
+  useEffect(() => {
+    const first = mateSeen.current === undefined;
+    mateSeen.current = mateKey;
+    if (mateKey === null || first) return;
+    setMateShown(mateKey);
+    const t = setTimeout(() => setMateShown((k) => (k === mateKey ? null : k)), FLIP_MS + 2200 + 700);
+    return () => clearTimeout(t);
+  }, [mateKey]);
+  const mating = mateShown !== null && mateShown === mateKey;
+  const sceneTime = !!p.ff || !!p.holding || !!p.result || ev?.kind === 'threat' || ev?.kind === 'social' || huntNow || !!run.ended || mating;
   const flipped = boardOn && sceneTime && !p.board!.peek;
   const lifeKey = `${run.species}|${run.birth?.seed ?? 0}`;
+  const boardWorld = !!p.board?.world;
   const boardModel = useMemo(() => {
     if (!boardOn) return null;
+    if (boardWorld) {
+      return worldModel({ view, here: run.loc, visited: run.visited ?? [], player: run.species as SpriteId,
+        mates: run.species === 'deer' ? (view.herd ?? 1) - 1 : company.pack + (company.mate ? 1 : 0), young: company.young, lifeKey, turn: run.turnsTaken });
+    }
     const rep2 = run.report;
     const last = rep2?.actionId === 'eat' || rep2?.actionId === 'graze' || rep2?.actionId === 'forage' ? 'eat' as const : rep2?.actionId === 'rest' ? 'rest' as const : undefined;
     return gameModel({
@@ -1355,12 +1381,25 @@ function EnvironmentPanel(p: {
       foodsHere: [...new Set(foods.map((f) => f.sprite))].slice(0, 3), mates: run.species === 'deer' ? (view.herd ?? 1) - 1 : company.pack + (company.mate ? 1 : 0),
       young: company.young, lifeKey, turn: run.turnsTaken, last, ended: !!run.ended,
     });
-  }, [boardOn, view, run, p.board?.travelTo, p.board?.walkTo, foods, company.pack, company.mate, company.young, lifeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [boardOn, boardWorld, view, run, p.board?.travelTo, p.board?.walkTo, foods, company.pack, company.mate, company.young, lifeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const boardPicked: Hex | null = boardModel && p.board?.picked ? boardModel.hexes.find((b) => b.id === p.board!.picked)?.h ?? null : null;
   const tapBoard = (h: Hex) => {
     const b = boardModel?.hexes.find((x) => x.h.q === h.q && x.h.r === h.r);
+    // zoomed out, a tap anywhere goes back into the place you are in
+    if (boardWorld) { p.board?.onWorld(false); return; }
     const id = b && b.seen !== 'fog' ? b.id ?? null : null;
     p.board?.onTap(id);
+  };
+  // 2.8.0 groundwork, his idea: swipe left to zoom out to the whole world, right to come back into the place
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const swipeStart = (e: React.PointerEvent) => { swipe.current = { x: e.clientX, y: e.clientY }; };
+  const swipeEnd = (e: React.PointerEvent) => {
+    const s0 = swipe.current;
+    swipe.current = null;
+    if (!s0 || !p.board) return;
+    const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
+    if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
+    p.board.onWorld(dx < 0);
   };
   const pixelScene = pixel ? (
     <PixelScene
@@ -1374,18 +1413,22 @@ function EnvironmentPanel(p: {
       playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
       foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
       skip={p.skip} onSkip={p.onSkip}
-      piece={piece} pieceDelay={pieceDelay} mealDelay={mealDelay} pred={foe} weather={sceneWeather(run, season)} />
+      piece={piece} pieceDelay={pieceDelay} mealDelay={mealDelay} zzz={p.sleeping} pred={foe} weather={sceneWeather(run, season)} />
   ) : null;
   return (
     <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''} ${tiles ? 'hastiles' : ''} ${boardOn ? 'hasboard' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
         {boardOn && boardModel && HexBoard ? (
           <div className={`hexflip ${flipped ? 'flipped' : ''}`} data-flipped={flipped ? 'scene' : 'board'}>
-            <div className="hexface hexfront" aria-hidden={flipped}>
-              <Suspense fallback={null}>
-                <HexBoard className={`hexboard ingame`} model={boardModel} rings={2} picked={boardPicked} still={!!p.still}
-                  onTap={tapBoard} />
-              </Suspense>
+            <div className="hexface hexfront" aria-hidden={flipped} onPointerDown={swipeStart} onPointerUp={swipeEnd}>
+              <div className="hexzoom" data-zoom={p.board!.zoomed ? (boardWorld ? 'world' : 'area') : undefined}>
+                <Suspense fallback={null}>
+                  <HexBoard className={`hexboard ingame`} model={boardModel} rings={2} picked={boardPicked} still={!!p.still}
+                    onTap={tapBoard} />
+                </Suspense>
+              </div>
+              <button className="boardzoombtn" onClick={() => p.board!.onWorld(!boardWorld)}
+                aria-label={boardWorld ? `Back to ${view.locName}` : 'Show the whole world'}>{boardWorld ? 'Back' : 'World'}</button>
               {sceneTime && <button className="boardpeek" onClick={() => p.board!.onPeek(false)}>Back to the scene</button>}
             </div>
             <div className="hexface hexback scenestage" aria-hidden={!flipped} style={{ background: skyTop(view.biome, season) }}>
@@ -1412,7 +1455,7 @@ function EnvironmentPanel(p: {
         )}
         {p.ff && <FastForwardSky turn={p.ff.turn} biome={view.biome} season={view.seasonName} />}
         {p.alarm && <div className={`ffflash ${p.alarm}`} aria-hidden="true" />}
-        <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} pixel={pixel} sprite={run.species as SpriteId} />
+        {!boardOn && <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} pixel={pixel} sprite={run.species as SpriteId} />}
         {p.ff && <div className="ffbadge" aria-hidden="true">⏩ Turn {p.ff.turn} of {p.ff.of}</div>}
         <SceneBars view={p.barsView ?? view} />
         {p.result}
@@ -2149,6 +2192,8 @@ function Play(p: {
   const [boardRings, setBoardRings] = useState<1 | 2>(boardRingsSaved);
   const [boardPick, setBoardPick] = useState<string | null>(null);
   const [boardPeek, setBoardPeek] = useState(false);
+  const [boardWorldOn, setBoardWorldOn] = useState(false);
+  const [boardZoomed, setBoardZoomed] = useState(false);
   useEffect(() => { setBoardPick(null); setBoardPeek(false); }, [run.turnsTaken, cardPending]);
   const travelAct = view.actions.find((a) => a.id === 'travel');
   const walkAct = view.actions.find((a) => a.id === 'walk');
@@ -2178,6 +2223,8 @@ function Play(p: {
   const boardProp = HexBoard ? {
     rings: boardRings, onRings: (n: 1 | 2) => { setBoardRings(n); try { localStorage.setItem(BOARD_RINGS_KEY, String(n)); } catch { /* private mode */ } },
     picked: boardPick, onTap: tapBoard, travelTo, walkTo, peek: boardPeek, onPeek: setBoardPeek,
+    world: boardWorldOn, zoomed: boardZoomed,
+    onWorld: (on: boolean) => { setBoardPick(null); setBoardZoomed(true); setBoardWorldOn(on); },
   } : undefined;
 
   /** Fade the card away. The scene and the bars show the new turn as the card leaves. */
@@ -2430,6 +2477,7 @@ function Play(p: {
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
           scene={tileActs ? { ...tileActs, picked: scenePick, onPick: pickOnScene, onAct: actOnScene } : undefined}
           board={boardProp}
+          sleeping={ff && !ff.done && ff.res.steps.length >= 3 ? (ff.id === 'rest' ? 'sleep' : ff.id === 'nurse' ? 'nurse' : undefined) : undefined}
           ff={ff && !ff.done ? { turn: Math.min(ff.i + 2, ff.res.steps.length), of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
             : cardPending ? (cardShown &&

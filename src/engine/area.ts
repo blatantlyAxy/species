@@ -107,3 +107,24 @@ export function patchExposure(run: RunState): number {
   const s = areaHex(run.loc, posOf(run), run.birth?.seed ?? 0).shelter;
   return s === 'cover' ? 0.75 : s === 'open' ? 1.25 : 1;
 }
+
+let worldCache: Map<string, Hex> | null = null;
+/** 2.8.0 groundwork (the zoomed-out world): each place as one hex, laid out so each place next door sits on the side
+ * its area's edge faces. Walked out from the first place along the sides; the map is drawn so these agree. */
+export function worldHexes(): Map<string, Hex> {
+  if (worldCache) return worldCache;
+  const ids = Object.keys(LOCATIONS);
+  const out = new Map<string, Hex>([[ids[0], { q: 0, r: 0 }]]);
+  const queue = [ids[0]];
+  while (queue.length) {
+    const id = queue.shift()!;
+    const h = out.get(id)!;
+    for (const [n, s] of sidesOf(id)) {
+      if (out.has(n)) continue;
+      out.set(n, { q: h.q + DIRS[s].q, r: h.r + DIRS[s].r });
+      queue.push(n);
+    }
+  }
+  worldCache = out;
+  return out;
+}

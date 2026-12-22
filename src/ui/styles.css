@@ -1172,7 +1172,7 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .hexflip.flipped { transform: rotateY(180deg); }
 .hexface { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
 .hexface.hexback { transform: rotateY(180deg); min-height: 0; }
-.hexfront > .hexboard.ingame { border: none; border-radius: 0; }
+.hexfront .hexboard.ingame { border: none; border-radius: 0; touch-action: pan-y; }
 .hexrings.onboard { position: absolute; top: 6px; right: 6px; z-index: 2; font-size: 11px; background: rgba(15, 17, 26, 0.8); }
 .hexrings.onboard button { font-size: 11px; padding: 4px 8px; }
 .boardpeek { position: absolute; right: 6px; bottom: 6px; z-index: 4; font: inherit; font-size: 11px; padding: 5px 9px; border-radius: 8px;
@@ -1188,3 +1188,32 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
    the middle of the flip, when it turns edge-on */
 .hexface { transition: visibility 0s linear 0.3s; }
 .hexflip:not(.flipped) > .hexback, .hexflip.flipped > .hexfront { visibility: hidden; }
+
+/* 2.8.0 groundwork (his note): a long rest on the scene: z's drift up from your head, one after another */
+.pzzz { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 3; }
+.pzzz i { position: absolute; left: 0; bottom: 0; font-style: normal; font-weight: bold; font-family: inherit;
+  color: #e8eefc; text-shadow: 2px 2px 0 #0c0e15; font-size: 15px; line-height: 1; opacity: 0;
+  animation: zfloat 2.4s linear infinite; }
+.pzzz i:nth-child(2) { animation-delay: 0.8s; font-size: 19px; }
+.pzzz i:nth-child(3) { animation-delay: 1.6s; font-size: 24px; }
+.pzzz.nurse i { color: #e8728f; font-size: 14px; }
+@keyframes zfloat {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { opacity: 1; }
+  50% { transform: translate(10px, -16px); }
+  85% { opacity: 1; }
+  100% { transform: translate(4px, -34px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .pzzz i { animation: none; opacity: 1; } .pzzz i:nth-child(2) { transform: translate(8px, -14px); } .pzzz i:nth-child(3) { transform: translate(4px, -30px); } }
+
+/* 2.8.0 groundwork, his idea: the little map gives way to a zoom. The button (top left) and a swipe left zoom out to
+   the whole world, one hex a place; a swipe right comes back in. The board scales as it changes, like a camera. */
+.hexzoom { position: absolute; inset: 0; }
+.hexzoom[data-zoom='world'] { animation: zoomout 0.45s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.hexzoom[data-zoom='area'] { animation: zoomin 0.45s cubic-bezier(0.2, 0.7, 0.2, 1); }
+@keyframes zoomout { from { transform: scale(2.4); opacity: 0.15; } to { transform: scale(1); opacity: 1; } }
+@keyframes zoomin { from { transform: scale(0.4); opacity: 0.15; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hexzoom[data-zoom] { animation: none; } }
+.hexfront { touch-action: pan-y; overflow: hidden; }
+.boardzoombtn { position: absolute; top: 6px; left: 6px; z-index: 4; font: inherit; font-size: 12px; font-weight: bold;
+  padding: 5px 10px; border: 2px solid #0c0e15; border-radius: 6px; background: rgba(20, 22, 31, 0.88); color: var(--accent); }

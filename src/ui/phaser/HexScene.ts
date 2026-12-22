@@ -65,7 +65,8 @@ export class HexScene extends Phaser.Scene {
     this.fawn = this.add.image(0, 0, this.animal('deer')).setOrigin(0.5, 1).setDepth(21).setVisible(false);
     for (let i = 0; i < 2; i++) this.mates.push(this.add.image(0, 0, this.animal('deer')).setOrigin(0.5, 1).setDepth(19).setFlipX(i === 1));
     this.cameras.main.setBackgroundColor(INK);
-    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.tapAt(p.worldX, p.worldY));
+    // a swipe (to zoom between the area and the world) is not a tap
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => { if (Math.hypot(p.upX - p.downX, p.upY - p.downY) < 14) this.tapAt(p.worldX, p.worldY); });
     this.resolveReady(this);
   }
 
@@ -126,7 +127,7 @@ export class HexScene extends Phaser.Scene {
     this.size = this.fitSize(v.rings);
     const cam = this.cameras.main;
     cam.setZoom(this.dpr);
-    if (recentre) { const c = this.at(m.at); cam.centerOn(c.x, c.y); }
+    if (recentre) { const c = this.at(m.look ?? m.at); cam.centerOn(c.x, c.y); }
     const g = this.ground, d = this.danger, mk = this.marks;
     g.clear(); d.clear(); mk.clear();
     for (const i of this.icons) i.destroy();
@@ -134,7 +135,7 @@ export class HexScene extends Phaser.Scene {
     const inset = this.size * 0.94;
     const px = Math.max(1, Math.round(this.size / 22)); // one art pixel on the board
     const listed = new Map(m.hexes.map((b) => [key(b.h), b]));
-    for (const h of around(m.at, Math.max(m.fogTo, v.rings + 3))) {
+    for (const h of around(m.look ?? m.at, Math.max(m.fogTo, v.rings + 3))) {
       const b: BoardHex = listed.get(key(h)) ?? { h, terrain: terrainOf(h, m.seed), seen: 'fog', band: null };
       const c = this.at(h);
       const col = SEASON_GROUND[m.season]?.[b.terrain] ?? GROUND[b.terrain];

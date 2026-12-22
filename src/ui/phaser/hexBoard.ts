@@ -40,4 +40,6 @@ export type BoardModel = {
   ended?: boolean;
   /** how many hex sizes (centre to corner) the box must hold across and down; without it the rings decide */
   fit?: { w: number; h: number };
+  /** where the camera looks, when not at you (the zoomed-out world looks at its middle) */
+  look?: Hex;
 };
