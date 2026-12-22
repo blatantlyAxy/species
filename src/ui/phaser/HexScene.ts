@@ -310,7 +310,10 @@ export class HexScene extends Phaser.Scene {
     if (herd) {
       const k = this.animal(herd.player);
       for (const img of [this.me, ...this.mates, this.fawn]) if (img.texture.key !== k) img.setTexture(k);
-      this.mates[0].setVisible(herd.mates >= 1); this.mates[1].setVisible(herd.mates >= 2);
+      // his note (Dec 22): on the game's board you stand alone, herd and pack species too, so the board stays clear;
+      // the herd or pack still shows in full on the scene. Only the old preview board draws them.
+      const lone = !!this.view?.m.clumps || !!this.view?.m.look;
+      this.mates[0].setVisible(!lone && herd.mates >= 1); this.mates[1].setVisible(!lone && herd.mates >= 2);
     }
     // your young at your feet
     this.fawn.setVisible(!!herd?.young).setScale(sc / 2).setPosition(c.x + 8 * sc * 0.55, c.y + this.size * 0.7);
