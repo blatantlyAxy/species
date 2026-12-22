@@ -1246,3 +1246,30 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
   100% { opacity: 0; transform: translate(-50%, -6px); }
 }
 @media (prefers-reduced-motion: reduce) { .hexarrive[data-arrive] { animation: none; } .placebanner { animation-duration: 0.01s; animation-delay: 1.6s; animation-fill-mode: both; } }
+
+/* 2.8.0 (his note, Dec 22: rain was not clear on the board): the weather over the whole board, every spot, ringed ones
+   included. Thin and see-through, so the rings, danger and food still read through it. */
+.boardwx { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.boardwx[data-wx="rain"], .boardwx[data-wx="storm"], .boardwx[data-wx="drizzle"] {
+  background:
+    repeating-linear-gradient(105deg, transparent 0 14px, rgba(190, 225, 255, 0.55) 14px 16px, transparent 16px 31px),
+    repeating-linear-gradient(105deg, transparent 0 22px, rgba(190, 225, 255, 0.35) 22px 23px, transparent 23px 41px),
+    linear-gradient(rgba(40, 70, 110, 0.22), rgba(40, 70, 110, 0.22));
+  background-size: 100% 46px, 100% 61px, 100% 100%;
+  animation: wxrain 0.45s linear infinite;
+}
+.boardwx[data-wx="drizzle"] { opacity: 0.6; animation-duration: 0.7s; }
+.boardwx[data-wx="storm"] { animation-duration: 0.3s; filter: brightness(0.85); }
+@keyframes wxrain { to { background-position: -12px 46px, -16px 61px, 0 0; } }
+.boardwx[data-wx="snow"] {
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.9) 0 2px, transparent 2.5px) 0 0 / 34px 34px,
+    radial-gradient(circle, rgba(255, 255, 255, 0.7) 0 1.5px, transparent 2px) 17px 9px / 47px 47px,
+    linear-gradient(rgba(220, 230, 245, 0.14), rgba(220, 230, 245, 0.14));
+  animation: wxsnow 3s linear infinite;
+}
+@keyframes wxsnow { to { background-position: 10px 34px, 1px 56px, 0 0; } }
+.boardwx[data-wx="mist"] { background: linear-gradient(rgba(225, 232, 240, 0.32), rgba(225, 232, 240, 0.18) 60%, rgba(225, 232, 240, 0.3)); }
+.boardwx[data-wx="cold"] { box-shadow: inset 0 0 40px 8px rgba(200, 225, 255, 0.45); background: rgba(190, 215, 245, 0.08); }
+@media (prefers-reduced-motion: reduce) { .boardwx { animation: none !important; } }
+.reduce-motion .boardwx { animation: none !important; }

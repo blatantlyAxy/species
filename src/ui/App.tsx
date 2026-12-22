@@ -41,7 +41,7 @@ import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  NURSE_ALL, actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
   EAT_LABEL, setStepTravel, area, gpCapOf, wakeEarly, weatherOf, foodDef, foodMenu, goalOf, sexLabel, sexNoun, sexOf, splitsBySex, traitText, companyOf,
 } from '../engine';
 import type {
@@ -1235,6 +1235,9 @@ function settleMs(latest: RunState, holding: boolean, classic: boolean): number 
 const FLIP_MS = 600;
 const BOARD_BUILD = !!HexBoard;
 /** The actions that are mating, for the moment the scene shows them. */
+/** 2.8.0 (his four-button pick, Dec 22): what the board shows elsewhere than on a button. */
+const BOARD_HIDDEN = new Set(['walk', 'travel', 'eat_again', 'scavenge', 'risky', NURSE_ALL]);
+
 const MATING_ACTS = new Set(['breed', 'court', 'mate', 'rut']);
 /** The actions that take you into another place, and how long that crossing plays before anything else may (his rule,
  * Dec 22: the area change takes priority; an event's flip waits until it has played out). */
@@ -1345,6 +1348,10 @@ function EnvironmentPanel(p: {
   // the foods on the eat menu are drawn where you stand (2.1.0)
   const foods = (view.actions.find((a) => a.id === 'eat')?.foods ?? []).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: o.disabled }));
   const tiles = pixel && tilesFor(run.species);
+  // 2.8.0 (his four-button pick): on the board, the foods stay on the scene while a hunter is near, for Keep eating
+  const sceneFoods = BOARD_BUILD && !foods.length && view.actions.some((a) => a.id === 'risky')
+    ? foodMenu(run).filter((o) => !o.disabled).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: undefined }))
+    : foods;
   // the tile scene keeps the foods in sight while a hunter is near, for Keep eating
   const tileFoods = tiles && !foods.length && view.actions.some((a) => a.id === 'risky')
     ? foodMenu(run).filter((o) => !o.disabled).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: undefined }))
@@ -1397,6 +1404,7 @@ function EnvironmentPanel(p: {
   const flipped = boardOn && sceneTime && !p.board!.peek && !arriving;
   const lifeKey = `${run.species}|${run.birth?.seed ?? 0}`;
   const boardWorld = !!p.board?.world;
+  const boardWx = boardOn ? sceneWeather(bRun, season) : 'none';
   const boardModel = useMemo(() => {
     if (!boardOn) return null;
     if (boardWorld) {
@@ -1421,7 +1429,12 @@ function EnvironmentPanel(p: {
   const tapBoard = (h: Hex) => {
     const b = boardModel?.hexes.find((x) => x.h.q === h.q && x.h.r === h.r);
     // zoomed out, a tap anywhere goes back into the place you are in
-    if (boardWorld) { p.board?.onWorld(false); return; }
+    // a hawk can tap a place there to fly to it, even two places off (his four-button pick: no Fly button on the board)
+    if (boardWorld) {
+      const place = b?.id?.startsWith('world:') ? b.id.slice(6) : null;
+      if (place && bRun.species === 'hawk' && p.board?.travelTo.has(place)) { p.board.onTap(`to:${place}`, h); return; }
+      p.board?.onWorld(false); return;
+    }
     const id = b && b.seen !== 'fog' ? b.id ?? null : null;
     p.board?.onTap(id, h);
   };
@@ -1463,7 +1476,7 @@ function EnvironmentPanel(p: {
         nest: !!view.nest && run.nest?.loc === run.loc,
       }}
       playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
-      foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
+      foods={sceneFoods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
       skip={p.skip} onSkip={p.onSkip}
       piece={piece} pieceDelay={pieceDelay} mealDelay={mealDelay} zzz={p.sleeping} pred={foe} weather={sceneWeather(run, season)} />
   ) : null;
@@ -1482,6 +1495,8 @@ function EnvironmentPanel(p: {
                   </Suspense>
                 </div>
               </div>
+              {/* his note (Dec 22): the weather shows on the board too, over every spot, the ringed ones included */}
+              {!boardWorld && boardWx !== 'none' && <div className="boardwx" data-wx={boardWx} aria-hidden="true" />}
               {arrive && <div key={arrive.n} className="placebanner" aria-hidden="true">{arrive.name}</div>}
               <button className="boardzoombtn" onClick={() => p.board!.onWorld(!boardWorld)}
                 aria-label={boardWorld ? `Back to ${view.locName}` : 'Show the whole world'}>{boardWorld ? 'Back' : 'World'}</button>
@@ -1959,6 +1974,7 @@ function Play(p: {
   const { run } = p;
   const eventsSeen = p.account.tutorial.eventsSeen;
   const view = useMemo(() => getView(run), [run]);
+  const nurseAllAct = view.actions.find((a) => a.id === NURSE_ALL);
   // the Travel, eat or Rest menu the action buttons have flipped to, and a food tapped once on the scene (2.1.0)
   const [picking, setPicking] = useState<Action | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -2207,25 +2223,37 @@ function Play(p: {
     if (a.foods) {
       const o = a.foods.find((x) => x.id === id);
       if (!o || o.disabled) return;
-      if (o.repeat) startWhile('eat', o.id, EATING_WORD[EAT_LABEL[run.species] ?? 'Forage'] ?? 'Eating');
+      if (o.id === 'scavenge') doAct('scavenge');
+      else if (o.repeat) startWhile('eat', o.id, EATING_WORD[EAT_LABEL[run.species] ?? 'Forage'] ?? 'Eating');
       else doAct('eat', o.id);
     } else if (a.rests) {
       const o = a.rests.find((x) => x.id === id);
       if (!o || o.disabled) return;
-      if (o.id === 'nap') doAct('rest', 'nap');
+      // 2.8.0: Nurse on the board asks one turn or until weaned
+      if (o.id === 'one') doAct(a.id);
+      else if (o.id === 'all') { if (nurseAllAct?.repeat) startWhile(nurseAllAct.id, undefined, nurseAllAct.repeat.label); else doAct(NURSE_ALL); }
+      else if (o.id === 'nap') doAct('rest', 'nap');
       else startWhile('rest', o.id, o.id === 'deep' ? 'Sleeping' : 'Resting');
     } else if (a.targets?.some((t) => t.id === id)) doAct(a.id, id);
-  }, [picking, run.species, doAct, startWhile]);
+  }, [picking, run.species, doAct, startWhile, nurseAllAct]);
 
   // the scene can be tapped (2.1.0): a food shows its line and lights its button, and a second tap eats it
   const sceneCalm = !ff && !cardPending && !run.ended && !sheet;
   const eatAction = view.actions.find((a) => a.id === 'eat' && !a.disabled && a.foods);
+  // 2.8.0 (his four-button pick): during a threat on the board, Keep eating is a tap on a food in the scene, twice
+  const riskyAct = HexBoard ? view.actions.find((a) => a.id === 'risky' && !a.disabled) : undefined;
+  const [riskyPick, setRiskyPick] = useState(false);
+  useEffect(() => { setRiskyPick(false); }, [run.turnsTaken]);
   const tapFood = useCallback((id: string) => {
+    if (sceneCalm && riskyAct) {
+      if (riskyPick) { setRiskyPick(false); doAct('risky'); } else setRiskyPick(true);
+      return;
+    }
     if (!sceneCalm || !eatAction?.foods?.some((o) => o.id === id)) return;
     if (picking?.id === 'eat' && chosen === id) pickOption(id);
     else if (picking?.id === 'eat') setChosen(id);
     else openMenu(eatAction, id);
-  }, [sceneCalm, eatAction, picking, chosen, pickOption, openMenu]);
+  }, [sceneCalm, riskyAct, riskyPick, doAct, eatAction, picking, chosen, pickOption, openMenu]);
   const tapPlayer = useCallback(() => {
     const rest = view.actions.find((a) => a.id === 'rest' && !a.disabled && a.rests);
     if (sceneCalm && rest) openMenu(rest);
@@ -2263,8 +2291,32 @@ function Play(p: {
   // walking is done on the board, by tapping a spot, so it has no button of its own; on the board, crossing into a
   // place next door is a tap too, so Travel goes (his call, Dec 22: "Take it off"). A hawk keeps Fly, for the long
   // flights two places away that no tap reaches.
-  const shownActions = useMemo(() => view.actions.filter((a) => a.id !== 'walk'
-    && !(HexBoard && a.id === 'travel' && run.species !== 'hawk')), [view.actions, run.species]);
+  //
+  // 2.8.0 (his pick, Dec 22: "Build all six"): on the board, at most four buttons. Your last food is first on the eat
+  // menu, not a button of its own; a carcass is on the eat menu too; Nurse asks one turn or until weaned; a hawk flies
+  // by tapping a place on the board; Keep eating is a tap on the food in the scene. With these, no animal shows more
+  // than four, so goal steps keep their own buttons.
+  const shownActions = useMemo(() => {
+    if (!HexBoard) return view.actions.filter((a) => a.id !== 'walk');
+    const scav = view.actions.find((a) => a.id === 'scavenge' && !a.disabled);
+    const nurseAll = view.actions.find((a) => a.id === NURSE_ALL);
+    const out = view.actions.filter((a) => !BOARD_HIDDEN.has(a.id)).map((a): Action => {
+      if (a.id === 'eat' && a.foods) {
+        const carcass = scav ? [{ id: 'scavenge', label: 'Feast on the carcass', food: 40, energy: 3, exposure: 'low' as const, note: 'Safe. A big meal.', repeat: false, sprite: 'carcass', kind: 'rich' as const }] : [];
+        const foods = [...carcass, ...a.foods.filter((o) => o.again), ...a.foods.filter((o) => !o.again)];
+        return { ...a, foods, disabled: scav ? undefined : a.disabled, hint: scav ? `A carcass is here. ${a.hint ?? ''}` : a.hint };
+      }
+      if (a.id === 'nurse' && nurseAll && !a.disabled) {
+        const left = Number(/\((\d+) turns?\)/.exec(nurseAll.label)?.[1] ?? 0);
+        return { ...a, rests: [
+          { id: 'one', label: a.label.replace(/ \(.*\)$/, ''), turns: 1, hint: a.hint ?? '' },
+          { id: 'all', label: nurseAll.label.replace(/ \(.*\)$/, ''), turns: left, hint: nurseAll.hint ?? '', disabled: nurseAll.disabled },
+        ] };
+      }
+      return a;
+    });
+    return out;
+  }, [view.actions]);
   const travelTo = useMemo(() => new Set(travelAct && !travelAct.disabled ? (travelAct.targets ?? []).map((t) => t.id) : []), [travelAct]);
   const walkTo = useMemo(() => new Set(walkAct && !walkAct.disabled ? (walkAct.targets ?? []).map((t) => t.id) : []), [walkAct]);
   const posKey = `${run.pos?.q ?? 0},${run.pos?.r ?? 0}`;
@@ -2291,7 +2343,9 @@ function Play(p: {
     // your own hex: what to eat here
     if (id === posKey) {
       setBoardPick(null);
-      if (eatAction) openMenu(eatAction);
+      const boardEat = shownActions.find((a) => a.id === 'eat' && !a.disabled && a.foods);
+      const menu = boardEat ?? eatAction;
+      if (menu) openMenu(menu);
       return;
     }
     // a second tap does it: walk to a hex in reach, or cross into the place past the edge you stand on
@@ -2303,7 +2357,7 @@ function Play(p: {
       if (!place && walkTo.has(id)) { setBoardPick(null); doAct('walk', id); return; }
     }
     setBoardPick(id);
-  }, [sceneCalm, picking, posKey, eatAction, openMenu, boardPick, travelTo, walkTo, doAct, stepToward]);
+  }, [sceneCalm, picking, posKey, eatAction, shownActions, openMenu, boardPick, travelTo, walkTo, doAct, stepToward]);
   const boardProp = HexBoard ? {
     rings: boardRings, onRings: (n: 1 | 2) => { setBoardRings(n); try { localStorage.setItem(BOARD_RINGS_KEY, String(n)); } catch { /* private mode */ } },
     picked: boardPick, pickedAt: boardPickAt, onTap: tapBoard, travelTo, walkTo, peek: boardPeek, onPeek: setBoardPeek,
@@ -2542,9 +2596,12 @@ function Play(p: {
   } else {
     if (!p.account.settings.actionList) dockClass += ' grid2';
     const pickedAction = scenePicked ? view.actions.find((a) => a.id === scenePicked.id) : undefined;
-    head = boardPick ? boardPickLine(view, run, boardPick, travelTo, walkTo, travelAct)
+    head = riskyPick && riskyAct ? <span><b>Keep eating.</b> {riskyAct.hint?.replace(/\.$/, '')}. <span className="dim">Tap the food again to do it.</span></span>
+      : boardPick ? boardPickLine(view, run, boardPick, travelTo, walkTo, travelAct)
       : scenePicked && pickedAction ? scenePickLine(scenePicked, pickedAction, threat)
-      : threat && foeInfo && run.event ? foeLine(run.event.name, view.actions) : hintLine(shownActions, about, threat);
+      : threat && foeInfo && run.event ? foeLine(run.event.name, view.actions)
+      : threat && riskyAct && !about ? <span className="dim">Or tap a food in the scene twice to keep eating.</span>
+      : hintLine(shownActions, about, threat);
     body = <ActionButtons actions={shownActions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} picked={pickedAction?.id} />;
   }
 

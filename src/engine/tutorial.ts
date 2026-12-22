@@ -59,7 +59,9 @@ export function tipText(id: TipId, c: TipContext): string {
     case 'meter_low':
       return 'I am running low. Eat or rest before it gets worse.';
     case 'predator':
-      return `Something is watching me. I can ${THREAT_OPTIONS[run.species]}. ${run.showOdds ? 'Each choice shows its odds.' : 'Each choice tests a stat.'}`;
+      return `Something is watching me. I can ${THREAT_OPTIONS[run.species]}. ${run.showOdds ? 'Each choice shows its odds.' : 'Each choice tests a stat.'}`
+        // 2.8.0 board (his four-button pick): the gamble of eating on is a tap on the food in the scene
+        + (stepTravel() && run.species !== 'mayfly' ? ' To keep eating, I tap the food twice.' : '');
     case 'flashcard':
       return 'This is what just happened. Tap to go on.';
     case 'feed':
