@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.8.0 (on the dev and test copies)
+
+The first Phaser version of the map: each place is a board of spots you walk around. Dev and test build it; live does not yet.
+
+- **One place, one board.** You walk two spots a turn (the herd three), see the place next door near an edge, and tap it twice to cross. No Travel button; hawks tap a place to fly, two places off from World.
+- **Tiles you can read.** Colour shows danger, clumps show food, leaves show cover, a heart marks a mate. Spots you can reach this turn have a bright ring. Rain, snow, mist and cold show over the board.
+- **The scene on the back.** The board flips to the scene for hunters, mates, young, growing up and results, and every flip plays its animation before any card. Crossing into a new place plays first.
+- **Four buttons at most.** One eat button with your last food first, a carcass on its menu, Nurse asks one turn or until weaned, Keep eating is a double tap on a food in the scene.
+- **Herds walk to the edge.** Following or leading the herd walks toward the next place before crossing; goal lines say about how many turns the Glen is.
+- **Cleaner board.** You stand alone on it; the herd or pack shows on the scene. A menu no longer zooms the board out.
+- Tour, guide and tips teach the board; Settings notes are shorter.
+
 ## 2.6.18 (on the dev copy)
 
 - **The first life is the mouse again, for everyone** (his call: "Let's scratch that idea altogether. Mouse only for now."). 2.6.17's random first lives and its `first_arm` tag are taken out; the game plays as 2.6.16 did. The version moves on to 2.6.18 so test never steps backwards.
