@@ -1328,6 +1328,10 @@ function EnvironmentPanel(p: {
   holding?: boolean;
 }) {
   const { run, view } = p;
+  // 2.8.0 groundwork (his rule: a crossing plays out first, then anything else): on a turn that crosses into a new
+  // place and also holds a card, the board already shows the new place, the crossing plays, and the card waits for it
+  const bRun = BOARD_BUILD && p.holding && p.latest && p.latest.loc !== run.loc ? p.latest : run;
+  const bView = useMemo(() => (bRun === run ? view : getView(bRun)), [bRun, run, view]);
   const pixel = !p.classic && canDrawPixels();
   const foe = view.event?.kind === 'threat' ? view.event.pred : undefined;
   const def = SPECIES[run.species];
@@ -1357,8 +1361,8 @@ function EnvironmentPanel(p: {
   const piece = p.latest && !p.still ? (tested ? testPiece(p.latest, tested) : scenePiece(p.latest, !!p.holding)) : undefined;
   // a meal eaten this turn plays first, then the hunter arrives
   // what plays on the scene waits for the board to turn over, and before that for a crossing to play out (his rule)
-  const lastLoc = useRef(run.loc);
-  const crossWait = BOARD_BUILD && p.board && !p.board.world && !p.still && lastLoc.current !== run.loc ? ARRIVE_MS : 0;
+  const lastLoc = useRef(bRun.loc);
+  const crossWait = BOARD_BUILD && p.board && !p.board.world && !p.still && lastLoc.current !== bRun.loc ? ARRIVE_MS : 0;
   const pieceDelay = (meal && piece && mealRep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0) + (BOARD_BUILD ? FLIP_MS : 0) + crossWait;
   const mealDelay = (BOARD_BUILD ? FLIP_MS : 0) + crossWait;
   // 2.8.0 groundwork: the hex board. You live on it; the scene is on its back and flips into view for the moments that
@@ -1381,7 +1385,7 @@ function EnvironmentPanel(p: {
   const mating = mateShown !== null && mateShown === mateKey;
   // his rule (Dec 22): a crossing into a new place plays out first; the board turns over to an event only after it
   const [arriveHold, setArriveHold] = useState(false);
-  const movingNow = BOARD_BUILD && !!p.board && !p.board.world && !p.still && lastLoc.current !== run.loc;
+  const movingNow = BOARD_BUILD && !!p.board && !p.board.world && !p.still && lastLoc.current !== bRun.loc;
   const arriving = movingNow || arriveHold;
   const sceneTime = !!p.ff || !!p.holding || !!p.result || ev?.kind === 'threat' || ev?.kind === 'social' || huntNow || !!run.ended || mating;
   const flipped = boardOn && sceneTime && !p.board!.peek && !arriving;
@@ -1390,19 +1394,19 @@ function EnvironmentPanel(p: {
   const boardModel = useMemo(() => {
     if (!boardOn) return null;
     if (boardWorld) {
-      return worldModel({ view, here: run.loc, visited: run.visited ?? [], player: run.species as SpriteId,
-        mates: run.species === 'deer' ? (view.herd ?? 1) - 1 : company.pack + (company.mate ? 1 : 0), young: company.young, lifeKey, turn: run.turnsTaken });
+      return worldModel({ view: bView, here: bRun.loc, visited: bRun.visited ?? [], player: bRun.species as SpriteId,
+        mates: bRun.species === 'deer' ? (bView.herd ?? 1) - 1 : company.pack + (company.mate ? 1 : 0), young: company.young, lifeKey, turn: bRun.turnsTaken });
     }
-    const rep2 = run.report;
+    const rep2 = bRun.report;
     const last = rep2?.actionId === 'eat' || rep2?.actionId === 'graze' || rep2?.actionId === 'forage' ? 'eat' as const : rep2?.actionId === 'rest' ? 'rest' as const : undefined;
     return gameModel({
-      view, here: run.loc, pos: run.pos ?? { q: 0, r: 0 }, seed: run.birth?.seed ?? 0, species: run.species, player: run.species as SpriteId,
-      flyer: run.species === 'hawk', walkTo: p.board!.walkTo,
-      mateNear: !!run.mateCall || run.scent?.loc === run.loc || view.event?.kind === 'social', crossTo: p.board!.travelTo, visited: run.visited ?? [],
-      foodsHere: [...new Set(foods.map((f) => f.sprite))].slice(0, 3), mates: run.species === 'deer' ? (view.herd ?? 1) - 1 : company.pack + (company.mate ? 1 : 0),
-      young: company.young, lifeKey, turn: run.turnsTaken, last, ended: !!run.ended,
+      view: bView, here: bRun.loc, pos: bRun.pos ?? { q: 0, r: 0 }, seed: bRun.birth?.seed ?? 0, species: bRun.species, player: bRun.species as SpriteId,
+      flyer: bRun.species === 'hawk', walkTo: p.board!.walkTo,
+      mateNear: !!bRun.mateCall || bRun.scent?.loc === bRun.loc || bView.event?.kind === 'social', crossTo: p.board!.travelTo, visited: bRun.visited ?? [],
+      foodsHere: [...new Set(foods.map((f) => f.sprite))].slice(0, 3), mates: bRun.species === 'deer' ? (bView.herd ?? 1) - 1 : company.pack + (company.mate ? 1 : 0),
+      young: company.young, lifeKey, turn: bRun.turnsTaken, last, ended: !!bRun.ended,
     });
-  }, [boardOn, boardWorld, view, run, p.board?.travelTo, p.board?.walkTo, foods, company.pack, company.mate, company.young, lifeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [boardOn, boardWorld, bView, bRun, p.board?.travelTo, p.board?.walkTo, foods, company.pack, company.mate, company.young, lifeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const boardPicked: Hex | null = boardModel && p.board?.picked ? boardModel.hexes.find((b) => b.id === p.board!.picked)?.h ?? null : null;
   const tapBoard = (h: Hex) => {
     const b = boardModel?.hexes.find((x) => x.h.q === h.q && x.h.r === h.r);
@@ -1415,19 +1419,19 @@ function EnvironmentPanel(p: {
   // the board glides in from the way you are heading, and the place's name shows for a moment
   const [arrive, setArrive] = useState<{ n: number; dx: number; dy: number; name: string } | null>(null);
   useEffect(() => {
-    if (lastLoc.current === run.loc) return;
-    lastLoc.current = run.loc;
+    if (lastLoc.current === bRun.loc) return;
+    lastLoc.current = bRun.loc;
     if (!boardOn || p.still || boardWorld) return;
     // you come in on the edge facing where you left, so you are heading the other way
-    const pos = run.pos ?? { q: 0, r: 0 };
+    const pos = bRun.pos ?? { q: 0, r: 0 };
     const x = Math.sqrt(3) * (pos.q + pos.r / 2), y = 1.5 * pos.r;
     const len = Math.hypot(x, y) || 1;
-    setArrive((a) => ({ n: (a?.n ?? 0) + 1, dx: -x / len, dy: -y / len, name: view.locName }));
+    setArrive((a) => ({ n: (a?.n ?? 0) + 1, dx: -x / len, dy: -y / len, name: bView.locName }));
     setArriveHold(true);
     const t = setTimeout(() => setArrive(null), 2000);
     const h = setTimeout(() => setArriveHold(false), ARRIVE_MS);
     return () => { clearTimeout(t); clearTimeout(h); };
-  }, [run.loc]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bRun.loc]); // eslint-disable-line react-hooks/exhaustive-deps
   // 2.8.0 groundwork, his idea: swipe left to zoom out to the whole world, right to come back into the place
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const swipeStart = (e: React.PointerEvent) => { swipe.current = { x: e.clientX, y: e.clientY }; };
