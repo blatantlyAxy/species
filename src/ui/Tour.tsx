@@ -17,15 +17,23 @@ export interface TourStep {
 export function tourSteps(name: string | undefined, doc: Pick<Document, 'querySelector'> = document, board = PHASER_MAP): TourStep[] {
   const you = name ? `This is ${name}` : 'This is you';
   // 2.8.0 board build: the board is the place you are in, you walk it spot by spot and cross at its edges
+  // a life can begin with something already happening: then the board is turned over to the scene, and the tour
+  // says so, and leaves out the World button, which is on the board's face
+  const flipped = board && !!doc.querySelector('.hexflip.flipped');
   const top: TourStep[] = board ? [
-    { target: '[data-panel="environment"] .scenestage', title: you,
-      text: 'The board is the place you are in. Colour shows danger, clumps show food and leaves show cover. When something happens, it flips over to show it.' },
+    flipped
+      ? { target: '[data-panel="environment"] .scenestage', title: you,
+        text: 'Something is happening, so the board has turned over to show it. Once it is dealt with, the board comes back: it is the place you are in.' }
+      : { target: '[data-panel="environment"] .scenestage', title: you,
+        text: 'The board is the place you are in. Colour shows danger, clumps show food and leaves show cover. When something happens, it flips over to show it.' },
     { target: '[data-panel="environment"] .scenestage', title: 'Getting around',
-      text: 'Spots with a bright ring are in reach this turn. Tap one twice to walk there. Near an edge you can see the place next door: tap it twice to cross over.' },
+      text: flipped
+        ? 'On the board, spots with a bright ring are in reach that turn. Tap one twice to walk there. Near an edge you can see the place next door: tap it twice to cross over.'
+        : 'Spots with a bright ring are in reach this turn. Tap one twice to walk there. Near an edge you can see the place next door: tap it twice to cross over.' },
     { target: '[data-panel="topbar"] .place', title: 'Where you are',
       text: 'The name of the place you are in now.' },
-    { target: '.boardzoombtn', title: 'The world',
-      text: 'World shows all eight places, with this one in the middle. You can also swipe left to see it and right to come back.' },
+    ...(flipped ? [] : [{ target: '.boardzoombtn', title: 'The world',
+      text: 'World shows all eight places, with this one in the middle. You can also swipe left to see it and right to come back.' }]),
   ] : [
     { target: '[data-panel="environment"] .scenestage', title: you,
       text: 'Your animal lives here. Predators, mates and weather show up in this scene.' },

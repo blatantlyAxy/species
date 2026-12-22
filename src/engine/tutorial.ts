@@ -73,7 +73,8 @@ export function tipText(id: TipId, c: TipContext): string {
         ? 'Each place has its own food and cover. The map shows what is nearby.'
         : 'Each place has its own food and cover. For now I can only see where I stand.';
     case 'hurt':
-      return 'That cost me Health. Tap me to rest, and I will heal.';
+      // on the board my own spot is the eat menu, so the tip names the button (2.8.0)
+      return stepTravel() ? 'That cost me Health. Rest, and I will heal.' : 'That cost me Health. Tap me to rest, and I will heal.';
     case 'season':
       return 'The season changed. Food and cold change with it.';
     case 'nest': {
@@ -86,7 +87,10 @@ export function tipText(id: TipId, c: TipContext): string {
     case 'shortcut':
     {
       // the actions that repeat are the ones on screen, named as the buttons name them
-      const names = view.actions.filter((a) => a.repeat && a.id !== 'nurse_all').map((a) => a.label);
+      // 2.8.0 board: the last food is on the eat menu, not a button of its own, so it is named as a food you pick
+      const names = stepTravel()
+        ? [...(view.actions.some((a) => a.id === 'eat_again' && a.repeat) ? ['A food you pick'] : []), ...view.actions.filter((a) => a.repeat && a.id !== 'nurse_all' && a.id !== 'eat_again').map((a) => a.label)]
+        : view.actions.filter((a) => a.repeat && a.id !== 'nurse_all').map((a) => a.label);
       const all = view.actions.find((a) => a.id === 'nurse_all');
       const which = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? 'Rest';
       const allName = all ? all.label.replace(/ \(.*\)$/, '') : '';
