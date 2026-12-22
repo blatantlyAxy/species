@@ -1273,3 +1273,4 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .boardwx[data-wx="cold"] { box-shadow: inset 0 0 40px 8px rgba(200, 225, 255, 0.45); background: rgba(190, 215, 245, 0.08); }
 @media (prefers-reduced-motion: reduce) { .boardwx { animation: none !important; } }
 .reduce-motion .boardwx { animation: none !important; }
+
