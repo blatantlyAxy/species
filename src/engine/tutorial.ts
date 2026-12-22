@@ -27,13 +27,14 @@ export function triggeredTips(c: TipContext): TipId[] {
   const has = (t: TipId) => out.push(t);
   if (run.turnsTaken === 0 && !run.ended) has('first_turn');
   // the first calm result, which shows as a line in the log under the scene instead of a card (1.15)
-  if (!run.ended && rep && rep.turn > 0 && !rep.threat && rep.afterArrival.hp >= rep.before.hp && !rep.young) has('feed');
+  // 2.8.0: the board build shows rather than tells, so the feed and shortcut tips are cut there (his call, Dec 22)
+  if (!stepTravel() && !run.ended && rep && rep.turn > 0 && !rep.threat && rep.afterArrival.hp >= rep.before.hp && !rep.young) has('feed');
   if (!run.ended && meterAlerts(view).some((a) => a.meter !== 'safety')) has('meter_low');
   if (!run.ended && run.event?.kind === 'threat' && run.event.pred) has('predator');
   if (!run.ended && rep && rep.turn > 0 && (stepTravel() ? /^(Travel|Walk|Fly|Lead the herd|Follow the herd)/ : /^(Travel|Lead the herd|Follow the herd)/).test(rep.action)) has('travel');
   if (!run.ended && rep && rep.turn > 0 && rep.afterArrival.hp < rep.before.hp) has('hurt');
   if (!run.ended && run.age > 0 && (run.age + run.startOffset) % SEASON_LEN === 0) has('season');
-  if (!run.ended && run.turnsTaken > 0 && view.actions.some((a) => a.repeat)) has('shortcut');
+  if (!stepTravel() && !run.ended && run.turnsTaken > 0 && view.actions.some((a) => a.repeat)) has('shortcut');
   // the mouse's one rule that is easy to miss: a grown mouse with no litter yet learns that nests need cover
   if (!run.ended && run.species === 'mouse' && stageOf(run) !== 'juvenile' && !run.nest && run.litters < 2 && run.event?.kind !== 'threat') has('nest');
   return ORDER.filter((t) => out.includes(t));
