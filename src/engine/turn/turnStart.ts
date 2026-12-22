@@ -224,6 +224,8 @@ function eligibleEvents(run: RunState, exposure?: Exposure, nursed?: boolean): {
   const out: { w: number; v: EventDef }[] = [];
   for (const e of EVENTS) {
     if (e.species && !e.species.includes(run.species)) continue;
+    // 2.8.0: the first life's guided start keeps the tour's first turns calm
+    if (run.guided && (e.kind === 'threat' || e.kind === 'hazard' || e.kind === 'weather')) continue;
     if (e.biomes && !e.biomes.includes(loc.biome)) continue;
     if (e.seasons && !e.seasons.includes(season)) continue;
     if (e.maxCover !== undefined && loc.cover > e.maxCover) continue;

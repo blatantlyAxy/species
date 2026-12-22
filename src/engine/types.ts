@@ -316,6 +316,8 @@ export interface RunState {
   quietStreak?: number;
   /** Which turn rules the run was made under: 2 = six-turn seasons (1.8). Missing on runs saved before 1.8. */
   rules?: number;
+  /** 2.8.0: the first life's guided start, while the tour runs: no hunter, hazard or weather spell comes. */
+  guided?: boolean;
   /** Meals eaten well past full this life (see GORGE_OVER). Enough of them reveal the dormouse. Since 1.11. */
   gorges?: number;
   /** Tiger: the places marked as its territory, in the order marked. Since 1.12. */
