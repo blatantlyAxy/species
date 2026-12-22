@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PHASER_MAP } from './phaser/flag';
 
 // The first-play tour (1.16): a spotlight walks over each part of the Play screen with one short line on what it
 // does. It shows once, on the first life, before the first action. Skip ends it at any step, and Settings can bring
@@ -11,30 +10,19 @@ export interface TourStep {
   target: string;
   title: string;
   text: string;
+  /**
+   * 2.8.0 (his note, Dec 22: "It's show, not tell"): a step the player does. The tour lets taps through to the game,
+   * shows no Next, and moves on by itself once this turns true. start runs as the step begins.
+   */
+  done?: () => boolean;
+  start?: () => void;
 }
 
 /** The tour's steps for a life, in order. Only parts that are on screen right now are kept. */
-export function tourSteps(name: string | undefined, doc: Pick<Document, 'querySelector'> = document, board = PHASER_MAP): TourStep[] {
+export function tourSteps(name: string | undefined, doc: Pick<Document, 'querySelector'> = document): TourStep[] {
+  // the board build has a tour of its own, one the player does (boardTour in App)
   const you = name ? `This is ${name}` : 'This is you';
-  // 2.8.0 board build: the board is the place you are in, you walk it spot by spot and cross at its edges
-  // a life can begin with something already happening: then the board is turned over to the scene, and the tour
-  // says so, and leaves out the World button, which is on the board's face
-  const flipped = board && !!doc.querySelector('.hexflip.flipped');
-  const top: TourStep[] = board ? [
-    flipped
-      ? { target: '[data-panel="environment"] .scenestage', title: you,
-        text: 'Something is happening, so the board has turned over to show it. Once it is dealt with, the board comes back: it is the place you are in.' }
-      : { target: '[data-panel="environment"] .scenestage', title: you,
-        text: 'The board is the place you are in. Colour shows danger, clumps show food and leaves show cover. When something happens, it flips over to show it.' },
-    { target: '[data-panel="environment"] .scenestage', title: 'Getting around',
-      text: flipped
-        ? 'On the board, spots with a bright ring are in reach that turn. Tap one twice to walk there. Near an edge you can see the place next door: tap it twice to cross over.'
-        : 'Spots with a bright ring are in reach this turn. Tap one twice to walk there. Near an edge you can see the place next door: tap it twice to cross over.' },
-    { target: '[data-panel="topbar"] .place', title: 'Where you are',
-      text: 'The name of the place you are in now.' },
-    ...(flipped ? [] : [{ target: '.boardzoombtn', title: 'The world',
-      text: 'World shows all eight places, with this one in the middle. You can also swipe left to see it and right to come back.' }]),
-  ] : [
+  const top: TourStep[] = [
     { target: '[data-panel="environment"] .scenestage', title: you,
       text: 'Your animal lives here. Predators, mates and weather show up in this scene.' },
     { target: '[data-panel="topbar"] .place', title: 'Where you are',
@@ -50,8 +38,8 @@ export function tourSteps(name: string | undefined, doc: Pick<Document, 'querySe
       text: 'It warns you when Food, Energy or Safety run low. Tap it to see every meter.' },
     { target: '[data-panel="scene-bars"]', title: 'Health and Food',
       text: 'Food drops as time passes. If Health reaches zero, this life ends.' },
-    ...(board ? [] : [{ target: '.cornermap', title: 'The map',
-      text: 'Nearby places, with their danger and food. Tap it to look around or travel.' }]),
+    { target: '.cornermap', title: 'The map',
+      text: 'Nearby places, with their danger and food. Tap it to look around or travel.' },
     { target: '[data-panel="environment"] .eventbox', title: 'This turn',
       text: 'What is happening around you right now.' },
     { target: '[data-panel="feed"]', title: 'What just happened',
@@ -96,7 +84,9 @@ export function bubblePlace(box: Box, bubbleH: number, bubbleW: number, vw: numb
  * The tour itself. Drawn over the whole page (outside the game's own box, so a framed or scaled game cannot shift
  * it). onDone gets whether it was skipped and how many steps were seen.
  */
-export function Tour(p: { steps: TourStep[]; onDone: (skipped: boolean, seen: number) => void }) {
+export function Tour(p: { steps: TourStep[]; onDone: (skipped: boolean, seen: number) => void;
+  /** 2.8.0: while something needs the player (a card, a hunter), a doing step steps aside and waits */
+  paused?: boolean }) {
   const { steps, onDone } = p;
   const [i, setI] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
@@ -139,17 +129,37 @@ export function Tour(p: { steps: TourStep[]; onDone: (skipped: boolean, seen: nu
 
   useEffect(() => { nextRef.current?.focus(); }, [i]);
 
-  // the game behind the tour is out of reach while it is up
+  // a doing step: it begins, then moves on by itself once the player has done it
+  const doing = !!step?.done;
   useEffect(() => {
+    if (!step?.done) return;
+    step.start?.();
+    // a step whose part is not on screen, or cannot be pressed, for a few seconds is passed over, so the tour never sticks
+    let missing = 0;
+    const t = setInterval(() => {
+      if (step.done!()) { clearInterval(t); next(); return; }
+      const el = document.querySelector(step.target);
+      const off = !el || !!el.querySelector('button:disabled') && !el.querySelector('button:not(:disabled):not(.infobtn)');
+      missing = off && !p.paused ? missing + 1 : 0;
+      if (missing > 20) { clearInterval(t); next(); }
+    }, 150);
+    return () => clearInterval(t);
+  }, [step, next]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the game behind the tour is out of reach while it is up, except on a step the player does there
+  useEffect(() => {
+    if (doing) return;
     const root = document.getElementById('root');
     root?.setAttribute('inert', '');
     return () => root?.removeAttribute('inert');
-  }, []);
+  }, [doing]);
 
   // the tour takes the keyboard: Enter, Space or → go on, ← goes back, Esc skips. Nothing reaches the game.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Tab') return;
+      // on a step the player does, the keys are the game's, but Esc still skips the tour
+      if (doing) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(true); } return; }
       const onControl = e.target instanceof window.Element && !!e.target.closest('.tour button');
       e.stopPropagation();
       if (e.key === 'Escape') { e.preventDefault(); finish(true); }
@@ -159,16 +169,16 @@ export function Tour(p: { steps: TourStep[]; onDone: (skipped: boolean, seen: nu
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [next, back, finish]);
+  }, [next, back, finish, doing]);
 
-  if (!step) return null;
+  if (!step || (doing && p.paused)) return null;
   const vw = window.innerWidth || 400;
   const vh = window.innerHeight || 700;
   const lit = box ?? { top: vh / 2, left: vw / 2, width: 0, height: 0 };
   const place = bubblePlace(lit, bubble.h, bubble.w, vw, vh);
 
   return createPortal(
-    <div className="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text" data-panel="tour">
+    <div className={`tour ${doing ? 'doing' : ''}`} role="dialog" aria-modal={!doing} aria-labelledby="tour-title" aria-describedby="tour-text" data-panel="tour">
       <div className="tourlight" aria-hidden="true" style={{ top: lit.top, left: lit.left, width: lit.width, height: lit.height }} />
       <div ref={bubbleRef} key={i} className={`tourbubble ${place.side}`} style={{ top: place.top, left: place.left }}>
         <div className="tourcount" aria-hidden="true">{i + 1} / {steps.length}</div>
@@ -177,8 +187,8 @@ export function Tour(p: { steps: TourStep[]; onDone: (skipped: boolean, seen: nu
         <div className="touracts">
           <button type="button" className="linkbtn tourskip" onClick={() => finish(true)}>Skip tour</button>
           <span className="tourspace" />
-          {i > 0 && <button type="button" className="btn tourback" onClick={back}>Back</button>}
-          <button ref={nextRef} type="button" className="btn primary tournext" onClick={next}>{last ? 'Start playing' : 'Next'}</button>
+          {!doing && i > 0 && !steps[i - 1].done && <button type="button" className="btn tourback" onClick={back}>Back</button>}
+          {!doing && <button ref={nextRef} type="button" className="btn primary tournext" onClick={next}>{last ? 'Start playing' : 'Next'}</button>}
         </div>
       </div>
     </div>,

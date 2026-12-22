@@ -174,7 +174,7 @@ export function ActionButtons(p: {
         const showHint = p.threat && !!a.hint;
         const hasInfo = !p.threat && !!a.hint;
         return (
-          <div key={a.id} className={`dockcell ${hasInfo ? 'hasinfo' : ''}`}>
+          <div key={a.id} className={`dockcell ${hasInfo ? 'hasinfo' : ''}`} data-act={a.id}>
             <button className={`btn ${p.picked === a.id ? 'picked' : ''}`} disabled={!!a.disabled} onClick={() => p.onChoose(a)}>
               <span className="key">{i + 1}</span>{a.label}
               {(showHint || a.disabled) && (

@@ -59,22 +59,22 @@ export function tipText(id: TipId, c: TipContext): string {
     case 'meter_low':
       return 'I am running low. Eat or rest before it gets worse.';
     case 'predator':
-      return `Something is watching me. I can ${THREAT_OPTIONS[run.species]}. ${run.showOdds ? 'Each choice shows its odds.' : 'Each choice tests a stat.'}`
-        // 2.8.0 board (his four-button pick): the gamble of eating on is a tap on the food in the scene
-        + (stepTravel() && run.species !== 'mayfly' ? ' To keep eating, I tap the food twice.' : '');
+      // 2.8.0 board (his note: show, not tell): say what to do; the buttons already show the choices and their odds
+      if (stepTravel()) return run.species === 'mayfly' ? 'Something is watching me. Pick a way out.' : 'Something is watching me. Pick a way out, or tap a food twice to keep eating.';
+      return `Something is watching me. I can ${THREAT_OPTIONS[run.species]}. ${run.showOdds ? 'Each choice shows its odds.' : 'Each choice tests a stat.'}`;
     case 'flashcard':
       return 'This is what just happened. Tap to go on.';
     case 'feed':
       return 'Small things go in the log. A card stops me only to choose, or when I am hurt.';
     case 'travel':
       // the board build: a place is a board you walk, and the place next door shows up near its edge
-      if (stepTravel()) return 'Each spot has its own food and cover. Near an edge I can see the place next door, and cross into it.';
+      if (stepTravel()) return 'Walk to an edge, then tap the place next door twice to cross into it.';
       return view.tier >= 1
         ? 'Each place has its own food and cover. The map shows what is nearby.'
         : 'Each place has its own food and cover. For now I can only see where I stand.';
     case 'hurt':
       // on the board my own spot is the eat menu, so the tip names the button (2.8.0)
-      return stepTravel() ? 'That cost me Health. Rest, and I will heal.' : 'That cost me Health. Tap me to rest, and I will heal.';
+      return stepTravel() ? 'That cost me Health. Tap Rest to heal.' : 'That cost me Health. Tap me to rest, and I will heal.';
     case 'season':
       return 'The season changed. Food and cold change with it.';
     case 'nest': {
