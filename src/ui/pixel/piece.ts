@@ -711,8 +711,9 @@ function parts(spec: PieceSpec): { ms: number; play: Play; sounds: { at: number;
   if (spec.approachFirst && ap) out.push(ap);
   if (r && rp) out.push({ ms: rp.ms, play: rp.play, sounds: rp.sounds(r.outcome, !!r.mateLost) });
   else if (spec.move) out.push(MOVES[spec.move]);
+  // 2.8.0 groundwork: this turn's moment (a mate, a birth...) plays before a new hunter comes in, never alongside it
+  if (spec.moment && !(r && r.outcome === 'killed')) out.push(MOMENTS[spec.moment.kind]);
   if (!spec.approachFirst && ap && !(r && r.outcome === 'killed')) out.push(ap);
-  if (spec.moment) out.push(MOMENTS[spec.moment.kind]);
   return out;
 }
 
@@ -753,6 +754,9 @@ export function pieceAt(spec: PieceSpec, t: number): PieceDraw {
   const r = spec.result;
   const struck = (spec.approachFirst && spec.arrive ? ARRIVE[spec.arrive.pred]?.ms ?? 0 : 0) + (r ? RESULT[r.pred]?.ms ?? 0 : 0);
   if (r && t >= pieceMs(spec) && (!spec.arrive || spec.approachFirst)) d.hideFoe = true;
+  // 2.8.0 groundwork: a new hunter stays out of sight while this turn's moment plays before it comes in
+  const ap = spec.arrive ? ARRIVE[spec.arrive.pred] : undefined;
+  if (spec.moment && ap && !spec.approachFirst && t < pieceMs(spec) - ap.ms) d.hideFoe = true;
   if (r?.outcome === 'killed' && t >= struck) d.hidePlayer = true;
   if (r?.mateLost && t >= struck) d.hideMates = 1;
   // 2.4.1: the red marks show once the attack has landed, not before it (they used to be there from the start)

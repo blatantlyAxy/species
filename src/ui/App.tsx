@@ -1287,9 +1287,11 @@ function scenePiece(latest: RunState, holding: boolean): PieceSpec | undefined {
   if (holding) return { key: `r:${t}`, player, result, move, marks, moment };
   const ev = latest.event;
   const arrive = ev?.kind === 'threat' && ev.pred && ev.name === rep.newEvent && FOE_SPRITE[ev.pred] ? { pred: ev.pred, foe: FOE_SPRITE[ev.pred] } : undefined;
-  const meet = moment?.kind === 'mate' ? moment : undefined;
-  if (isNotable(rep, latest.ended)) return { key: `a:${t}`, player, arrive, marks, moment: meet };
-  return { key: `t:${t}`, player, result, move, arrive, marks, moment: arrive ? undefined : moment };
+  // after a card, its moment already played while the card waited (the holding piece above): only a new hunter's
+  // arrival plays now (his note, Dec 22: the mate played again with the fox)
+  if (isNotable(rep, latest.ended)) return { key: `a:${t}`, player, arrive, marks };
+  // a turn with no card plays all of it, in order: your move or the attack, the moment, then a hunter arriving
+  return { key: `t:${t}`, player, result, move, arrive, marks, moment };
 }
 
 /**
@@ -1911,9 +1913,9 @@ function boardPickLine(view: RunView, run: RunState, id: string, travelTo: Set<s
     const atEdge = !fly && area.crossingFrom(run) === pid;
     const why = travelTo.has(pid) ? <span className="dim">{fly ? 'Tap it again to fly there.' : 'Tap it again to cross into it.'}</span>
       : fly ? <span className="why">{travel?.disabled ?? 'You can\'t fly there this turn.'}</span>
-      : atEdge ? <span className="why">{travel?.disabled ? `Too tired to cross. ${travel.disabled}.` : 'You can\'t cross this turn.'}</span>
+      : atEdge ? <span className="why">{travel?.disabled ? 'Too tired to go that far. Rest first.' : 'You can\'t cross this turn.'}</span>
       : canWalk ? <span className="dim">Tap it again to head that way.</span>
-      : <span className="why">Too tired to walk.</span>;
+      : <span className="why">Too tired to go that far. Rest first.</span>;
     return <span><b>{name}.</b> {[danger, food].filter(Boolean).join('. ')}{danger || food ? '. ' : ''}{why}</span>;
   }
   // a hex of the place you are in
@@ -1924,7 +1926,7 @@ function boardPickLine(view: RunView, run: RunState, id: string, travelTo: Set<s
   const cover = p.shelter === 'cover' ? 'good cover' : p.shelter === 'open' ? 'out in the open' : 'some cover';
   const n = area.hexDist(h, run.pos ?? { q: 0, r: 0 });
   const why = walkTo.has(id) ? <span className="dim">Tap it again to walk there.</span>
-    : <span className="why">{n > area.WALK_REACH ? 'Too far to reach this turn.' : 'Too tired to walk.'}</span>;
+    : <span className="why">{n > area.WALK_REACH ? 'Too far to reach this turn.' : 'Too tired to go that far. Rest first.'}</span>;
   return <span><b>{food}, {cover}.</b> {why}</span>;
 }
 
@@ -2254,8 +2256,11 @@ function Play(p: {
   useEffect(() => { setBoardPick(null); setBoardPeek(false); }, [run.turnsTaken, cardPending]);
   const travelAct = view.actions.find((a) => a.id === 'travel');
   const walkAct = view.actions.find((a) => a.id === 'walk');
-  // walking is done on the board, by tapping a hex, so it has no button of its own
-  const shownActions = useMemo(() => view.actions.filter((a) => a.id !== 'walk'), [view.actions]);
+  // walking is done on the board, by tapping a spot, so it has no button of its own; on the board, crossing into a
+  // place next door is a tap too, so Travel goes (his call, Dec 22: "Take it off"). A hawk keeps Fly, for the long
+  // flights two places away that no tap reaches.
+  const shownActions = useMemo(() => view.actions.filter((a) => a.id !== 'walk'
+    && !(HexBoard && a.id === 'travel' && run.species !== 'hawk')), [view.actions, run.species]);
   const travelTo = useMemo(() => new Set(travelAct && !travelAct.disabled ? (travelAct.targets ?? []).map((t) => t.id) : []), [travelAct]);
   const walkTo = useMemo(() => new Set(walkAct && !walkAct.disabled ? (walkAct.targets ?? []).map((t) => t.id) : []), [walkAct]);
   const posKey = `${run.pos?.q ?? 0},${run.pos?.r ?? 0}`;
