@@ -1274,3 +1274,9 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 @media (prefers-reduced-motion: reduce) { .boardwx { animation: none !important; } }
 .reduce-motion .boardwx { animation: none !important; }
 
+
+/* 2.8.0 (his note: show, not tell): on a step the player does, taps go through to the game; only the bubble takes them,
+   and the dimming is lighter so the board can be read */
+.tour.doing { pointer-events: none; }
+.tour.doing .tourbubble { pointer-events: auto; }
+.tour.doing .tourlight { box-shadow: 0 0 0 9999px rgba(6, 8, 14, 0.45), 0 0 0 3px var(--accent), 0 0 18px 4px rgba(255, 211, 78, 0.35); }

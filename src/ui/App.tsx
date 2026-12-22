@@ -1235,6 +1235,29 @@ function settleMs(latest: RunState, holding: boolean, classic: boolean): number 
 const FLIP_MS = 600;
 const BOARD_BUILD = !!HexBoard;
 /** The actions that are mating, for the moment the scene shows them. */
+/**
+ * 2.8.0 (his note, Dec 22: "It's show, not tell. ... Ask them to do the action."): the board's first-play tour. Each
+ * step asks for one thing, and goes on once it is done: walk, look at the world and come back, eat, then open the
+ * goal and Status. Nothing is explained that the game shows by itself.
+ */
+function boardTour(name: string | undefined, eatLabel: string | undefined,
+  tr: { current: { pick: boolean; turns: number; world: boolean; picking: string | null; sheet: string | null } }): TourStep[] {
+  const turnOf = () => { let base = 0; return { start: () => { base = tr.current.turns; }, done: () => tr.current.turns > base }; };
+  const board = '[data-panel="environment"] .scenestage';
+  return [
+    { target: board, title: name ? `This is ${name}` : 'This is you', text: 'Tap a spot with a bright ring.', done: () => tr.current.pick },
+    { target: board, title: 'Walk there', text: 'Tap the same spot again to walk to it.', ...turnOf() },
+    { target: '.boardzoombtn', title: 'The world', text: 'Tap World.', done: () => tr.current.world },
+    { target: board, title: 'Back to your place', text: 'Tap the board to come back.', done: () => !tr.current.world },
+    ...(eatLabel ? [
+      { target: '.dock .dockcell[data-act="eat"]', title: 'Food', text: `Tap ${eatLabel}.`, done: () => tr.current.picking === 'eat' },
+      { target: '.dock', title: 'Eat', text: 'Tap a food to eat it.', ...turnOf() },
+    ] : []),
+    { target: '[data-panel="topbar"] .goalpill', title: 'Your goal', text: 'Tap your goal to see how this life is won.', done: () => tr.current.sheet === 'goal' },
+    { target: '[data-panel="status"]', title: 'Your meters', text: 'Tap Status.', done: () => tr.current.sheet === 'status' },
+  ];
+}
+
 /** 2.8.0 (his four-button pick, Dec 22): what the board shows elsewhere than on a button. */
 const BOARD_HIDDEN = new Set(['walk', 'travel', 'eat_again', 'scavenge', 'risky', NURSE_ALL]);
 
@@ -2486,6 +2509,11 @@ function Play(p: {
     return () => window.removeEventListener('keydown', onKey);
   }, [sheet, cardPending, cardShown, revealCard, leaving, hold, run.ended, run.event, picking, shownActions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
 
+  // 2.8.0 (his note, Dec 22: "It's show, not tell"): on the board the tour asks you to do each thing, and goes on
+  // when you have. It reads the game through this ref.
+  const tourRef = useRef({ pick: false, turns: 0, world: false, picking: null as string | null, sheet: null as SheetId | null });
+  tourRef.current = { pick: !!boardPick && walkTo.has(boardPick), turns: run.turnsTaken, world: boardWorldOn, picking: picking?.id ?? null, sheet };
+  const tourPaused = cardPending || !!ff || !!run.ended || view.event?.kind === 'threat';
   // the first-play tour (1.16): once, on a calm screen with nothing else open
   const [tour, setTour] = useState<TourStep[] | null>(null);
   const tourReady = !tutorial.tourSeen && !run.ended && !cardPending && !ff && !sheet && !picking;
@@ -2493,11 +2521,12 @@ function Play(p: {
   useEffect(() => {
     if (!tourReady || tour || tourSwitchedOff()) return;
     const t = setTimeout(() => {
-      const steps = tourSteps(run.name);
+      const eat = shownActions.find((a) => a.id === 'eat' && !a.disabled);
+      const steps = HexBoard ? boardTour(run.name, eat?.label, tourRef) : tourSteps(run.name);
       if (steps.length) setTour(steps); else onTourDone(true, 0);
     }, prefersReducedMotion() ? 0 : TOUR_DELAY_MS);
     return () => clearTimeout(t);
-  }, [tourReady, tour, run.name, onTourDone]);
+  }, [tourReady, tour, run.name, onTourDone]); // eslint-disable-line react-hooks/exhaustive-deps
   const endTour = useCallback((skipped: boolean, seen: number) => { setTour(null); onTourDone(skipped, seen); }, [onTourDone]);
 
   const mapAlert = shownView.neighbours.some((n) => n.danger === 'dangerous') ? 'dangerous'
@@ -2649,7 +2678,7 @@ function Play(p: {
           </Sheet>
         )}
       </div>
-      {tour && <Tour steps={tour} onDone={endTour} />}
+      {tour && <Tour steps={tour} onDone={endTour} paused={tourPaused} />}
     </div>
   );
 }
