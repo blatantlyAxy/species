@@ -99,6 +99,8 @@ const BASE_SECTIONS: { id: string; title: string; items: [string, string][] }[] 
  * Travel button and the corner map are swapped for these. An empty text drops the entry.
  */
 const BOARD_TEXT: Record<string, [string, string] | null> = {
+  'Food menu (2.1.0)': ['Food menu', 'Tap your eat button, or your own spot on the board, to choose a food for this place, season and weather.\n\nEach food fills you by a different amount and costs Energy. Some leave you exposed, some keep you safer.\n\nYour last pick is first on the menu, and a carcass shows there too when there is one.\n\nWhen a hunter comes, tap a food in the scene twice to keep eating. It is a gamble.'],
+  'Hawk': ['Hawk', 'A hunter in the sky.\n\nFly far and fast: tap a place on the board twice to fly there. In World, you can fly two places off. Take to the air when danger is on the ground.\n\nHunt small prey on open ground, or stoop on a hare for a big meal.\n\nSoar to see every hunter around and line up your next dive.\n\nOn the ground a fox can catch you. In the air, rival hawks and crows come for you.\n\nTo win, nest high in spring or summer, then feed your chicks until they fledge. Stay close: a rival may raid the nest.'],
   'Sheets': ['Sheets', 'Status and the Turn log open over the screen when you need them. Close them to get back to play.'],
   'Energy': ['Energy', 'Moving, fleeing, hunting and foraging cost Energy. Rest to get it back.\n\nLow on Energy, you cannot bolt or walk far.\n\nRun out, and every turn costs Health until you rest.'],
   'Places and paths': ['Places', 'The world is eight places. Each place fills the board, and you walk around it spot by spot.'],

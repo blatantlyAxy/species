@@ -460,7 +460,8 @@ export interface FoodOption {
 
 /** One rest length on the Rest menu (2.1.0). */
 export interface RestOption {
-  id: 'nap' | 'rest' | 'deep';
+  /** one and all: 2.8.0's board, where Nurse asks one turn or until weaned (his four-button pick, Dec 22) */
+  id: 'nap' | 'rest' | 'deep' | 'one' | 'all';
   label: string;
   turns: number;
   hint: string;
