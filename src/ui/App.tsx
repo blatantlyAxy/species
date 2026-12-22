@@ -81,6 +81,10 @@ const LOAD_NOTICE: Record<string, string> = {
 };
 
 const newSeed = () => (Math.floor(Math.random() * 2 ** 31) + 1) >>> 0;
+/** 2.8.0: the first life on the board build starts the same for everyone until the tour ends: a mouse born in
+ * Clover Field in spring, with quiet neighbours and fair weather, and no hunter, hazard or weather spell while the
+ * tour runs (run.guided). Ending or skipping the tour gives the life a fresh seed, so it is random from then on. */
+const GUIDED_SEED = 390;
 
 export function App() {
   const [boot] = useState(() => ({ acc: loadAccount(), run: loadRun() }));
@@ -141,6 +145,7 @@ export function App() {
   const setTutorial = (f: (t: TutorialState) => TutorialState) => setAccount((a) => ({ ...a, tutorial: f(a.tutorial) }));
   const tourDone = useCallback((skipped: boolean, seen: number) => {
     setAccount((a) => ({ ...a, tutorial: { ...a.tutorial, tourSeen: true } }));
+    setRun((r) => (r?.guided ? { ...r, guided: false, rng: newSeed() } : r));
     track(skipped ? 'tour_skip' : 'tour_done', { step: seen });
   }, []);
 
@@ -180,9 +185,13 @@ export function App() {
     setScreen('prep');
   };
 
+  /** The first life on the board build, with the tour still to come, gets the guided start. */
+  const guidedStart = (sp: SpeciesId) => !!HexBoard && sp === FIRST_SPECIES && account.lives === 0 && !account.tutorial.tourSeen
+    && !tourSwitchedOff();
+
   const beBorn = (sp: SpeciesId = species) => {
     setStartError(null);
-    setBirth(rollBirth(sp, newSeed()));
+    setBirth(rollBirth(sp, guidedStart(sp) ? GUIDED_SEED : newSeed()));
     setRerolled(false);
     setName('');
     setScreen('birth');
@@ -191,7 +200,9 @@ export function App() {
   const begin = () => {
     if (!birth || !cleanName(name)) return;
     try {
-      const res = startRun(account, species, invest, traits, birth, newSeed(), name, splitsBySex(species) ? sex : undefined);
+      const guided = guidedStart(species);
+      const res = startRun(account, species, invest, traits, birth, guided ? GUIDED_SEED : newSeed(), name, splitsBySex(species) ? sex : undefined);
+      if (guided) res.run.guided = true;
       logLifeStart(account, res.run);
       trackLifeStart(account, res.run, traits.length);
       trackSetup(res.run);
