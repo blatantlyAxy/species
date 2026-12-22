@@ -34,7 +34,7 @@ import { SEASONS, type SeasonName } from './sound/places';
 import { TestPanel } from './TestPanel';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
-import { Tour, tourSteps, type TourStep } from './Tour';
+import { Tour, tourSteps, type TourStep, type Box } from './Tour';
 import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, trackSummaryAction, watchLeave } from './analytics';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -1252,17 +1252,38 @@ const BOARD_BUILD = !!HexBoard;
  * goal and Status. Nothing is explained that the game shows by itself.
  */
 function boardTour(name: string | undefined, eatLabel: string | undefined,
-  tr: { current: { pick: boolean; turns: number; world: boolean; picking: string | null; sheet: string | null } }): TourStep[] {
+  tr: { current: { pickId: string | null; walkTo: string[]; pos: string; turns: number; world: boolean; picking: string | null; sheet: string | null } }): TourStep[] {
   const turnOf = () => { let base = 0; return { start: () => { base = tr.current.turns; }, done: () => tr.current.turns > base }; };
   const board = '[data-panel="environment"] .scenestage';
+  // his note (Dec 22): an arrow to the one spot to tap. The tour picks a ringed spot next to the animal, above it if it
+  // can, so the bubble below keeps clear of it; on the guided first life that is the same spot every time.
+  let goal: string | null = null;
+  const scene = () => (window as unknown as { __hexScene?: { screenOf(h: Hex): { x: number; y: number }; cssSize(): number } }).__hexScene;
+  const boxOf = (id: string): Box | null => {
+    const s = scene(); const el = document.querySelector('.hexboard.ingame'); const h = area.parseHex(id);
+    if (!s || !el || !h) return null;
+    const r = el.getBoundingClientRect(); const p = s.screenOf(h); const z = s.cssSize() * 0.86;
+    return { left: r.left + p.x - z, top: r.top + p.y - z, width: z * 2, height: z * 2 };
+  };
+  const pickGoal = (): string | null => {
+    if (goal && tr.current.walkTo.includes(goal)) return goal;
+    const me = area.parseHex(tr.current.pos);
+    if (!me) return null;
+    const near = tr.current.walkTo.map((id) => ({ id, h: area.parseHex(id)! })).filter((x) => x.h && area.hexDist(x.h, me) === 1);
+    near.sort((a, b) => (a.h.r - b.h.r) || (a.h.q - b.h.q));
+    goal = near[0]?.id ?? tr.current.walkTo[0] ?? null;
+    return goal;
+  };
+  const hexSpot = () => { const g = pickGoal(); return g ? boxOf(g) : null; };
   return [
-    { target: board, title: name ? `This is ${name}` : 'This is you', text: 'Tap a spot with a bright ring.', done: () => tr.current.pick },
-    { target: board, title: 'Walk there', text: 'Tap the same spot again to walk to it.', ...turnOf() },
+    { target: board, title: name ? `This is ${name}` : 'This is you', text: 'Tap the spot with the bright ring.',
+      spot: hexSpot, round: true, done: () => !!tr.current.pickId && tr.current.pickId === pickGoal() },
+    { target: board, title: 'Walk there', text: 'Tap it again to walk to it.', spot: hexSpot, round: true, ...turnOf() },
     { target: '.boardzoombtn', title: 'The world', text: 'Tap World.', done: () => tr.current.world },
-    { target: board, title: 'Back to your place', text: 'Tap the board to come back.', done: () => !tr.current.world },
+    { target: '.boardzoombtn', title: 'Back to your place', text: 'Tap Back.', done: () => !tr.current.world },
     ...(eatLabel ? [
-      { target: '.dock .dockcell[data-act="eat"]', title: 'Food', text: `Tap ${eatLabel}.`, done: () => tr.current.picking === 'eat' },
-      { target: '.dock', title: 'Eat', text: 'Tap a food to eat it.', ...turnOf() },
+      { target: '.dock .dockcell[data-act="eat"] > button.btn', title: 'Food', text: `Tap ${eatLabel}.`, done: () => tr.current.picking === 'eat' },
+      { target: '.dock button.foodopt:not([disabled])', title: 'Eat', text: 'Tap this food to eat it.', ...turnOf() },
     ] : []),
     { target: '[data-panel="topbar"] .goalpill', title: 'Your goal', text: 'Tap your goal to see how this life is won.', done: () => tr.current.sheet === 'goal' },
     { target: '[data-panel="status"]', title: 'Your meters', text: 'Tap Status.', done: () => tr.current.sheet === 'status' },
@@ -2522,8 +2543,8 @@ function Play(p: {
 
   // 2.8.0 (his note, Dec 22: "It's show, not tell"): on the board the tour asks you to do each thing, and goes on
   // when you have. It reads the game through this ref.
-  const tourRef = useRef({ pick: false, turns: 0, world: false, picking: null as string | null, sheet: null as SheetId | null });
-  tourRef.current = { pick: !!boardPick && walkTo.has(boardPick), turns: run.turnsTaken, world: boardWorldOn, picking: picking?.id ?? null, sheet };
+  const tourRef = useRef({ pickId: null as string | null, walkTo: [] as string[], pos: '', turns: 0, world: false, picking: null as string | null, sheet: null as SheetId | null });
+  tourRef.current = { pickId: boardPick && walkTo.has(boardPick) ? boardPick : null, walkTo: [...walkTo], pos: posKey, turns: run.turnsTaken, world: boardWorldOn, picking: picking?.id ?? null, sheet };
   const tourPaused = cardPending || !!ff || !!run.ended || view.event?.kind === 'threat';
   // the first-play tour (1.16): once, on a calm screen with nothing else open
   const [tour, setTour] = useState<TourStep[] | null>(null);

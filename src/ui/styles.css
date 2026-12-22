@@ -1279,4 +1279,14 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
    and the dimming is lighter so the board can be read */
 .tour.doing { pointer-events: none; }
 .tour.doing .tourbubble { pointer-events: auto; }
+/* 2.8.0 (his note, Dec 22): on a step the player does, only the lit spot can be pressed, and an arrow points at it */
+.tour.doing .tourblock { position: fixed; pointer-events: auto; }
+.tourlight.round { border-radius: 50%; }
+.tourarrow { position: fixed; z-index: 2; pointer-events: none; animation: tourbob 0.9s ease-in-out infinite; }
+.tourarrow.up svg { transform: scaleY(-1); }
+.tourarrow svg { display: block; image-rendering: pixelated; }
+@keyframes tourbob { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(1px); } }
+.tourarrow.up { animation-name: tourbobup; }
+@keyframes tourbobup { 0%, 100% { transform: translateY(5px); } 50% { transform: translateY(-1px); } }
+@media (prefers-reduced-motion: reduce) { .tourarrow { animation: none; } }
 .tour.doing .tourlight { box-shadow: 0 0 0 9999px rgba(6, 8, 14, 0.45), 0 0 0 3px var(--accent), 0 0 18px 4px rgba(255, 211, 78, 0.35); }

@@ -409,6 +409,9 @@ export class HexScene extends Phaser.Scene {
     return { x: (p.x - cam.worldView.x) * cam.zoom / this.dpr, y: (p.y - cam.worldView.y) * cam.zoom / this.dpr };
   }
 
+  /** For the tour's arrow: a hex's size on the screen, in css pixels from its centre to a corner. */
+  cssSize(): number { return this.size * this.cameras.main.zoom / this.dpr; }
+
   private hasSteps = false;
   private tallFor = 0;
   private tallH = 0;
