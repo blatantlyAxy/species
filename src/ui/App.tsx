@@ -2540,6 +2540,8 @@ function Play(p: {
     dockClass += ' flipmenu';
     const pick = picking.foods?.find((o) => o.id === chosen);
     head = pick ? <span><b>{pick.label}:</b> {foodLine(pick)}. {pick.note}{pick.disabled ? <span className="why"> {pick.disabled}.</span> : null} <span className="dim">Tap again to eat.</span></span>
+      // on the board the menu stays as short as the buttons it replaces (his note, Dec 22), so Back sits in this line
+      : HexBoard ? <span className="dim">{picking.menuNote ?? (picking.foods ? 'Pick your food.' : 'How long?')} <button type="button" className="linkbtn menuback" onClick={() => openMenu(null)}>Back</button></span>
       : <span className="dim">{picking.menuNote ?? (picking.foods ? 'Pick your food.' : 'How long?')} (Back or Esc to go back)</span>;
     body = (
       <>
@@ -2564,7 +2566,7 @@ function Play(p: {
             </span>
           </button>
         ))}
-        <button className="btn center wide" onClick={() => openMenu(null)}>Back</button>
+        {!HexBoard && <button className="btn center wide" onClick={() => openMenu(null)}>Back</button>}
       </>
     );
   } else if (picking) {

@@ -106,7 +106,14 @@ export class HexScene extends Phaser.Scene {
   /** Hex size: the rings you see, plus a sliver of the next, across the width; never taller than the box. */
   private fitSize(rings: 1 | 2) {
     const fit = this.view?.m.fit;
-    if (fit) return Math.max(24, Math.min(this.w / fit.w, this.h / fit.h));
+    if (fit) {
+      // his note (Dec 22: "Why does the map zoom in and out ... I like the zoomed in version better"): a taller menu
+      // makes the board's box shorter for a moment. The spots keep the size the tallest box gave them at this width,
+      // so the board only crops at its edges, around you, and never zooms out.
+      if (this.w !== this.tallFor) { this.tallFor = this.w; this.tallH = 0; }
+      this.tallH = Math.max(this.tallH, this.h);
+      return Math.max(24, Math.min(this.w / fit.w, this.tallH / fit.h));
+    }
     // the outer ring may run a little off the sides: it is only a guess (two rings) or fog (one ring)
     const across = 2 * rings + 0.7;
     const byW = this.w / (across * Math.sqrt(3));
@@ -403,6 +410,8 @@ export class HexScene extends Phaser.Scene {
   }
 
   private hasSteps = false;
+  private tallFor = 0;
+  private tallH = 0;
 
   debug() { return { size: this.size, at: this.view?.m.at, shown: key(this.shown), busy: this.busy, hexes: this.view?.m.hexes.filter((b) => b.id).map((b) => ({ id: b.id, h: b.h, step: !!b.step, seen: b.seen, cover: b.cover ?? 0, food: b.crop?.left ?? 0, mate: !!b.mate })) }; }
 
