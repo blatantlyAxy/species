@@ -22,6 +22,8 @@ jobs:
         env:
           SPECIES_STAGE: test
   android:
+    permissions:
+      contents: write # only to replace the app-builds branch on dev pushes
     # Builds the Google Play app (debug) from the same web build, so a change that breaks the Android
     # project shows up here. The iPhone app needs macOS and Xcode, so it is built separately.
     runs-on: ubuntu-latest
@@ -50,3 +52,22 @@ jobs:
           name: mayfly-android-test-${{ steps.version.outputs.v }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+      # On every push to dev: a test-copy Android app (TEST label, test buttons, plays count as test) on the
+      # app-builds branch, replaced each time, so the file can be fetched with git as well as from the run.
+      - name: Test-copy Android app on the app-builds branch
+        if: github.event_name == 'push' && github.ref_name == 'dev'
+        env:
+          V: ${{ steps.version.outputs.v }}
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          SPECIES_STAGE=test SPECIES_PHASER=1 npx vite build
+          npx cap copy android
+          (cd android && ./gradlew assembleDebug)
+          mkdir -p "$RUNNER_TEMP/builds"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/builds/mayfly-android-test-$V.apk"
+          cd "$RUNNER_TEMP/builds"
+          git init -q -b app-builds
+          git add .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Test-copy Android app $V from dev ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" app-builds
