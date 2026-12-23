@@ -172,7 +172,7 @@ export function suitorGoalLine(run: RunState): { goalLine: string; goalShort: st
   const scent = run.scent ? ` ${jack(run) ? 'A jill' : 'A female'} at ${LOCATIONS[run.scent.loc].name}.` : '';
   if (jack(run)) {
     return {
-      goalLine: `Litters fathered: ${Math.min(run.litters, SIRE_NEED)}/${SIRE_NEED}. Turns lived: ${run.age + 1}/${HARE_YEAR}.${scent}`,
+      goalLine: `Litters fathered: ${Math.min(run.litters, SIRE_NEED)}/${SIRE_NEED}. Turns lived: ${Math.min(run.age + 1, HARE_YEAR)}/${HARE_YEAR}.${scent}`,
       goalShort: `Litters ${Math.min(run.litters, SIRE_NEED)}/${SIRE_NEED} · Year ${Math.min(run.age + 1, HARE_YEAR)}/${HARE_YEAR}`,
     };
   }
