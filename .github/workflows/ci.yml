@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 permissions:
   contents: read
@@ -40,3 +40,13 @@ jobs:
       - run: npx cap sync android
       - run: ./gradlew assembleDebug
         working-directory: android
+      # A test app anyone can install on an Android phone (allow installs from this source when asked). Kept 30 days
+      # with each run: Actions > the run > Artifacts. The name carries the game version.
+      - name: Read the game version
+        id: version
+        run: echo "v=$(sed -n "s/^export const VERSION = '\([^']*\)';$/\1/p" src/ui/version.ts)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mayfly-android-test-${{ steps.version.outputs.v }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
