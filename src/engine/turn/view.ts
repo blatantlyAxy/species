@@ -90,7 +90,7 @@ export function getView(run: RunState): RunView {
   return {
     goalTight: clock ? true : undefined,
     locName: loc.name, biome: loc.biome, blurb: loc.blurb,
-    seasonName: run.species === 'mayfly' ? mayflyTime(run.age) : SEASON_NAMES[seasonOf(run)], turn: run.age + 1, maxTurns: def.maxAge,
+    seasonName: run.species === 'mayfly' ? mayflyTime(run.age) : SEASON_NAMES[seasonOf(run)], turn: Math.min(run.age + 1, def.maxAge), maxTurns: def.maxAge,
     stage: stageOf(run), name: run.name, hp: Math.max(0, run.hp), maxHp: maxHpOf(run), exhaustion: run.exhaustion ?? 0,
     satiety: Math.round(run.satiety), energy: Math.round(run.energy), safety: Math.round(run.safety),
     stats: Object.fromEntries(STATS.map((s) => [s, effStat(run, s)])) as Record<Stat, number>,
