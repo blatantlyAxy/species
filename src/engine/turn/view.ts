@@ -61,7 +61,7 @@ export function getView(run: RunState): RunView {
   if (run.species === 'wolf' || run.species === 'tiger') ({ goalLine, goalShort } = familyGoalLine(run));
   if (isSuitor(run)) ({ goalLine, goalShort } = suitorGoalLine(run));
   if (run.species === 'hare' && !isSuitor(run)) {
-    goalLine = `Litter raised: ${Math.min(1, run.litters)}/1. Turns lived: ${run.age + 1}/${HARE_YEAR}.`;
+    goalLine = `Litter raised: ${Math.min(1, run.litters)}/1. Turns lived: ${Math.min(run.age + 1, HARE_YEAR)}/${HARE_YEAR}.`;
     goalShort = `Litter ${Math.min(1, run.litters)}/1 · Year ${Math.min(run.age + 1, HARE_YEAR)}/${HARE_YEAR}`;
   }
   if (run.species === 'moose') {
