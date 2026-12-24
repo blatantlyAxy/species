@@ -900,10 +900,13 @@ button.feedline:focus-visible { outline: 2px solid var(--accent); outline-offset
 .feeddelta { color: var(--dim); margin-left: 6px; white-space: nowrap; }
 @keyframes feedin { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: none; } }
 .sbnum { position: relative; }
-.sbbump { position: absolute; right: 0; bottom: 100%; font-size: 11px; font-weight: bold; text-shadow: 1px 1px 0 #0c0e15;
+/* 2.8.0 polish: the change number sits just left of the value, on a dark chip, instead of floating up over the bar
+   above it, where it covered that bar's value on the second row */
+.sbbump { position: absolute; right: calc(100% + 3px); top: 50%; margin-top: -7px; line-height: 14px; padding: 0 3px;
+  border-radius: 3px; background: rgba(12, 14, 21, 0.92); font-size: 11px; font-weight: bold; white-space: nowrap;
   pointer-events: none; animation: sbbump 1.4s ease-out forwards; }
 .sbbump.up { color: var(--good); } .sbbump.down { color: var(--bad); }
-@keyframes sbbump { 0% { opacity: 0; transform: translateY(4px); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+@keyframes sbbump { 0% { opacity: 0; transform: translateX(4px); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateX(-4px); } }
 .fieldguide { margin: 8px 12px 12px; font-size: 12px; line-height: 1.45; }
 .fieldguide summary { cursor: pointer; color: var(--accent); font-weight: bold; padding: 4px 0; }
 .fgrow { padding: 3px 0; border-bottom: 1px solid var(--bezel); }
