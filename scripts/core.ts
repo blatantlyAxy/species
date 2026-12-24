@@ -246,12 +246,17 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     const tall = drawScene(spec, sky);
     if (tall.w !== SCENE_W || tall.h !== SCENE_H + sky) fail(`a scene with ${sky} sky rows should be ${SCENE_W} by ${SCENE_H + sky}, got ${tall.w} by ${tall.h}`);
     if (tall.px.some((v) => v === 0)) fail(`unpainted sky in ${biome}, season ${season}, ${sky} rows`);
-    if (tall.px.subarray(sky * SCENE_W).join(',') !== key(drawScene(spec))) fail(`the picture under the sky should be unchanged in ${biome}, season ${season}`);
-    // the sky's bottom row continues the picture's top row, so there is no seam
-    const row = (f: { px: Uint32Array }, y: number) => Array.from(f.px.subarray(y * SCENE_W, (y + 1) * SCENE_W));
-    const under = row(drawScene(spec), 0).filter((_, x) => x < 100); // left of the sun
-    const over = row(tall, sky - 1).filter((_, x) => x < 100);
-    if (sky > 20 && over.filter((v, i) => v !== under[i]).length > 30) fail(`the sky should meet the picture's own sky colour in ${biome}, season ${season}`);
+    // 2.8.0 polish: far ridges may paint over the picture's sky, but its ground, animals and near hills stay the same
+    const plain = drawScene(spec).px; const under = tall.px.subarray(sky * SCENE_W);
+    for (let y = 38; y < SCENE_H; y++) for (let x = 0; x < SCENE_W; x++) {
+      if (under[y * SCENE_W + x] !== plain[y * SCENE_W + x]) { fail(`the ground under the sky should be unchanged in ${biome}, season ${season}`); y = SCENE_H; break; }
+    }
+    // the far land sits right behind the picture's hills, so a tall scene isn't mostly empty sky
+    if (sky >= 30) {
+      let changed = 0;
+      for (let y = 0; y < 38; y++) for (let x = 0; x < SCENE_W; x++) if (under[y * SCENE_W + x] !== plain[y * SCENE_W + x]) changed++;
+      if (changed < 200) fail(`a tall scene should show far land behind the hills in ${biome}, season ${season}`);
+    }
   }
   {
     const tall = drawScene(base, 200);

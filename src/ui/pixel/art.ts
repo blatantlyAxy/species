@@ -725,7 +725,86 @@ export function drawScene(spec: SceneSpec, sky = 0): Frame {
   const c = new Canvas(SCENE_W, SCENE_H + extra);
   upperSky(c, spec, extra);
   c.px.set(pic.px, extra * SCENE_W);
+  distantLand(c, spec, extra);
   return { w: c.w, h: c.h, px: c.px };
+}
+
+/**
+ * 2.8.0 polish: on a tall screen the extra sky used to fill most of the scene. Two paler ridges of far land now
+ * rise behind the picture's own hills, growing with the extra rows, so the scene reads as a view into the
+ * distance. They paint only over sky: the picture's hills, trees, animals and weather stay in front. The sun
+ * moves up above the ridges.
+ */
+function distantLand(c: Canvas, spec: SceneSpec, extra: number) {
+  const look = LOOKS[spec.biome][((spec.season % 4) + 4) % 4];
+  const r = rng(hash(`${spec.place}/far`));
+  const winter = spec.season === 3;
+  // packed colours as the canvas stores them (unsigned), so they compare equal
+  const u = (hex: string) => rgb(hex) >>> 0;
+  const [skyHi, skyLow] = look.sky.map(u);
+  const far = u(look.far);
+  const snow = u('#f4f4f4');
+  const sunCol = u(winter ? '#f4f4f4' : '#fff0a0');
+  // lift the picture's sun out of the way of the ridges and redraw it higher up
+  for (let y = extra + 3; y < extra + 12; y++) for (let x = 110; x < SCENE_W; x++) {
+    const i = y * SCENE_W + x;
+    if (c.px[i] === sunCol) c.px[i] = (y - extra) > 20 ? skyLow : skyHi;
+  }
+  const base = extra + 34; // just under the picture's own far hills
+  const tall2 = Math.round(14 + extra * 0.5); // the farther, paler ridge
+  const tall1 = Math.round(8 + extra * 0.26); // the nearer ridge
+  const sunY = Math.max(3, Math.round(extra * 0.22));
+  const sunX = 112 + Math.floor(r() * 30);
+  const isSky = (i: number, y: number) => y < extra ? c.px[i] !== 0 : (c.px[i] === skyHi || c.px[i] === skyLow);
+  const land = new Uint8Array(c.w * c.h); // pixels the ridges painted, so the far pines can go on top of them
+  const paint = (x: number, y: number, col: number, onLand = false) => {
+    if (y < 0 || y >= c.h || x < 0 || x >= SCENE_W) return;
+    const i = y * SCENE_W + x;
+    if ((onLand && land[i]) || isSky(i, y)) { c.px[i] = col; land[i] = 1; }
+  };
+  // sun first, so the ridges never sit behind it
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 6; i++) {
+    if ((j === 0 || j === 7) && (i === 0 || i === 5)) continue;
+    const y = sunY + j;
+    if (y < extra) c.px[y * SCENE_W + sunX + i] = sunCol;
+  }
+  const ridge = (height: number, haze: number, jag: boolean, phase: number) => {
+    // in winter the far colour is nearly the sky's, so the land is shaded darker to stay visible
+    const body = winter ? mix(far, u('#4a5878'), 0.5) : far;
+    const col = mix(body, skyHi, haze);
+    const lite = mix(col, winter ? snow : skyHi, winter ? 0.75 : 0.35);
+    for (let x = 0; x < SCENE_W; x++) {
+      let h: number;
+      if (jag) {
+        const tri = Math.abs(((x + phase * 37) % 52) - 26) / 26; // 0 at a peak, 1 in a dip
+        const tri2 = Math.abs(((x + phase * 53) % 23) - 11.5) / 11.5;
+        h = height * (1 - tri * 0.55 - tri2 * 0.12);
+      } else {
+        h = height * (0.62 + Math.sin(x / 19 + phase) * 0.22 + Math.sin(x / 7 + phase * 2) * 0.06);
+      }
+      const top = base - Math.max(2, Math.round(h));
+      // keep clear of the sun
+      const yTop = (x >= sunX - 2 && x < sunX + 8) ? Math.max(top, sunY + 10) : top;
+      for (let y = yTop; y < base; y++) {
+        // snow or a pale edge only near the peaks, not down every slope
+        const cap = jag ? (h > height * 0.72 && y - top < Math.max(2, Math.round((h - height * 0.72) * 0.9))) : (y - top < 1);
+        paint(x, y, cap ? lite : col);
+      }
+    }
+  };
+  const peaks = spec.biome === 'highlands';
+  ridge(tall2, 0.64, true, r() * 9);
+  ridge(tall1, 0.4, peaks, r() * 9);
+  if (spec.biome === 'forest') {
+    // a dark band of far pines on the nearer ridge
+    const pine = mix(mix(far, u('#1a1c2c'), 0.12), skyHi, 0.22);
+    for (let x = 0; x < SCENE_W; x += 3) {
+      const h = 4 + Math.floor(r() * 5);
+      const y0 = base - Math.round(tall1 * 0.35) - h;
+      for (let j = 0; j < h; j++) { const half = Math.floor(j / 3); for (let i = -half; i <= half; i++) paint(x + i, y0 + j, pine, true); }
+      for (let y = y0 + h; y < base; y++) for (let i = -1; i <= 1; i++) paint(x + i, y, pine, true);
+    }
+  }
 }
 
 function drawPicture(spec: SceneSpec): Frame {
