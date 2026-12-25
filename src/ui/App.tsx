@@ -620,7 +620,7 @@ function Select(p: { account: Account; onPick: (id: SpeciesId, sex?: Sex) => voi
             const lock = lockMeter(id);
             return (
               <div key={id} className={`card ${open ? 'pick' : 'locked'}${sexFor === id ? ' choosing' : ''}`} onClick={() => tap(id)}>
-                <div className="row spread">
+                <div className="row spread pickhead">
                   <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
                   <span className="badge">{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
                 </div>

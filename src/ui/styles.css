@@ -842,6 +842,9 @@ h1.pxhead.logo .pixeltext { height: 34px; }
 @keyframes tbob { 50% { transform: translateY(-1px); } }
 .speciessprite { display: inline-block; vertical-align: middle; flex: none; }
 .pickname { display: inline-flex; align-items: center; gap: 8px; }
+/* 2.8.0 polish: on a narrow phone (360 wide or less) the Gene Points chip went under the name for some animals and
+   beside it for others, and sat flush on the text below. It now always goes under the name there, with a little room. */
+@media (max-width: 374px) { .pickhead { flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 4px; } }
 .headsprite { margin-left: 2px; }
 .unlocksprite { display: flex; justify-content: center; padding: 6px 0; }
 .unlocksprite .speciessprite { animation: unlockpop 0.5s steps(5) both; }
