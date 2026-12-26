@@ -21,6 +21,14 @@ import { VERSION } from './version';
 export const POSTHOG_KEY = 'phc_xXGzf9un5jQjGhUEZ93WsSKpTxvRPhBvfcWxdUEbTYh2';
 export const POSTHOG_HOST = 'https://us.i.posthog.com';
 
+/** 2.8.0: the game's own copy of that address. The Worker passes /m/ through to PostHog, so ad blockers that
+ *  hide posthog.com (uBlock, Brave) no longer hide players. On the game's own site it is the same site; on itch and
+ *  in the store apps it is the Worker of the same copy (dev, test or live). */
+export function proxyHost(loc: { protocol: string; hostname: string; origin: string } | undefined = typeof location === 'undefined' ? undefined : location, stage: string = STAGE): string {
+  if (loc && loc.protocol === 'https:' && /^species(-dev|-test)?\.startswithakshay\.workers\.dev$/.test(loc.hostname)) return `${loc.origin}/m`;
+  return `https://species${stage ? '-' + stage : ''}.startswithakshay.workers.dev/m`;
+}
+
 type Params = Record<string, string | number | boolean | undefined>;
 
 let ready = false;
@@ -75,7 +83,8 @@ function start(distinctId: string): boolean {
 function init(distinctId: string, ext: unknown): boolean {
   try {
     posthog.init(POSTHOG_KEY, {
-      api_host: POSTHOG_HOST,
+      api_host: proxyHost(),
+      ui_host: 'https://us.posthog.com',
       persistence: 'memory',
       bootstrap: { distinctID: distinctId, isIdentifiedID: false },
       person_profiles: 'identified_only',

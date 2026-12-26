@@ -72,4 +72,32 @@ if (await openSealed(pair, flipped) !== null) fail('an altered line must not ope
 const whole = await openLog(pair, ['Species play log', '== Detail ==', line, flipped, 'end'].join('\n'));
 if (whole.opened !== 1 || whole.failed !== 1 || !whole.text.includes('Predators: here') || !whole.text.startsWith('Species play log')) fail('openLog: ' + JSON.stringify(whole));
 
+// 2.8.0: PostHog through the game's own address
+{
+  const { proxyHost } = await import('../src/ui/posthog');
+  const { toPostHog, PH_API, PH_ASSETS } = await import('../worker/posthog');
+  const at = (hostname: string, protocol = 'https:') => ({ protocol, hostname, origin: `${protocol}//${hostname}` });
+  if (proxyHost(at('species.startswithakshay.workers.dev'), '') !== 'https://species.startswithakshay.workers.dev/m') fail('live site uses its own /m');
+  if (proxyHost(at('species-dev.startswithakshay.workers.dev'), 'dev') !== 'https://species-dev.startswithakshay.workers.dev/m') fail('dev site uses its own /m');
+  if (proxyHost(at('html-classic.itch.zone'), '') !== 'https://species.startswithakshay.workers.dev/m') fail('itch uses the live Worker');
+  if (proxyHost(at('localhost', 'capacitor:'), 'test') !== 'https://species-test.startswithakshay.workers.dev/m') fail('a test app uses the test Worker');
+  if (proxyHost(at('evil.workers.dev'), '') !== 'https://species.startswithakshay.workers.dev/m') fail('another workers.dev site must not count as ours');
+  const seen: { url: string; init: any }[] = [];
+  const realFetch = globalThis.fetch;
+  (globalThis as any).fetch = async (url: string, init: any) => { seen.push({ url, init }); return new Response('{}', { status: 200, headers: { 'set-cookie': 'a=b', 'access-control-allow-origin': '*' } }); };
+  try {
+    const req = new Request('https://species-dev.startswithakshay.workers.dev/m/i/v0/e/?ip=0&ver=1', { method: 'POST', body: '{"x":1}', headers: { cookie: 'mine=1', 'cf-connecting-ip': '1.2.3.4', 'content-type': 'application/json' } });
+    const res = await toPostHog(req, new URL(req.url));
+    const sent = seen[0];
+    if (sent.url !== `https://${PH_API}/i/v0/e/?ip=0&ver=1`) fail('events go to PostHog with their path and query: ' + sent.url);
+    const h = new Headers(sent.init.headers);
+    if (h.get('cookie') || h.get('host') !== PH_API || h.get('x-forwarded-for') !== '1.2.3.4') fail('headers to PostHog');
+    if (new TextDecoder().decode(sent.init.body) !== '{"x":1}') fail('the body passes through');
+    if (res.headers.get('set-cookie') || res.headers.get('access-control-allow-origin') !== '*') fail('answer headers');
+    const req2 = new Request('https://species.startswithakshay.workers.dev/m/static/array.js');
+    await toPostHog(req2, new URL(req2.url));
+    if (seen[1].url !== `https://${PH_ASSETS}/static/array.js` || seen[1].init.body !== undefined) fail('static files come from PostHog\'s file server');
+  } finally { globalThis.fetch = realFetch; }
+}
+
 console.log('worker checks ok');
