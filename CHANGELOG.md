@@ -14,7 +14,8 @@
 - Fixes from his first play (Dec 27): the map no longer squashes flat after a life ends (it was sized while the map was turned over for a choice). While the goal waits (growing up, or the season), the arrow points to something worth doing now (water when it's low, food until he's well fed, then a place he hasn't seen yet) and only to cover once dusk comes. Whatever the goal, a parched or starving animal is pointed to water or food first. With three hinds won, the arrow and the chip both lead to the Glen.
 - An ambush now gets a beat: the D-pad lets go, the alarm shows what happened, the map holds a moment before it turns over, and the choices stay dimmed and take no tap until the pack has arrived. The result shows after its animation, with its button a moment later. The scene matches the place you were in.
 - The D-pad walks eight ways (his note): it's one touch surface that follows your thumb's angle, so you can slide round it without lifting, and the corners walk on the diagonal. Two arrow keys held together do the same. Walking into a wall at an angle slides along it.
-- Uses the game's own sprites for now. Only on the dev copy: not on test, live or the store apps.
+- Only on the dev copy: not on test, live or the store apps.
+- New art (Dec 27, SpriteCook): every animal on the map (young stag, grown stag, hind, wolf, hare, moose) is a new 16 px sprite in the game's own colours with its dark outline, with a four-frame walk while it moves. Trees (oak, birch, pine), bushes, boulders, crags, tall grass, reeds, cattails, ford stones and clover come in summer, autumn and winter sets, and the ground carries small flowers, leaves, mushrooms, pebbles or snow by place and season.
 
 ## Store apps (on the dev copy, version still 2.8.0)
 
