@@ -617,7 +617,8 @@ function goalNow(s: RoamState): GoalView {
     if (/matur|grow|young|juvenile/.test(b)) {
       const m = meanwhile(s); target = m.at; aimNote = m.note;
       const left = Number(/(\d+) turns? away/.exec(blocker!)?.[1] ?? 0);
-      chip = left ? `Growing up: day ${s.run.age + 1} of ${s.run.age + left + 1}` : 'Grow up first';
+      // the eat goal says so on the chip (his note, Dec 27): eat and grow, or plainly eat when Food is low
+      chip = s.run.satiety < 50 ? 'Eat: your Food is low' : left ? `Eat and grow: day ${s.run.age + 1} of ${s.run.age + left + 1}` : 'Eat and grow';
     }
     else if (/\bfood\b/.test(b)) { target = foodNear(s); chip = 'Eat first'; }
     else if (/energy|rest/.test(b)) { target = coverNear(s); aimNote = 'The arrow points to cover, to rest and stay safe.'; chip = 'Rest first'; }
@@ -665,7 +666,7 @@ function goalNow(s: RoamState): GoalView {
 export function glowsOf(s: RoamState): { at: Pos; kind: 'food' | 'water' | 'cover' }[] {
   if (s.ended || s.encounter) return [];
   const out: { at: Pos; kind: 'food' | 'water' | 'cover' }[] = [];
-  if (s.run.satiety < 85) for (const f of REGION.foods) if (near(f.at, s.pos) <= GLOW_REACH && foodOn(s, f.at)) out.push({ at: f.at, kind: 'food' });
+  if (s.run.satiety < 95) for (const f of REGION.foods) if (near(f.at, s.pos) <= GLOW_REACH && foodOn(s, f.at)) out.push({ at: f.at, kind: 'food' });
   if (s.water < 60) { const w = nearestOf(s, (p) => walkable(p) && besideWater(p)); if (w) out.push({ at: w, kind: 'water' }); }
   const tod = timeOf(s.t);
   if (tod === 'dusk' || tod === 'night') { const c = coverNear(s); if (c) out.push({ at: c, kind: 'cover' }); }

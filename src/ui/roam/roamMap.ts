@@ -203,6 +203,8 @@ export function makeWorld(): Region {
     for (let i = 0; i < want && tiles.length; i++) {
       const at = tiles.splice(Math.floor(r() * tiles.length), 1)[0];
       foods.push({ at, kind: kinds[i % 3], zone: id });
+      // food sits on open ground, so tall grass never hides it (his note, Dec 27: food was hard to make out)
+      g[at.y][at.x] = 'ground';
     }
   }
   // a few steps through each gap on each side, on open ground: where the arrow aims, so it leads you through
