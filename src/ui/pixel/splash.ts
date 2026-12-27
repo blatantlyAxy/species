@@ -78,6 +78,9 @@ function wordmark(px: Uint32Array, alpha: number) {
   }
 }
 
+/** 3.0 screens (his ask, Dec 27): the SpriteCook Mayfly wordmark shows over the splash in place of the drawn one. */
+let splashLogo = false;
+
 /**
  * One frame of the splash, as packed pixels (the canvas's byte order). Frames 0 to 9: both walk in; 10 to 21: the
  * stare (the wolf crouches from 16); 22 to 24: the lunge, with a flash on 23; 25 on: they settle back.
@@ -96,7 +99,7 @@ export function splashFrame(f: number): Uint32Array {
     sprite(px, f < 10 && f % 2 ? 'deer_run' : 'deer', dx, groundY - SPRITE_PX - bob, false);
     sprite(px, f >= 16 && f <= 24 ? 'wolf_crouch' : 'wolf', wx, groundY - SPRITE_PX - (f < 16 ? bob : 0), true);
   }
-  wordmark(px, Math.max(0, Math.min(1, (f - 4) / 5)));
+  if (!splashLogo) wordmark(px, Math.max(0, Math.min(1, (f - 4) / 5)));
   if (f === 23) { const w = rgb('#ffffff'); for (let i = 0; i < px.length; i++) px[i] = mix(px[i], w, 0.55); }
   return px;
 }
@@ -105,8 +108,14 @@ export function splashFrame(f: number): Uint32Array {
  * Play the splash over the page, then fade it out and remove it. `host` is the #splash element from index.html.
  * Resolves when it is gone. Any error just removes it, so the splash can never keep the game from opening.
  */
-export function playSplash(host: HTMLElement, reduced: boolean): Promise<void> {
+export function playSplash(host: HTMLElement, reduced: boolean, logoUrl?: string): Promise<void> {
   return new Promise((resolve) => {
+    if (logoUrl) {
+      splashLogo = true;
+      const logo = document.createElement('img');
+      logo.src = logoUrl; logo.alt = ''; logo.className = `splashlogo${reduced ? ' still' : ''}`;
+      host.appendChild(logo);
+    }
     let done = false; let timer = 0;
     const finish = () => {
       if (done) return; done = true; window.clearTimeout(timer);
@@ -122,7 +131,7 @@ export function playSplash(host: HTMLElement, reduced: boolean): Promise<void> {
       const img = ctx.createImageData(SPLASH_W, SPLASH_H);
       const show = (f: number) => { img.data.set(new Uint8ClampedArray(splashFrame(f).buffer)); ctx.putImageData(img, 0, 0); };
       show(reduced ? 20 : 0);
-      host.appendChild(cv);
+      host.insertBefore(cv, host.querySelector('.splashlogo'));
       for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, finish, true);
       if (reduced) { timer = window.setTimeout(finish, 1200); return; }
       let f = 0;

@@ -3,143 +3,33 @@
  * 16 colours (PAL) with the same dark outline as the animals, and the heading bar every screen opens with.
  */
 import type { ReactNode } from 'react';
-import { PAL } from './pixel/art';
+import { ICON_SHEET as iconSheet } from './art/assets';
+import { ICON_SLOTS } from './art/icons';
 import { PixelHeading } from './pixel/PixelText';
+import { SpeciesSprite } from './pixel/Art';
+import type { SpriteId } from './pixel/art';
+import { ROAM_ANIMALS } from './roam/roamArt';
+import type { Pic, RoamAnimal } from './roam/roamArt';
+import type { SpeciesId } from '../engine/types';
 
-/** 9 by 9 icons. Letters are PAL keys; '.' is empty. */
-const ICONS = {
-  back: [
-    '...kk....',
-    '..kwk....',
-    '.kwwkkkk.',
-    'kwwwwwwwk',
-    'kwwwwwwwk',
-    '.kwwkkkk.',
-    '..kwk....',
-    '...kk....',
-    '.........',
-  ],
-  play: [
-    'kk.......',
-    'kwkk.....',
-    'kwwwkk...',
-    'kwwwwwkk.',
-    'kwwwwwwwk',
-    'kwwwwwkk.',
-    'kwwwkk...',
-    'kwkk.....',
-    'kk.......',
-  ],
-  book: [
-    '.kkk.kkk.',
-    'kwwwkwwwk',
-    'kwkwkwkwk',
-    'kwwwkwwwk',
-    'kwkwkwkwk',
-    'kwwwkwwwk',
-    'kwwwkwwwk',
-    '.kkkkkkk.',
-    '....k....',
-  ],
-  lens: [
-    '.kkkk....',
-    'kwwuuk...',
-    'kwuuuuk..',
-    'kuuuuuk..',
-    'kuuuuuk..',
-    '.kkkkkBk.',
-    '.....kBBk',
-    '......kBk',
-    '.......k.',
-  ],
-  star: [
-    '....k....',
-    '...kyk...',
-    '...kyk...',
-    'kkkkyykkk',
-    'kyyyyyyyk',
-    '.kyyyyyk.',
-    '.kyykyyk.',
-    'kyyk.kyyk',
-    'kkk...kkk',
-  ],
-  gear: [
-    '...kkk...',
-    '.kkkgkkk.',
-    '.kggggk..',
-    'kkgkkkgkk',
-    'kggk.kggk',
-    'kkgkkkgkk',
-    '.kggggk..',
-    '.kkkgkkk.',
-    '...kkk...',
-  ],
-  soundOn: [
-    '...k.....',
-    '..kk..k..',
-    'kkwk.k.k.',
-    'kwwk..k.k',
-    'kwwk..k.k',
-    'kkwk.k.k.',
-    '..kk..k..',
-    '...k.....',
-    '.........',
-  ],
-  soundOff: [
-    '...k.....',
-    '..kk.....',
-    'kkwk.r..r',
-    'kwwk..rr.',
-    'kwwk..rr.',
-    'kkwk.r..r',
-    '..kk.....',
-    '...k.....',
-    '.........',
-  ],
-  chat: [
-    '.kkkkkkk.',
-    'kwwwwwwwk',
-    'kwkkwkkwk',
-    'kwwwwwwwk',
-    'kwkkkkwwk',
-    '.kkwkkkk.',
-    '..kk.....',
-    '..k......',
-    '.........',
-  ],
-  heart: [
-    '.kk...kk.',
-    'krrk.kprk',
-    'krrrkrrrk',
-    'krrrrrrrk',
-    '.krrrrrk.',
-    '..krrrk..',
-    '...krk...',
-    '....k....',
-    '.........',
-  ],
-  lock: [
-    '..kkkkk..',
-    '.kk...kk.',
-    '.k.....k.',
-    'kkkkkkkkk',
-    'kyyyyyyyk',
-    'kyyykyyyk',
-    'kyyykyyyk',
-    'kyyyyyyyk',
-    'kkkkkkkkk',
-  ],
-} as const;
-export type IconId = keyof typeof ICONS;
+/**
+ * The game's icons: one 16 px sheet made with SpriteCook (Dec 27), in the game's 16 colours with the dark outline.
+ * Drawn at whole multiples of 16 so every pixel stays square.
+ */
+const ICON_INDEX: Record<string, number> = ICON_SLOTS;
+const ICON_COUNT = Object.keys(ICON_INDEX).length;
+export type IconId = 'book' | 'lens' | 'star' | 'gear' | 'soundOn' | 'chat' | 'back' | 'play' | 'soundOff' | 'lock' | 'paw'
+  | 'heart' | 'acorn' | 'bolt' | 'drop' | 'leaf' | 'moon' | 'love' | 'shield' | 'grass' | 'trophy';
 
 /** A pixel icon. Decorative: the button or line beside it carries the words. */
 export function Icon(p: { id: IconId; size?: number; className?: string }) {
-  const g = ICONS[p.id];
-  const size = p.size ?? 27;
+  const size = Math.max(16, Math.round((p.size ?? 32) / 16) * 16);
+  const i = ICON_INDEX[p.id] ?? 0;
   return (
-    <svg className={`pxicon ${p.className ?? ''}`} width={size} height={size} viewBox="0 0 9 9" shapeRendering="crispEdges" aria-hidden="true">
-      {g.flatMap((row, y) => [...row].map((c, x) => (c === '.' ? null : <rect key={`${x}.${y}`} x={x} y={y} width={1} height={1} fill={PAL[c]} />)))}
-    </svg>
+    <span className={`pxicon ${p.className ?? ''}`} aria-hidden="true" style={{
+      width: size, height: size, backgroundImage: `url(${iconSheet})`, backgroundSize: `${ICON_COUNT * size}px ${size}px`,
+      backgroundPosition: `-${i * size}px 0`,
+    }} />
   );
 }
 
@@ -149,10 +39,42 @@ export function ScreenHead(p: { title: string; onBack?: () => void; backLabel?: 
     <div className="screenhead">
       {p.onBack && (
         <button type="button" className="backchip" onClick={p.onBack}>
-          <Icon id="back" size={18} /><span>{p.backLabel ?? 'Back'}</span>
+          <Icon id="back" size={16} /><span>{p.backLabel ?? 'Back'}</span>
         </button>
       )}
       <PixelHeading text={p.title}>{p.children}</PixelHeading>
     </div>
   );
+}
+
+/** One of the free-roam pictures (SpriteCook, fitted to the game's colours) as crisp SVG pixels. */
+export function PicSprite(p: { pic: Pic; className?: string; flip?: boolean }) {
+  const { pic } = p;
+  const rects: ReactNode[] = [];
+  pic.rows.forEach((row, y) => {
+    let x = 0;
+    while (x < row.length) {
+      const c = row[x];
+      if (c === '.') { x++; continue; }
+      let l = 1;
+      while (row[x + l] === c) l++;
+      const i = parseInt(c, 36);
+      rects.push(<rect key={`${x}.${y}`} x={p.flip ? pic.w - x - l : x} y={y} width={l} height={1} fill={pic.pal[i]} />);
+      x += l;
+    }
+  });
+  return (
+    <svg className={`speciessprite ${p.className ?? ''}`} viewBox={`0 0 ${pic.w} ${pic.h}`} shapeRendering="crispEdges" aria-hidden="true">{rects}</svg>
+  );
+}
+
+/** Which free-roam picture stands for a species on the menus, where there is one. */
+const MENU_PIC: Partial<Record<SpeciesId | 'fox' | 'hawk', RoamAnimal>> = { deer: 'stag', wolf: 'wolf', hare: 'hare', moose: 'moose', dormouse: 'dormouse' };
+
+/** A species on the menus: the new free-roam art where it exists, else the game's own sprite. Size by CSS (px * 16). */
+export function MenuSprite(p: { id: SpriteId; px?: number; locked?: boolean; className?: string }) {
+  const a = MENU_PIC[p.id as SpeciesId];
+  const size = 16 * (p.px ?? 3);
+  if (!a || p.locked) return <SpeciesSprite id={p.id} px={p.px} locked={p.locked} className={p.className} />;
+  return <span className={`menusprite ${p.className ?? ''}`} style={{ width: size, height: size }}><PicSprite pic={ROAM_ANIMALS[a][0]} /></span>;
 }

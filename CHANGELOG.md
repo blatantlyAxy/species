@@ -13,6 +13,10 @@ His ask (Dec 27): "redo the settings, species selection, and other screens as we
 - **Birth:** the newborn stands in its season's colours above the birth luck rows; the name box and Into the wild are bigger.
 - **Build, intro, codex, account, how to play, feedback, the end of a life and the find screens** use the same panels, rows, tags and meters. The intro, codex and account show the game's pixel animals in place of emoji.
 - **Privacy and terms pages** use the same colours (paper on the meadow), kept in the phone's own font for easy reading.
+- **New art made with SpriteCook (his note: "a comprehensive update rather than simple cosmetics"):** the title screen is now a picture, a river valley with the free-roam stag, wolf and hare in it and a new MAYFLY wordmark over the sky. The same wordmark now shows on the opening splash (his ask), over the deer and wolf face-off, with the splash's timing unchanged.
+- **New icons:** one SpriteCook icon set for the whole game (play, how to play, codex, account, settings, sound on and off, feedback, back, lock, the Health heart, Food acorn and Energy lightning, and icons for eating, sleeping, mating, safety, hiding and winning, ready for the free-roam buttons). The meters on the play screen use them too.
+- **The menus use the free-roam animals** (stag, wolf, hare, moose, dormouse) wherever free roam has them.
+- **The play screen** (the board) now sits in the same paper frame, with paper bars, sheets, cards and the tour's speech bubble.
 
 ## Free roam slice (dev copy only, ?roam)
 - A first playable slice of free roam: a stag in one autumn region, out to win three hinds. Walk with the D-pad or the arrow keys; one action button shows only when there is something to do (Drink at the river, Eat clover, Court a hind, Sleep at dusk). Tall grass hides wolves; at dusk a wolf comes out and runs you down on open ground; either flips the map to the game's scene for Bolt, Hide or Fight.
