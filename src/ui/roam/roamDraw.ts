@@ -3,7 +3,7 @@
 // way Pokemon Emerald does day and night: nothing ever goes near-black, and night is a clear blue in any season.
 // Everything uses the game's own palette and sprites, so a later art pass only has to swap what is drawn here.
 import { FOOD_SPRITES, PAL, SPRITES } from '../pixel/art';
-import { COLS, REGION, RIVER_W, ROWS, TILE, groundAt, riverLeft, timeOf, type FoodKind, type Pos, type RoamState } from './roamWorld';
+import { COLS, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
 type RGB = [number, number, number];
 const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -14,13 +14,29 @@ function rnd(seed: number) {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-// autumn meadow, from the game's own scene colours
-const G1 = hx('#c9a04a'), G2 = hx('#9a7434'), GL = mix(G1, hx('#f4e2b4'), 0.35);
-const CLEAR = mix(G1, hx('#f4e2b4'), 0.45);
-const WATER = hx('#4f8eb0'), WATER_D = hx('#3d7394'), FOAM = hx('#d2eef0');
-const BANK = mix(G1, hx('#e8d8a8'), 0.55);
-const TG = [hx('#5a6a22'), hx('#7a8a2e'), hx('#a8b04a')];
-const LEAF = hx('#e8823a'), LEAF_D = hx('#b85a20'), TRUNK = hx('#6f4426');
+// The ground through the year, from the game's own scene colours: 0 spring, 1 summer, 2 autumn, 3 winter
+interface Palette { g1: string; g2: string; water: string; waterD: string; tg: [string, string, string]; leaf: string; leafD: string; bush: [string, string] }
+const PALETTES: Palette[] = [
+  { g1: '#6fbf5c', g2: '#4e9a48', water: '#55a8e0', waterD: '#3f86b8', tg: ['#2f6038', '#3f7e3a', '#6fbf5c'], leaf: '#4e9a48', leafD: '#2f6038', bush: ['#4e9a48', '#2f6038'] },
+  { g1: '#5faa4f', g2: '#3f7e3a', water: '#4f9ad0', waterD: '#3a7cae', tg: ['#2f6038', '#3f7e3a', '#8ab84a'], leaf: '#3f8a40', leafD: '#285230', bush: ['#3f8a40', '#285230'] },
+  { g1: '#c9a04a', g2: '#9a7434', water: '#4f8eb0', waterD: '#3d7394', tg: ['#5a6a22', '#7a8a2e', '#a8b04a'], leaf: '#e8823a', leafD: '#b85a20', bush: ['#8a8a34', '#5e6624'] },
+  { g1: '#e8eef6', g2: '#bcc8da', water: '#8fb4d0', waterD: '#6f96b4', tg: ['#8a9480', '#a4ac98', '#c8ceba'], leaf: '#dfe6ee', leafD: '#aebccc', bush: ['#c3ccdc', '#8a96aa'] },
+];
+let G1 = hx('#c9a04a'), G2 = hx('#9a7434'), GL = mix(G1, hx('#f4e2b4'), 0.35);
+let CLEAR = mix(G1, hx('#f4e2b4'), 0.45);
+let WATER = hx('#4f8eb0'), WATER_D = hx('#3d7394');
+const FOAM = hx('#d2eef0');
+let BANK = mix(G1, hx('#e8d8a8'), 0.55);
+let TG = [hx('#5a6a22'), hx('#7a8a2e'), hx('#a8b04a')];
+let LEAF = hx('#e8823a'), LEAF_D = hx('#b85a20');
+const TRUNK = hx('#6f4426');
+let BUSH_PAL = { v: '#8a8a34', V: '#5e6624', B: '#6f4426' };
+function usePalette(season: number) {
+  const p = PALETTES[season] ?? PALETTES[2];
+  G1 = hx(p.g1); G2 = hx(p.g2); GL = mix(G1, hx('#f4e2b4'), 0.35); CLEAR = mix(G1, hx('#f4e2b4'), 0.45);
+  WATER = hx(p.water); WATER_D = hx(p.waterD); BANK = mix(G1, hx('#e8d8a8'), 0.55);
+  TG = p.tg.map(hx); LEAF = hx(p.leaf); LEAF_D = hx(p.leafD); BUSH_PAL = { v: p.bush[0], V: p.bush[1], B: '#6f4426' };
+}
 
 type Px = (x: number, y: number, c: RGB) => void;
 
@@ -40,7 +56,9 @@ const tuft = (put: Px, x: number, y: number, sway: number) => {
 };
 
 /** The region painted once, without anything that moves or can be eaten. */
-export function paintRegion(): HTMLCanvasElement {
+/** The region painted once for a season, without anything that moves or can be eaten. */
+export function paintRegion(season = 2): HTMLCanvasElement {
+  usePalette(season);
   const W = COLS * TILE, H = ROWS * TILE;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d')!;
@@ -94,12 +112,11 @@ function scenery(put: Px, view: { x: number; y: number; w: number; h: number }, 
       for (let j = 0; j < 6; j++) { put(x0 + 7, y0 + 7 + j, TRUNK); put(x0 + 8, y0 + 7 + j, TRUNK); }
     } });
     if (g === 'bush') items.push({ y: ty * TILE + 12, draw: () => sprite(put, ['...vvvv...', '.vvVvvVvv.', 'vVvvVvvVvv', 'vvVvvVvvVv', '.VvVVvVVv.', '..BB..BB..'],
-      x0 + 3, y0 + 6, false, 0, { v: '#8a8a34', V: '#5e6624', B: '#6f4426' }) });
+      x0 + 3, y0 + 6, false, 0, BUSH_PAL) });
   }
   return items;
 }
 
-const FOOD_SPRITE: Record<FoodKind, keyof typeof FOOD_SPRITES> = { clover: 'clover', berries: 'berries', grass: 'grass' };
 const HEART = ['.r.r.', 'rrrrr', 'rrrrr', '.rrr.', '..r..'];
 const ARROW = ['kkkkkkk', 'kyyyyyk', '.kyyyk.', '..kyk..', '...k...'];
 
@@ -149,14 +166,22 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] *= 0.7; d[o + 1] *= 0.7; d[o + 2] *= 0.72; } };
   const sx = (tx: number) => Math.round(tx * TILE - view.x), sy = (ty: number) => Math.round(ty * TILE - view.y);
   // foods still on the ground
-  for (const food of REGION.foods) if (!s.eaten.includes(`${food.at.x},${food.at.y}`)) sprite(put, FOOD_SPRITES[FOOD_SPRITE[food.kind]], sx(food.at.x) + 4, sy(food.at.y) + 6);
+  // what the engine says this stag can eat here today, drawn as that food's own sprite
+  for (const food of REGION.foods) {
+    const o = foodOn(s, food.at);
+    if (!o) continue;
+    const id = foodSprite(o) as keyof typeof FOOD_SPRITES;
+    if (FOOD_SPRITES[id]) sprite(put, FOOD_SPRITES[id], sx(food.at.x) + 4, sy(food.at.y) + 6);
+  }
+  usePalette(seasonNow(s));
   // everything that stands up, drawn back to front
   const bob = Math.floor(f.ms / 450) % 2;
   const items = scenery(put, view, f.ms / 700);
+  const won = hindsWon(s);
   for (const h of s.hinds) items.push({ y: h.at.y * TILE + 15, draw: () => {
     shade(sx(h.at.x) + 2, sy(h.at.y) + 16, 12);
     sprite(put, SPRITES.deer, sx(h.at.x), sy(h.at.y) + bob, h.face < 0, 3);
-    if (h.won) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
+    if (h.id < won) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
   } });
   // a hare drinking on the far bank: everyone comes to the river
   items.push({ y: 13 * TILE + 15, draw: () => { shade(sx(18) + 3, sy(13) + 16, 10); sprite(put, SPRITES.hare, sx(18), sy(13), true); } });
@@ -169,7 +194,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   items.push({ y: meY, draw: () => {
     shade(sx(f.at.x) + 2, sy(f.at.y) + 16, 12);
     // a young stag's antlers are only nubs; a grown one's are dark and full
-    sprite(put, SPRITES.deer.map((r, i) => (i < 3 ? r.replace(/t/g, 'B') : r)), sx(f.at.x), sy(f.at.y), f.flip, s.grown ? 0 : 2);
+    sprite(put, SPRITES.deer.map((r, i) => (i < 3 ? r.replace(/t/g, 'B') : r)), sx(f.at.x), sy(f.at.y), f.flip, isGrown(s) ? 0 : 2);
   } });
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
   // standing in tall grass or a thicket: the blades cover your legs, as in the old games

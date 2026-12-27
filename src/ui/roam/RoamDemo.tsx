@@ -8,7 +8,7 @@ import type { PieceSpec } from '../pixel/piece';
 import { reducedMotion } from '../motion';
 import { drawFrame, paintRegion } from './roamDraw';
 import {
-  act, actsHere, goalOf, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
+  act, actsHere, goalOf, metersOf, seasonNow, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
   type Act, type Dir, type Meter, type RoamState,
 } from './roamWorld';
 
@@ -37,7 +37,7 @@ function Icon(p: { kind: keyof typeof ICONS; size?: number }) {
   );
 }
 const METER_NAME: Record<Meter, string> = { health: 'Health', food: 'Food', water: 'Water', energy: 'Energy' };
-const ACT_CLASS: Record<Act['id'], string> = { drink: 'water', eat: 'food', court: 'love', sleep: 'night', rest: 'night' };
+const ACT_CLASS: Record<Act['id'], string> = { drink: 'water', eat: 'food', roar: 'love', spar: 'love', sleep: 'night', rest: 'night' };
 
 /** The choice itself: the game's own scene, with the pack's arrival and how it ended. */
 function WolfScene(p: { s: RoamState }) {
@@ -53,7 +53,7 @@ function WolfScene(p: { s: RoamState }) {
     };
   return (
     <PixelScene fill
-      spec={{ biome: 'meadow', season: 2, place: 'roam', player: 'deer', foe: done ? undefined : 'wolf', pred: done ? undefined : 'wolf' }}
+      spec={{ biome: 'river', season: seasonNow(p.s), place: 'roam', player: 'deer', foe: done ? undefined : 'wolf', pred: done ? undefined : 'wolf' }}
       playerTag="You" playerLabel="You, a stag" foeTag={done ? undefined : 'WOLF PACK'} piece={piece} pred={done ? undefined : 'wolf'} />
   );
 }
@@ -67,7 +67,8 @@ export default function RoamDemo(p: { onExit: () => void }) {
 
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
-  const region = useMemo(() => paintRegion(), []);
+  const season = seasonNow(s);
+  const region = useMemo(() => paintRegion(season), [season]);
   // where you are drawn: the step glides from the last tile to the new one
   const anim = useRef({ from: { ...s.pos }, to: { ...s.pos }, at: 0, flip: false, wolfFrom: null as null | { x: number; y: number }, wolfAt: 0 });
   const held = useRef<Dir | null>(null);
@@ -170,6 +171,7 @@ export default function RoamDemo(p: { onExit: () => void }) {
   const press = (d: Dir) => (e: React.PointerEvent) => { e.preventDefault(); held.current = d; lastStep.current = 0; tryStep(d, performance.now()); };
   const release = () => { held.current = null; };
   const tod = timeOf(s.t);
+  const meters = metersOf(s);
   const goal = goalOf(s);
   const [goalOpen, setGoalOpen] = useState(false);
 
@@ -179,10 +181,10 @@ export default function RoamDemo(p: { onExit: () => void }) {
         <button className="barbtn" aria-label="Back to the title screen" onClick={p.onExit}>‹</button>
         <div className="roammeters">
           {(['health', 'food', 'water', 'energy'] as Meter[]).map((m) => (
-            <div key={m} className={`roammeter ${s.meters[m] <= 25 ? 'low' : ''}`} role="meter" aria-label={METER_NAME[m]}
-              aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(s.meters[m])} style={{ ['--tone' as string]: ICONS[m].color }}>
+            <div key={m} className={`roammeter ${meters[m] <= 25 ? 'low' : ''}`} role="meter" aria-label={METER_NAME[m]}
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meters[m])} style={{ ['--tone' as string]: ICONS[m].color }}>
               <Icon kind={m} />
-              <span className="roamtrack"><span className="roamfill" style={{ width: `${s.meters[m]}%` }} /></span>
+              <span className="roamtrack"><span className="roamfill" style={{ width: `${meters[m]}%` }} /></span>
             </div>
           ))}
         </div>
@@ -224,7 +226,7 @@ export default function RoamDemo(p: { onExit: () => void }) {
           </div>
         ) : s.ended ? (
           <div className="roamchoices">
-            <div className="roamhead"><b>{s.ended === 'won' ? 'You won the rut.' : s.ended === 'died' ? 'Your life ends.' : 'The season is over.'}</b> {s.line}</div>
+            <div className="roamhead"><b>{s.ended === 'won' ? 'You reached your goal.' : s.ended === 'died' ? 'Your life ends.' : 'The season is over.'}</b> {s.line}</div>
             <button className="btn primary" onClick={() => { const n = newRoam(); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; set(n); }}>Live again</button>
             <button className="btn" onClick={p.onExit}>Back to the title</button>
           </div>
