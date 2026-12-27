@@ -6,7 +6,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Icon as KitIcon, MenuSprite } from '../Kit';
 import type { IconId } from '../Kit';
 import { reducedMotion } from '../motion';
-import { setStepTravel, stepTravel } from '../../engine';
+import { setStepTravel, sexLabel, stepTravel } from '../../engine';
 import { LOCATIONS, PREDATORS, SPECIES } from '../../engine/data';
 import type { PredatorId } from '../../engine/types';
 import { PAL, SPRITES, type SpriteId } from '../pixel/art';
@@ -503,7 +503,8 @@ function moveOfAngle(a: number): Move {
 
 /**
  * Free roam's own start: pick an animal, then that same button becomes the female or male picker (his rule, Dec 17:
- * plain Female and Male, always with the symbols). A stag is the one deer life free roam has for now.
+ * plain Female and Male unless the animal has a real name, as Doe and Stag, always with the symbols), as the
+ * main game's picker shows them.
  */
 function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onExit: () => void }) {
   const [open, setOpen] = useState<RoamSpecies | null>(null);
@@ -515,8 +516,8 @@ function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onExit: () => 
           <div key={sp} className={`roampickrow ${open === sp ? 'open' : ''}`}>
             {open === sp ? (
               <div className="roamsexes" role="group" aria-label={`${SPECIES[sp].name}: female or male`}>
-                {sp !== 'deer' && <button className="btn" onClick={() => p.onPick(sp, 'female')}>♀ Female</button>}
-                <button className="btn" onClick={() => p.onPick(sp, 'male')}>♂ Male</button>
+                <button className="btn" onClick={() => p.onPick(sp, 'female')}>{sexLabel(sp, 'female')}</button>
+                <button className="btn" onClick={() => p.onPick(sp, 'male')}>{sexLabel(sp, 'male')}</button>
               </div>
             ) : (
               <button className="btn roampickbtn" data-sp={sp} onClick={() => setOpen(sp)}>

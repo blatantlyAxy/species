@@ -326,8 +326,14 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     shade(sx(h.at.x) + 2, sy(h.at.y) + 16, 12);
     // your own kind: hinds for a stag, otherwise the animal itself
     drawAnimal(put, s.species === 'deer' ? 'hind' : s.species, sx(h.at.x), sy(h.at.y) + bob, h.face < 0, false, f.ms);
-    if (h.id < won) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
+    if (h.id < won && s.run.sex === 'male') sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
   } });
+  // a doe's autumn: the stags rut in the meadow's clearing, where the hinds gather
+  if (s.species === 'deer' && s.run.sex === 'female' && seasonNow(s) === 2) {
+    const c = REGION.clearing;
+    for (const [i, at] of [{ x: c.x + 1, y: c.y + 1 }, { x: c.x + 3, y: c.y + 1 }].entries())
+      items.push({ y: at.y * TILE + 15, draw: () => { shade(sx(at.x) + 2, sy(at.y) + 16, 12); drawAnimal(put, 'stag', sx(at.x), sy(at.y) + (i ? bob : 0), i === 1, false, f.ms); } });
+  }
   // others at the water: everyone comes to the river
   for (const dk of DRINKERS) {
     if (Math.abs(dk.at.x * TILE - view.x - W / 2) > W || Math.abs(dk.at.y * TILE - view.y - H / 2) > H) continue;
@@ -351,7 +357,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       ? (x, y, c) => put(x, y, sc.flash ? mix(c, [217, 83, 79], 0.65) : mix(c, [40, 40, 52], sc.fade))
       : put;
     // a young stag has small antlers; a grown one's are full and branching
-    const id = s.species === 'deer' ? (isGrown(s) ? 'stag' : 'stag_young') : s.species;
+    const id = s.species === 'deer' ? (s.run.sex === 'female' ? 'hind' : isGrown(s) ? 'stag' : 'stag_young') : s.species;
     drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low, f.flip, !!f.moving, f.ms);
   } });
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
