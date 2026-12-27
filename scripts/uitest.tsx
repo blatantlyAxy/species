@@ -402,7 +402,7 @@ await clickText('Account');
   // 1.12.5: a hidden species is only named on the Account screen once it has been found
   const unlocked = savedAccount().unlocked ?? {};
   for (const [id, name] of [['mayfly', 'Mayfly'], ['dormouse', 'Dormouse']] as const) {
-    const named = has(`${name}: mastery`);
+    const named = !!document.querySelector(`[data-named="${id}"]`) && has(name);
     if (named !== !!unlocked[id]) throw new Error(`the Account screen should name the ${id} only once it is found (found: ${!!unlocked[id]}, named: ${named})`);
   }
   if (document.querySelectorAll('[data-secret="true"]').length !== (['mayfly', 'dormouse'] as const).filter((id) => !unlocked[id]).length) throw new Error('each unfound hidden species should show as a secret row');

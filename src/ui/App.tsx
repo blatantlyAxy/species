@@ -2824,7 +2824,7 @@ function Debrief(p: {
   return (
     <div className="screen pad stack">
       <EndingArt kind={r.end.type === 'win' ? 'win' : r.end.type === 'old_age' ? 'old_age' : 'death'} species={p.species} />
-      <PixelHeading text={title} />
+      <PixelHeading text={title} className={`endtitle ${r.end.type}`} />
       <p>{r.end.cause} {r.name ?? 'You'} lived {r.turns} turn{r.turns === 1 ? '' : 's'}.</p>
       {/* 2.6.13 (first-life drop-off): what this life opened, then Live again, come straight after the line on how it ended */}
       {r.coaching && (
@@ -2939,22 +2939,24 @@ function Debrief(p: {
 function Codex(p: { account: Account; onBack: () => void }) {
   const ids: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
   return (
-    <div className="screen pad stack">
-      <PixelHeading text="Codex" />
+    <div className="screen pad stack codex">
+      <ScreenHead title="Codex" onBack={p.onBack} />
       <p className="small dim">Learn an animal to play as it. Seeing, escaping, watching and beating it all count.</p>
       {ids.map((id) => {
         const f = p.account.codex[id];
         const e = CODEX_NOTES[id];
         return (
-          <div key={id} className="card">
-            <div className="row spread"><b>{e.emoji} {f > 0 ? e.name : '???'}</b><span className="badge">{f}/100</span></div>
+          <div key={id} className={`card codexcard ${f > 0 ? '' : 'unmet'}`}>
+            <div className="pickhead">
+              <span className="pickart"><SpeciesSprite id={id} px={3} locked={f === 0} /></span>
+              <span className="pickinfo"><b className="pickname">{f > 0 ? e.name : '???'}</b><span className="badge">{f}/100</span></span>
+            </div>
             <div className="meter"><div style={{ width: `${f}%` }} /></div>
-            {e.notes.filter(([need]) => f >= need).map(([, text], i) => <div key={i} className="small" style={{ marginTop: 4 }}>{text}</div>)}
+            {e.notes.filter(([need]) => f >= need).map(([, text], i) => <div key={i} className="small">{text}</div>)}
             {f === 0 && <div className="small dim">Not met yet.</div>}
           </div>
         );
       })}
-      <button className="btn center" onClick={p.onBack}>Back</button>
     </div>
   );
 }
@@ -2962,29 +2964,42 @@ function Codex(p: { account: Account; onBack: () => void }) {
 function AccountScreen(p: { account: Account; onBack: () => void }) {
   const a = p.account;
   return (
-    <div className="screen pad stack">
-      <PixelHeading text="Account" />
-      <p>Level {a.level} &middot; {a.xp} XP &middot; next level at {xpForLevel(a.level + 1)}</p>
-      <div className="meter"><div style={{ width: `${levelProgress(a) * 100}%` }} /></div>
+    <div className="screen pad stack account">
+      <ScreenHead title="Account" onBack={p.onBack} />
+      <div className="levelline">
+        <span className="badge">Level {a.level}</span>
+        <div className="meter" aria-hidden="true"><div style={{ width: `${levelProgress(a) * 100}%` }} /></div>
+        <span className="small dim">{a.xp} of {xpForLevel(a.level + 1)} XP</span>
+      </div>
       <h3>Perks</h3>
-      {PERKS.map((perk) => (
-        <div key={perk.name} className={`card ${a.level >= perk.level ? '' : 'locked'}`}>
-          <b>{perk.name}</b> <span className="badge">{a.level >= perk.level ? `Level ${perk.level}` : `Needs level ${perk.level}`}</span>
-          <div className="small dim">{perk.text}</div>
-        </div>
-      ))}
-      <h3>Species</h3>
-      {(Object.keys(SPECIES) as SpeciesId[]).map((id) => (
-        // 1.12.5: a hidden species stays a secret here until it is found, as on the species screen
-        SPECIES[id].group === 'hidden' && !a.unlocked[id] ? (
-          <div key={id} className="small" data-secret="true">❔ ???: a hidden species, found by how you play</div>
-        ) : (
-          <div key={id} className="small">
-            {SPECIES[id].emoji} {SPECIES[id].name}: mastery {masteryLevel(a.mastery[id])} ({a.mastery[id]}/{MASTERY_STEPS[Math.min(MASTERY_STEPS.length - 1, masteryLevel(a.mastery[id]) + 1)]}), {a.wins[id]} wins, {a.gp[id]} Gene Points
+      {PERKS.map((perk) => {
+        const got = a.level >= perk.level;
+        return (
+          <div key={perk.name} className={`card perk ${got ? 'got' : 'locked'}`}>
+            <div className="row spread"><b>{got ? <Icon id="star" size={18} /> : <Icon id="lock" size={18} />} {perk.name}</b>
+              <span className={`badge ${got ? 'lucky' : 'dimtag'}`}>{got ? `Level ${perk.level}` : `Needs level ${perk.level}`}</span></div>
+            <div className="small dim">{perk.text}</div>
           </div>
-        )
-      ))}
-      <button className="btn center" onClick={p.onBack}>Back</button>
+        );
+      })}
+      <h3>Species</h3>
+      <div className="specgrid">
+        {(Object.keys(SPECIES) as SpeciesId[]).map((id) => (
+          // 1.12.5: a hidden species stays a secret here until it is found, as on the species screen
+          SPECIES[id].group === 'hidden' && !a.unlocked[id] ? (
+            <div key={id} className="card specrow" data-secret="true">
+              <span className="pickart"><SpeciesSprite id={id} px={2} locked /></span>
+              <span><b>???</b><span className="small dim">A hidden species, found by how you play</span></span>
+            </div>
+          ) : (
+            <div key={id} className="card specrow" data-named={id}>
+              <span className="pickart"><SpeciesSprite id={id} px={2} locked={!a.unlocked[id]} /></span>
+              <span><b>{SPECIES[id].name}</b>
+                <span className="small dim">Mastery {masteryLevel(a.mastery[id])} ({a.mastery[id]}/{MASTERY_STEPS[Math.min(MASTERY_STEPS.length - 1, masteryLevel(a.mastery[id]) + 1)]}) &middot; {a.wins[id]} wins &middot; {a.gp[id]} Gene Points</span></span>
+            </div>
+          )
+        ))}
+      </div>
     </div>
   );
 }

@@ -132,7 +132,7 @@ const FRAMES: Record<string, Grid> = {
   ],
   // small tags (gene points, lucky, on/off)
   tag: ['.kkkk.', 'kwwwwk', 'kwwwwk', 'kwwwwk', 'kwwwwk', '.kkkk.'],
-  tagGo: ['.kkkk.', 'kvvvvk', 'kvvvvk', 'kvvvvk', 'kvvvvk', '.kkkk.'],
+  tagGo: ['.kkkk.', 'kLLLLk', 'kLLLLk', 'kLLLLk', 'kLLLLk', '.kkkk.'],
   tagDim: ['.kkkk.', 'kggggk', 'kggggk', 'kggggk', 'kggggk', '.kkkk.'],
   tagGold: ['.kkkk.', 'kyyyyk', 'kyyyyk', 'kyyyyk', 'kyyyyk', '.kkkk.'],
   // a meter's empty track

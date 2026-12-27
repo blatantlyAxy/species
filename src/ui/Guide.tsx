@@ -1,4 +1,4 @@
-import { PixelHeading } from './pixel/PixelText';
+import { ScreenHead } from './Kit';
 import { useState } from 'react';
 import type { HiddenId } from '../engine/types';
 import { PHASER_MAP } from './phaser/flag';
@@ -128,11 +128,11 @@ export function Guide(p: { onClose: () => void; closeLabel: string; found?: Part
   const [open, setOpen] = useState<string>('loop');
   return (
     <div className="screen pad stack" data-screen="guide">
-      <PixelHeading text="How to play" />
+      <ScreenHead title="How to play" onBack={p.onClose} />
       {SECTIONS.map((s) => (
         <div key={s.id} className="guidesec">
           <button type="button" className="btn guidehead" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? '' : s.id)}>
-            <span>{s.title}</span><span className="dim">{open === s.id ? '−' : '+'}</span>
+            <span>{s.title}</span><span className="guidesign" aria-hidden="true">{open === s.id ? '−' : '+'}</span>
           </button>
           {open === s.id && (
             <dl className="guidelist">

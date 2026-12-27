@@ -111,9 +111,9 @@ html:has(.console:not(.playing)), html:has(.console:not(.playing)) body {
   border-image-source: var(--f-btnDown); transform: translateY(calc(var(--px) * 2)); background: none; box-shadow: none;
 }
 .console:not(.playing) .btn:focus-visible { outline: calc(var(--px)) solid var(--gold); outline-offset: 3px; }
-.console:not(.playing) .btn.primary { border-image-source: var(--f-btnGo); color: #f4f4f4; font-weight: 700; text-shadow: 0 2px 0 var(--leaf-d); background: none; }
+.console:not(.playing) .btn.primary { border-image-source: var(--f-btnGo); color: #f4f4f4; font-weight: 700; font-size: 19px; text-shadow: 0 2px 0 var(--leaf-d); background: none; }
 .console:not(.playing) .btn.primary:active:not(:disabled) { border-image-source: var(--f-btnGoDown); }
-.console:not(.playing) .btn.danger { border-image-source: var(--f-btnBad); color: #f4f4f4; font-weight: 700; text-shadow: 0 2px 0 #9a3430; }
+.console:not(.playing) .btn.danger { border-image-source: var(--f-btnBad); color: #f4f4f4; font-weight: 700; font-size: 19px; text-shadow: 0 2px 0 #9a3430; }
 .console:not(.playing) .btn.danger:active:not(:disabled) { border-image-source: var(--f-btnBadDown); }
 .console:not(.playing) .btn:disabled {
   border-image-source: var(--f-btnOff); border-style: solid; color: #7d8aa0; text-shadow: none; opacity: 1; cursor: not-allowed;
@@ -143,7 +143,7 @@ html:has(.console:not(.playing)), html:has(.console:not(.playing)) body {
   border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch;
   background: none; color: var(--k); font-size: 13px; padding: 0 6px; line-height: 1.3; font-weight: 500;
 }
-.console:not(.playing) .badge.lucky { border-image-source: var(--f-tagGo); color: #f4f4f4; }
+.console:not(.playing) .badge.lucky { border-image-source: var(--f-tagGo); color: var(--k); }
 .console:not(.playing) .badge.unlucky { border-image-source: var(--f-btnBad); color: #f4f4f4; }
 
 /* switches: the state as a little lit tag on the right */
@@ -154,7 +154,7 @@ html:has(.console:not(.playing)), html:has(.console:not(.playing)) body {
   font-size: 15px; font-weight: 700; padding: 1px 8px;
 }
 .console:not(.playing) .btn.switch.on { border-color: transparent; }
-.console:not(.playing) .btn.switch.on .switchstate { border-image-source: var(--f-tagGo); color: #f4f4f4; }
+.console:not(.playing) .btn.switch.on .switchstate { border-image-source: var(--f-tagGo); color: var(--k); }
 
 /* cards: rows of a panel */
 .console:not(.playing) .card {
@@ -274,7 +274,7 @@ html:has(.console:not(.playing)), html:has(.console:not(.playing)) body {
 .console:not(.playing) .birthrow:first-of-type { border-top: none; }
 .console:not(.playing) .rowlabel {
   border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-tagGo) 2 fill / calc(var(--px) * 2) stretch;
-  background: none; color: #f4f4f4; font-size: 15px; font-weight: 700; padding: 3px 4px;
+  background: none; color: var(--k); font-size: 15px; font-weight: 700; padding: 3px 4px;
 }
 .console:not(.playing) .rowlabel[aria-expanded="true"] { border-image-source: var(--f-tagGold); color: var(--k); }
 .console:not(.playing) .namebox { border-top: var(--px) solid var(--tan); padding-top: 12px; gap: 8px; }
@@ -289,7 +289,7 @@ html:has(.console:not(.playing)), html:has(.console:not(.playing)) body {
   border: calc(var(--px) * 2) solid transparent; border-image: var(--f-tagDim) 2 fill / calc(var(--px) * 2) stretch;
   background: none; color: var(--k); font-size: 15px; letter-spacing: 0; text-transform: none; padding: 6px 4px; box-shadow: none;
 }
-.console:not(.playing) .tab.on { border-image-source: var(--f-tagGo); color: #f4f4f4; box-shadow: none; }
+.console:not(.playing) .tab.on { border-image-source: var(--f-tagGo); color: var(--k); font-weight: 700; box-shadow: none; }
 .console:not(.playing) .prep .presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .console:not(.playing) .prep .presets .chipbtn {
   min-height: 42px; padding: 4px 2px; font-size: 14px; border-width: calc(var(--px) * 2);
@@ -321,3 +321,60 @@ html:has(.console:not(.playing)), html:has(.console:not(.playing)) body {
 .console:not(.playing) .introplate { margin-bottom: 12px; }
 .console:not(.playing) .stickybar { grid-template-columns: 1fr 1.6fr; }
 .console:not(.playing) .stickybar .btn:first-child { font-size: 15px; }
+
+/* ---------- codex and account ---------- */
+.console:not(.playing) .codexcard { display: grid; gap: 6px; padding: 8px 10px 10px; }
+.console:not(.playing) .codexcard.unmet .pickart { background: #7d8aa0; }
+.console:not(.playing) .card.perk { display: grid; gap: 4px; padding: 8px 10px; }
+.console:not(.playing) .card.perk b { display: inline-flex; align-items: center; gap: 6px; font-size: 17px; }
+.console:not(.playing) .card.perk.locked { filter: none; }
+.console:not(.playing) .card.perk.locked b { color: #566178; }
+.console:not(.playing) .specgrid { display: grid; gap: 6px; }
+.console:not(.playing) .card.specrow { display: grid; grid-template-columns: 48px 1fr; gap: 10px; align-items: center; padding: 6px 8px; }
+.console:not(.playing) .card.specrow .pickart { width: 48px; height: 40px; }
+.console:not(.playing) .card.specrow > span:last-child { display: grid; gap: 2px; }
+.console:not(.playing) .card.specrow[data-secret="true"] .pickart { background: #7d8aa0; }
+
+/* ---------- how to play, feedback ---------- */
+.console:not(.playing) .btn.guidehead { display: flex; font-size: 18px; min-height: 54px; }
+.console:not(.playing) .btn.guidehead[aria-expanded="true"] { border-image-source: var(--f-btnGold); font-weight: 700; }
+.console:not(.playing) .guidesign { font-size: 22px; font-weight: 700; width: 22px; text-align: center; }
+.console:not(.playing) .guidelist { padding: 4px 6px 8px; gap: 10px; }
+.console:not(.playing) .guidelist dt { color: var(--leaf-d); font-size: 17px; }
+.console:not(.playing) .guidelist dd { font-size: 16px; color: var(--k); }
+.console:not(.playing) .stickytop { background: var(--paper); border-bottom: var(--px) solid var(--tan); box-shadow: none; }
+.console:not(.playing) .chipbtn { min-height: 42px; padding: 4px 12px; font-size: 15px; border-width: calc(var(--px) * 2);
+  border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; box-shadow: none; }
+.console:not(.playing) .chipbtn.on { border-image-source: var(--f-tagGo); color: var(--k); font-weight: 700; background: none; }
+.console:not(.playing) .logsend { border-top: var(--px) solid var(--tan); }
+.console:not(.playing) .fbsub { color: var(--k); font-size: 18px; }
+.console:not(.playing) a.btn.disabledlink { filter: grayscale(1); opacity: 0.55; }
+.console:not(.playing) .logpick { border-image-source: var(--f-row); }
+
+/* ---------- end of a life, finds ---------- */
+.console:not(.playing) .endingart { border: var(--px) solid var(--k); border-radius: 0; }
+.console:not(.playing) h2.pxhead.endtitle { justify-content: center; color: var(--red); margin: 6px 0 2px; }
+.console:not(.playing) h2.pxhead.endtitle .pixeltext { height: 32px; }
+.console:not(.playing) h2.pxhead.endtitle.win { color: var(--gold); }
+.console:not(.playing) h2.pxhead.endtitle.old_age { color: var(--tan); }
+.console:not(.playing) .debriefmore { display: block; }
+.console:not(.playing) .debriefmore summary { cursor: pointer; list-style: none; }
+.console:not(.playing) .arrow.up { color: var(--leaf-d); }
+.console:not(.playing) .arrow.down { color: #b8322e; }
+.console:not(.playing) td, .console:not(.playing) th { border-bottom: var(--px) solid var(--paper); font-size: 15px; }
+.console:not(.playing) .gaintrack { border: var(--px) solid var(--k); border-radius: 0; background: var(--paper); height: 18px; }
+.console:not(.playing) .gainbase { background: var(--gold); opacity: 1; }
+.console:not(.playing) .gainadd { background: var(--leaf); box-shadow: none; }
+.console:not(.playing) .rhead { color: var(--leaf-d); font-size: 15px; letter-spacing: 0; text-transform: none; }
+.console:not(.playing) .rl { color: var(--k); font-size: 16px; }
+
+.console:not(.playing) .screen.flash { background: none; border-color: transparent; animation: flashin 0.5s ease-out; }
+.console:not(.playing) .screen.flash .flashtitle { text-align: center; text-shadow: none; }
+.console:not(.playing) .screen.flash .flashtitle .pixeltext { height: 30px; margin: 4px auto 0; }
+.console:not(.playing) .screen.flash.bad .flashtitle { color: var(--red); }
+.console:not(.playing) .screen.flash.good .flashtitle { color: var(--leaf); }
+.console:not(.playing) .screen.flash.gold .flashtitle { color: var(--gold); }
+.console:not(.playing) .screen.flash.warn .flashtitle, .console:not(.playing) .screen.flash.plain .flashtitle { color: #e8823a; }
+.console:not(.playing) .unlocksprite { display: grid; place-items: end center; height: 128px; padding-bottom: 10px;
+  box-shadow: 0 0 0 var(--px) var(--k); background: linear-gradient(#8fd0f0 0 58%, #6fbf5c 58% 64%, #5faa4f 64%); margin-bottom: 8px; }
+@keyframes flashin { 0% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
