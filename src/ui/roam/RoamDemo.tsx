@@ -141,29 +141,58 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     const close = { x: at.x + side * 1.3, y: at.y };
     let foeAt = { x: sc.foeFrom.x + (close.x - sc.foeFrom.x) * ease(t / 0.9), y: sc.foeFrom.y + (close.y - sc.foeFrom.y) * ease(t / 0.9) };
     let flash = false, crouch = false, fade = 0, shake = 0;
+    let playerAt = { ...at };
+    // the hunter faces you, the way it runs when it chases, and the way it goes when it leaves
+    let foeFlip = side > 0;
+    let running = false;
+    const away = -side;
+    const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
     if (sc.doneAt) {
+      // the move you picked is played by your animal (his note, Dec 27: he picked Bolt and the fox bolted)
       const r = (now - sc.doneAt) / 1000;
-      if (sc.choice === 'hide') crouch = true;
-      if (sc.outcome === 'safe') {
-        // the hunter gives up and goes
-        const away = { x: close.x + side * 7, y: close.y - 1 };
-        foeAt = { x: close.x + (away.x - close.x) * ease((r - 0.3) / 1.1), y: close.y + (away.y - close.y) * ease((r - 0.3) / 1.1) };
-      } else {
-        // the lunge, the hit
+      const caught = sc.outcome !== 'safe';
+      const hit = (t0: number) => {
+        flash = r > t0 && r < t0 + 0.7 && Math.floor((r - t0) * 8) % 2 === 0;
+        shake = r > t0 && r < t0 + 0.4 ? 2 : 0;
+        if (sc.outcome === 'killed') fade = Math.min(0.8, Math.max(0, (r - t0 - 0.4) / 0.8));
+      };
+      const leave = (from: { x: number; y: number }, t0: number) => { if (r > t0) foeFlip = side < 0; return lerp(from, { x: from.x + side * 7, y: from.y - 1 }, ease((r - t0) / 1.1)); };
+      if (sc.choice === 'bolt') {
+        // you run; the hunter gives chase
+        const run = { x: at.x + away * 3.2, y: at.y };
+        playerAt = lerp(at, run, ease(r / 0.6));
+        running = r < 0.65;
+        const chase = { x: run.x - away * 1.2, y: run.y };
+        foeAt = lerp(close, chase, ease((r - 0.1) / (caught ? 0.55 : 0.9)));
+        if (r > 0.1) foeFlip = away < 0;
+        if (caught) hit(0.65);
+        else if (r > 1.0) foeAt = leave(lerp(close, chase, 1), 1.0);
+      } else if (sc.choice === 'hide' || sc.choice === 'warn') {
+        // you freeze low; the hunter sniffs round, then goes, or finds you
+        crouch = true;
+        const sniff = { x: close.x - side * 0.3, y: close.y + Math.sin(r * 6) * 0.15 };
+        foeAt = r < 0.7 ? lerp(close, sniff, ease(r / 0.7)) : sniff;
+        if (caught) { const lunge = Math.sin(Math.min(1, Math.max(0, (r - 0.7) / 0.3)) * Math.PI); foeAt = { x: sniff.x - side * 0.6 * lunge, y: sniff.y }; hit(0.8); }
+        else if (r > 0.8) foeAt = leave(sniff, 0.8);
+      } else if (sc.choice === 'fight') {
+        // you go at it; it backs off and leaves, or strikes back
         const lunge = Math.sin(Math.min(1, r / 0.35) * Math.PI);
-        foeAt = { x: close.x - side * 0.7 * lunge, y: close.y };
-        flash = r > 0.2 && r < 0.9 && Math.floor(r * 8) % 2 === 0;
-        shake = r > 0.2 && r < 0.6 ? 2 : 0;
-        if (sc.outcome === 'killed') fade = Math.min(0.8, Math.max(0, (r - 0.6) / 0.8));
-        else if (r > 0.9) { const away = { x: close.x + side * 7, y: close.y - 1 }; foeAt = { x: close.x + (away.x - close.x) * ease((r - 0.9) / 1), y: close.y + (away.y - close.y) * ease((r - 0.9) / 1) }; }
+        playerAt = { x: at.x + side * 0.6 * lunge, y: at.y };
+        if (caught) { const back = Math.sin(Math.min(1, Math.max(0, (r - 0.35) / 0.35)) * Math.PI); foeAt = { x: close.x - side * 0.6 * back, y: close.y }; hit(0.45); }
+        else { foeAt = r < 0.35 ? close : r < 0.6 ? { x: close.x + side * 0.6 * ease((r - 0.35) / 0.25), y: close.y } : leave({ x: close.x + side * 0.6, y: close.y }, 0.6); }
+      } else {
+        // you hold where you are (keep eating, give way, swim): it strikes, or loses interest
+        if (caught) { const lunge = Math.sin(Math.min(1, r / 0.35) * Math.PI); foeAt = { x: close.x - side * 0.7 * lunge, y: close.y }; hit(0.2); }
+        else foeAt = leave(close, 0.3);
       }
     }
     const zin = ease(t / 0.5);
-    return { foe, foeAt, focus: { x: (at.x + foeAt.x) / 2, y: (at.y + foeAt.y) / 2 }, zoom: still ? 1 : 1 + 0.3 * zin, dim: zin, flash, crouch, fade, shake: still ? 0 : shake };
+    return { foe, foeAt, foeFlip, playerAt, running, playerFlip: sc.choice === 'bolt' && sc.doneAt ? away < 0 : side < 0, focus: { x: (playerAt.x + foeAt.x) / 2, y: (playerAt.y + foeAt.y) / 2 }, zoom: still ? 1 : 1 + 0.3 * zin, dim: zin, flash, crouch, fade, shake: still ? 0 : shake };
   };
 
   // one loop for time, walking, the hunter, a gamepad and drawing
   const pad = useRef<{ buttons: boolean[] }>({ buttons: [] });
+  const lastScene = useRef<unknown>(null);
   useEffect(() => {
     let raf = 0; let last = performance.now(); let wolfMs = 0; let hudMs = 0;
     const loop = (now: number) => {
@@ -198,10 +227,11 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           wolfAt = { x: wf.x + (w.at.x - wf.x) * wk, y: wf.y + (w.at.y - wf.y) * wk };
         }
         const sc = sceneAt(next, at, now);
+        lastScene.current = sc ? { ...sc, at } : null;
         // walk frames play while a step glides or the stick is held; the wolf's while it closes in
-        const moving = !still && (k < 1 || held.current !== null);
+        const moving = !still && (sc ? sc.running : k < 1 || held.current !== null);
         const wolfMoving = !still && !!w && !!a.wolfFrom && (now - a.wolfAt) < 300 && (a.wolfFrom.x !== w.at.x || a.wolfFrom.y !== w.at.y);
-        drawFrame(ctx, region, next, { at, flip: a.flip, wolfAt: sc ? null : wolfAt, ms: still ? 0 : now, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving });
+        drawFrame(ctx, region, next, { at: sc ? sc.playerAt : at, flip: sc ? sc.playerFlip : a.flip, wolfAt: sc ? null : wolfAt, ms: still ? 0 : now, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -330,7 +360,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 
   (window as unknown as { __roam?: unknown }).__roam = {
     state: () => sRef.current, set: (f: (s: RoamState) => RoamState) => set(f(sRef.current)), map: () => region.toDataURL(),
-    goal: () => goalOf(sRef.current), arrow: () => arrowFor(sRef.current, performance.now()), phase: () => phase,
+    goal: () => goalOf(sRef.current), arrow: () => arrowFor(sRef.current, performance.now()), phase: () => phase, scene: () => lastScene.current,
   };
 
   const tod = timeOf(s.t);

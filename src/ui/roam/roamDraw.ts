@@ -74,6 +74,9 @@ function sprite(put: Px, rows: string[], x: number, y: number, flip = false, ski
 }
 
 const picCache = new WeakMap<Pic, (RGB | null)[]>();
+/** Every palette letter drawn as the outline colour. */
+const OUTLINE_PAL: Record<string, string> = Object.fromEntries(Object.keys(PAL).map((k) => [k, '#1a1c2c']));
+const FOOD_TILE = new Set(REGION.foods.map((f) => `${f.at.x},${f.at.y}`));
 /** Draw a SpriteCook picture: x, y is its top left; rows above `fromRow` are skipped (for grass over legs). */
 function pic(put: Px, p: Pic, x: number, y: number, flip = false, fromRow = 0) {
   let cols = picCache.get(p);
@@ -153,11 +156,20 @@ export function paintRegion(season = 2): HTMLCanvasElement {
       else if (d < 1.35) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
     }
   }
+  // a pale patch of bare earth under each food spot, so the eye finds it among the grass
+  for (const fd of REGION.foods) {
+    const cx = fd.at.x * TILE + 8, cy = fd.at.y * TILE + 11;
+    for (let y = cy - 5; y <= cy + 5; y++) for (let x = cx - 8; x <= cx + 8; x++) {
+      const dd = ((x - cx) / 8) ** 2 + ((y - cy) / 5) ** 2;
+      if (dd < 1 && (dd < 0.7 || (x + y) % 2)) put(x, y, mix(G1, hx('#f4e2b4'), 0.5));
+    }
+  }
   // the ford's stepping stones (SpriteCook), and small marks on the ground for each kind of place and season
   for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) {
     const g = REGION.ground[ty][tx], x0 = tx * TILE, y0 = ty * TILE, h = hash(tx, ty);
     if (g === 'ford') { if (h < 0.7) pic(put, ROAM_SHORE.stone, x0 + Math.floor(h * 4) - 1, y0 + 1); continue; }
     if (g !== 'ground' && g !== 'clear') continue;
+    if (FOOD_TILE.has(`${tx},${ty}`)) continue; // nothing scattered where food grows, so the food reads clearly
     if (h > 0.22) continue;
     const zone = REGION.zone[ty][tx], biome = LOCATIONS[zone].biome;
     const k = Math.floor(hash(ty, tx) * 4);
@@ -235,6 +247,14 @@ export interface Scene {
   foe: SpriteId;
   /** where the hunter is drawn, in tiles */
   foeAt: { x: number; y: number };
+  /** which way the hunter faces */
+  foeFlip: boolean;
+  /** where you are drawn, in tiles: your own move (a dash away, a lunge) */
+  playerAt: { x: number; y: number };
+  /** which way you face */
+  playerFlip: boolean;
+  /** you are running (walk frames play) */
+  running: boolean;
   /** what the camera centres on, in tiles */
   focus: { x: number; y: number };
   /** 1 for none; a little more to ease in */
@@ -288,7 +308,11 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     const o = foodOn(s, food.at);
     if (!o) continue;
     const id = foodSprite(o) as keyof typeof FOOD_SPRITES;
-    if (FOOD_SPRITES[id]) sprite(put, FOOD_SPRITES[id], sx(food.at.x) + 4, sy(food.at.y) + 6);
+    if (!FOOD_SPRITES[id]) continue;
+    // a dark outline round the food, as the animals have, so it stands off the ground
+    const fx = sx(food.at.x) + 4, fy = sy(food.at.y) + 5;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) sprite(put, FOOD_SPRITES[id], fx + dx, fy + dy, false, 0, OUTLINE_PAL);
+    sprite(put, FOOD_SPRITES[id], fx, fy);
   }
   usePalette(seasonNow(s));
   // everything that stands up, drawn back to front
@@ -314,7 +338,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const sc = f.scene;
   if (sc) items.push({ y: sc.foeAt.y * TILE + 15, draw: () => {
     shade(sx(sc.foeAt.x) + 2, sy(sc.foeAt.y) + 16, 12);
-    drawAnimal(put, sc.foe, sx(sc.foeAt.x), sy(sc.foeAt.y), sc.foeAt.x > f.at.x, true, f.ms);
+    drawAnimal(put, sc.foe, sx(sc.foeAt.x), sy(sc.foeAt.y), sc.foeFlip, true, f.ms);
   } });
   const meY = f.at.y * TILE + 15;
   items.push({ y: meY, draw: () => {
@@ -325,7 +349,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       : put;
     // a young stag has small antlers; a grown one's are full and branching
     const id = s.species === 'deer' ? (isGrown(s) ? 'stag' : 'stag_young') : s.species;
-    drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low, f.flip, !!f.moving && !sc, f.ms);
+    drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low, f.flip, !!f.moving, f.ms);
   } });
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
   // standing in tall grass or a thicket: the blades cover your legs, as in the old games
@@ -357,7 +381,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   }
   // what glows while no arrow shows: a soft pulse round food, the nearest drink, cover at dusk (his call, Dec 27)
   if (f.glows?.length && !sc) {
-    const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(f.ms / 320));
+    const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(f.ms / 320));
     const tone: Record<string, RGB> = { food: [255, 211, 78], water: [159, 224, 255], cover: [200, 240, 160] };
     for (const gl of f.glows) {
       const x0 = sx(gl.at.x), y0 = sy(gl.at.y);
@@ -367,6 +391,14 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       // four little corners round the tile
       for (const [cx2, cy2, dx, dy] of [[0, 2, 1, -1], [15, 2, -1, -1], [0, 17, 1, 1], [15, 17, -1, 1]]) {
         for (let i = 0; i < 3; i++) { blend(x0 + cx2 + dx * i, y0 + cy2, col); blend(x0 + cx2, y0 + cy2 - dy * i, col); }
+      }
+      // and a twinkle over food: a small star that grows and shrinks, bright at night too
+      if (gl.kind === 'food') {
+        const size = 1 + Math.round(1.5 + 1.5 * Math.sin(f.ms / 260 + gl.at.x));
+        const tx = x0 + 8, ty = y0 + 1;
+        const star: Px = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = 255; d[o + 1] = 246; d[o + 2] = 196; };
+        star(tx, ty, col);
+        for (let i = 1; i <= size; i++) { star(tx + i, ty, col); star(tx - i, ty, col); star(tx, ty + i, col); star(tx, ty - i, col); }
       }
     }
   }
