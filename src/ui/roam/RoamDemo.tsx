@@ -16,7 +16,7 @@ const VIEW_W = 128;
 const STEP_MS = 165;
 const HOLD_MS = 175;
 
-const ICONS: Record<Meter | Act['icon'], { rows: string[]; color: string }> = {
+const ICONS: Record<Meter | Act['icon'] | 'lock', { rows: string[]; color: string }> = {
   health: { rows: ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'], color: '#d9534f' },
   food: { rows: ['..x..', '.xxx.', 'xxxxx', '.xxx.', '..x..'], color: '#4e9a48' },
   water: { rows: ['..x..', '.xxx.', 'xxxxx', 'xxxxx', '.xxx.'], color: '#55a8e0' },
@@ -26,6 +26,7 @@ const ICONS: Record<Meter | Act['icon'], { rows: string[]; color: string }> = {
   heart: { rows: ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'], color: '#f4f4f4' },
   moon: { rows: ['.xxx.', 'xx...', 'xx...', 'xx...', '.xxx.'], color: '#f4f4f4' },
   zz: { rows: ['xxxx.', '..x..', '.x...', 'xxxx.', '.....'], color: '#f4f4f4' },
+  lock: { rows: ['.xxx.', '.x.x.', 'xxxxx', 'xx.xx', 'xxxxx'], color: '#ffd34e' },
 };
 function Icon(p: { kind: keyof typeof ICONS; size?: number }) {
   const { rows, color } = ICONS[p.kind];
@@ -190,15 +191,17 @@ export default function RoamDemo(p: { onExit: () => void }) {
         <div className="roamface roamfront" ref={box}>
           <canvas ref={canvas} className="roammap" aria-label="The map around you" />
           <button className="roamgoal" aria-expanded={goalOpen} aria-label={`Goal: ${goal.chip}. Tap for the steps.`} onClick={() => setGoalOpen((o) => !o)}>
-            <Icon kind="heart" size={10} />{goal.chip}<span className="roamgoalmore" aria-hidden="true">{goalOpen ? '▴' : '▾'}</span>
+            <Icon kind={goal.locked ? 'lock' : 'heart'} size={10} />{goal.chip}<span className="roamgoalmore" aria-hidden="true">{goalOpen ? '▴' : '▾'}</span>
           </button>
           {goalOpen && (
             <div className="roamgoalsheet" role="dialog" aria-label="Your goal">
               <b>{goal.goal}</b>
               <ol>
                 {goal.steps.map((st) => (
-                  <li key={st.label} className={st.state}><span className="mark" aria-hidden="true">{st.state === 'done' ? '✓' : st.state === 'now' ? '▸' : '·'}</span>
-                    {st.label}{st.note && <span className="note">{st.note}</span>}</li>
+                  <li key={st.label} className={st.state}>
+                    <span className="mark" aria-hidden="true">{st.state === 'done' ? '✓' : st.state === 'now' ? '▸' : st.state === 'locked' ? '🔒' : '·'}</span>
+                    <span className="steptext">{st.label}{st.why && <span className="why">{st.why}</span>}</span>
+                    {st.note && <span className="note">{st.note}</span>}</li>
                 ))}
               </ol>
               <div className="roamgoalnext">{goal.next}</div>
