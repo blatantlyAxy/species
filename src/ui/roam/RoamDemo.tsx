@@ -8,7 +8,7 @@ import type { PieceSpec } from '../pixel/piece';
 import { reducedMotion } from '../motion';
 import { drawFrame, paintRegion } from './roamDraw';
 import {
-  GOAL, act, actsHere, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
+  act, actsHere, goalOf, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
   type Act, type Dir, type Meter, type RoamState,
 } from './roamWorld';
 
@@ -119,7 +119,7 @@ export default function RoamDemo(p: { onExit: () => void }) {
             const wf = a.wolfFrom ?? w.at; const wk = Math.min(1, (now - a.wolfAt) / 300);
             wolfAt = { x: wf.x + (w.at.x - wf.x) * wk, y: wf.y + (w.at.y - wf.y) * wk };
           }
-          drawFrame(ctx, region, next, { at, flip: a.flip, wolfAt, ms: still ? 0 : now });
+          drawFrame(ctx, region, next, { at, flip: a.flip, wolfAt, ms: still ? 0 : now, target: goalOf(next).target });
         }
       }
       raf = requestAnimationFrame(loop);
@@ -145,7 +145,7 @@ export default function RoamDemo(p: { onExit: () => void }) {
     const keyDir: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
     const down = (e: KeyboardEvent) => {
       const d = keyDir[e.key];
-      if (d) { e.preventDefault(); held.current = d; lastStep.current = 0; return; }
+      if (d) { e.preventDefault(); if (e.repeat) return; held.current = d; lastStep.current = 0; tryStep(d, performance.now()); return; }
       if ((e.key === ' ' || e.key === 'Enter') && actsRef.current[0] && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); set(act(sRef.current, actsRef.current[0].id)); }
     };
     const up = (e: KeyboardEvent) => { if (keyDir[e.key] === held.current) held.current = null; };
@@ -169,6 +169,8 @@ export default function RoamDemo(p: { onExit: () => void }) {
   const press = (d: Dir) => (e: React.PointerEvent) => { e.preventDefault(); held.current = d; lastStep.current = 0; tryStep(d, performance.now()); };
   const release = () => { held.current = null; };
   const tod = timeOf(s.t);
+  const goal = goalOf(s);
+  const [goalOpen, setGoalOpen] = useState(false);
 
   return (
     <div className="roam" data-screen="roam" data-tod={tod}>
@@ -187,7 +189,22 @@ export default function RoamDemo(p: { onExit: () => void }) {
       <div className={`roamflip ${flipped ? 'flipped' : ''}`}>
         <div className="roamface roamfront" ref={box}>
           <canvas ref={canvas} className="roammap" aria-label="The map around you" />
-          <div className="roamgoal" aria-label={`Goal: win ${GOAL} hinds. ${s.won} won.`}><Icon kind="heart" size={10} />Hinds {s.won}/{GOAL}</div>
+          <button className="roamgoal" aria-expanded={goalOpen} aria-label={`Goal: ${goal.chip}. Tap for the steps.`} onClick={() => setGoalOpen((o) => !o)}>
+            <Icon kind="heart" size={10} />{goal.chip}<span className="roamgoalmore" aria-hidden="true">{goalOpen ? '▴' : '▾'}</span>
+          </button>
+          {goalOpen && (
+            <div className="roamgoalsheet" role="dialog" aria-label="Your goal">
+              <b>{goal.goal}</b>
+              <ol>
+                {goal.steps.map((st) => (
+                  <li key={st.label} className={st.state}><span className="mark" aria-hidden="true">{st.state === 'done' ? '✓' : st.state === 'now' ? '▸' : '·'}</span>
+                    {st.label}{st.note && <span className="note">{st.note}</span>}</li>
+                ))}
+              </ol>
+              <div className="roamgoalnext">{goal.next}</div>
+              <button className="btn" onClick={() => setGoalOpen(false)}>Back to the map</button>
+            </div>
+          )}
           {s.line && !s.ended && <div className="roamline" aria-live="polite">{s.line}</div>}
         </div>
         <div className="roamface roamback">{enc && <WolfScene s={s} />}</div>
