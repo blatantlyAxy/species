@@ -3,6 +3,8 @@
 // when there is something to do where you stand. The day runs while you roam and stops while a choice is on screen; a
 // hunter's choice plays right on the map.
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Icon as KitIcon, MenuSprite } from '../Kit';
+import type { IconId } from '../Kit';
 import { reducedMotion } from '../motion';
 import { setStepTravel, stepTravel } from '../../engine';
 import { LOCATIONS, PREDATORS, SPECIES } from '../../engine/data';
@@ -31,13 +33,12 @@ const ICONS: Record<Meter | Act['icon'] | 'lock', { rows: string[]; color: strin
   zz: { rows: ['xxxx.', '..x..', '.x...', 'xxxx.', '.....'], color: '#f4f4f4' },
   lock: { rows: ['.xxx.', '.x.x.', 'xxxxx', 'xx.xx', 'xxxxx'], color: '#ffd34e' },
 };
+/** 3.0 screens (Dec 27): the HUD uses the game's SpriteCook icon set; the drawn ICONS above stay as the key list. */
+const KIT_ICON: Record<keyof typeof ICONS, IconId> = {
+  health: 'heart', food: 'acorn', water: 'drop', energy: 'bolt', drop: 'drop', leaf: 'leaf', heart: 'love', moon: 'moon', zz: 'moon', lock: 'lock',
+};
 function Icon(p: { kind: keyof typeof ICONS; size?: number }) {
-  const { rows, color } = ICONS[p.kind];
-  return (
-    <svg className="roamicon" viewBox="0 0 5 5" width={p.size ?? 12} height={p.size ?? 12} shapeRendering="crispEdges" aria-hidden="true">
-      {rows.flatMap((r, y) => [...r].map((c, x) => (c === 'x' ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={color} /> : null)))}
-    </svg>
-  );
+  return <KitIcon id={KIT_ICON[p.kind]} size={(p.size ?? 12) >= 24 ? 32 : 16} className="roamicon" />;
 }
 const METER_NAME: Record<Meter, string> = { health: 'Health', food: 'Food', water: 'Water', energy: 'Energy' };
 const ACT_CLASS: Record<Act['id'], string> = { drink: 'water', eat: 'food', roar: 'love', spar: 'love', sleep: 'night', rest: 'night' };
@@ -489,7 +490,7 @@ function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onExit: () => 
               </div>
             ) : (
               <button className="btn roampickbtn" data-sp={sp} onClick={() => setOpen(sp)}>
-                <PixelSprite id={sp as SpriteId} /> <span>{SPECIES[sp].name}</span>
+                <span className="pickart"><MenuSprite id={sp as SpriteId} px={2} /></span> <span>{SPECIES[sp].name}</span>
               </button>
             )}
           </div>

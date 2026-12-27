@@ -383,7 +383,7 @@ html:has(.console:not(.playing)), html:has(.console:not(.playing)) body {
    The play screen (the board and the scene) in the same look: a paper frame, paper bars and sheets,
    pixel buttons. The picture itself (board, scene) keeps its own colours.
    ====================================================================================================== */
-.console.playing:not(.roamconsole) {
+.console.playing:not(.roamconsole) { image-rendering: pixelated;
   --ink: var(--k); --dim: var(--ink-2); --accent: var(--leaf-d); --panel: var(--paper); --panel-2: var(--paper-2);
   --good: #2f6038; --bad: #b8322e; --warn: #b85a20; --bezel: var(--k); --bezel-hi: var(--k);
   font-family: var(--ui-font); color: var(--k);
@@ -523,3 +523,110 @@ html:has(.console.playing:not(.roamconsole):not(.hexconsole)), html:has(.console
 .metericon.pxicon { vertical-align: -3px; margin-right: 4px; image-rendering: pixelated; }
 .metericon.food_half { opacity: 0.6; }
 .metericon.food_empty { filter: grayscale(1); opacity: 0.6; }
+
+/* ======================================================================================================
+   Free roam in the same look (Dec 27): the map framed like a page, paper chips over it, a Pokemon-style
+   text box for news, paper sheets, kit buttons for choices, the SpriteCook icons. Styles only; RoamDemo's
+   logic is untouched.
+   ====================================================================================================== */
+html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
+.console.roamconsole { image-rendering: pixelated;
+  --ink: #f4f4f4; --accent: var(--gold); font-family: var(--ui-font); color: #f4f4f4;
+}
+.console.roamconsole :is(button, input, kbd) { font-family: var(--ui-font); }
+/* top bar: back as a tag, the four meters on one paper strip */
+.roamconsole .roambar { gap: 6px; }
+.roamconsole .roambar .barbtn {
+  width: 40px; height: 38px; border: calc(var(--px) * 2) solid transparent; border-radius: 0;
+  border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; background: none; color: var(--k); font-size: 20px; font-weight: 700;
+}
+.roamconsole .roammeters {
+  gap: 6px; padding: 4px 8px; border: calc(var(--px) * 2) solid transparent; border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch;
+}
+.roamconsole .roammeter { gap: 3px; }
+.roamconsole .roamtrack { height: 9px; background: var(--paper); border-radius: 0; box-shadow: 0 0 0 2px var(--k); margin: 0 2px; }
+.roamconsole .roammeter.low .roamfill { background: #e8823a; animation: alertpulse 0.8s steps(2) infinite; }
+.roamconsole .roamicon { image-rendering: pixelated; }
+/* the map, framed */
+.roamconsole .roamview {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+}
+.roamconsole .roamgoal {
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-tagGold) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 15px; font-weight: 700; padding: 3px 10px; box-shadow: none;
+}
+.roamconsole .roamgoalmore { opacity: 1; font-size: 12px; }
+.roamconsole .roamsign {
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 15px; font-weight: 700; box-shadow: none; text-shadow: none;
+}
+/* news at the bottom of the map: a text box like the old games */
+.roamconsole .roamline {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+  background: none; color: var(--k); font-size: 16px; line-height: 1.35; padding: 6px 10px; box-shadow: none;
+}
+/* the goal's steps and the pause box: paper sheets */
+.roamconsole :is(.roamgoalsheet, .roampause) {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+  background: none; color: var(--k); box-shadow: none; filter: drop-shadow(0 var(--px) 0 rgba(26, 28, 44, 0.5)); font-size: 15px;
+}
+.roamconsole .roampause { inset: 18% 10%; height: auto; padding: 18px 16px; }
+.roamconsole .roampause b { font-size: 22px; text-align: center; }
+.roamconsole .roamgoalsheet li { font-size: 15px; }
+.roamconsole .roamgoalsheet li.now { color: var(--leaf-d); font-weight: 700; }
+.roamconsole .roamgoalsheet li.locked { color: #566178; }
+.roamconsole .roamgoalsheet .why, .roamconsole .roamgoalsheet .note, .roamconsole .roamgoalnext { color: #566178; opacity: 1; font-size: 13px; }
+/* buttons: the kit's */
+.roamconsole .btn {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-btn) 3 fill / calc(var(--px) * 3) stretch;
+  background: none; box-shadow: none; color: var(--k); font-size: 16px; font-weight: 500; text-shadow: none; transform: none; transition: none; min-height: 50px;
+}
+.roamconsole .btn:hover:not(:disabled) { background: none; box-shadow: none; transform: none; }
+.roamconsole .btn:active:not(:disabled) { border-image-source: var(--f-btnDown); transform: translateY(calc(var(--px) * 2)); }
+.roamconsole .btn.primary { border-image-source: var(--f-btnGo); color: #f4f4f4; font-weight: 700; font-size: 18px; text-shadow: 0 2px 0 var(--leaf-d); }
+.roamconsole .btn.primary:active:not(:disabled) { border-image-source: var(--f-btnGoDown); }
+.roamconsole .btn .hint { color: #566178; opacity: 1; font-size: 13px; }
+.roamconsole .btn:disabled { border-image-source: var(--f-btnOff); color: #7d8aa0; opacity: 1; }
+.roamconsole .roamchoices.wait .btn { opacity: 0.55; }
+.roamconsole .roamhead {
+  border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+  color: var(--k); font-size: 16px; padding: 4px 8px;
+}
+.roamconsole .roamhead b { color: var(--k); }
+.roamconsole .roamalarm { border-radius: 0; border-image-source: var(--f-rowOn); background: none; color: var(--k); }
+.roamconsole .roamalarm b { color: #b8322e; }
+/* key hints as little paper keys */
+.roamconsole .roamkey { background: var(--paper); color: var(--k); border: none; border-radius: 0; box-shadow: 0 0 0 2px var(--k), 0 2px 0 2px var(--k); font-size: 11px; }
+.roamconsole .btn.primary .roamkey { background: #e8f4e0; }
+.roamconsole .roamkeyhelp { color: #b8c2d0; font-size: 14px; opacity: 1; }
+/* the A button: a round pixel button with the SpriteCook icon, its label as a tag under it */
+.roamconsole .roamactlabel {
+  letter-spacing: 0; text-transform: none; text-shadow: none; font-size: 16px; font-weight: 700; color: var(--k);
+  border: calc(var(--px) * 2) solid transparent; border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; padding: 1px 10px;
+}
+.roamconsole .roamact.small .roamactlabel { font-size: 13px; padding: 0 6px; }
+.roamconsole .roamactA { font-family: var(--ui-font); }
+/* who will you be: the same species rows as the menus */
+.roamconsole .roampick { background-color: #5faa4f; background-image: var(--f-grass); background-size: 96px 96px; margin: -12px -16px; padding: 12px 16px; }
+.roamconsole .roampick .roambar {
+  padding: 8px 10px; border: calc(var(--px) * 2) solid transparent; border-image: var(--f-ribbon) 2 fill / calc(var(--px) * 2) stretch; color: #f4f4f4;
+}
+.roamconsole .roampick .roambar b { font-size: 19px; letter-spacing: 0; }
+.roamconsole .roampicklist {
+  padding: 12px; gap: 8px; border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+}
+.roamconsole .roampickbtn { border-image-source: var(--f-row); border-width: calc(var(--px) * 2); border-image-width: calc(var(--px) * 2); border-image-slice: 2 fill; font-size: 19px; font-weight: 700; min-height: 64px; }
+.roamconsole .roampickbtn .pickart {
+  width: 48px; height: 42px; display: grid; place-items: end center; flex: none;
+  background: linear-gradient(#8fd0f0 0 52%, #6fbf5c 52% 60%, #5faa4f 60%); box-shadow: 0 0 0 var(--px) var(--k);
+}
+.roamconsole .menusprite { display: inline-block; }
+.roamconsole .menusprite svg { display: block; width: 100%; height: 100%; }
+.roamconsole .roamsexes .btn { font-size: 19px; min-height: 64px; text-align: center; }
+/* the action ball: a paper face with a coloured rim, so the coloured icon always shows */
+.roamconsole .roamactball {
+  background: radial-gradient(circle at 50% 38%, #ffffff 0 30%, var(--paper) 31% 62%, var(--ball) 63% 76%, var(--lo) 77%);
+  border: var(--px) solid var(--k); box-shadow: 0 var(--px) 0 #0c0e15;
+}
+.roamconsole .roamactA { color: var(--k); opacity: 0.55; font-weight: 700; top: 7px; }
+.roamconsole .roamact.night { --ball: #7d8aa0; --lo: #566178; }
