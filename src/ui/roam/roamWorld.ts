@@ -117,6 +117,8 @@ export interface RoamState {
   firstHint: boolean;
   /** you have found the hinds' clearing */
   foundClearing: boolean;
+  /** your antlers have grown: the hinds take only a grown stag */
+  grown: boolean;
 }
 
 export const GOAL = 3;
@@ -132,7 +134,7 @@ export function newRoam(seed = Date.now() % 100000): RoamState {
     seed, pos: { x: 11, y: 20 }, face: 'right',
     meters: { health: 100, food: 70, water: 45, energy: 80 },
     day: 1, t: 0.22, hinds, won: 0, eaten: [], wolf: null, encounter: null,
-    line: 'Your water is low. The river is to the right.', ended: null, steps: 0, firstHint: true, foundClearing: false,
+    line: 'Your water is low. The river is to the right.', ended: null, steps: 0, firstHint: true, foundClearing: false, grown: false,
   };
 }
 
@@ -153,11 +155,22 @@ export function passTime(s: RoamState, ms: number): RoamState {
   let eaten = s.eaten;
   if (t >= 1) { t -= 1; day += 1; eaten = []; }
   let next: RoamState = { ...s, t, day, meters: m, eaten };
+  if (day !== s.day) next = growAtDawn(next);
   // dusk and night: a wolf comes out on the open ground and starts to hunt
   const tod = timeOf(t);
   if (!next.wolf && (tod === 'dusk' || tod === 'night')) next = { ...next, wolf: { at: WOLF_DENS[day % WOLF_DENS.length], seen: false } };
   if (next.wolf && tod === 'morning') next = { ...next, wolf: null };
   return endCheck(next);
+}
+
+/** Food to go to sleep on for your antlers to grow overnight. */
+export const GROW_FOOD = 40;
+/** At dawn a young stag grows his antlers, if he went to sleep fed. */
+function growAtDawn(s: RoamState): RoamState {
+  if (s.grown) return s;
+  return s.meters.food >= GROW_FOOD
+    ? { ...s, grown: true, line: 'Your antlers have grown. The hinds will look at you now.' }
+    : { ...s, line: 'You slept hungry, so your antlers did not grow. Eat well before night.' };
 }
 
 function endCheck(s: RoamState): RoamState {
@@ -232,7 +245,7 @@ function lineFor(p: Pos, s: RoamState): string {
   const g = groundAt(p);
   if (g === 'grass') return 'Tall grass: good food, but something could be lying in it.';
   if (g === 'ford') return 'Stones under the water. You can cross here.';
-  if (g === 'clear') return s.hinds.some((h) => !h.won) ? 'The hinds watch you come.' : 'The clearing is yours.';
+  if (g === 'clear') return !s.grown ? 'The hinds turn away from a young stag. Grow your antlers first.' : s.hinds.some((h) => !h.won) ? 'The hinds watch you come.' : 'The clearing is yours.';
   if (g === 'bush') return 'A thicket. Safe cover for the night.';
   return s.line && s.firstHint ? s.line : '';
 }
@@ -244,7 +257,7 @@ export interface Act { id: ActId; label: string; icon: 'drop' | 'leaf' | 'heart'
 const FOOD_LABEL: Record<FoodKind, string> = { clover: 'Eat clover', berries: 'Eat berries', grass: 'Graze' };
 export const foodHere = (s: RoamState) => REGION.foods.find((f) => f.at.x === s.pos.x && f.at.y === s.pos.y && !s.eaten.includes(`${f.at.x},${f.at.y}`));
 const besideWater = (p: Pos) => [p, ...Object.values(DIR).map((d) => ({ x: p.x + d.x, y: p.y + d.y }))].some((q) => groundAt(q) === 'water' || groundAt(q) === 'ford');
-export const hindNext = (s: RoamState) => s.hinds.find((h) => !h.won && near(h.at, s.pos) === 1);
+export const hindNext = (s: RoamState) => (s.grown ? s.hinds.find((h) => !h.won && near(h.at, s.pos) === 1) : undefined);
 
 /** One button, two at most: the thing under your feet first. */
 export function actsHere(s: RoamState): Act[] {
@@ -292,8 +305,11 @@ export function act(s: RoamState, id: ActId): RoamState {
       m.energy = clamp(m.energy + 30);
       next = { ...next, meters: m, t: s.t + 0.08, line: 'You rest a while.' };
     } else {
+      const fed = m.food >= GROW_FOOD;
       m.energy = 100; m.food = clamp(m.food - 10); m.water = clamp(m.water - 12);
       next = { ...next, meters: m, t: 0.02, day: s.day + 1, eaten: [], wolf: null, line: safe ? 'You sleep in cover and wake at dawn.' : 'You sleep out in the open.' };
+      if (!s.grown) next = fed ? { ...next, grown: true, line: 'You wake at dawn with grown antlers. The hinds will look at you now.' }
+        : { ...next, line: 'You slept hungry, so your antlers did not grow. Eat well before night.' };
       if (!safe && rng(s.seed + s.day * 101)() < 0.4) next = startWolves(next, 'You wake to wolves. Sleeping in the open was a risk.');
     }
   }
@@ -338,23 +354,60 @@ export function closeEncounter(s: RoamState): RoamState {
 }
 
 // ---------- the goal, always in view (his note, Dec 27: keep a clear view of the goal and its steps) ----------
-export interface GoalStep { label: string; state: 'done' | 'now' | 'later'; note?: string }
-export interface GoalView { goal: string; chip: string; steps: GoalStep[]; next: string; target: Pos | null }
+export interface GoalStep { label: string; state: 'done' | 'now' | 'later' | 'locked'; note?: string; why?: string }
+export interface GoalView { goal: string; chip: string; locked: boolean; steps: GoalStep[]; next: string; target: Pos | null }
 const CLEARING_MID: Pos = { x: REGION.clearing.x + Math.floor(REGION.clearing.w / 2), y: REGION.clearing.y + Math.floor(REGION.clearing.h / 2) };
 
-/** What the goal is, which step you are on, and where on the map it points you. */
+/** The closest tile of a kind, by walking distance as the crow flies (fine for one region). */
+function nearestOf(s: RoamState, pick: (p: Pos) => boolean): Pos | null {
+  let best: Pos | null = null, bd = 1e9;
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const p = { x, y };
+    if (!pick(p)) continue;
+    const d = near(p, s.pos);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+const coverNear = (s: RoamState) => nearestOf(s, (p) => groundAt(p) === 'bush' || (walkable(p) && nearTree(p)));
+const foodNear = (s: RoamState) => nearestOf(s, (p) => REGION.foods.some((f) => f.at.x === p.x && f.at.y === p.y && !s.eaten.includes(`${p.x},${p.y}`)));
+
+/**
+ * What the goal is, which step you are on, and where the arrow points. When the next step is locked (his note, Dec 27:
+ * "where does the arrow point if you can't reach your next goal until you've matured"), the arrow points to whatever
+ * unlocks it (food so your antlers grow, cover to sleep or rest in), and the steps list shows the locked step and why.
+ */
 export function goalOf(s: RoamState): GoalView {
   const daysLeft = Math.max(0, LIFE_DAYS - s.day + 1);
   const found = s.foundClearing || s.won > 0;
+  const tod = timeOf(s.t);
+  const late = tod === 'dusk' || tod === 'night';
+  const tired = s.meters.energy < 25;
+  const lock = !s.grown ? (s.meters.food < GROW_FOOD ? 'food' : 'sleep') : tired ? 'rest' : null;
+  const winWhy = lock === 'food' || lock === 'sleep' ? 'The hinds only take a grown stag. Your antlers grow overnight if you sleep fed.'
+    : lock === 'rest' ? 'Courting takes energy. Rest or sleep first.' : undefined;
   const steps: GoalStep[] = [
+    { label: 'Grow your antlers', state: s.grown ? 'done' : 'now', note: s.grown ? undefined : 'by dawn, if fed' },
     { label: 'Find the hinds in their clearing', state: found ? 'done' : 'now' },
-    { label: `Win ${GOAL} hinds`, state: s.won >= GOAL ? 'done' : found ? 'now' : 'later', note: `${s.won}/${GOAL}` },
+    { label: `Win ${GOAL} hinds`, state: s.won >= GOAL ? 'done' : lock ? 'locked' : found ? 'now' : 'later', note: `${s.won}/${GOAL}`, why: s.won >= GOAL ? undefined : winWhy },
     { label: 'Do it before winter comes', state: s.ended === 'won' ? 'done' : 'later', note: `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left` },
   ];
-  const chip = !found ? 'Find the hinds' : `Hinds ${s.won}/${GOAL}`;
-  const next = !found ? 'The hinds wait in a clearing to the north. Follow the arrow.'
-    : s.won >= GOAL ? 'You won the rut.'
-    : s.meters.energy < 25 ? 'Courting takes energy. Rest or sleep first, then go back to the hinds.'
-    : 'Walk up next to a hind and press Court.';
-  return { goal: `Win the rut: win ${GOAL} hinds before winter.`, chip, steps, next, target: s.won >= GOAL ? null : CLEARING_MID };
+  let chip: string, next: string, target: Pos | null;
+  if (s.won >= GOAL) { chip = `Hinds ${GOAL}/${GOAL}`; next = 'You won the rut.'; target = null; }
+  else if (lock === 'food') {
+    chip = 'Eat to grow'; target = foodNear(s);
+    next = `Your antlers grow overnight if you sleep with Food at ${GROW_FOOD} or more. The arrow points to the nearest food.`;
+  } else if (lock === 'sleep' && late) {
+    chip = 'Sleep to grow'; target = coverNear(s);
+    next = 'You are fed. Sleep in cover and your antlers grow by dawn. The arrow points to cover.';
+  } else if (!found) {
+    chip = 'Find the hinds'; target = CLEARING_MID;
+    next = lock === 'sleep' ? 'You are fed. Find where the hinds wait, then sleep in cover at dusk so your antlers grow.'
+      : 'The hinds wait in a clearing to the north. Follow the arrow.';
+  } else if (lock === 'sleep') {
+    chip = 'Wait for night'; target = coverNear(s);
+    next = 'You are fed. When the light turns to dusk, sleep in cover and your antlers grow by dawn. The arrow points to cover.';
+  } else if (lock === 'rest') { chip = 'Rest first'; target = coverNear(s); next = 'Courting takes energy. Rest or sleep in cover, then go back to the hinds.'; }
+  else { chip = `Hinds ${s.won}/${GOAL}`; target = CLEARING_MID; next = 'Walk up next to a hind and press Court.'; }
+  return { goal: `Win the rut: win ${GOAL} hinds before winter.`, chip, locked: !!lock && s.won < GOAL, steps, next, target };
 }

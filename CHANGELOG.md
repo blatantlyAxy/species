@@ -4,6 +4,8 @@
 - A first playable slice of free roam: a stag in one autumn region, out to win three hinds. Walk with the D-pad or the arrow keys; one action button shows only when there is something to do (Drink at the river, Eat clover, Court a hind, Sleep at dusk). Tall grass hides wolves; at dusk a wolf comes out and runs you down on open ground; either flips the map to the game's scene for Bolt, Hide or Fight.
 - The day runs in real time while you roam and stops while a choice is on screen. The light changes as one gentle tint, Emerald style: cool morning, warm dusk, clear blue night, always readable.
 - The goal stays in view (his note): a chip at the top says the step you're on (Find the hinds, then Hinds 1/3), a gold arrow at the screen's edge points to the goal when it's off screen, and tapping the chip opens the steps with what's done, what's next and the days left.
+- The goal arrow is small and blinks toward the target (his note), with a sprite for each of the eight directions and a ninth that marks the target once it's on screen; it changes sprite only while it's off, so turns blend. The marker over you is white now, so it never reads as the goal arrow.
+- Locked goals (his note): a young stag starts with small antlers, and the hinds only take a grown stag. Antlers grow overnight if you sleep with Food at 40 or more. While the next step is locked, the arrow points to what unlocks it (food, then cover to sleep in, or cover to rest when you're too tired), the chip says what to do ("Eat to grow", "Sleep to grow", "Rest first") with a lock, and the steps sheet shows the locked step and why.
 - Uses the game's own sprites for now. Only on the dev copy: not on test, live or the store apps.
 
 ## Store apps (on the dev copy, version still 2.8.0)

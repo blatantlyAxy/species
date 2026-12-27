@@ -1334,7 +1334,10 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .roamgoalsheet li { display: flex; gap: 6px; align-items: baseline; }
 .roamgoalsheet li.done { opacity: 0.65; }
 .roamgoalsheet li.now { color: var(--accent); }
-.roamgoalsheet .mark { width: 12px; flex: none; }
+.roamgoalsheet .mark { width: 14px; flex: none; font-size: 11px; }
+.roamgoalsheet li.locked { color: #c8cde0; }
+.roamgoalsheet .steptext { display: flex; flex-direction: column; }
+.roamgoalsheet .why { font-size: 11px; opacity: 0.8; }
 .roamgoalsheet .note { margin-left: auto; opacity: 0.8; font-size: 12px; white-space: nowrap; padding-left: 8px; }
 .roamgoalnext { font-size: 12px; opacity: 0.85; }
 .roamline { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 6px 9px; background: rgba(26, 28, 44, 0.85); border-radius: 4px;

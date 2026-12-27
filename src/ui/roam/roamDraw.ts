@@ -168,7 +168,8 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const meY = f.at.y * TILE + 15;
   items.push({ y: meY, draw: () => {
     shade(sx(f.at.x) + 2, sy(f.at.y) + 16, 12);
-    sprite(put, SPRITES.deer.map((r, i) => (i < 3 ? r.replace(/t/g, 'B') : r)), sx(f.at.x), sy(f.at.y), f.flip);
+    // a young stag's antlers are only nubs; a grown one's are dark and full
+    sprite(put, SPRITES.deer.map((r, i) => (i < 3 ? r.replace(/t/g, 'B') : r)), sx(f.at.x), sy(f.at.y), f.flip, s.grown ? 0 : 2);
   } });
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
   // standing in tall grass or a thicket: the blades cover your legs, as in the old games
@@ -189,25 +190,48 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     d[i + 2] = Math.min(255, L.lift[2] + b * L.mul[2] * (255 - L.lift[2]) / 255);
   }
   // the marker over you sits above the light, like the buttons
-  if (s.steps < 40 || timeOf(s.t) === 'night') sprite(put, ARROW, sx(f.at.x) + 5, sy(f.at.y) - 9 - (Math.floor(f.ms / 300) % 2), false, 0, { k: '#1a1c2c', y: '#ffd34e' });
-  // the goal is off screen: a small gold arrow at the edge points the way
-  if (f.target) {
-    const tx = f.target.x * TILE + 8 - view.x, ty = f.target.y * TILE + 8 - view.y;
-    if (tx < 0 || ty < 0 || tx > W || ty > H) {
-      const mx = W / 2, my = H / 2, ang = Math.atan2(ty - my, tx - mx);
-      const k = Math.min((W / 2 - 10) / Math.max(1e-3, Math.abs(Math.cos(ang))), (H / 2 - 22) / Math.max(1e-3, Math.abs(Math.sin(ang))));
-      const ax = mx + Math.cos(ang) * k, ay = my + Math.sin(ang) * k;
-      const pulse = Math.floor(f.ms / 350) % 2;
-      for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
-        const u = i * Math.cos(ang) + j * Math.sin(ang), v = -i * Math.sin(ang) + j * Math.cos(ang);
-        const inside = u > -4 && u < 5 - pulse && Math.abs(v) < (5 - u) * 0.6;
-        const rim = u > -5 && u < 6 - pulse && Math.abs(v) < (6.2 - u) * 0.6;
-        if (inside) put(Math.round(ax + i), Math.round(ay + j), [255, 211, 78]);
-        else if (rim) put(Math.round(ax + i), Math.round(ay + j), [26, 28, 44]);
-      }
-    }
-  }
+  if (s.steps < 20 || timeOf(s.t) === 'night') sprite(put, ARROW, sx(f.at.x) + 5, sy(f.at.y) - 9 - (Math.floor(f.ms / 300) % 2), false, 0, { k: '#1a1c2c', y: '#f4f4f4' }); // white, so it never reads as the gold goal arrow
+  // the goal arrow (his note, Dec 27): small, blinking toward the target, one sprite for each of eight directions
+  // plus one for "here" over a target on screen; it only swaps sprite while it is off, so turns blend
+  if (f.target) drawGoalArrow(put, f, view, W, H);
   ctx.putImageData(img, 0, 0);
+}
+
+// Arrow sprites, 7 by 7: 'k' outline, 'y' gold. The other directions are these turned and mirrored.
+const ARROW_N = ['...k...', '..kyk..', '.kyyyk.', 'kyyyyyk', 'kkkykkk', '..kyk..', '..kkk..'];
+const ARROW_NE = ['..kkkkk', '..kyyyk', '...kyyk', '..kyyyk', '.kyykyk', 'kyyk.kk', 'kkk....'];
+const ARROW_HERE = ['kkkkkkk', 'kyyyyyk', '.kyyyk.', '..kyk..', '...k...'];
+const turn = (rows: string[]) => rows[0].split('').map((_, x) => rows.map((r) => r[x]).reverse().join(''));
+/** The eight compass sprites, clockwise from north, then "here". */
+export const ARROWS: string[][] = (() => {
+  const n = ARROW_N, ne = ARROW_NE;
+  const e = turn(n), se = turn(ne), s2 = turn(e), sw = turn(se), w = turn(s2), nw = turn(sw);
+  return [n, ne, e, se, s2, sw, w, nw, ARROW_HERE];
+})();
+export const BLINK_MS = 700;
+const blink = { cycle: -1, dir: 0 };
+
+function drawGoalArrow(put: Px, f: Frame, view: { x: number; y: number }, W: number, H: number) {
+  const t = f.target!;
+  const tx = t.x * TILE + 8 - view.x, ty = t.y * TILE + 8 - view.y;
+  const onScreen = tx >= 4 && ty >= 4 && tx <= W - 4 && ty <= H - 4;
+  const ang = Math.atan2(ty - H / 2, tx - W / 2);
+  const want = onScreen ? 8 : (Math.round((ang + Math.PI / 2) / (Math.PI / 4)) + 8) % 8;
+  const cycle = Math.floor(f.ms / BLINK_MS);
+  if (cycle !== blink.cycle) { blink.cycle = cycle; blink.dir = want; }
+  const phase = (f.ms % BLINK_MS) / BLINK_MS;
+  if (phase > 0.62) return; // off: the sprite may change before it shows again
+  const dir = blink.dir;
+  const nudge = Math.round(2 * Math.sin(phase / 0.62 * Math.PI)); // a small push toward the target, then back
+  let ax: number, ay: number;
+  if (dir === 8) { ax = tx - 3; ay = ty - 16 + nudge; }
+  else {
+    const a = -Math.PI / 2 + dir * (Math.PI / 4);
+    const k = Math.min((W / 2 - 8) / Math.max(1e-3, Math.abs(Math.cos(a))), (H / 2 - 22) / Math.max(1e-3, Math.abs(Math.sin(a))));
+    ax = Math.round(W / 2 + Math.cos(a) * k - 3 + Math.cos(a) * nudge);
+    ay = Math.round(H / 2 + Math.sin(a) * k - 3 + Math.sin(a) * nudge);
+  }
+  sprite(put, ARROWS[dir], ax, ay, false, 0, { k: '#1a1c2c', y: '#ffd34e' });
 }
 
 export type { Pos };
