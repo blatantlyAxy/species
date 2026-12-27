@@ -18,6 +18,7 @@ import { EndingArt, MeterIcon, SpeciesSprite } from './pixel/Art';
 import { PixelHeading, PixelText } from './pixel/PixelText';
 import { Icon, MenuSprite, PicSprite, ScreenHead } from './Kit';
 import { ROAM_ANIMALS } from './roam/roamArt';
+import { RoamGuide } from './roam/RoamGuide';
 import { LOGO as logoUrl, VALLEY as valleyUrl } from './art/assets';
 import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
@@ -59,6 +60,25 @@ const TileScene = PHASER_MAP ? lazy(() => import('./phaser/TileScene')) : null;
 const HexDemo = PHASER_MAP && TEST_OPEN_ALL ? lazy(() => import('./phaser/HexDemo')) : null;
 // free roam slice (his Dec 27 direction): the dev copy only, never on test, live or in the store apps (?roam, or the title button)
 const RoamDemo = STAGE === 'dev' ? lazy(() => import('./roam/RoamDemo')) : null;
+// his note (Dec 27, "some plays are hex, others open roam"): on the dev copy, Play is free roam, always. The life
+// you're living there is kept on the phone under this key (roamWorld's saveRoam), read here without loading the map.
+const ROAM_SAVE_KEY = 'mayfly_roam_life';
+function roamKept(): { kind: string; day: number } | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(ROAM_SAVE_KEY) ?? 'null') as { s?: { species?: SpeciesId; day?: number; ended?: unknown; run?: { sex?: Sex } } } | null;
+    const k = d?.s;
+    if (!k || k.ended || !k.species || !k.run) return null;
+    return { kind: sexNoun(k.species, k.run.sex), day: k.day ?? 1 };
+  } catch { return null; }
+}
+/** Takes free roam's own words out of the address when you leave it, so a reload goes back to the title. */
+function dropRoamParams() {
+  try {
+    const u = new URL(location.href);
+    for (const k of ['roam', 'sp', 'sex', 'seed']) u.searchParams.delete(k);
+    history.replaceState(null, '', u.toString());
+  } catch { /* fine */ }
+}
 // 2.8.0 groundwork: the real game on the hex board (Phaser preview only): you live on the board, and the full scene
 // flips into view for the moments that matter (a hunter, a hunt, a mate, your young, a result)
 const HexBoard = PHASER_MAP ? lazy(() => import('./phaser/HexBoard')) : null;
@@ -116,7 +136,9 @@ export function App() {
   const [report, setReport] = useState<DebriefReport | null>(null);
   const [customising, setCustomising] = useState(false);
   const [hexDemo, setHexDemo] = useState(() => !!HexDemo && new URLSearchParams(location.search).has('hex'));
-  const [roamDemo, setRoamDemo] = useState(() => !!RoamDemo && new URLSearchParams(location.search).has('roam'));
+  const [roamDemo, setRoamDemo] = useState<false | 'new' | 'resume'>(() => (!!RoamDemo && new URLSearchParams(location.search).has('roam') ? (roamKept() ? 'resume' : 'new') : false));
+  // the kept free-roam life, read again each time the title shows
+  const kept = useMemo(() => (RoamDemo && !roamDemo ? roamKept() : null), [roamDemo]);
 
   useEffect(() => setAccSaved(saveAccount(account)), [account]);
   useEffect(() => setRunSaved(saveRun(run)), [run]);
@@ -136,7 +158,8 @@ export function App() {
     ? (run.ended ? { kind: 'none' } : placeBackdrop(run))
     : screen === 'hidden' || screen === 'unlock' ? { kind: 'none' } : { kind: 'menu' };
   const backdropKey = JSON.stringify(backdrop);
-  useEffect(() => setBackdrop(JSON.parse(backdropKey) as Backdrop), [backdropKey]);
+  // free roam plays its own place sounds; the title's music comes back when you leave it
+  useEffect(() => { if (!roamDemo) setBackdrop(JSON.parse(backdropKey) as Backdrop); }, [backdropKey, roamDemo]);
 
   const [fbFrom, setFbFrom] = useState<Screen>('menu');
   const openFeedback = () => { if (screen !== 'feedback') setFbFrom(screen); setScreen('feedback'); };
@@ -283,7 +306,14 @@ export function App() {
     return (
       <div className="console playing roamconsole">
         <Suspense fallback={<div className="screen pad dim">Loading the map…</div>}>
-          <RoamDemo onExit={() => setRoamDemo(false)} />
+          <RoamDemo resume={roamDemo === 'resume'} onExit={() => { dropRoamParams(); setRoamDemo(false); }}
+            onLifeEnd={(r) => {
+              // a free-roam life counts on the account like any other: XP, level, mastery, wins and what it unlocks
+              const res = finishRun(account, r);
+              trackLifeEnd(r);
+              setAccount(res.account);
+              return { xp: res.report.payout.xp, levelUp: res.report.levelAfter > res.report.levelBefore ? res.report.levelAfter : 0, unlocks: (res.report.newSpecies ?? []).map((n) => SPECIES[n.id].name) };
+            }} />
         </Suspense>
       </div>
     );
@@ -311,6 +341,16 @@ export function App() {
         </div>
       )}
       {screen === 'menu' && (
+        RoamDemo ? (
+        // the dev copy: Play is free roam, and Continue carries on the free-roam life kept on this phone
+        <Menu account={account} hasRun={!!kept} hasEnded={false}
+          liveLife={kept ? { kind: kept.kind } : undefined}
+          onContinue={() => setRoamDemo('resume')} onStart={() => { try { localStorage.removeItem(ROAM_SAVE_KEY); } catch { /* fine */ } setRoamDemo('new'); }}
+          onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
+          onFeedback={openFeedback}
+          onSoundToggle={toggleAllSound}
+          onGuide={openGuide} />
+        ) : (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
           liveLife={run && !run.ended ? { kind: SPECIES[run.species].name.toLowerCase(), name: run.name } : undefined}
           onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) { trackLifeResume(run); noteState(run); } } setScreen('play'); }} onStart={goSelect}
@@ -318,10 +358,10 @@ export function App() {
           onSignatures={TEST_OPEN_ALL ? (open) => setAccount((a) => (open ? openAllSignatures(a) : lockAllSignatures(a))) : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onHexDemo={HexDemo ? () => setHexDemo(true) : undefined}
-          onRoamDemo={RoamDemo ? () => setRoamDemo(true) : undefined}
           onFeedback={openFeedback}
           onSoundToggle={toggleAllSound}
           onGuide={openGuide} />
+        )
       )}
       {screen === 'intro' && (introReplay
         ? <Intro onDone={() => { setIntroReplay(false); setScreen('settings'); }} lastLabel="Done" />
@@ -366,7 +406,7 @@ export function App() {
       {screen === 'codex' && <Codex account={account} onBack={() => setScreen('menu')} />}
       {screen === 'account' && <AccountScreen account={account} onBack={() => setScreen('menu')} />}
       {screen === 'settings' && (
-        <SettingsScreen account={account} hasRun={!!run} onBack={() => setScreen('menu')}
+        <SettingsScreen account={account} hasRun={!!run} roam={!!RoamDemo} onBack={() => setScreen('menu')}
           onTipsOff={(v) => setTutorial((t) => ({ ...t, tipsOff: v }))}
           onActionList={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, actionList: v } }))}
           onClassicScene={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, classicScene: v } }))}
@@ -379,7 +419,9 @@ export function App() {
           onShareStats={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, shareStats: v } }))}
           onImport={importSave} onErase={resetAll} />
       )}
-      {screen === 'guide' && <Guide found={account.hiddenFound} onClose={() => setScreen(guideFrom)} closeLabel={guideFrom === 'play' ? 'Back to my life' : 'Back'} />}
+      {screen === 'guide' && (RoamDemo
+        ? <RoamGuide onClose={() => setScreen(guideFrom)} closeLabel="Back" />
+        : <Guide found={account.hiddenFound} onClose={() => setScreen(guideFrom)} closeLabel={guideFrom === 'play' ? 'Back to my life' : 'Back'} />)}
       {screen === 'feedback' && <Feedback context={fbContext} onClose={() => setScreen(fbFrom)} />}
       {screen !== 'feedback' && !(screen === 'play' && run) && <VersionFooter onFeedback={openFeedback} />}
       <ScrollHelper quiet={screen === 'play'} />
@@ -399,7 +441,6 @@ function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
   onHexDemo?: () => void;
-  onRoamDemo?: () => void;
   onFeedback: () => void; onOpenAll?: () => void; onSignatures?: (open: boolean) => void; liveLife?: { kind: string; name?: string };
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
@@ -460,7 +501,6 @@ function Menu(p: {
         {TEST_OPEN_ALL && p.onSignatures && (SPECIES_ORDER.some((id) => (p.account.livesAs?.[id] ?? 0) > 0)
           ? <button className="btn testonly" data-action="lock-signatures" onClick={() => p.onSignatures!(false)}>Test copy only: lock all signatures again</button>
           : <button className="btn testonly" data-action="open-signatures" onClick={() => p.onSignatures!(true)}>Test copy only: open all signatures</button>)}
-        {p.onRoamDemo && <button className="btn testonly" data-action="roam-demo" onClick={p.onRoamDemo}>Dev copy only: try free roam</button>}
         {TEST_OPEN_ALL && p.onHexDemo && <button className="btn testonly" data-action="hex-demo" onClick={p.onHexDemo}>Preview only: try the hex map</button>}
         <p className="small dim credit" data-credit="tierzoo">
           Built on the foundation laid by{' '}
@@ -513,6 +553,8 @@ function SettingsScreen(p: {
   account: Account; hasRun: boolean; onTipsOff: (v: boolean) => void; onActionList: (v: boolean) => void; onClassicScene: (v: boolean) => void;
   onSound: (v: boolean) => void; onMusic: (v: boolean) => void; onVibration: (v: boolean) => void; onReduceMotion: (v: boolean) => void;
   onShowIntro: () => void; onShowTour: () => void; onShareStats: (v: boolean) => void; onImport: (code: string) => string | null; onErase: () => void; onBack: () => void;
+  /** the dev copy, where Play is free roam: the board game's own options stay out */
+  roam?: boolean;
 }) {
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -551,34 +593,35 @@ function SettingsScreen(p: {
         <Switch label="Reduce motion" on={p.account.settings.reduceMotion} onChange={p.onReduceMotion}
           hint="Hunts and weather jump to how they end. On by itself if your phone asks for less motion." />
       </div>
-      <h3><Icon id="play" size={16} />Play</h3>
-      <div className="setgroup">
+      {!p.roam && <h3><Icon id="play" size={16} />Play</h3>}
+      {!p.roam && <div className="setgroup">
         <Switch label="Don't show tips" on={p.account.tutorial.tipsOff} onChange={p.onTipsOff} hint="Hides the hints that show the first time something happens." />
         <Switch label="Classic view" on={p.account.settings.classicScene} onChange={p.onClassicScene} hint="Shows the simple emoji scene. Try it if the pixel scene is slow." />
         <Switch label="Actions as a single list" on={p.account.settings.actionList} onChange={p.onActionList} hint="Off puts two buttons in a row, so more fits on screen." />
-      </div>
-      <div className="row two">
+      </div>}
+      {!p.roam && <div className="row two">
         <button className="btn" onClick={p.onShowIntro}>Show the intro again</button>
         <button className="btn" disabled={!p.account.tutorial.tourSeen} onClick={p.onShowTour}>
           {p.account.tutorial.tourSeen ? 'Show the tour again' : 'The tour shows next time you play'}
         </button>
-      </div>
+      </div>}
       {statsAvailable() && (
         <>
           <h3><Icon id="shield" size={16} />Privacy</h3>
-          <div className="setgroup">
+          <div className="setgroup privacy">
             <Switch label="Count my plays anonymously" on={p.account.settings.shareStats} onChange={p.onShareStats}
-              hint="Sends how your lives go, with no name or account. It shows what to fix next." />
+              hint="How your lives go, with no name or account, to show what to fix." />
           </div>
         </>
       )}
       <h3><Icon id="acorn" size={16} />Your save</h3>
       <p className="small dim">Progress stays on this device. A save code backs it up or moves it, but not a life in progress.</p>
-      <button className="btn" onClick={copy}>Copy save code</button>
-      <textarea ref={exportRef} className="fbtext codebox" rows={2} readOnly value={saveCode} aria-label="Your save code" onFocus={(e) => e.currentTarget.select()} />
-      {!importing ? (
-        <button className="btn" onClick={() => setImporting(true)}>Load a save code</button>
-      ) : (
+      <div className="row two">
+        <button className="btn" onClick={copy}>Copy save code</button>
+        {!importing && <button className="btn" onClick={() => setImporting(true)}>Load a save code</button>}
+      </div>
+      <textarea ref={exportRef} className="fbtext codebox" rows={1} readOnly value={saveCode} aria-label="Your save code" onFocus={(e) => e.currentTarget.select()} />
+      {!importing ? null : (
         <>
           <textarea className="fbtext codebox" rows={3} value={code} placeholder="Paste a save code here" aria-label="Save code to load"
             onChange={(e) => { setCode(e.target.value); setLoadArmed(false); setStatus(null); }} />
@@ -587,9 +630,8 @@ function SettingsScreen(p: {
         </>
       )}
       {status && <div className="small" role="status" style={{ color: status.ok ? 'var(--good)' : 'var(--bad)' }}>{status.text}</div>}
-      <h3>Start over</h3>
       <button className="btn danger" onClick={() => (eraseArmed ? p.onErase() : setEraseArmed(true))}>
-        {eraseArmed ? 'Tap again to erase everything' : 'Erase save'}
+        {eraseArmed ? 'Tap again to erase everything' : 'Erase save and start over'}
       </button>
       {eraseArmed && <p className="small warnline">This erases all progress on this device for good.</p>}
     </div>
@@ -2948,6 +2990,7 @@ function Codex(p: { account: Account; onBack: () => void }) {
     <div className="screen pad stack codex">
       <ScreenHead title="Codex" onBack={p.onBack} />
       <p className="small dim">Learn an animal to play as it. Seeing, escaping, watching and beating it all count.</p>
+      <div className="codexgrid">
       {ids.map((id) => {
         const f = p.account.codex[id];
         const e = CODEX_NOTES[id];
@@ -2963,6 +3006,7 @@ function Codex(p: { account: Account; onBack: () => void }) {
           </div>
         );
       })}
+      </div>
     </div>
   );
 }
@@ -2978,6 +3022,7 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
         <span className="small dim">{a.xp} of {xpForLevel(a.level + 1)} XP</span>
       </div>
       <h3><Icon id="star" size={16} />Perks</h3>
+      <div className="perkgrid">
       {PERKS.map((perk) => {
         const got = a.level >= perk.level;
         return (
@@ -2988,6 +3033,7 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
           </div>
         );
       })}
+      </div>
       <h3><Icon id="paw" size={16} />Species</h3>
       <div className="specgrid">
         {(Object.keys(SPECIES) as SpeciesId[]).map((id) => (
@@ -3001,7 +3047,7 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
             <div key={id} className="card specrow" data-named={id}>
               <span className="pickart"><MenuSprite id={id} px={2} locked={!a.unlocked[id]} /></span>
               <span><b>{SPECIES[id].name}</b>
-                <span className="small dim">Mastery {masteryLevel(a.mastery[id])} ({a.mastery[id]}/{MASTERY_STEPS[Math.min(MASTERY_STEPS.length - 1, masteryLevel(a.mastery[id]) + 1)]}) &middot; {a.wins[id]} wins &middot; {a.gp[id]} Gene Points</span></span>
+                <span className="small dim">Mastery {masteryLevel(a.mastery[id])} &middot; {a.wins[id] === 1 ? '1 win' : `${a.wins[id]} wins`}</span></span>
             </div>
           )
         ))}

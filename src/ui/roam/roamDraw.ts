@@ -5,7 +5,7 @@
 import { FOOD_SPRITES, PAL, SPRITES, type SpriteId } from '../pixel/art';
 import { ROAM_ANIMALS, ROAM_BITS, ROAM_PROPS, ROAM_SHORE, type Pic, type PropName, type RoamAnimal } from './roamArt';
 import { LOCATIONS } from '../../engine/data';
-import { AMBUSHER, COLS, DRINKERS, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
+import { AMBUSHER, COLS, DRINKERS, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
 type RGB = [number, number, number];
 const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -288,7 +288,14 @@ export interface Frame {
   moving?: boolean;
   /** the wolf is mid-step */
   wolfMoving?: boolean;
+  /** the rest of the hunting pack, drawn round its leader */
+  packAt?: { x: number; y: number }[];
   ms: number;
+  /** the clock your own walk frames run on: it moves with your steps, two frames to a tile */
+  walkMs?: number;
+  /** art pixels at the map's top and bottom that the chip, the place sign and the news line cover */
+  insetTop?: number;
+  insetBottom?: number;
 }
 
 /** Draw one frame of the map into `ctx` (art size). */
@@ -344,11 +351,26 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     drawAnimal(put, AMBUSHER[s.species] === 'fox' ? 'fox' : 'wolf', sx(f.wolfAt!.x), sy(f.wolfAt!.y), (s.pos.x * TILE) < f.wolfAt!.x * TILE, !!f.wolfMoving, f.ms);
     if (s.wolf?.seen) sprite(put, ['.r.', '.r.', '.r.', '...', '.r.'], sx(f.wolfAt!.x) + 6, sy(f.wolfAt!.y) - 7, false, 0, { r: '#d9534f' });
   } });
-  const sc = f.scene;
-  if (sc) items.push({ y: sc.foeAt.y * TILE + 15, draw: () => {
-    shade(sx(sc.foeAt.x) + 2, sy(sc.foeAt.y) + 16, 12);
-    drawAnimal(put, sc.foe, sx(sc.foeAt.x), sy(sc.foeAt.y), sc.foeFlip, true, f.ms);
+  // the rest of the pack, out hunting with the leader
+  if (f.wolfAt) for (const [i, m] of (f.packAt ?? []).entries()) items.push({ y: m.y * TILE + 15, draw: () => {
+    shade(sx(m.x) + 2, sy(m.y) + 16, 12);
+    drawAnimal(put, 'wolf', sx(m.x), sy(m.y), (s.pos.x * TILE) < m.x * TILE, !!f.wolfMoving, f.ms + i * 90);
   } });
+  const sc = f.scene;
+  if (sc) {
+    // in a choice the whole pack is there: the others flank the one that faces you, and move as it moves
+    const mates = sc.foe === 'wolf' && AMBUSHER[s.species] === 'wolf' ? packSize(s) - 1 : 0;
+    const flank = [{ x: 0.6, y: -1.1 }, { x: 0.9, y: 1.0 }];
+    for (let i = 0; i < mates; i++) {
+      const side = sc.foeFlip ? -1 : 1;
+      const m = { x: sc.foeAt.x + flank[i].x * side, y: sc.foeAt.y + flank[i].y };
+      items.push({ y: m.y * TILE + 15, draw: () => { shade(sx(m.x) + 2, sy(m.y) + 16, 12); drawAnimal(put, 'wolf', sx(m.x), sy(m.y), sc.foeFlip, true, f.ms + (i + 1) * 110); } });
+    }
+    items.push({ y: sc.foeAt.y * TILE + 15, draw: () => {
+      shade(sx(sc.foeAt.x) + 2, sy(sc.foeAt.y) + 16, 12);
+      drawAnimal(put, sc.foe, sx(sc.foeAt.x), sy(sc.foeAt.y), sc.foeFlip, true, f.ms);
+    } });
+  }
   const meY = f.at.y * TILE + 15;
   items.push({ y: meY, draw: () => {
     shade(sx(f.at.x) + 2, sy(f.at.y) + 16, 12);
@@ -358,7 +380,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       : put;
     // a young stag has small antlers; a grown one's are full and branching
     const id = s.species === 'deer' ? (s.run.sex === 'female' ? 'hind' : isGrown(s) ? 'stag' : 'stag_young') : s.species;
-    drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low, f.flip, !!f.moving, f.ms);
+    drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low, f.flip, !!f.moving, f.walkMs ?? f.ms);
   } });
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
   // standing in tall grass or a thicket: the blades cover your legs, as in the old games
@@ -448,8 +470,12 @@ const blink = { cycle: -1, dir: 0 };
 function drawGoalArrow(put: Px, f: Frame, view: { x: number; y: number }, W: number, H: number) {
   const t = f.target!;
   const tx = t.x * TILE + 8 - view.x, ty = t.y * TILE + 8 - view.y;
-  const onScreen = tx >= 4 && ty >= 4 && tx <= W - 4 && ty <= H - 4;
-  const ang = Math.atan2(ty - H / 2, tx - W / 2);
+  // the arrow keeps to the part of the map nothing covers (his note, Dec 27: it hid behind the words): a target
+  // under the chip or the news line counts as off screen, and the edge arrows sit inside that clear band
+  const top = Math.max(0, f.insetTop ?? 0), bottom = H - Math.max(0, f.insetBottom ?? 0);
+  const midY = (top + bottom) / 2, halfH = Math.max(12, (bottom - top) / 2);
+  const onScreen = tx >= 4 && ty >= top + 14 && tx <= W - 4 && ty <= bottom - 4;
+  const ang = Math.atan2(ty - midY, tx - W / 2);
   const want = onScreen ? 8 : (Math.round((ang + Math.PI / 2) / (Math.PI / 4)) + 8) % 8;
   const cycle = Math.floor(f.ms / BLINK_MS);
   if (cycle !== blink.cycle) { blink.cycle = cycle; blink.dir = want; }
@@ -461,9 +487,9 @@ function drawGoalArrow(put: Px, f: Frame, view: { x: number; y: number }, W: num
   if (dir === 8) { ax = tx - 3; ay = ty - 16 + nudge; }
   else {
     const a = -Math.PI / 2 + dir * (Math.PI / 4);
-    const k = Math.min((W / 2 - 8) / Math.max(1e-3, Math.abs(Math.cos(a))), (H / 2 - 22) / Math.max(1e-3, Math.abs(Math.sin(a))));
+    const k = Math.min((W / 2 - 8) / Math.max(1e-3, Math.abs(Math.cos(a))), (halfH - 6) / Math.max(1e-3, Math.abs(Math.sin(a))));
     ax = Math.round(W / 2 + Math.cos(a) * k - 3 + Math.cos(a) * nudge);
-    ay = Math.round(H / 2 + Math.sin(a) * k - 3 + Math.sin(a) * nudge);
+    ay = Math.round(midY + Math.sin(a) * k - 3 + Math.sin(a) * nudge);
   }
   sprite(put, ARROWS[dir], ax, ay, false, 0, { k: '#1a1c2c', y: '#ffd34e' });
 }

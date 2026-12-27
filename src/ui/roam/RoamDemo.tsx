@@ -9,17 +9,30 @@ import { reducedMotion } from '../motion';
 import { setStepTravel, sexLabel, stepTravel } from '../../engine';
 import { LOCATIONS, PREDATORS, SPECIES } from '../../engine/data';
 import type { PredatorId } from '../../engine/types';
-import { PAL, SPRITES, type SpriteId } from '../pixel/art';
+import type { SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
 import { drawFrame, paintRegion, type Scene } from './roamDraw';
+import { RoamGuideList } from './RoamGuide';
+import { playSfx, setBackdrop } from '../sound/audio';
+import { SEASONS } from '../sound/places';
+import { MEAL_SFX, THREAT_SFX, stepSfx } from '../sound/turnSounds';
+import { foodDef } from '../../engine';
 import {
-  act, actsHere, glowsOf, goalOf, metersOf, near, placeName, routeTo, seasonNow, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
+  act, actsHere, glowsOf, goalOf, loadRoam, mapMarks, metersOf, COLS, ROWS, type MapMarks, near, placeName, routeTo, saveRoam, seasonNow, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
   ROAM_SPECIES, type Act, type Dir, type Pos, type Meter, type Move, type RoamSpecies, type RoamState, type Sex,
 } from './roamWorld';
 
 const VIEW_W = 128;
-const STEP_MS = 165;
-const HOLD_MS = 175;
+/**
+ * How long one tile takes (his note, Dec 27: it felt like gliding). A light push or a key walks a tile in WALK_MS,
+ * a full push trots in TROT_MS. Each step eases out and lands before the next begins, so the animal steps tile by
+ * tile with its feet, rather than sliding the map along.
+ */
+const WALK_MS = 240;
+const TROT_MS = 170;
+const HOLD_MS = WALK_MS;
+/** how long you've been away before a kept life is saved again, at most */
+const SAVE_MS = 3000;
 
 const ICONS: Record<Meter | Act['icon'] | 'lock', { rows: string[]; color: string }> = {
   health: { rows: ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'], color: '#d9534f' },
@@ -46,12 +59,17 @@ const ACT_CLASS: Record<Act['id'], string> = { drink: 'water', eat: 'food', roar
 /** The engine's hunters, drawn as the game's own sprites. */
 const FOE_SPRITE: Record<string, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_tiger: 'tiger', crows: 'crow' };
 
-function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void }) {
+/** What a life earned on the account, for the end of it: XP, a new level, animals it opened. */
+export interface LifeEarned { xp: number; levelUp: number; unlocks: string[] }
+type OnLifeEnd = (run: RoamState['run']) => LifeEarned;
+
+function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void; start?: RoamState | null; onLifeEnd?: OnLifeEnd }) {
   // walking is free on this map, so the engine counts the way in places, not in turns of hex walking; the hex board's
-  // setting comes back when you leave
-  useMemo(() => { const was = stepTravel(); setStepTravel(false); restoreTravel.was = was; }, []);
+  // setting comes back when you leave. Set once, before the first life is made (a ref, so a second render can't undo it).
+  const travelSet = useRef(false);
+  if (!travelSet.current) { travelSet.current = true; restoreTravel.was = stepTravel(); setStepTravel(false); }
   useEffect(() => () => setStepTravel(restoreTravel.was), []);
-  const sRef = useRef<RoamState>(newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined, p.species, p.sex));
+  const sRef = useRef<RoamState>(p.start ?? newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined, p.species, p.sex));
   const [, render] = useReducer((n: number) => n + 1, 0);
   const set = (next: RoamState) => { if (next !== sRef.current) { sRef.current = next; render(); } };
   const s = sRef.current;
@@ -62,7 +80,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   const season = seasonNow(s);
   const region = useMemo(() => paintRegion(season), [season]);
   // where you are drawn: the step glides from the last tile to the new one
-  const anim = useRef({ from: { ...s.pos }, to: { ...s.pos }, at: 0, flip: false, wolfFrom: null as null | { x: number; y: number }, wolfAt: 0 });
+  const anim = useRef({ from: { ...s.pos }, to: { ...s.pos }, at: 0, dur: WALK_MS, flip: false, steps: 0, wolfFrom: null as null | { x: number; y: number }, packFrom: [] as { x: number; y: number }[], wolfAt: 0 });
   const held = useRef<Move | null>(null);
   /** how long between steps while held: the further the stick is pushed, the quicker you go */
   const holdMs = useRef(HOLD_MS);
@@ -70,7 +88,12 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   /** when you last moved, so standing still a while can bring the arrow up */
   const movedAt = useRef(performance.now());
   const paused = useRef(false);
+  /** the goal sheet is open: the day waits while you read it */
+  const sheetOpen = useRef(false);
+  /** how much of the map's top and bottom the chip, the place sign and the news line cover, in art pixels */
+  const insets = useRef({ top: 0, bottom: 0 });
   const [isPaused, setPaused] = useState(false);
+  const [pauseHelp, setPauseHelp] = useState(false);
   const pause = (v: boolean) => { paused.current = v; held.current = null; setPaused(v); };
 
   const tryStep = (dir: Move, now: number) => {
@@ -79,7 +102,11 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     lastStep.current = now;
     const next = step(cur, dir);
     const a = anim.current;
-    if (next.pos.x !== cur.pos.x || next.pos.y !== cur.pos.y) { a.from = { ...cur.pos }; a.to = { ...next.pos }; a.at = now; movedAt.current = now; }
+    if (next.pos.x !== cur.pos.x || next.pos.y !== cur.pos.y) {
+      a.from = { ...cur.pos }; a.to = { ...next.pos }; a.at = now; a.dur = holdMs.current; a.steps++; movedAt.current = now;
+      // soft footsteps, every other tile, in the sound of the ground underfoot
+      if (a.steps % 2 === 0) playSfx(stepSfx(LOCATIONS[next.run.loc].biome, seasonNow(next) === 3));
+    }
     if (dir.includes('left')) a.flip = true; else if (dir.includes('right')) a.flip = false;
     set(next);
   };
@@ -116,6 +143,8 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     const side = anim.current.flip ? -1 : 1;
     scene.current = { start: now, doneAt: 0, foeFrom: w ? { ...w } : { x: s.pos.x + side * 5, y: s.pos.y - 1 } };
     setPhase('alarm');
+    const pred = sRef.current.encounter?.pred as keyof typeof THREAT_SFX | undefined;
+    playSfx(pred && THREAT_SFX[pred] ? THREAT_SFX[pred] : 'warning');
     // the alarm while the hunter walks in, then the choices, dimmed for a moment so a tap already on its way can't count
     const t1 = setTimeout(() => setPhase('look'), still ? 300 : 1500);
     const t2 = setTimeout(() => setPhase('choose'), still ? 900 : 2300);
@@ -126,6 +155,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     scene.current.doneAt = performance.now();
     scene.current.outcome = enc.done.outcome; scene.current.choice = enc.done.choice;
     setPhase('result');
+    playSfx(enc.done.outcome === 'safe' ? 'escape' : 'hurt', 0.5);
     const t = setTimeout(() => setPhase('after'), still ? 400 : 1600);
     return () => clearTimeout(t);
   }, [!!enc?.done]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -194,22 +224,26 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   const pad = useRef<{ buttons: boolean[] }>({ buttons: [] });
   const lastScene = useRef<unknown>(null);
   useEffect(() => {
-    let raf = 0; let last = performance.now(); let wolfMs = 0; let hudMs = 0;
+    let raf = 0; let last = performance.now(); let wolfMs = 0; let hudMs = 0; let saveMs = 0;
     const loop = (now: number) => {
       const dt = Math.min(100, now - last); last = now;
       pollPad(now);
       let cur = sRef.current;
       if (held.current) tryStep(held.current, now);
       cur = sRef.current;
-      let next = paused.current ? cur : passTime(cur, dt);
+      const stopped = paused.current || sheetOpen.current;
+      let next = stopped ? cur : passTime(cur, dt);
       wolfMs += dt;
-      if (wolfMs > 380 && !paused.current) {
+      if (wolfMs > 380 && !stopped) {
         wolfMs = 0;
-        const before = next.wolf?.at;
+        const before = next.wolf?.at, beforePack = next.wolf?.pack ?? [];
         next = wolfTick(next);
-        anim.current.wolfFrom = before ? { ...before } : null; anim.current.wolfAt = now;
+        anim.current.wolfFrom = before ? { ...before } : null; anim.current.packFrom = beforePack.map((m) => ({ ...m })); anim.current.wolfAt = now;
       }
       sRef.current = next;
+      // the life is kept on the phone every few seconds, and the moment it ends
+      saveMs += dt;
+      if (saveMs > SAVE_MS || next.ended !== cur.ended) { saveMs = 0; saveRoam(next); }
       hudMs += dt;
       if (hudMs > 150 || next.encounter !== cur.encounter || next.ended !== cur.ended) { hudMs = 0; render(); }
       const c = canvas.current;
@@ -218,20 +252,24 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         const a = anim.current;
         // a jump that was not a step (a new life, a test) puts you straight there
         if (a.to.x !== next.pos.x || a.to.y !== next.pos.y) { a.from = { ...next.pos }; a.to = { ...next.pos }; }
-        const k = still ? 1 : Math.min(1, (now - a.at) / STEP_MS);
-        const at = { x: a.from.x + (a.to.x - a.from.x) * k, y: a.from.y + (a.to.y - a.from.y) * k };
+        const k = still ? 1 : Math.min(1, (now - a.at) / a.dur);
+        const e = 1 - (1 - k) * (1 - k); // each step eases out and settles on its tile
+        const at = { x: a.from.x + (a.to.x - a.from.x) * e, y: a.from.y + (a.to.y - a.from.y) * e };
         const w = next.wolf;
         let wolfAt: { x: number; y: number } | null = null;
+        let packAt: { x: number; y: number }[] = [];
         if (w) {
           const wf = a.wolfFrom ?? w.at; const wk = Math.min(1, (now - a.wolfAt) / 300);
           wolfAt = { x: wf.x + (w.at.x - wf.x) * wk, y: wf.y + (w.at.y - wf.y) * wk };
+          packAt = (w.pack ?? []).map((m, i) => { const f0 = a.packFrom[i] ?? m; return { x: f0.x + (m.x - f0.x) * wk, y: f0.y + (m.y - f0.y) * wk }; });
         }
         const sc = sceneAt(next, at, now);
         lastScene.current = sc ? { ...sc, at } : null;
-        // walk frames play while a step glides or the stick is held; the wolf's while it closes in
-        const moving = !still && (sc ? sc.running : k < 1 || held.current !== null);
+        // walk frames play only while a step is under way, two to a tile, so the feet match the ground
+        const moving = !still && (sc ? sc.running : k < 1);
+        const walkMs = sc ? now : (a.steps * 2 + (k >= 0.5 ? 1 : 0)) * 125;
         const wolfMoving = !still && !!w && !!a.wolfFrom && (now - a.wolfAt) < 300 && (a.wolfFrom.x !== w.at.x || a.wolfFrom.y !== w.at.y);
-        drawFrame(ctx, region, next, { at: sc ? sc.playerAt : at, flip: sc ? sc.playerFlip : a.flip, wolfAt: sc ? null : wolfAt, ms: still ? 0 : now, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving });
+        drawFrame(ctx, region, next, { at: sc ? sc.playerAt : at, flip: sc ? sc.playerFlip : a.flip, wolfAt: sc ? null : wolfAt, packAt: sc ? [] : packAt, ms: still ? 0 : now, walkMs, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving, insetTop: insets.current.top, insetBottom: insets.current.bottom });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -257,20 +295,34 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 
   const acts = actsHere(s);
   const [goalOpen, setGoalOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  sheetOpen.current = goalOpen || mapOpen;
   // what each key and gamepad button does right now, kept in a ref for the listeners
-  const keysNow = useRef({ acts, enc, ready, ended: s.ended, goalOpen });
-  keysNow.current = { acts, enc, ready, ended: s.ended, goalOpen };
+  const keysNow = useRef({ acts, enc, ready, ended: s.ended, goalOpen, mapOpen });
+  keysNow.current = { acts, enc, ready, ended: s.ended, goalOpen, mapOpen };
+  /** an action from the button, with its sound */
+  const doAct = (id: string) => {
+    const before = sRef.current;
+    const after = act(before, id);
+    if (after === before) return;
+    if (id === 'eat') { const f = after.run.lastFood; const spr = (f && foodDef(f)?.sprite) as keyof typeof MEAL_SFX | undefined; playSfx(spr && MEAL_SFX[spr] ? MEAL_SFX[spr] : 'eat'); }
+    else if (id === 'drink') playSfx('drips');
+    else if (id === 'sleep' || id === 'rest') playSfx('rest');
+    else playSfx('call');
+    set(after);
+  };
   const choose1 = (i: number) => { const k = keysNow.current; if (k.enc && !k.enc.done && k.ready && k.enc.choices[i]) set(choose(sRef.current, k.enc.choices[i].id)); };
   const primary = () => {
     const k = keysNow.current;
     if (k.enc) { if (k.enc.done && k.ready) set(closeEncounter(sRef.current)); return; }
     if (k.ended) { liveAgain(); return; }
     if (k.goalOpen) { setGoalOpen(false); return; }
-    if (k.acts[0]) set(act(sRef.current, k.acts[0].id));
+    if (k.mapOpen) { setMapOpen(false); return; }
+    if (k.acts[0]) doAct(k.acts[0].id);
   };
-  const secondary = () => { const k = keysNow.current; if (!k.enc && !k.ended && k.acts[1]) set(act(sRef.current, k.acts[1].id)); };
+  const secondary = () => { const k = keysNow.current; if (!k.enc && !k.ended && k.acts[1]) doAct(k.acts[1].id); };
   const toggleGoal = () => { setGoalOpen((o) => { if (o) showWay(); return !o; }); };
-  const liveAgain = () => { const n = newRoam(undefined, p.species, p.sex); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; lock.current = null; set(n); };
+  const liveAgain = () => { const n = newRoam(undefined, p.species, p.sex); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; lock.current = null; set(n); saveRoam(n); };
 
   // ---- the keyboard (his note, Dec 27: keep it playable in a browser) ----
   // WASD or the arrows walk (two at once for a corner), Space or Enter is the big button, E the small one,
@@ -289,21 +341,33 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
       const d = keyDir[e.key];
       if (d) {
         e.preventDefault(); if (e.repeat) return;
-        keys.add(d); const m = combined(); held.current = m; holdMs.current = HOLD_MS;
-        if (m) { lastStep.current = 0; tryStep(m, performance.now()); }
+        // a second key joining the first (a corner) turns the walk; it doesn't take an extra step at once
+        const first = keys.size === 0;
+        keys.add(d); const m = combined(); held.current = m; holdMs.current = WALK_MS;
+        if (m && first) { lastStep.current = 0; tryStep(m, performance.now()); }
         return;
       }
       if (e.repeat) return;
+      if (paused.current && e.key !== 'Escape') return;
       if (e.key === ' ' || e.key === 'Enter') { if (e.target instanceof HTMLButtonElement && e.key === 'Enter') return; e.preventDefault(); primary(); }
       else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); secondary(); }
       else if (/^[1-4]$/.test(e.key)) { e.preventDefault(); choose1(Number(e.key) - 1); }
-      else if (e.key === 'g' || e.key === 'G' || e.key === 'Tab') { e.preventDefault(); toggleGoal(); }
-      else if (e.key === 'Escape') { e.preventDefault(); if (keysNow.current.goalOpen) setGoalOpen(false); else pause(!paused.current); }
+      else if (e.key === 'g' || e.key === 'G') { e.preventDefault(); toggleGoal(); }
+      else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); setMapOpen((o) => !o); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (keysNow.current.goalOpen) setGoalOpen(false); else if (keysNow.current.mapOpen) setMapOpen(false); else pause(!paused.current); }
     };
     const up = (e: KeyboardEvent) => { const d = keyDir[e.key]; if (d) { keys.delete(d); held.current = combined(); } };
     const touched = (e: PointerEvent) => { if (e.pointerType === 'touch') setTouch(true); };
+    // leaving the tab with a key held down must not leave the animal walking; the life is kept as you go
+    const away = () => { keys.clear(); held.current = null; saveRoam(sRef.current); };
+    const hidden = () => { if (document.visibilityState === 'hidden') away(); };
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('pointerdown', touched);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('pointerdown', touched); };
+    window.addEventListener('blur', away); document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('pointerdown', touched);
+      window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', hidden);
+      saveRoam(sRef.current);
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- a gamepad, if one is plugged in: left stick or the cross to walk, A the big button, B the small one,
@@ -328,7 +392,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     if (push > 0.35) {
       padStick.current = true;
       held.current = moveOfAngle(Math.atan2(y, x));
-      holdMs.current = HOLD_MS + 60 - 100 * push;
+      holdMs.current = Math.round(WALK_MS - (WALK_MS - TROT_MS) * Math.max(0, (push - 0.35) / 0.65));
       tryStep(held.current, now);
     } else if (padStick.current) { padStick.current = false; held.current = null; }
   }
@@ -347,7 +411,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     if (push < 0.25) { held.current = null; return; }
     held.current = moveOfAngle(Math.atan2(dy, dx));
     // a light push walks, a full push trots
-    holdMs.current = HOLD_MS + 70 - 120 * push;
+    holdMs.current = Math.round(WALK_MS - (WALK_MS - TROT_MS) * Math.max(0, (push - 0.25) / 0.75));
   };
   const stickDown = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -357,6 +421,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   };
   const stickMove = (e: React.PointerEvent) => { if (stick.current?.hasPointerCapture(e.pointerId)) stickAt(e); };
   const stickUp = () => { held.current = null; setKnob({ x: 0, y: 0 }); };
+  useEffect(() => { if (enc || s.ended) { held.current = null; setKnob({ x: 0, y: 0 }); } }, [!!enc, !!s.ended]); // eslint-disable-line react-hooks/exhaustive-deps
 
   (window as unknown as { __roam?: unknown }).__roam = {
     state: () => sRef.current, set: (f: (s: RoamState) => RoamState) => set(f(sRef.current)), map: () => region.toDataURL(),
@@ -369,17 +434,45 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   // the place's name drops in at the top as you walk into it, the way the old games did
   const loc = s.run.loc;
   const [sign, setSign] = useState<string | null>(null);
+  // the life's end counts on the account once (XP, level, mastery), and says what it earned
+  const [earned, setEarned] = useState<LifeEarned | null>(null);
+  const counted = useRef<RoamState['run'] | null>(null);
+  useEffect(() => {
+    if (!s.ended) { setEarned(null); return; }
+    if (counted.current === s.run || !p.onLifeEnd || !s.run.ended) return;
+    counted.current = s.run;
+    try { setEarned(p.onLifeEnd(s.run)); } catch { /* the account is untouched */ }
+  }, [s.ended]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the place's own sound under the map, and the season's; quiet once the life ends
+  const seasonName = SEASONS[seasonNow(s)] ?? 'summer';
+  useEffect(() => {
+    if (s.ended) { setBackdrop({ kind: 'none' }); playSfx(s.ended === 'won' ? 'victory' : s.ended === 'died' ? 'death' : 'oldage'); return; }
+    setBackdrop({ kind: 'place', biome: LOCATIONS[loc].biome, place: loc, season: seasonName, winter: seasonName === 'winter' });
+  }, [loc, seasonName, s.ended]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setSign(placeName(loc));
     const t = setTimeout(() => setSign(null), still ? 1800 : 2600);
     return () => clearTimeout(t);
   }, [loc]); // eslint-disable-line react-hooks/exhaustive-deps
   const keyHint = (k: string) => (touch ? null : <kbd className="roamkey" aria-hidden="true">{k}</kbd>);
+  // what the chip, the place sign and the news line cover of the map, so the arrow keeps clear of them
+  useEffect(() => {
+    const c = canvas.current, el = box.current;
+    if (!c || !el) return;
+    const r = c.getBoundingClientRect();
+    if (r.height < 10) return;
+    const scale = c.height / r.height;
+    let top = 0, bottom = 0;
+    for (const q of ['.roamgoal', '.roamsign']) { const n = el.querySelector(q); if (n) top = Math.max(top, n.getBoundingClientRect().bottom - r.top); }
+    const line = el.querySelector('.roamline');
+    if (line) bottom = Math.max(0, r.bottom - line.getBoundingClientRect().top);
+    insets.current = { top: Math.round(top * scale) + 2, bottom: Math.round(bottom * scale) + 2 };
+  });
 
   return (
     <div className={`roam ${touch ? 'touch' : 'keys'}`} data-screen="roam" data-tod={tod}>
       <div className="roambar">
-        <button className="barbtn" aria-label="Back to the title screen" onClick={p.onExit}>‹</button>
+        <button className="barbtn" aria-label="Pause" onClick={() => pause(true)}>‹</button>
         <div className="roammeters">
           {(['health', 'food', 'water', 'energy'] as Meter[]).map((m) => (
             <div key={m} className={`roammeter ${meters[m] <= 25 ? 'low' : ''}`} role="meter" aria-label={METER_NAME[m]}
@@ -419,11 +512,27 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         {isPaused && (
           <div className="roampause" role="dialog" aria-label="Paused">
             <b>Paused</b>
+            {pauseHelp ? <RoamGuideList /> : <p className="roampausenote">Your life is kept on this phone. You can carry on from the title screen.</p>}
             <button className="btn primary" onClick={() => pause(false)}>Carry on{keyHint('Esc')}</button>
-            <button className="btn" onClick={p.onExit}>Back to the title</button>
+            <div className="row two">
+              <button className="btn" onClick={() => setPauseHelp((h) => !h)}>{pauseHelp ? 'Hide help' : 'How to play'}</button>
+              <button className="btn" onClick={p.onExit}>Back to the title</button>
+            </div>
           </div>
         )}
-        {s.line && !s.ended && !enc && <div className="roamline" aria-live="polite">{s.line}</div>}
+        {!enc && !goalOpen && !mapOpen && (
+          <MiniMap region={region} marks={mapMarks(s)} px={2} className="roammini" label="Map of the valley. Tap to open it." onClick={() => setMapOpen(true)} />
+        )}
+        {mapOpen && !enc && (
+          <div className="roammapsheet" role="dialog" aria-label="Map of the valley">
+            <MiniMap region={region} marks={mapMarks(s)} px={4} className="roammapbig" label={`The valley. You are in ${placeName(loc)}.`} />
+            <ul className="roammapkey">
+              {(['you', 'food', 'water', 'kin', 'goal', 'hunters'] as const).map((k) => <li key={k}><i style={{ background: MARK[k].c }} />{MARK[k].label}</li>)}
+            </ul>
+            <button className="btn primary" onClick={() => setMapOpen(false)}>Back to the map{keyHint('M')}</button>
+          </div>
+        )}
+        {s.line && !s.ended && !enc && !mapOpen && <div className="roamline" aria-live="polite">{s.line}</div>}
       </div>
       <div className="roamcontrols">
         {enc ? (
@@ -443,7 +552,8 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           </div>
         ) : s.ended ? (
           <div className="roamchoices">
-            <div className="roamhead"><b>{s.ended === 'won' ? 'You reached your goal.' : s.ended === 'died' ? 'Your life ends.' : 'The season is over.'}</b> {s.line}</div>
+            <div className="roamhead"><b>{s.ended === 'won' ? 'You reached your goal.' : s.ended === 'died' ? 'Your life ends.' : 'You grew old.'}</b> {s.line}
+              {earned && earned.xp > 0 && <span className="roamearned">+{earned.xp} XP{earned.levelUp ? `, and you reached level ${earned.levelUp}` : ''}.{earned.unlocks.length ? ` New animal: ${earned.unlocks.join(', ')}.` : ''}</span>}</div>
             <button className="btn primary" onClick={liveAgain}>Live again{keyHint('Space')}</button>
             <button className="btn" onClick={p.onPick}>Live as another animal</button>
             <button className="btn" onClick={p.onExit}>Back to the title</button>
@@ -461,17 +571,17 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             ) : (
               <div className="roamkeyhelp" aria-hidden="true">
                 <span><kbd className="roamkey">W A S D</kbd> or arrows to walk</span>
-                <span><kbd className="roamkey">G</kbd> goal · <kbd className="roamkey">Esc</kbd> pause</span>
+                <span><kbd className="roamkey">G</kbd> goal · <kbd className="roamkey">M</kbd> map · <kbd className="roamkey">Esc</kbd> pause</span>
               </div>
             )}
             <div className="roamacts">
               {acts[1] && (
-                <button className={`roamact small ${ACT_CLASS[acts[1].id] ?? 'love'}`} onClick={() => set(act(sRef.current, acts[1].id))}>
+                <button className={`roamact small ${ACT_CLASS[acts[1].id] ?? 'love'}`} onClick={() => doAct(acts[1].id)}>
                   <span className="roamactball"><Icon kind={acts[1].icon} size={16} /></span><span className="roamactlabel">{acts[1].label}{keyHint('E')}</span>
                 </button>
               )}
               {acts[0] && (
-                <button className={`roamact ${ACT_CLASS[acts[0].id] ?? 'love'}`} data-act={acts[0].id} onClick={() => set(act(sRef.current, acts[0].id))}>
+                <button className={`roamact ${ACT_CLASS[acts[0].id] ?? 'love'}`} data-act={acts[0].id} onClick={() => doAct(acts[0].id)}>
                   <span className="roamactball"><b className="roamactA" aria-hidden="true">A</b><Icon kind={acts[0].icon} size={26} /></span><span className="roamactlabel">{acts[0].label}{keyHint('Space')}</span>
                 </button>
               )}
@@ -481,6 +591,46 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
       </div>
     </div>
   );
+}
+
+/** The marks' colours, and their words for the map's key. */
+const MARK = {
+  you: { c: '#f4f4f4', label: 'You' }, food: { c: '#ffd34e', label: 'Food' }, water: { c: '#55c8ff', label: 'Water' },
+  kin: { c: '#f2a2b0', label: 'Your kind' }, goal: { c: '#ff8a3d', label: 'Goal' }, hunters: { c: '#d9534f', label: 'Hunters' },
+} as const;
+/**
+ * The whole valley, small, with what matters marked on it (his note, Dec 27): food you could eat, water, your own
+ * kind, the goal while it's a place to reach, and hunters once they have seen you. You blink white.
+ */
+function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; className: string; label: string; onClick?: () => void }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const thumb = useMemo(() => {
+    const t = document.createElement('canvas'); t.width = COLS * p.px; t.height = ROWS * p.px;
+    const c = t.getContext('2d')!; c.imageSmoothingEnabled = true; c.drawImage(p.region, 0, 0, t.width, t.height);
+    return t;
+  }, [p.region, p.px]);
+  useEffect(() => {
+    const c = ref.current?.getContext('2d');
+    if (!c) return;
+    const k = p.px;
+    c.imageSmoothingEnabled = false;
+    c.drawImage(thumb, 0, 0);
+    const dot = (at: { x: number; y: number }, col: string, r = 1) => {
+      c.fillStyle = '#1a1c2c'; c.fillRect(at.x * k + k / 2 - r - 1, at.y * k + k / 2 - r - 1, 2 * r + 2, 2 * r + 2);
+      c.fillStyle = col; c.fillRect(at.x * k + k / 2 - r, at.y * k + k / 2 - r, 2 * r, 2 * r);
+    };
+    const r = 2; // big enough to see on the small map, not so big the food runs together on the big one
+    for (const f of p.marks.food) dot(f, MARK.food.c, r);
+    for (const w of p.marks.water) dot(w, MARK.water.c, r + 1);
+    for (const m of p.marks.kin) dot(m, MARK.kin.c, r + 1);
+    for (const h of p.marks.hunters) dot(h, MARK.hunters.c, r + 1);
+    if (p.marks.goal) dot(p.marks.goal, MARK.goal.c, r + 2);
+    if (Math.floor(performance.now() / 400) % 2 === 0) dot(p.marks.you, MARK.you.c, r + 1);
+  });
+  const el = <canvas ref={ref} className="roamminicanvas" width={COLS * p.px} height={ROWS * p.px} />;
+  return p.onClick
+    ? <button className={p.className} aria-label={p.label} onClick={p.onClick}>{el}</button>
+    : <div className={p.className} role="img" aria-label={p.label}>{el}</div>;
 }
 
 /** A round disc drawn in pixels with a dark outline, for the stick: it matches the game's 16-colour art. */
@@ -531,21 +681,15 @@ function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onExit: () => 
   );
 }
 
-/** A small sprite drawn from the game's own art, for the picker. */
-function PixelSprite(p: { id: SpriteId }) {
-  const rows = SPRITES[p.id];
-  return (
-    <svg className="roampicksprite" viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={32} height={32} shapeRendering="crispEdges" aria-hidden="true">
-      {rows.flatMap((r, y) => [...r].map((c, x) => (c !== '.' && PAL[c] ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={PAL[c]} /> : null)))}
-    </svg>
-  );
-}
-
-export default function RoamDemo(p: { onExit: () => void }) {
+export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLifeEnd?: OnLifeEnd }) {
   const q = new URLSearchParams(location.search);
   const want = q.get('sp') as RoamSpecies | null;
-  const [life, setLife] = useState<{ species: RoamSpecies; sex: Sex } | null>(
-    want && (ROAM_SPECIES as readonly string[]).includes(want) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male' } : null);
-  if (!life) return <Picker onPick={(species, sex) => setLife({ species, sex })} onExit={p.onExit} />;
-  return <RoamGame key={`${life.species}-${life.sex}`} species={life.species} sex={life.sex} onExit={p.onExit} onPick={() => setLife(null)} />;
+  // Continue on the title carries on the life kept on this phone
+  const [kept] = useState(() => (p.resume ? loadRoam() : null));
+  const [life, setLife] = useState<{ species: RoamSpecies; sex: Sex; n: number } | null>(
+    kept ? { species: kept.species, sex: kept.run.sex ?? 'female', n: 0 }
+      : want && (ROAM_SPECIES as readonly string[]).includes(want) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male', n: 0 } : null);
+  if (!life) return <Picker onPick={(species, sex) => setLife({ species, sex, n: Date.now() })} onExit={p.onExit} />;
+  return <RoamGame key={`${life.species}-${life.sex}-${life.n}`} species={life.species} sex={life.sex} start={life.n === 0 ? kept : null}
+    onExit={p.onExit} onLifeEnd={p.onLifeEnd} onPick={() => { saveRoam(null); setLife(null); }} />;
 }
