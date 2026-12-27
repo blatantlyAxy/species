@@ -70,7 +70,7 @@ const KIN_ACTS = ['roar', 'spar', 'court', 'breed', 'mate', 'call', 'rut', 'vie'
 const MAP_ACTS = ['eat', 'rest', 'travel', 'follow', 'lead'];
 /** Short names for the action button. */
 const ACT_WORDS: Record<string, string> = {
-  roar: 'Roar', spar: 'Spar', court: 'Court', breed: 'Nest', mate: 'Mate', call: 'Call a bull', rut: 'Fight', vie: 'Vie',
+  roar: 'Roar', spar: 'Spar', court: 'Court', breed: 'Nest', mate: 'Mate', call: 'Call a bull', rut: 'Fight', vie: 'Challenge', settle: 'Settle',
   leave: 'Leave home', howl: 'Howl', mark: 'Mark here', hibernate: 'Hibernate',
 };
 const actWord = (a: Action) => ACT_WORDS[a.id] ?? a.label.split(/[ (]/)[0];
@@ -131,6 +131,17 @@ function openNear(at: Pos, n: number, avoid: Pos[] = []): Pos[] {
   return out;
 }
 export const isStag = (s: Pick<RoamState, 'species' | 'run'>) => s.species === 'deer' && s.run.sex === 'male';
+/** A doe lives in the herd: her herd-mates walk with her wherever she goes, and she rises through it to lead it. */
+export const isDoe = (s: Pick<RoamState, 'species' | 'run'>) => s.species === 'deer' && s.run.sex === 'female';
+/** How many of a doe's herd-mates the map shows walking with her: the engine's herd less herself, five at most. */
+const herdShown = (run: RunState) => Math.max(0, Math.min(5, run.herd - 1));
+/** A doe's herd beside her: as many herd-mates as the engine says are left, the ones already walking kept where they are. */
+function herdAround(s: RoamState): Hind[] {
+  const n = herdShown(s.run);
+  const kept = s.hinds.slice(0, n);
+  const more = n > kept.length ? openNear(s.pos, n - kept.length, [s.pos, ...kept.map((h) => h.at)]) : [];
+  return [...kept, ...more.map((at, i) => ({ id: kept.length + i, at, home: at, face: (i % 2 ? -1 : 1) as 1 | -1 }))];
+}
 
 /** The first of the game's places that a line of the engine's names, if any. */
 function placeIn(text: string): string | null {
@@ -143,6 +154,7 @@ function placeIn(text: string): string | null {
  * Shallow Ford: the jill there is ready to mate"), so the map and the goal agree.
  */
 function placeKin(s: RoamState): RoamState {
+  if (isDoe(s)) return s.hinds.length === herdShown(s.run) ? s : { ...s, hinds: herdAround(s) };
   if (isStag(s) || !KIN_PLACE[s.species] || s.ended) return s;
   const g = goalDetail(s.run);
   const said = `${g.next ?? ''} ${g.blockers.join(' ')}`;
@@ -157,27 +169,29 @@ function placeKin(s: RoamState): RoamState {
  * as the autumn rut opens; every other animal starts where and when the game itself starts it.
  */
 export function newRoam(seed = Date.now() % 100000, species: RoamSpecies = 'deer', sex: Sex = 'male'): RoamState {
-  if (species === 'deer') sex = 'male'; // a hind's life leads the herd, which free roam doesn't have yet
   const birth = rollBirth(species, seed);
   const acc = createAccount();
   acc.unlocked[species] = true;
   const { run } = startRun(acc, species, {}, [], birth, seed, SPECIES[species].name, sex);
-  if (species === 'deer') { run.loc = ROAM_LOC; run.startOffset = SEASON_LEN * 2 - 4; }
+  const stag = species === 'deer' && sex === 'male';
+  if (stag) { run.loc = ROAM_LOC; run.startOffset = SEASON_LEN * 2 - 4; }
   run.event = null;
   run.visited = [run.loc];
-  // your own kind at their ground: the hinds in the meadow's clearing, others round the middle of their place
-  const kinAt = KIN_PLACE[species];
+  // your own kind at their ground: the hinds in the meadow's clearing, others round the middle of their place.
+  // A doe's own herd stands round her instead, and walks with her (placeKin puts them there).
+  const kinAt = species === 'deer' && !stag ? null : KIN_PLACE[species];
   const c = REGION.clearing;
-  const spots = species === 'deer' ? [{ x: c.x + 1, y: c.y + 1 }, { x: c.x + 4, y: c.y + 2 }, { x: c.x + 3, y: c.y }]
+  const spots = stag ? [{ x: c.x + 1, y: c.y + 1 }, { x: c.x + 4, y: c.y + 2 }, { x: c.x + 3, y: c.y }]
     : kinAt ? openNear(REGION.centre[kinAt], 3) : [];
   const hinds: Hind[] = spots.map((at, id) => ({ id, at, home: at, face: id === 1 ? -1 : 1 }));
   const home = REGION.centre[run.loc];
-  const start = species === 'deer' ? { x: Math.round(home.x) + 3, y: Math.round(home.y) - 2 } : openNear({ x: home.x, y: home.y + 3 }, 1, spots)[0];
+  const start = stag ? { x: Math.round(home.x) + 3, y: Math.round(home.y) - 2 } : openNear({ x: home.x, y: home.y + 3 }, 1, spots)[0];
   const name = SPECIES[species].name.toLowerCase();
   return placeKin({
     seed, species, run, pos: start, face: 'left', water: 45,
     day: 1, t: 0.22, hinds, eaten: [], wolf: null, encounter: null,
-    line: species === 'deer' ? 'Your water is low. The river is right beside you.'
+    line: stag ? 'Your water is low. The river is right beside you.'
+      : species === 'deer' ? `You are a young doe in the ${placeName(run.loc)}, and your herd is all round you. Your water is low: the river runs down the west side of the valley.`
       : `You are a young ${name} in the ${placeName(run.loc)}. Your water is low: the river runs down the west side of the valley.`,
     ended: null, steps: 0, foundClearing: false, trail: [],
   });
@@ -189,8 +203,8 @@ export function metersOf(s: RoamState): Record<Meter, number> {
 }
 export const seasonNow = (s: RoamState) => seasonOf(s.run);
 export const isGrown = (s: RoamState) => stageOf(s.run) !== 'juvenile';
-/** How many of your own kind walk with you: a stag's won hinds. Other animals' kin stay at their ground. */
-export const hindsWon = (s: RoamState) => (isStag(s) ? s.run.hinds ?? 0 : 0);
+/** How many of your own kind walk with you: a stag's won hinds, or a doe's whole herd. Other animals' kin stay at their ground. */
+export const hindsWon = (s: RoamState) => (isStag(s) ? s.run.hinds ?? 0 : isDoe(s) ? s.hinds.length : 0);
 
 /** True while the clock is stopped: a choice or its result is on screen, or the life is over. */
 export const clockStopped = (s: RoamState) => !!s.encounter || !!s.ended;
@@ -217,7 +231,12 @@ function dawn(s: RoamState): RoamState {
   let next: RoamState = { ...s, run, eaten: [], wolf: null };
   const grew = wasYoung && stageOf(run) !== 'juvenile';
   const said = lastLine(run);
-  next.line = grew ? 'You wake with full antlers. You are grown, and the hinds will look at you now.' : said || next.line;
+  next.line = grew
+    ? isStag(s) ? 'You wake with full antlers. You are grown, and the hinds will look at you now.'
+      : isDoe(s) ? 'You are grown. You can challenge the does above you in the herd now.' : 'You are grown now.'
+    : said || next.line;
+  // a day spent with the herd earns a doe a little of their trust (the engine's "spending time with them")
+  if (isDoe(s) && run.rank > 1 && !run.ended) run.standing += 0.25;
   // a hunter at the ford this morning: the engine's own threat, as a choice
   next = placeKin(next);
   if (!run.ended && run.event?.kind === 'threat' && run.event.pred) next = openThreat(next, run.event.text);
@@ -316,18 +335,20 @@ export function step(s: RoamState, m: Move): RoamState {
   const place = zoneAt(to);
   const entered = place !== run.loc;
   if (entered) {
+    // a doe who walks her herd on toward the Glen earns their trust, as the game's Follow and Lead do
+    if (isDoe(s) && pathStep(run.loc, 'sheltered_glen').next === place) { run.standing += run.rank <= 1 ? 0.5 : 0.25; if (run.rank <= 1) run.cohesion = true; }
     run.loc = place;
     if (!(run.visited ??= []).includes(place)) run.visited.push(place);
   }
   // the hinds you have won walk in your tracks
-  const trail = [s.pos, ...s.trail].slice(0, 8);
+  const trail = [s.pos, ...s.trail].slice(0, 12);
   const won = hindsWon(s);
   const hinds = s.hinds.map((h) => (h.id < won ? { ...h, at: trail[h.id * 2] ?? h.at, face: (dir === 'left' ? -1 : dir === 'right' ? 1 : h.face) as 1 | -1 } : { ...h, at: h.home }));
   let next: RoamState = { ...s, run, pos: to, face: dir, steps: s.steps + 1, trail, hinds,
     line: entered ? `${placeName(place)}. ${placeBlurb(place)}` : lineFor(to, s), foundClearing: s.foundClearing || groundAt(to) === 'clear' };
   if (entered) checkWin(run);
   next = endFrom(next);
-  if (groundAt(to) === 'grass') {
+  if (groundAt(to) === 'grass' && !next.ended) {
     const tod = timeOf(s.t);
     const chance = tod === 'night' ? 0.1 : tod === 'dusk' ? 0.07 : 0.03;
     if (rng(s.seed + next.steps * 7919)() < chance) next = openThreat(next, `The grass moves. ${foeWords(s).Many} ${foeWords(s).one === 'a fox' ? 'was' : 'were'} lying low here.`);
@@ -339,7 +360,7 @@ function lineFor(p: Pos, s: RoamState): string {
   const g = groundAt(p);
   if (g === 'grass') return 'Tall grass: good food, but something could be lying in it.';
   if (g === 'ford') return 'Stones under the water. You can cross here.';
-  if (g === 'clear' && s.species === 'deer') { const roar = engineAct(s, 'roar'); return !roar ? '' : roar.disabled ? `The hinds' ground. ${roar.disabled}.` : 'The hinds watch you. Roar to gather them.'; }
+  if (g === 'clear' && isStag(s)) { const roar = engineAct(s, 'roar'); return !roar ? '' : roar.disabled ? `The hinds' ground. ${roar.disabled}.` : 'The hinds watch you. Roar to gather them.'; }
   if (g === 'bush') return 'A thicket. Safe cover for the night.';
   return s.line;
 }
@@ -370,7 +391,7 @@ export function foodOn(s: RoamState, at: Pos): FoodOption | undefined {
 }
 export const foodSprite = (o: FoodOption) => foodDef(o.id)?.sprite ?? 'grass';
 const besideWater = (p: Pos) => [p, ...Object.values(DIR).map((d) => ({ x: p.x + d.x, y: p.y + d.y }))].some((q) => groundAt(q) === 'water' || groundAt(q) === 'ford');
-const atClearing = (s: RoamState) => (s.species === 'deer' && groundAt(s.pos) === 'clear') || s.hinds.some((h) => h.id >= hindsWon(s) && near(h.at, s.pos) <= 2);
+const atClearing = (s: RoamState) => isDoe(s) || (isStag(s) && groundAt(s.pos) === 'clear') || s.hinds.some((h) => h.id >= hindsWon(s) && near(h.at, s.pos) <= 2);
 /** The engine actions this animal's goal moves by (not eating, resting or walking), and whether each can be used here. */
 function goalActs(s: RoamState): { a: Action; here: boolean }[] {
   return getActions(s.run).filter((a) => !MAP_ACTS.includes(a.id)).map((a) => ({ a, here: !a.disabled && (!KIN_ACTS.includes(a.id) || atClearing(s)) }));
@@ -447,6 +468,8 @@ function openThreat(s: RoamState, text: string): RoamState {
   // his rule: four buttons at most; the risky keep-eating choice goes first, then the herd warning
   for (const drop of ['risky', 'warn']) if (acts.length > 4) acts = acts.filter((a) => a.id !== drop);
   const choices = acts.slice(0, 4).map((a) => ({ id: a.id, label: a.label, hint: a.hint ?? '' }));
+  // nothing to choose (the life just ended, say): no choice comes up
+  if (!choices.length) return s;
   return { ...s, run, wolf: null, encounter: { title: `${run.event.name}!`, text: run.event.text || text, pred: run.event.pred ?? pred, choices } };
 }
 
@@ -623,10 +646,15 @@ function goalNow(s: RoamState): GoalView {
     else if (/\bfood\b/.test(b)) { target = foodNear(s); chip = 'Eat first'; }
     else if (/energy|rest/.test(b)) { target = coverNear(s); aimNote = 'The arrow points to cover, to rest and stay safe.'; chip = 'Rest first'; }
     else if (/cover|den\b|nest|thick|shelter/.test(b)) { const c = coverPlace(s); target = c.at; aimNote = c.note; }
+    else if (isDoe(s) && /trust/.test(b)) {
+      const m = meanwhile(s); target = m.at; chip = "Win the herd's trust";
+      aimNote = 'Stay close to your herd and warn them of hunters. Each day with them, and each place you walk them toward the Glen, earns their trust.';
+    }
     else if (/autumn|season|winter|spring|summer/.test(b)) { const m = meanwhile(s); target = m.at; aimNote = m.note; chip = rut ? 'Wait for the rut' : 'Wait for the season'; }
     else { const m = meanwhile(s); target = kin ?? m.at; aimNote = kin ? '' : m.note; }
   } else if (toGlen) { target = GLEN_MID; tangible = true; } // the chip and the arrow agree: with the hinds won, the Glen
   else if (stag) { target = CLEARING_MID; tangible = true; }
+  else if (isDoe(s) && s.run.rank <= 1 && s.run.loc !== 'sheltered_glen') { target = GLEN_MID; tangible = true; aimNote = 'You lead the herd now. The arrow points the way to the Sheltered Glen.'; }
   else {
     // any other animal: the goal's action, where it can be done
     const acts = goalActs(s);
