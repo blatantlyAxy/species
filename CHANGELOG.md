@@ -1,5 +1,10 @@
 # Changelog
 
+## Free roam slice (dev copy only, ?roam)
+- A first playable slice of free roam: a stag in one autumn region, out to win three hinds. Walk with the D-pad or the arrow keys; one action button shows only when there is something to do (Drink at the river, Eat clover, Court a hind, Sleep at dusk). Tall grass hides wolves; at dusk a wolf comes out and runs you down on open ground; either flips the map to the game's scene for Bolt, Hide or Fight.
+- The day runs in real time while you roam and stops while a choice is on screen. The light changes as one gentle tint, Emerald style: cool morning, warm dusk, clear blue night, always readable.
+- Uses the game's own sprites for now. Only on the dev copy: not on test, live or the store apps.
+
 ## Store apps (on the dev copy, version still 2.8.0)
 
 Getting the iPhone and Android apps ready for the App Store and Google Play.

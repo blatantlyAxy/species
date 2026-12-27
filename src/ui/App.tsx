@@ -28,7 +28,7 @@ import type { WeatherLook } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
 import { PRIVACY_URL, hitBuzz, setVibration } from './native';
 import { reducedMotion, setReduceMotion } from './motion';
-import { TEST_OPEN_ALL } from './stage';
+import { STAGE, TEST_OPEN_ALL } from './stage';
 import { getTestTools, useTestTools, type TestScene } from './testTools';
 import { SEASONS, type SeasonName } from './sound/places';
 import { TestPanel } from './TestPanel';
@@ -54,6 +54,8 @@ const TileScene = PHASER_MAP ? lazy(() => import('./phaser/TileScene')) : null;
 // 2.8.0 groundwork: the hex board demo, Phaser preview only (?hex, or the title screen's button)
 // the hex demo is a test-copy preview only: never in the live site or the store apps
 const HexDemo = PHASER_MAP && TEST_OPEN_ALL ? lazy(() => import('./phaser/HexDemo')) : null;
+// free roam slice (his Dec 27 direction): the dev copy only, never on test, live or in the store apps (?roam, or the title button)
+const RoamDemo = STAGE === 'dev' ? lazy(() => import('./roam/RoamDemo')) : null;
 // 2.8.0 groundwork: the real game on the hex board (Phaser preview only): you live on the board, and the full scene
 // flips into view for the moments that matter (a hunter, a hunt, a mate, your young, a result)
 const HexBoard = PHASER_MAP ? lazy(() => import('./phaser/HexBoard')) : null;
@@ -111,6 +113,7 @@ export function App() {
   const [report, setReport] = useState<DebriefReport | null>(null);
   const [customising, setCustomising] = useState(false);
   const [hexDemo, setHexDemo] = useState(() => !!HexDemo && new URLSearchParams(location.search).has('hex'));
+  const [roamDemo, setRoamDemo] = useState(() => !!RoamDemo && new URLSearchParams(location.search).has('roam'));
 
   useEffect(() => setAccSaved(saveAccount(account)), [account]);
   useEffect(() => setRunSaved(saveRun(run)), [run]);
@@ -273,6 +276,15 @@ export function App() {
     noteTap(el.getAttribute('aria-label') || el.textContent || '');
   };
 
+  if (roamDemo && RoamDemo) {
+    return (
+      <div className="console playing roamconsole">
+        <Suspense fallback={<div className="screen pad dim">Loading the map…</div>}>
+          <RoamDemo onExit={() => setRoamDemo(false)} />
+        </Suspense>
+      </div>
+    );
+  }
   if (hexDemo && HexDemo) {
     return (
       <div className="console playing hexconsole">
@@ -303,6 +315,7 @@ export function App() {
           onSignatures={TEST_OPEN_ALL ? (open) => setAccount((a) => (open ? openAllSignatures(a) : lockAllSignatures(a))) : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onHexDemo={HexDemo ? () => setHexDemo(true) : undefined}
+          onRoamDemo={RoamDemo ? () => setRoamDemo(true) : undefined}
           onFeedback={openFeedback}
           onSoundToggle={toggleAllSound}
           onGuide={openGuide} />
@@ -383,6 +396,7 @@ function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
   onHexDemo?: () => void;
+  onRoamDemo?: () => void;
   onFeedback: () => void; onOpenAll?: () => void; onSignatures?: (open: boolean) => void; liveLife?: { kind: string; name?: string };
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
@@ -428,6 +442,7 @@ function Menu(p: {
         {TEST_OPEN_ALL && p.onSignatures && (SPECIES_ORDER.some((id) => (p.account.livesAs?.[id] ?? 0) > 0)
           ? <button className="btn testonly" data-action="lock-signatures" onClick={() => p.onSignatures!(false)}>Test copy only: lock all signatures again</button>
           : <button className="btn testonly" data-action="open-signatures" onClick={() => p.onSignatures!(true)}>Test copy only: open all signatures</button>)}
+        {p.onRoamDemo && <button className="btn testonly" data-action="roam-demo" onClick={p.onRoamDemo}>Dev copy only: try free roam</button>}
         {TEST_OPEN_ALL && p.onHexDemo && <button className="btn testonly" data-action="hex-demo" onClick={p.onHexDemo}>Preview only: try the hex map</button>}
         <button className="btn" onClick={p.onGuide}>How to play</button>
         <button className="btn" onClick={p.onCodex}>Codex</button>
