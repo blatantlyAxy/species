@@ -3,7 +3,8 @@
 // way Pokemon Emerald does day and night: nothing ever goes near-black, and night is a clear blue in any season.
 // Everything uses the game's own palette and sprites, so a later art pass only has to swap what is drawn here.
 import { FOOD_SPRITES, PAL, SPRITES } from '../pixel/art';
-import { COLS, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
+import { LOCATIONS } from '../../engine/data';
+import { COLS, DRINKERS, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
 type RGB = [number, number, number];
 const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -30,13 +31,31 @@ let BANK = mix(G1, hx('#e8d8a8'), 0.55);
 let TG = [hx('#5a6a22'), hx('#7a8a2e'), hx('#a8b04a')];
 let LEAF = hx('#e8823a'), LEAF_D = hx('#b85a20');
 const TRUNK = hx('#6f4426');
+const BIRCH = hx('#e8e4d8'), BIRCH_D = hx('#5a5048');
+let ROCK = hx('#9a9a9e'), ROCK_D = hx('#6a6a72'), ROCK_L = hx('#c4c4c8');
+let PINE = hx('#2f5a3a'), PINE_D = hx('#1f3e2a');
+/** Each kind of place's own ground, from the season's: the woods darker, the high ground grey, paths of bare earth. */
+let BASE: Record<string, RGB> = {};
+let PATH = hx('#c8a870');
 let BUSH_PAL = { v: '#8a8a34', V: '#5e6624', B: '#6f4426' };
 function usePalette(season: number) {
   const p = PALETTES[season] ?? PALETTES[2];
   G1 = hx(p.g1); G2 = hx(p.g2); GL = mix(G1, hx('#f4e2b4'), 0.35); CLEAR = mix(G1, hx('#f4e2b4'), 0.45);
   WATER = hx(p.water); WATER_D = hx(p.waterD); BANK = mix(G1, hx('#e8d8a8'), 0.55);
   TG = p.tg.map(hx); LEAF = hx(p.leaf); LEAF_D = hx(p.leafD); BUSH_PAL = { v: p.bush[0], V: p.bush[1], B: '#6f4426' };
+  const snow = season === 3;
+  BASE = {
+    meadow: G1,
+    forest: mix(G1, LEAF_D, snow ? 0.12 : 0.28),
+    river: mix(G1, hx('#d8c890'), snow ? 0.05 : 0.12),
+    highlands: mix(G1, hx('#9a958a'), snow ? 0.2 : 0.5),
+    glen: mix(G1, LEAF_D, snow ? 0.06 : 0.14),
+  };
+  PATH = mix(G1, hx(snow ? '#c8c0b4' : '#c8a870'), 0.6);
+  PINE = snow ? hx('#3f6a4a') : hx('#2f5a3a'); PINE_D = snow ? hx('#dfe6ee') : hx('#1f3e2a');
+  ROCK = snow ? hx('#a8acb4') : hx('#9a9a9e'); ROCK_L = snow ? hx('#f0f4f8') : hx('#c4c4c8'); ROCK_D = hx('#6a6a72');
 }
+const baseOf = (zone: string): RGB => (zone === 'sheltered_glen' ? BASE.glen : BASE[LOCATIONS[zone].biome] ?? G1);
 
 type Px = (x: number, y: number, c: RGB) => void;
 
@@ -68,8 +87,17 @@ export function paintRegion(season = 2): HTMLCanvasElement {
     const o = (y * W + x) * 4; img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
   };
   const r = rnd(7);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(x, y, G1);
-  for (let i = 0; i < W * H / 40; i++) put(Math.floor(r() * W), Math.floor(r() * H), r() < 0.6 ? G2 : GL);
+  // each place's own ground; the border between two places is dithered so it never reads as a ruled line
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const j = ((x * 7 + y * 13) % 9) - 4;
+    const tx = Math.max(0, Math.min(COLS - 1, Math.floor((x + j) / TILE))), ty = Math.max(0, Math.min(ROWS - 1, Math.floor((y - j) / TILE)));
+    put(x, y, REGION.ground[ty][tx] === 'path' && REGION.ground[Math.floor(y / TILE)][Math.floor(x / TILE)] === 'path' ? PATH : baseOf(REGION.zone[ty][tx]));
+  }
+  for (let i = 0; i < W * H / 40; i++) {
+    const x = Math.floor(r() * W), y = Math.floor(r() * H);
+    const onPath = REGION.ground[Math.floor(y / TILE)][Math.floor(x / TILE)] === 'path';
+    put(x, y, onPath ? mix(PATH, G2, 0.35) : r() < 0.6 ? mix(baseOf(REGION.zone[Math.floor(y / TILE)][Math.floor(x / TILE)]), G2, 0.55) : GL);
+  }
   // the hinds' clearing: an oval of pale ground
   {
     const c0 = REGION.clearing, ccx = (c0.x + c0.w / 2) * TILE, ccy = (c0.y + c0.h / 2) * TILE, rx = (c0.w / 2 + 0.6) * TILE, ry = (c0.h / 2 + 0.6) * TILE;
@@ -77,11 +105,21 @@ export function paintRegion(season = 2): HTMLCanvasElement {
   }
   // the river: one smooth curve, a strip of pale bank on each side, foam lines drifting on it
   for (let y = 0; y < H; y++) {
+    if (Number.isNaN(riverLeft(y))) continue;
     const lx = Math.round(riverLeft(y)), rx = lx + RIVER_W;
     for (let x = lx - 5; x < lx; x++) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
     for (let x = rx; x < rx + 5; x++) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
     for (let x = lx; x < rx; x++) put(x, y, (x + Math.floor(y / 2)) % 9 ? WATER : WATER_D);
     if (y % 7 === 0) { const sx = lx + 4 + (y * 5) % 36; for (let i = 0; i < 4; i++) put(sx + i, y, FOAM); }
+  }
+  // the Glen's spring pool
+  {
+    const pl = REGION.pool, pcx = pl.x * TILE, pcy = pl.y * TILE;
+    for (let y = Math.floor(pcy - 3 * TILE); y < pcy + 3 * TILE; y++) for (let x = Math.floor(pcx - 4 * TILE); x < pcx + 4 * TILE; x++) {
+      const d = ((x - pcx) / (pl.rx * TILE)) ** 2 + ((y - pcy) / (pl.ry * TILE)) ** 2;
+      if (d < 1) put(x, y, (x + Math.floor(y / 2)) % 9 ? WATER : WATER_D);
+      else if (d < 1.35) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
+    }
   }
   // the ford's stepping stones
   for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) if (REGION.ground[ty][tx] === 'ford') {
@@ -104,12 +142,36 @@ function scenery(put: Px, view: { x: number; y: number; w: number; h: number }, 
       const sway = Math.sin(wind + tx * 0.8 + ty * 0.5) > 0.6 ? 1 : 0;
       items.push({ y: ty * TILE + 8, draw: () => { tuft(put, x0, y0 + 8, sway); tuft(put, x0 + 6, y0 + 9, sway); tuft(put, x0 + 3, y0 + 15, sway); tuft(put, x0 + 9, y0 + 16, sway); } });
     }
-    if (g === 'tree') items.push({ y: ty * TILE + 15, draw: () => {
+    const zone = REGION.zone[ty][tx];
+    if (g === 'tree' && (zone === 'deep_pines' || LOCATIONS[zone].biome === 'highlands')) items.push({ y: ty * TILE + 15, draw: () => {
+      // a pine: a dark cone in tiers
+      for (let j = 0; j < 18; j++) {
+        const half = Math.floor(1 + (j % 6) * 0.9 + j * 0.25);
+        for (let i = -half; i <= half; i++) put(x0 + 8 + i, y0 - 8 + j, i < 0 || (i + j) % 5 === 0 ? PINE_D : PINE);
+      }
+      for (let j = 0; j < 4; j++) { put(x0 + 7, y0 + 10 + j, TRUNK); put(x0 + 8, y0 + 10 + j, TRUNK); }
+    } });
+    else if (g === 'tree' && zone === 'birch_edge') items.push({ y: ty * TILE + 15, draw: () => {
+      // a birch: a pale trunk with dark marks, a light round crown
+      for (let j = 0; j < 11; j++) for (let i = 0; i < 14; i++) {
+        const dx = (i - 6.5) / 7, dy = (j - 5) / 5.5;
+        if (dx * dx + dy * dy < 1) put(x0 + 1 + i, y0 - 6 + j, dy > 0.35 || (i * 3 + j) % 5 === 0 ? LEAF_D : LEAF);
+      }
+      for (let j = 0; j < 9; j++) { const c = j % 3 === 1 ? BIRCH_D : BIRCH; put(x0 + 7, y0 + 4 + j, c); put(x0 + 8, y0 + 4 + j, BIRCH); }
+    } });
+    else if (g === 'tree') items.push({ y: ty * TILE + 15, draw: () => {
       for (let j = 0; j < 13; j++) for (let i = 0; i < 16; i++) {
         const dx = (i - 7.5) / 8, dy = (j - 6) / 6.5;
         if (dx * dx + dy * dy < 1) put(x0 + i, y0 - 6 + j, dy > 0.3 || (i + j) % 4 === 0 ? LEAF_D : LEAF);
       }
       for (let j = 0; j < 6; j++) { put(x0 + 7, y0 + 7 + j, TRUNK); put(x0 + 8, y0 + 7 + j, TRUNK); }
+    } });
+    if (g === 'rock') items.push({ y: ty * TILE + 14, draw: () => {
+      // a boulder: lit from the top left
+      for (let j = 0; j < 11; j++) for (let i = 0; i < 15; i++) {
+        const dx = (i - 7) / 7.5, dy = (j - 6) / 5.5;
+        if (dx * dx + dy * dy < 1) put(x0 + i, y0 + 3 + j, dy < -0.35 && dx < 0.3 ? ROCK_L : dy > 0.4 || dx > 0.55 ? ROCK_D : ROCK);
+      }
     } });
     if (g === 'bush') items.push({ y: ty * TILE + 12, draw: () => sprite(put, ['...vvvv...', '.vvVvvVvv.', 'vVvvVvvVvv', 'vvVvvVvvVv', '.VvVVvVVv.', '..BB..BB..'],
       x0 + 3, y0 + 6, false, 0, BUSH_PAL) });
@@ -183,8 +245,11 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     sprite(put, SPRITES.deer, sx(h.at.x), sy(h.at.y) + bob, h.face < 0, 3);
     if (h.id < won) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
   } });
-  // a hare drinking on the far bank: everyone comes to the river
-  items.push({ y: 13 * TILE + 15, draw: () => { shade(sx(18) + 3, sy(13) + 16, 10); sprite(put, SPRITES.hare, sx(18), sy(13), true); } });
+  // others at the water: everyone comes to the river
+  for (const dk of DRINKERS) {
+    if (Math.abs(dk.at.x * TILE - view.x - W / 2) > W || Math.abs(dk.at.y * TILE - view.y - H / 2) > H) continue;
+    items.push({ y: dk.at.y * TILE + 15, draw: () => { shade(sx(dk.at.x) + 3, sy(dk.at.y) + 16, 10); sprite(put, SPRITES[dk.sp], sx(dk.at.x), sy(dk.at.y) + (dk.sp === 'hare' ? 0 : bob), dk.face < 0); } });
+  }
   if (f.wolfAt) items.push({ y: f.wolfAt.y * TILE + 15, draw: () => {
     shade(sx(f.wolfAt!.x) + 2, sy(f.wolfAt!.y) + 16, 12);
     sprite(put, SPRITES.wolf, sx(f.wolfAt!.x), sy(f.wolfAt!.y), (s.pos.x * TILE) < f.wolfAt!.x * TILE);

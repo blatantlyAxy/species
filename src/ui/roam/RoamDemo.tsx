@@ -1,14 +1,16 @@
-// Free roam slice (dev copy preview only: ?roam, or the title screen's button). One stag in one autumn region, out to
-// win three hinds before winter. Walk with the D-pad (or the arrow keys); the big button shows only when there is
+// Free roam slice (dev copy preview only: ?roam, or the title screen's button). One stag in the game's whole valley,
+// its eight places stitched into one map, out to win three hinds and bring them to the Glen before winter ends. Walk with the D-pad (or the arrow keys); the big button shows only when there is
 // something to do where you stand. The day runs while you roam and stops while a choice is on screen; wolves in the
 // grass, or one that runs you down at night, flip the map over to the game's own scene for the choice.
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { PixelScene } from '../pixel/PixelScene';
 import type { PieceSpec } from '../pixel/piece';
 import { reducedMotion } from '../motion';
+import { setStepTravel, stepTravel } from '../../engine';
+const restoreTravel = { was: false };
 import { drawFrame, paintRegion } from './roamDraw';
 import {
-  act, actsHere, goalOf, metersOf, seasonNow, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
+  act, actsHere, goalOf, metersOf, placeName, seasonNow, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
   type Act, type Dir, type Meter, type RoamState,
 } from './roamWorld';
 
@@ -59,6 +61,10 @@ function WolfScene(p: { s: RoamState }) {
 }
 
 export default function RoamDemo(p: { onExit: () => void }) {
+  // walking is free on this map, so the engine counts the way in places, not in turns of hex walking; the hex board's
+  // setting comes back when you leave
+  useMemo(() => { const was = stepTravel(); setStepTravel(false); restoreTravel.was = was; }, []);
+  useEffect(() => () => setStepTravel(restoreTravel.was), []);
   const sRef = useRef<RoamState>(newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined));
   const [, render] = useReducer((n: number) => n + 1, 0);
   const set = (next: RoamState) => { if (next !== sRef.current) { sRef.current = next; render(); } };
@@ -164,8 +170,8 @@ export default function RoamDemo(p: { onExit: () => void }) {
     return () => clearTimeout(t);
   }, [!!enc]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  (window as unknown as { __roam?: { state: () => RoamState; set: (f: (s: RoamState) => RoamState) => void } }).__roam = {
-    state: () => sRef.current, set: (f) => set(f(sRef.current)),
+  (window as unknown as { __roam?: { state: () => RoamState; set: (f: (s: RoamState) => RoamState) => void; map: () => string; goal: () => unknown } }).__roam = {
+    state: () => sRef.current, set: (f) => set(f(sRef.current)), map: () => region.toDataURL(), goal: () => goalOf(sRef.current),
   };
 
   const press = (d: Dir) => (e: React.PointerEvent) => { e.preventDefault(); held.current = d; lastStep.current = 0; tryStep(d, performance.now()); };
@@ -174,6 +180,14 @@ export default function RoamDemo(p: { onExit: () => void }) {
   const meters = metersOf(s);
   const goal = goalOf(s);
   const [goalOpen, setGoalOpen] = useState(false);
+  // the place's name drops in at the top as you walk into it, the way the old games did
+  const loc = s.run.loc;
+  const [sign, setSign] = useState<string | null>(null);
+  useEffect(() => {
+    setSign(placeName(loc));
+    const t = setTimeout(() => setSign(null), still ? 1800 : 2600);
+    return () => clearTimeout(t);
+  }, [loc]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="roam" data-screen="roam" data-tod={tod}>
@@ -191,7 +205,8 @@ export default function RoamDemo(p: { onExit: () => void }) {
       </div>
       <div className={`roamflip ${flipped ? 'flipped' : ''}`}>
         <div className="roamface roamfront" ref={box}>
-          <canvas ref={canvas} className="roammap" aria-label="The map around you" />
+          <canvas ref={canvas} className="roammap" aria-label={`The map around you, at ${placeName(loc)}`} />
+          {sign && !goalOpen && <div className="roamsign" key={sign} aria-live="polite">{sign}</div>}
           <button className="roamgoal" aria-expanded={goalOpen} aria-label={`Goal: ${goal.chip}. Tap for the steps.`} onClick={() => setGoalOpen((o) => !o)}>
             <Icon kind={goal.locked ? 'lock' : 'heart'} size={10} />{goal.chip}<span className="roamgoalmore" aria-hidden="true">{goalOpen ? '▴' : '▾'}</span>
           </button>
