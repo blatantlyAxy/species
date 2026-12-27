@@ -1,18 +1,18 @@
-// Free roam slice (dev copy preview only: ?roam, or the title screen's button). One stag in the game's whole valley,
-// its eight places stitched into one map, out to win three hinds and bring them to the Glen before winter ends. Walk with the D-pad (or the arrow keys); the big button shows only when there is
-// something to do where you stand. The day runs while you roam and stops while a choice is on screen; wolves in the
-// grass, or one that runs you down at night, flip the map over to the game's own scene for the choice.
+// Free roam (dev copy only: ?roam, or the title screen's button). Any animal that walks, in the game's whole valley,
+// its eight places stitched into one map. Walk with the thumbstick, the keyboard or a gamepad; the big button shows only
+// when there is something to do where you stand. The day runs while you roam and stops while a choice is on screen; a
+// hunter's choice plays right on the map.
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { PixelScene } from '../pixel/PixelScene';
-import type { PieceSpec } from '../pixel/piece';
 import { reducedMotion } from '../motion';
 import { setStepTravel, stepTravel } from '../../engine';
-import { LOCATIONS } from '../../engine/data';
+import { LOCATIONS, PREDATORS, SPECIES } from '../../engine/data';
+import type { PredatorId } from '../../engine/types';
+import { PAL, SPRITES, type SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
-import { drawFrame, paintRegion } from './roamDraw';
+import { drawFrame, paintRegion, type Scene } from './roamDraw';
 import {
-  act, actsHere, goalOf, metersOf, placeName, seasonNow, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
-  type Act, type Dir, type Meter, type Move, type RoamState,
+  act, actsHere, glowsOf, goalOf, metersOf, near, placeName, routeTo, seasonNow, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
+  ROAM_SPECIES, type Act, type Dir, type Pos, type Meter, type Move, type RoamSpecies, type RoamState, type Sex,
 } from './roamWorld';
 
 const VIEW_W = 128;
@@ -42,31 +42,15 @@ function Icon(p: { kind: keyof typeof ICONS; size?: number }) {
 const METER_NAME: Record<Meter, string> = { health: 'Health', food: 'Food', water: 'Water', energy: 'Energy' };
 const ACT_CLASS: Record<Act['id'], string> = { drink: 'water', eat: 'food', roar: 'love', spar: 'love', sleep: 'night', rest: 'night' };
 
-/** The choice itself: the game's own scene, with the pack's arrival and how it ended. */
-function WolfScene(p: { s: RoamState }) {
-  const e = p.s.encounter!;
-  const done = e.done;
-  const piece: PieceSpec = !done
-    ? { key: `${p.s.steps}-${p.s.day}-arrive`, player: 'deer', arrive: { pred: 'wolf', foe: 'wolf' } }
-    : {
-      key: `${p.s.steps}-${p.s.day}-result`, player: 'deer', approachFirst: true,
-      result: { pred: 'wolf', foe: 'wolf', outcome: done.outcome },
-      move: done.choice === 'hide' ? 'hide' : done.choice === 'bolt' ? 'bolt' : undefined,
-      marks: done.outcome === 'safe' ? undefined : 'you',
-    };
-  return (
-    <PixelScene fill
-      spec={{ biome: LOCATIONS[p.s.run.loc]?.biome ?? 'river', season: seasonNow(p.s), place: 'roam', player: 'deer', foe: done ? undefined : 'wolf', pred: done ? undefined : 'wolf' }}
-      playerTag="You" playerLabel="You, a stag" foeTag={done ? undefined : 'WOLF PACK'} piece={piece} pred={done ? undefined : 'wolf'} />
-  );
-}
+/** The engine's hunters, drawn as the game's own sprites. */
+const FOE_SPRITE: Record<string, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_tiger: 'tiger', crows: 'crow' };
 
-export default function RoamDemo(p: { onExit: () => void }) {
+function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void }) {
   // walking is free on this map, so the engine counts the way in places, not in turns of hex walking; the hex board's
   // setting comes back when you leave
   useMemo(() => { const was = stepTravel(); setStepTravel(false); restoreTravel.was = was; }, []);
   useEffect(() => () => setStepTravel(restoreTravel.was), []);
-  const sRef = useRef<RoamState>(newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined));
+  const sRef = useRef<RoamState>(newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined, p.species, p.sex));
   const [, render] = useReducer((n: number) => n + 1, 0);
   const set = (next: RoamState) => { if (next !== sRef.current) { sRef.current = next; render(); } };
   const s = sRef.current;
@@ -79,31 +63,117 @@ export default function RoamDemo(p: { onExit: () => void }) {
   // where you are drawn: the step glides from the last tile to the new one
   const anim = useRef({ from: { ...s.pos }, to: { ...s.pos }, at: 0, flip: false, wolfFrom: null as null | { x: number; y: number }, wolfAt: 0 });
   const held = useRef<Move | null>(null);
+  /** how long between steps while held: the further the stick is pushed, the quicker you go */
+  const holdMs = useRef(HOLD_MS);
   const lastStep = useRef(0);
+  /** when you last moved, so standing still a while can bring the arrow up */
+  const movedAt = useRef(performance.now());
+  const paused = useRef(false);
+  const [isPaused, setPaused] = useState(false);
+  const pause = (v: boolean) => { paused.current = v; held.current = null; setPaused(v); };
 
   const tryStep = (dir: Move, now: number) => {
     const cur = sRef.current;
-    if (clockStopped(cur) || now - lastStep.current < HOLD_MS) return;
+    if (paused.current || clockStopped(cur) || now - lastStep.current < holdMs.current) return;
     lastStep.current = now;
     const next = step(cur, dir);
     const a = anim.current;
-    if (next.pos.x !== cur.pos.x || next.pos.y !== cur.pos.y) { a.from = { ...cur.pos }; a.to = { ...next.pos }; a.at = now; }
+    if (next.pos.x !== cur.pos.x || next.pos.y !== cur.pos.y) { a.from = { ...cur.pos }; a.to = { ...next.pos }; a.at = now; movedAt.current = now; }
     if (dir.includes('left')) a.flip = true; else if (dir.includes('right')) a.flip = false;
     set(next);
   };
 
-  // one loop for time, walking, the wolf and drawing
+  // ---- the arrow (his call, Dec 27): locked on for things you can reach, otherwise only when asked for ----
+  const lock = useRef<{ aim: Pos } | null>(null);
+  const askedUntil = useRef(0);
+  const arrowFor = (st: RoamState, now: number): Pos | null => {
+    const g = goalOf(st);
+    if (g.tangible && g.aim) {
+      const l = lock.current;
+      // a new or moved goal takes a new lock; a lock holds until you reach it
+      if (!l || near(l.aim, g.aim) > 3) lock.current = { aim: g.aim };
+      if (near(st.pos, lock.current!.aim) <= 1) return null;
+      return routeTo(st, lock.current!.aim).at;
+    }
+    lock.current = null;
+    const idle = now - movedAt.current > 7000;
+    return now < askedUntil.current || idle ? g.target : null;
+  };
+  const showWay = () => { askedUntil.current = performance.now() + 8000; };
+
+  // ---- a choice played right on the map (his note, Dec 27: no flip) ----
+  // the hunter walks in, the camera eases in on the two of you and the rest dims; the choices wait for the arrival
+  // and take no tap before it; the result plays on the map, and its words and button come after (his rule)
+  const scene = useRef<{ start: number; foeFrom: { x: number; y: number }; doneAt: number; outcome?: 'safe' | 'hurt' | 'killed'; choice?: string } | null>(null);
+  const [phase, setPhase] = useState<'none' | 'alarm' | 'look' | 'choose' | 'result' | 'after'>('none');
+  const enc = s.encounter;
+  useEffect(() => {
+    if (!enc) { scene.current = null; setPhase('none'); return; }
+    held.current = null;
+    const now = performance.now();
+    const w = anim.current.wolfFrom ?? sRef.current.wolf?.at;
+    const side = anim.current.flip ? -1 : 1;
+    scene.current = { start: now, doneAt: 0, foeFrom: w ? { ...w } : { x: s.pos.x + side * 5, y: s.pos.y - 1 } };
+    setPhase('alarm');
+    // the alarm while the hunter walks in, then the choices, dimmed for a moment so a tap already on its way can't count
+    const t1 = setTimeout(() => setPhase('look'), still ? 300 : 1500);
+    const t2 = setTimeout(() => setPhase('choose'), still ? 900 : 2300);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [!!enc]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!enc?.done || !scene.current) return;
+    scene.current.doneAt = performance.now();
+    scene.current.outcome = enc.done.outcome; scene.current.choice = enc.done.choice;
+    setPhase('result');
+    const t = setTimeout(() => setPhase('after'), still ? 400 : 1600);
+    return () => clearTimeout(t);
+  }, [!!enc?.done]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = phase === 'choose' || phase === 'after';
+  /** the scene for this frame, from the clock */
+  const sceneAt = (st: RoamState, at: { x: number; y: number }, now: number): Scene | null => {
+    const sc = scene.current;
+    if (!sc || !st.encounter) return null;
+    const foe = FOE_SPRITE[st.encounter.pred] ?? 'wolf';
+    const t = (now - sc.start) / 1000;
+    const ease = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 2;
+    const side = sc.foeFrom.x < at.x ? -1 : 1;
+    const close = { x: at.x + side * 1.3, y: at.y };
+    let foeAt = { x: sc.foeFrom.x + (close.x - sc.foeFrom.x) * ease(t / 0.9), y: sc.foeFrom.y + (close.y - sc.foeFrom.y) * ease(t / 0.9) };
+    let flash = false, crouch = false, fade = 0, shake = 0;
+    if (sc.doneAt) {
+      const r = (now - sc.doneAt) / 1000;
+      if (sc.choice === 'hide') crouch = true;
+      if (sc.outcome === 'safe') {
+        // the hunter gives up and goes
+        const away = { x: close.x + side * 7, y: close.y - 1 };
+        foeAt = { x: close.x + (away.x - close.x) * ease((r - 0.3) / 1.1), y: close.y + (away.y - close.y) * ease((r - 0.3) / 1.1) };
+      } else {
+        // the lunge, the hit
+        const lunge = Math.sin(Math.min(1, r / 0.35) * Math.PI);
+        foeAt = { x: close.x - side * 0.7 * lunge, y: close.y };
+        flash = r > 0.2 && r < 0.9 && Math.floor(r * 8) % 2 === 0;
+        shake = r > 0.2 && r < 0.6 ? 2 : 0;
+        if (sc.outcome === 'killed') fade = Math.min(0.8, Math.max(0, (r - 0.6) / 0.8));
+        else if (r > 0.9) { const away = { x: close.x + side * 7, y: close.y - 1 }; foeAt = { x: close.x + (away.x - close.x) * ease((r - 0.9) / 1), y: close.y + (away.y - close.y) * ease((r - 0.9) / 1) }; }
+      }
+    }
+    const zin = ease(t / 0.5);
+    return { foe, foeAt, focus: { x: (at.x + foeAt.x) / 2, y: (at.y + foeAt.y) / 2 }, zoom: still ? 1 : 1 + 0.3 * zin, dim: zin, flash, crouch, fade, shake: still ? 0 : shake };
+  };
+
+  // one loop for time, walking, the hunter, a gamepad and drawing
+  const pad = useRef<{ buttons: boolean[] }>({ buttons: [] });
   useEffect(() => {
     let raf = 0; let last = performance.now(); let wolfMs = 0; let hudMs = 0;
     const loop = (now: number) => {
       const dt = Math.min(100, now - last); last = now;
+      pollPad(now);
       let cur = sRef.current;
       if (held.current) tryStep(held.current, now);
       cur = sRef.current;
-      const timed = passTime(cur, dt);
+      let next = paused.current ? cur : passTime(cur, dt);
       wolfMs += dt;
-      let next = timed;
-      if (wolfMs > 380) {
+      if (wolfMs > 380 && !paused.current) {
         wolfMs = 0;
         const before = next.wolf?.at;
         next = wolfTick(next);
@@ -112,27 +182,25 @@ export default function RoamDemo(p: { onExit: () => void }) {
       sRef.current = next;
       hudMs += dt;
       if (hudMs > 150 || next.encounter !== cur.encounter || next.ended !== cur.ended) { hudMs = 0; render(); }
-      // draw
       const c = canvas.current;
-      if (c) {
-        const ctx = c.getContext('2d');
-        if (ctx) {
-          const a = anim.current;
-          // a jump that was not a step (a new life, a test) puts you straight there
-          if (a.to.x !== next.pos.x || a.to.y !== next.pos.y) { a.from = { ...next.pos }; a.to = { ...next.pos }; }
-          const k = still ? 1 : Math.min(1, (now - a.at) / STEP_MS);
-          const at = { x: a.from.x + (a.to.x - a.from.x) * k, y: a.from.y + (a.to.y - a.from.y) * k };
-          const w = next.wolf;
-          let wolfAt: { x: number; y: number } | null = null;
-          if (w) {
-            const wf = a.wolfFrom ?? w.at; const wk = Math.min(1, (now - a.wolfAt) / 300);
-            wolfAt = { x: wf.x + (w.at.x - wf.x) * wk, y: wf.y + (w.at.y - wf.y) * wk };
-          }
-          // walk frames play while a step glides or the pad is held; the wolf's while it closes in
-          const moving = !still && (k < 1 || held.current !== null);
-          const wolfMoving = !still && !!w && !!a.wolfFrom && (now - a.wolfAt) < 300 && (a.wolfFrom.x !== w.at.x || a.wolfFrom.y !== w.at.y);
-          drawFrame(ctx, region, next, { at, flip: a.flip, wolfAt, ms: still ? 0 : now, target: goalOf(next).target, moving, wolfMoving });
+      const ctx = c?.getContext('2d');
+      if (ctx) {
+        const a = anim.current;
+        // a jump that was not a step (a new life, a test) puts you straight there
+        if (a.to.x !== next.pos.x || a.to.y !== next.pos.y) { a.from = { ...next.pos }; a.to = { ...next.pos }; }
+        const k = still ? 1 : Math.min(1, (now - a.at) / STEP_MS);
+        const at = { x: a.from.x + (a.to.x - a.from.x) * k, y: a.from.y + (a.to.y - a.from.y) * k };
+        const w = next.wolf;
+        let wolfAt: { x: number; y: number } | null = null;
+        if (w) {
+          const wf = a.wolfFrom ?? w.at; const wk = Math.min(1, (now - a.wolfAt) / 300);
+          wolfAt = { x: wf.x + (w.at.x - wf.x) * wk, y: wf.y + (w.at.y - wf.y) * wk };
         }
+        const sc = sceneAt(next, at, now);
+        // walk frames play while a step glides or the stick is held; the wolf's while it closes in
+        const moving = !still && (k < 1 || held.current !== null);
+        const wolfMoving = !still && !!w && !!a.wolfFrom && (now - a.wolfAt) < 300 && (a.wolfFrom.x !== w.at.x || a.wolfFrom.y !== w.at.y);
+        drawFrame(ctx, region, next, { at, flip: a.flip, wolfAt: sc ? null : wolfAt, ms: still ? 0 : now, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -144,8 +212,7 @@ export default function RoamDemo(p: { onExit: () => void }) {
   useEffect(() => {
     const el = box.current, c = canvas.current;
     if (!el || !c) return;
-    // the layout size, not the on-screen box: while the map is turned over for a choice, the on-screen box is a thin
-    // sliver, and fitting to that squashed the map flat (his bug, Dec 27)
+    // the layout size, not the on-screen box (his bug, Dec 27: the map once squashed flat)
     const fit = () => {
       const w = el.clientWidth, h = el.clientHeight;
       if (w < 40 || h < 40) return;
@@ -157,12 +224,29 @@ export default function RoamDemo(p: { onExit: () => void }) {
     return () => ro.disconnect();
   }, []);
 
-  // arrow keys and WASD walk; Space or Enter presses the action button
   const acts = actsHere(s);
-  const actsRef = useRef(acts); actsRef.current = acts;
+  const [goalOpen, setGoalOpen] = useState(false);
+  // what each key and gamepad button does right now, kept in a ref for the listeners
+  const keysNow = useRef({ acts, enc, ready, ended: s.ended, goalOpen });
+  keysNow.current = { acts, enc, ready, ended: s.ended, goalOpen };
+  const choose1 = (i: number) => { const k = keysNow.current; if (k.enc && !k.enc.done && k.ready && k.enc.choices[i]) set(choose(sRef.current, k.enc.choices[i].id)); };
+  const primary = () => {
+    const k = keysNow.current;
+    if (k.enc) { if (k.enc.done && k.ready) set(closeEncounter(sRef.current)); return; }
+    if (k.ended) { liveAgain(); return; }
+    if (k.goalOpen) { setGoalOpen(false); return; }
+    if (k.acts[0]) set(act(sRef.current, k.acts[0].id));
+  };
+  const secondary = () => { const k = keysNow.current; if (!k.enc && !k.ended && k.acts[1]) set(act(sRef.current, k.acts[1].id)); };
+  const toggleGoal = () => { setGoalOpen((o) => { if (o) showWay(); return !o; }); };
+  const liveAgain = () => { const n = newRoam(undefined, p.species, p.sex); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; lock.current = null; set(n); };
+
+  // ---- the keyboard (his note, Dec 27: keep it playable in a browser) ----
+  // WASD or the arrows walk (two at once for a corner), Space or Enter is the big button, E the small one,
+  // 1 to 4 pick a choice, G or Tab opens the goal, Esc pauses or closes
+  const [touch, setTouch] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
   useEffect(() => {
-    const keyDir: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
-    // two arrows held together walk on the corner between them
+    const keyDir: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
     const keys = new Set<Dir>();
     const combined = (): Move | null => {
       const v = keys.has('up') && !keys.has('down') ? 'up' : keys.has('down') && !keys.has('up') ? 'down' : '';
@@ -170,72 +254,87 @@ export default function RoamDemo(p: { onExit: () => void }) {
       return ((v + h) || null) as Move | null;
     };
     const down = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const d = keyDir[e.key];
       if (d) {
         e.preventDefault(); if (e.repeat) return;
-        keys.add(d); const m = combined(); held.current = m;
+        keys.add(d); const m = combined(); held.current = m; holdMs.current = HOLD_MS;
         if (m) { lastStep.current = 0; tryStep(m, performance.now()); }
         return;
       }
-      if ((e.key === ' ' || e.key === 'Enter') && actsRef.current[0] && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); set(act(sRef.current, actsRef.current[0].id)); }
+      if (e.repeat) return;
+      if (e.key === ' ' || e.key === 'Enter') { if (e.target instanceof HTMLButtonElement && e.key === 'Enter') return; e.preventDefault(); primary(); }
+      else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); secondary(); }
+      else if (/^[1-4]$/.test(e.key)) { e.preventDefault(); choose1(Number(e.key) - 1); }
+      else if (e.key === 'g' || e.key === 'G' || e.key === 'Tab') { e.preventDefault(); toggleGoal(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (keysNow.current.goalOpen) setGoalOpen(false); else pause(!paused.current); }
     };
     const up = (e: KeyboardEvent) => { const d = keyDir[e.key]; if (d) { keys.delete(d); held.current = combined(); } };
-    window.addEventListener('keydown', down); window.addEventListener('keyup', up);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+    const touched = (e: PointerEvent) => { if (e.pointerType === 'touch') setTouch(true); };
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('pointerdown', touched);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('pointerdown', touched); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the flip to the scene waits a moment so you see where you were caught
-  // an ambush gets a beat (his note, Dec 27: "I clicked before I could think"): the D-pad lets go, the map holds on
-  // what happened for a moment, then turns over; the choices show what happened first and only take a tap once the
-  // pack has arrived. The result waits for its animation too, and its button for a moment after.
-  const enc = s.encounter;
-  const [flipped, setFlipped] = useState(false);
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (!enc) { setFlipped(false); setReady(false); return; }
-    held.current = null;
-    const t = setTimeout(() => setFlipped(true), still ? 300 : 1100);
-    return () => clearTimeout(t);
-  }, [!!enc]); // eslint-disable-line react-hooks/exhaustive-deps
-  const doneKey = enc?.done ? 'done' : 'open';
-  useEffect(() => {
-    setReady(false);
-    if (!enc || !flipped) return;
-    const t = setTimeout(() => setReady(true), still ? 600 : enc.done ? 1800 : 1500);
-    return () => clearTimeout(t);
-  }, [flipped, doneKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ---- a gamepad, if one is plugged in: left stick or the cross to walk, A the big button, B the small one,
+  // X and Y the third and fourth choice (A and B the first two), Back the goal, Start to pause ----
+  const padStick = useRef(false);
+  function pollPad(now: number) {
+    const gp = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null;
+    if (!gp) return;
+    const was = pad.current.buttons;
+    const b = gp.buttons.map((x) => x.pressed);
+    const hit = (i: number) => b[i] && !was[i];
+    if (hit(0)) { if (keysNow.current.enc && !keysNow.current.enc.done) choose1(0); else primary(); }
+    if (hit(1)) { if (keysNow.current.enc && !keysNow.current.enc.done) choose1(1); else secondary(); }
+    if (hit(2)) choose1(2);
+    if (hit(3)) choose1(3);
+    if (hit(8)) toggleGoal();
+    if (hit(9)) pause(!paused.current);
+    pad.current.buttons = b;
+    let x = gp.axes[0] ?? 0, y = gp.axes[1] ?? 0;
+    if (b[12]) y = -1; if (b[13]) y = 1; if (b[14]) x = -1; if (b[15]) x = 1;
+    const push = Math.min(1, Math.hypot(x, y));
+    if (push > 0.35) {
+      padStick.current = true;
+      held.current = moveOfAngle(Math.atan2(y, x));
+      holdMs.current = HOLD_MS + 60 - 100 * push;
+      tryStep(held.current, now);
+    } else if (padStick.current) { padStick.current = false; held.current = null; }
+  }
 
-  (window as unknown as { __roam?: { state: () => RoamState; set: (f: (s: RoamState) => RoamState) => void; map: () => string; goal: () => unknown } }).__roam = {
-    state: () => sRef.current, set: (f) => set(f(sRef.current)), map: () => region.toDataURL(), goal: () => goalOf(sRef.current),
+  // ---- the thumbstick (his note, Dec 27: an Xbox-style stick in place of the arrows) ----
+  const stick = useRef<HTMLDivElement | null>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const stickAt = (e: React.PointerEvent) => {
+    const r = stick.current!.getBoundingClientRect();
+    const R = r.width / 2;
+    let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
+    const d = Math.hypot(dx, dy), lim = R * 0.62;
+    if (d > lim) { dx *= lim / d; dy *= lim / d; }
+    setKnob({ x: dx, y: dy });
+    const push = Math.min(1, d / lim);
+    if (push < 0.25) { held.current = null; return; }
+    held.current = moveOfAngle(Math.atan2(dy, dx));
+    // a light push walks, a full push trots
+    holdMs.current = HOLD_MS + 70 - 120 * push;
   };
-
-  // the D-pad is one touch surface: the way you walk follows your thumb's angle from its middle, eight ways, and you can
-  // slide round it without lifting (his note, Dec 27: the pad felt clunky, and corners should walk too)
-  const pad = useRef<HTMLDivElement | null>(null);
-  const [padDir, setPadDir] = useState<Move | null>(null);
-  const moveAt = (e: React.PointerEvent): Move | null => {
-    const r = pad.current!.getBoundingClientRect();
-    const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-    if (Math.hypot(dx, dy) < r.width * 0.12) return null;
-    const ways: Move[] = ['right', 'downright', 'down', 'downleft', 'left', 'upleft', 'up', 'upright'];
-    return ways[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
-  };
-  const padDown = (e: React.PointerEvent) => {
+  const stickDown = (e: React.PointerEvent) => {
     e.preventDefault();
-    pad.current?.setPointerCapture(e.pointerId);
-    const m = moveAt(e); held.current = m; setPadDir(m);
-    if (m) { lastStep.current = 0; tryStep(m, performance.now()); }
+    stick.current?.setPointerCapture(e.pointerId);
+    stickAt(e);
+    if (held.current) { lastStep.current = 0; tryStep(held.current, performance.now()); }
   };
-  const padMove = (e: React.PointerEvent) => {
-    if (!pad.current?.hasPointerCapture(e.pointerId)) return;
-    const m = moveAt(e);
-    if (m !== held.current) { held.current = m; setPadDir(m); }
+  const stickMove = (e: React.PointerEvent) => { if (stick.current?.hasPointerCapture(e.pointerId)) stickAt(e); };
+  const stickUp = () => { held.current = null; setKnob({ x: 0, y: 0 }); };
+
+  (window as unknown as { __roam?: unknown }).__roam = {
+    state: () => sRef.current, set: (f: (s: RoamState) => RoamState) => set(f(sRef.current)), map: () => region.toDataURL(),
+    goal: () => goalOf(sRef.current), arrow: () => arrowFor(sRef.current, performance.now()), phase: () => phase,
   };
-  const release = () => { held.current = null; setPadDir(null); };
+
   const tod = timeOf(s.t);
   const meters = metersOf(s);
   const goal = goalOf(s);
-  const [goalOpen, setGoalOpen] = useState(false);
   // the place's name drops in at the top as you walk into it, the way the old games did
   const loc = s.run.loc;
   const [sign, setSign] = useState<string | null>(null);
@@ -244,9 +343,10 @@ export default function RoamDemo(p: { onExit: () => void }) {
     const t = setTimeout(() => setSign(null), still ? 1800 : 2600);
     return () => clearTimeout(t);
   }, [loc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const keyHint = (k: string) => (touch ? null : <kbd className="roamkey" aria-hidden="true">{k}</kbd>);
 
   return (
-    <div className="roam" data-screen="roam" data-tod={tod}>
+    <div className={`roam ${touch ? 'touch' : 'keys'}`} data-screen="roam" data-tod={tod}>
       <div className="roambar">
         <button className="barbtn" aria-label="Back to the title screen" onClick={p.onExit}>‹</button>
         <div className="roammeters">
@@ -259,74 +359,89 @@ export default function RoamDemo(p: { onExit: () => void }) {
           ))}
         </div>
       </div>
-      <div className={`roamflip ${flipped ? 'flipped' : ''}`}>
-        <div className="roamface roamfront" ref={box}>
-          <canvas ref={canvas} className="roammap" aria-label={`The map around you, at ${placeName(loc)}`} />
-          {sign && !goalOpen && <div className="roamsign" key={sign} aria-live="polite">{sign}</div>}
-          <button className="roamgoal" aria-expanded={goalOpen} aria-label={`Goal: ${goal.chip}. Tap for the steps.`} onClick={() => setGoalOpen((o) => !o)}>
-            <Icon kind={goal.locked ? 'lock' : 'heart'} size={10} />{goal.chip}<span className="roamgoalmore" aria-hidden="true">{goalOpen ? '▴' : '▾'}</span>
+      <div className="roamview" ref={box}>
+        <canvas ref={canvas} className="roammap" aria-label={`The map around you, at ${placeName(loc)}`} />
+        {sign && !goalOpen && !enc && <div className="roamsign" key={sign} aria-live="polite">{sign}</div>}
+        {!enc && (
+          <button className="roamgoal" aria-expanded={goalOpen} aria-label={`Goal: ${goal.chip}. Tap for the steps.`} onClick={toggleGoal}>
+            <Icon kind={goal.locked ? 'lock' : 'heart'} size={10} />{goal.chip}<span className="roamgoalmore" aria-hidden="true">{goalOpen ? '▴' : '▾'}</span>{keyHint('G')}
           </button>
-          {goalOpen && (
-            <div className="roamgoalsheet" role="dialog" aria-label="Your goal">
-              <b>{goal.goal}</b>
-              <ol>
-                {goal.steps.map((st) => (
-                  <li key={st.label} className={st.state}>
-                    <span className="mark" aria-hidden="true">{st.state === 'done' ? '✓' : st.state === 'now' ? '▸' : st.state === 'locked' ? '🔒' : '·'}</span>
-                    <span className="steptext">{st.label}{st.why && <span className="why">{st.why}</span>}</span>
-                    {st.note && <span className="note">{st.note}</span>}</li>
-                ))}
-              </ol>
-              <div className="roamgoalnext">{goal.next}</div>
-              <button className="btn" onClick={() => setGoalOpen(false)}>Back to the map</button>
+        )}
+        {goalOpen && !enc && (
+          <div className="roamgoalsheet" role="dialog" aria-label="Your goal">
+            <b>{goal.goal}</b>
+            <ol>
+              {goal.steps.map((st) => (
+                <li key={st.label} className={st.state}>
+                  <span className="mark" aria-hidden="true">{st.state === 'done' ? '✓' : st.state === 'now' ? '▸' : st.state === 'locked' ? '🔒' : '·'}</span>
+                  <span className="steptext">{st.label}{st.why && <span className="why">{st.why}</span>}</span>
+                  {st.note && <span className="note">{st.note}</span>}</li>
+              ))}
+            </ol>
+            <div className="roamgoalnext">{goal.next}</div>
+            <div className="roamgoalbtns">
+              {goal.target && <button className="btn primary" onClick={() => { setGoalOpen(false); showWay(); }}>Show me the way</button>}
+              <button className="btn" onClick={() => setGoalOpen(false)}>Back to the map{keyHint('Esc')}</button>
             </div>
-          )}
-          {s.line && !s.ended && <div className="roamline" aria-live="polite">{s.line}</div>}
-        </div>
-        <div className="roamface roamback">{enc && <WolfScene s={s} />}</div>
+          </div>
+        )}
+        {isPaused && (
+          <div className="roampause" role="dialog" aria-label="Paused">
+            <b>Paused</b>
+            <button className="btn primary" onClick={() => pause(false)}>Carry on{keyHint('Esc')}</button>
+            <button className="btn" onClick={p.onExit}>Back to the title</button>
+          </div>
+        )}
+        {s.line && !s.ended && !enc && <div className="roamline" aria-live="polite">{s.line}</div>}
       </div>
       <div className="roamcontrols">
-        {enc && !flipped ? (
-          <div className="roamchoices">
-            <div className="roamhead roamalarm" role="alert"><b>{enc.title}</b> {enc.text}</div>
-          </div>
-        ) : enc && flipped ? (
+        {enc ? (
           <div className={`roamchoices ${ready ? '' : 'wait'}`}>
-            {enc.done && !ready ? (
+            {phase === 'alarm' || (!enc.done && phase === 'none') ? (
+              <div className="roamhead roamalarm" role="alert"><b>{enc.title}</b> {enc.text}</div>
+            ) : phase === 'result' ? (
               <div className="roamhead">…</div>
             ) : (
               <div className="roamhead"><b>{enc.done ? (enc.done.outcome === 'safe' ? 'Safe.' : enc.done.outcome === 'hurt' ? 'Hurt.' : 'Caught.') : enc.title}</b> {enc.done ? enc.done.text : enc.text}</div>
             )}
             {enc.done ? (
-              ready && <button className="btn primary" onClick={() => set(closeEncounter(sRef.current))}>{enc.done.outcome === 'killed' ? 'See how it ended' : 'Back to the map'}</button>
-            ) : enc.choices.map((c) => (
-              <button key={c.id} className="btn" disabled={!ready} aria-disabled={!ready} onClick={() => { if (ready) set(choose(sRef.current, c.id)); }}>{c.label}<span className="hint">{c.hint}</span></button>
+              phase === 'after' && <button className="btn primary" onClick={() => set(closeEncounter(sRef.current))}>{enc.done.outcome === 'killed' ? 'See how it ended' : 'Back to the map'}{keyHint('Space')}</button>
+            ) : phase !== 'alarm' && enc.choices.map((c, i) => (
+              <button key={c.id} className="btn" disabled={!ready} aria-disabled={!ready} onClick={() => { if (ready) set(choose(sRef.current, c.id)); }}>{keyHint(String(i + 1))}{c.label}<span className="hint">{c.hint}</span></button>
             ))}
           </div>
         ) : s.ended ? (
           <div className="roamchoices">
             <div className="roamhead"><b>{s.ended === 'won' ? 'You reached your goal.' : s.ended === 'died' ? 'Your life ends.' : 'The season is over.'}</b> {s.line}</div>
-            <button className="btn primary" onClick={() => { const n = newRoam(); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; set(n); }}>Live again</button>
+            <button className="btn primary" onClick={liveAgain}>Live again{keyHint('Space')}</button>
+            <button className="btn" onClick={p.onPick}>Live as another animal</button>
             <button className="btn" onClick={p.onExit}>Back to the title</button>
           </div>
         ) : (
           <>
-            <div className="dpad" role="group" aria-label="Walk" ref={pad} onPointerDown={padDown} onPointerMove={padMove}
-              onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onContextMenu={(e) => e.preventDefault()}>
-              {(['up', 'left', 'right', 'down'] as Dir[]).map((d) => (
-                <span key={d} className={`dkey ${d} ${padDir?.includes(d) ? 'on' : ''}`} aria-hidden="true"><span className="dtri" /></span>
-              ))}
-              <span className="dhub" aria-hidden="true" />
-            </div>
+            {touch ? (
+              <div className="roamstick" role="group" aria-label="Walk: push the stick the way to go" ref={stick} onPointerDown={stickDown} onPointerMove={stickMove}
+                onPointerUp={stickUp} onPointerCancel={stickUp} onLostPointerCapture={stickUp} onContextMenu={(e) => e.preventDefault()}>
+                <PixelDisc className="roamstickbase" size={20} fill="#3a4258" ring="#1a1c2c" hi="#566178" />
+                <span className="roamknob" style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}>
+                  <PixelDisc className="roamknobdisc" size={10} fill="#7d8aa0" ring="#1a1c2c" hi="#b8c2d0" />
+                </span>
+              </div>
+            ) : (
+              <div className="roamkeyhelp" aria-hidden="true">
+                <span><kbd className="roamkey">W A S D</kbd> or arrows to walk</span>
+                <span><kbd className="roamkey">G</kbd> goal · <kbd className="roamkey">Esc</kbd> pause</span>
+              </div>
+            )}
             <div className="roamacts">
               {acts[1] && (
-                <button className={`roamact small ${ACT_CLASS[acts[1].id]}`} onClick={() => set(act(sRef.current, acts[1].id))}>
-                  <span className="roamactball"><Icon kind={acts[1].icon} size={16} /></span><span className="roamactlabel">{acts[1].label}</span>
+                <button className={`roamact small ${ACT_CLASS[acts[1].id] ?? 'love'}`} onClick={() => set(act(sRef.current, acts[1].id))}>
+                  <span className="roamactball"><Icon kind={acts[1].icon} size={16} /></span><span className="roamactlabel">{acts[1].label}{keyHint('E')}</span>
                 </button>
               )}
               {acts[0] && (
-                <button className={`roamact ${ACT_CLASS[acts[0].id]}`} data-act={acts[0].id} onClick={() => set(act(sRef.current, acts[0].id))}>
-                  <span className="roamactball"><Icon kind={acts[0].icon} size={26} /></span><span className="roamactlabel">{acts[0].label}</span>
+                <button className={`roamact ${ACT_CLASS[acts[0].id] ?? 'love'}`} data-act={acts[0].id} onClick={() => set(act(sRef.current, acts[0].id))}>
+                  <span className="roamactball"><b className="roamactA" aria-hidden="true">A</b><Icon kind={acts[0].icon} size={26} /></span><span className="roamactlabel">{acts[0].label}{keyHint('Space')}</span>
                 </button>
               )}
             </div>
@@ -337,3 +452,68 @@ export default function RoamDemo(p: { onExit: () => void }) {
   );
 }
 
+/** A round disc drawn in pixels with a dark outline, for the stick: it matches the game's 16-colour art. */
+function PixelDisc(p: { className: string; size: number; fill: string; ring: string; hi: string }) {
+  const n = p.size, r = n / 2, cells: JSX.Element[] = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const d = Math.hypot(x + 0.5 - r, y + 0.5 - r);
+    if (d > r) continue;
+    const c = d > r - 1.2 ? p.ring : (x + y < n * 0.7 && d > r - 2.6 ? p.hi : p.fill);
+    cells.push(<rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={c} />);
+  }
+  return <svg className={p.className} viewBox={`0 0 ${n} ${n}`} shapeRendering="crispEdges" aria-hidden="true">{cells}</svg>;
+}
+
+/** The eight ways, from an angle. */
+function moveOfAngle(a: number): Move {
+  const ways: Move[] = ['right', 'downright', 'down', 'downleft', 'left', 'upleft', 'up', 'upright'];
+  return ways[(Math.round(a / (Math.PI / 4)) + 8) % 8];
+}
+
+/**
+ * Free roam's own start: pick an animal, then that same button becomes the female or male picker (his rule, Dec 17:
+ * plain Female and Male, always with the symbols). A stag is the one deer life free roam has for now.
+ */
+function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onExit: () => void }) {
+  const [open, setOpen] = useState<RoamSpecies | null>(null);
+  return (
+    <div className="roam roampick" data-screen="roam-pick">
+      <div className="roambar"><button className="barbtn" aria-label="Back to the title screen" onClick={p.onExit}>‹</button><b>Who will you be?</b></div>
+      <div className="roampicklist">
+        {ROAM_SPECIES.map((sp) => (
+          <div key={sp} className={`roampickrow ${open === sp ? 'open' : ''}`}>
+            {open === sp ? (
+              <div className="roamsexes" role="group" aria-label={`${SPECIES[sp].name}: female or male`}>
+                {sp !== 'deer' && <button className="btn" onClick={() => p.onPick(sp, 'female')}>♀ Female</button>}
+                <button className="btn" onClick={() => p.onPick(sp, 'male')}>♂ Male</button>
+              </div>
+            ) : (
+              <button className="btn roampickbtn" data-sp={sp} onClick={() => setOpen(sp)}>
+                <PixelSprite id={sp as SpriteId} /> <span>{SPECIES[sp].name}</span>
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A small sprite drawn from the game's own art, for the picker. */
+function PixelSprite(p: { id: SpriteId }) {
+  const rows = SPRITES[p.id];
+  return (
+    <svg className="roampicksprite" viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={32} height={32} shapeRendering="crispEdges" aria-hidden="true">
+      {rows.flatMap((r, y) => [...r].map((c, x) => (c !== '.' && PAL[c] ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={PAL[c]} /> : null)))}
+    </svg>
+  );
+}
+
+export default function RoamDemo(p: { onExit: () => void }) {
+  const q = new URLSearchParams(location.search);
+  const want = q.get('sp') as RoamSpecies | null;
+  const [life, setLife] = useState<{ species: RoamSpecies; sex: Sex } | null>(
+    want && (ROAM_SPECIES as readonly string[]).includes(want) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male' } : null);
+  if (!life) return <Picker onPick={(species, sex) => setLife({ species, sex })} onExit={p.onExit} />;
+  return <RoamGame key={`${life.species}-${life.sex}`} species={life.species} sex={life.sex} onExit={p.onExit} onPick={() => setLife(null)} />;
+}

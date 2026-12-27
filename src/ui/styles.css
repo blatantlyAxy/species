@@ -1314,14 +1314,7 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .roamfill { display: block; height: 100%; background: var(--tone); transition: width 0.3s; }
 .roammeter.low .roamfill { background: #e8a33b; }
 .roamicon { flex: none; image-rendering: pixelated; }
-.roamflip { position: relative; flex: 1 1 auto; min-height: 0; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.45, 0.05, 0.25, 1); }
-.roamflip.flipped { transform: rotateY(180deg); }
-.roamface { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; border-radius: 6px;
-  border: 2px solid var(--bezel-hi); background: #1a1c2c; transition: visibility 0s linear 0.3s; }
-.roamback { transform: rotateY(180deg); display: flex; }
-.roamback > * { flex: 1; }
-.roamflip:not(.flipped) > .roamback, .roamflip.flipped > .roamfront { visibility: hidden; }
-@media (prefers-reduced-motion: reduce) { .roamflip { transition: none; } }
+.roamview { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; border-radius: 6px; border: 2px solid var(--bezel-hi); background: #1a1c2c; }
 .roammap { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
 .roamgoal { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 4px 10px;
   background: rgba(26, 28, 44, 0.88); border: 2px solid #1a1c2c; border-radius: 4px; font-size: 13px; letter-spacing: 0.5px; white-space: nowrap; }
@@ -1379,3 +1372,26 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 /* free roam: an ambush's beat. The alarm shows first; the choices are dimmed and take no tap until the pack has arrived */
 .roamalarm { padding: 10px 12px; border: 2px solid #d9534f; border-radius: 6px; background: rgba(217, 83, 79, 0.14); font-size: 14px; }
 .roamchoices.wait .btn { opacity: 0.45; pointer-events: none; }
+/* free roam: who you'll be. An animal's button turns into the female and male picker */
+.roampick .roambar b { font-size: 15px; letter-spacing: 0.5px; }
+.roampicklist { display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow-y: auto; }
+.roampickrow .btn { width: 100%; }
+.roampickbtn { display: flex; align-items: center; gap: 12px; text-align: left; font-size: 15px; }
+.roamsexes { display: flex; gap: 8px; }
+.roamsexes .btn { flex: 1; font-size: 15px; }
+
+/* free roam controls (his note, Dec 27): an Xbox-style thumbstick on the left, the A button on the right, drawn in
+   the game's pixel style; on a computer the stick gives way to key hints, and every button shows its key */
+.roamstick { position: relative; width: 132px; height: 132px; touch-action: none; flex: none; }
+.roamstickbase { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.roamknob { position: absolute; left: 33px; top: 33px; width: 66px; height: 66px; pointer-events: none; transition: transform 0.06s linear; }
+.roamknobdisc { width: 100%; height: 100%; filter: drop-shadow(0 3px 0 #1a1c2c); }
+.roamactA { position: absolute; top: 8px; font-size: 13px; color: rgba(255, 255, 255, 0.7); font-weight: normal; }
+.roamactball { position: relative; }
+.roamkey { display: inline-block; margin: 0 4px; padding: 0 5px; min-width: 14px; font: inherit; font-size: 10px; line-height: 16px; text-align: center;
+  color: #f4f4f4; background: #3a4258; border: 1px solid #1a1c2c; border-bottom-width: 2px; border-radius: 3px; vertical-align: middle; }
+.roamkeyhelp { display: flex; flex-direction: column; gap: 8px; font-size: 12px; opacity: 0.85; }
+.roamgoalbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.roamgoalbtns .btn { flex: 1; }
+.roampause { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; gap: 10px; align-items: stretch; justify-content: center;
+  padding: 40px; background: rgba(26, 28, 44, 0.82); font-size: 16px; text-align: center; }
