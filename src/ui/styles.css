@@ -1346,7 +1346,8 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .dpad { position: relative; width: 132px; height: 132px; touch-action: none; }
 .dkey { position: absolute; width: 46px; height: 46px; padding: 0; border: 2px solid #1a1c2c; background: #566178; box-shadow: inset 0 2px 0 #7d8aa0;
   border-radius: 4px; cursor: pointer; touch-action: none; display: grid; place-items: center; }
-.dkey:active { background: #4a5268; box-shadow: none; }
+.dkey:active, .dkey.on { background: #4a5268; box-shadow: none; }
+.dkey { display: flex; align-items: center; justify-content: center; box-sizing: border-box; pointer-events: none; }
 .dkey:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dkey.up { left: 43px; top: 0; } .dkey.down { left: 43px; bottom: 0; } .dkey.left { left: 0; top: 43px; } .dkey.right { right: 0; top: 43px; }
 .dhub { position: absolute; left: 43px; top: 43px; width: 46px; height: 46px; background: #4a5268; border: 2px solid #1a1c2c; box-sizing: border-box; }
@@ -1375,3 +1376,6 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
   animation: roamsign 2.6s ease both; }
 @keyframes roamsign { 0% { transform: translateY(-46px); } 12%, 85% { transform: translateY(0); } 100% { transform: translateY(-46px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .roamsign { animation: none; } }
+/* free roam: an ambush's beat. The alarm shows first; the choices are dimmed and take no tap until the pack has arrived */
+.roamalarm { padding: 10px 12px; border: 2px solid #d9534f; border-radius: 6px; background: rgba(217, 83, 79, 0.14); font-size: 14px; }
+.roamchoices.wait .btn { opacity: 0.45; pointer-events: none; }
