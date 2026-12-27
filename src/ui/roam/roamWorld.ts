@@ -23,6 +23,14 @@ import { LOCATIONS } from '../../engine/data';
 /** The engine place this region stands for: a ford on the river, where everything comes to drink. */
 export const ROAM_LOC = 'shallow_ford';
 
+// ---------- balance (Dec 27, tuned on dev for the small animals and the tiger; his to adjust) ----------
+/** Water lost over a whole day while you roam (was 46). */
+export const WATER_PER_DAY = 38;
+/** Water one drink gives back (was 50). */
+export const DRINK = 60;
+/** How far, in steps, food glows when you could eat more (was 12). */
+export const GLOW_REACH = 16;
+
 // ---------- the day ----------
 /** One day on the clock: light and dark together, in real time while you roam. One day is one engine turn. */
 export const DAY_MS = 75_000;
@@ -220,7 +228,7 @@ function dawn(s: RoamState): RoamState {
 export function passTime(s: RoamState, ms: number): RoamState {
   if (clockStopped(s) || ms <= 0) return s;
   const dt = ms / DAY_MS;
-  let next: RoamState = { ...s, water: clamp(s.water - 46 * dt), t: s.t + dt };
+  let next: RoamState = { ...s, water: clamp(s.water - WATER_PER_DAY * dt), t: s.t + dt };
   if (next.t >= 1) next = dawn({ ...next, t: next.t - 1, day: next.day + 1 });
   const tod = timeOf(next.t);
   if (!next.wolf && !next.encounter && !next.ended && (tod === 'dusk' || tod === 'night')) { const at = wolfDen(next); if (at) next = { ...next, wolf: { at, seen: false } }; }
@@ -404,7 +412,7 @@ function runEngine(s: RoamState, id: string, target?: string): RoamState {
 export function act(s: RoamState, id: ActId): RoamState {
   if (clockStopped(s)) return s;
   let next: RoamState;
-  if (id === 'drink') next = { ...s, water: clamp(s.water + 50), t: s.t + 0.03, line: 'You drink deep. Everyone comes here to drink, so keep an eye out.' };
+  if (id === 'drink') next = { ...s, water: clamp(s.water + DRINK), t: s.t + 0.03, line: 'You drink deep. Everyone comes here to drink, so keep an eye out.' };
   else if (id === 'eat') {
     const f = foodOn(s, s.pos);
     if (!f) return s;
@@ -657,7 +665,7 @@ function goalNow(s: RoamState): GoalView {
 export function glowsOf(s: RoamState): { at: Pos; kind: 'food' | 'water' | 'cover' }[] {
   if (s.ended || s.encounter) return [];
   const out: { at: Pos; kind: 'food' | 'water' | 'cover' }[] = [];
-  if (s.run.satiety < 85) for (const f of REGION.foods) if (near(f.at, s.pos) <= 12 && foodOn(s, f.at)) out.push({ at: f.at, kind: 'food' });
+  if (s.run.satiety < 85) for (const f of REGION.foods) if (near(f.at, s.pos) <= GLOW_REACH && foodOn(s, f.at)) out.push({ at: f.at, kind: 'food' });
   if (s.water < 60) { const w = nearestOf(s, (p) => walkable(p) && besideWater(p)); if (w) out.push({ at: w, kind: 'water' }); }
   const tod = timeOf(s.t);
   if (tod === 'dusk' || tod === 'night') { const c = coverNear(s); if (c) out.push({ at: c, kind: 'cover' }); }
