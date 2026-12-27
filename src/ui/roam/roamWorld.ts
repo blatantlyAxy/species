@@ -7,81 +7,8 @@
 // own action; each dawn runs the rest of an engine turn (the world moves, upkeep, a new event, a day older). Water is
 // the one meter the engine doesn't have yet: it lives here. Pure functions, no DOM; the real game's saves are untouched.
 
-export const TILE = 16;
-export const COLS = 22;
-export const ROWS = 34;
-
-export type Ground = 'ground' | 'grass' | 'water' | 'ford' | 'bank' | 'tree' | 'bush' | 'clear';
-export type FoodKind = 'clover' | 'berries' | 'grass';
-export interface Pos { x: number; y: number }
-export type Dir = 'up' | 'down' | 'left' | 'right';
-export const DIR: Record<Dir, Pos> = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
-
-export interface Region {
-  ground: Ground[][];
-  foods: { at: Pos; kind: FoodKind }[];
-  /** the column the river's left bank starts at, per row */
-  riverX: number[];
-  clearing: { x: number; y: number; w: number; h: number };
-}
-
-/** A seeded random number source (mulberry32). */
-export function rng(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** The river's left bank in art pixels at a given height: one smooth curve, so the water has no stair steps. */
-export const riverLeft = (py: number) => 14 * TILE + 1.4 * TILE * Math.sin(py / (4.2 * TILE));
-export const RIVER_W = 3 * TILE;
-
-/** The slice's one hand-made region: a river down the right, a ford, two tall-grass patches, the hinds' clearing, a thicket. */
-export function makeRegion(): Region {
-  const g: Ground[][] = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 'ground' as Ground));
-  const riverX: number[] = [];
-  for (let y = 0; y < ROWS; y++) {
-    const x0 = Math.round(riverLeft((y + 0.5) * TILE) / TILE);
-    riverX.push(x0);
-    g[y][x0 - 1] = 'bank';
-    for (let x = x0; x < x0 + 3; x++) g[y][x] = 'water';
-    if (x0 + 3 < COLS) g[y][x0 + 3] = 'bank';
-  }
-  // the ford: stones across the river where you can wade over
-  for (const y of [16, 17]) for (let x = riverX[y]; x < riverX[y] + 3; x++) g[y][x] = 'ford';
-  // tall grass: a big patch on the left, a smaller one across the river
-  const blob = (cx: number, cy: number, rx: number, ry: number) => {
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-      const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + 0.15 * Math.sin(x * 1.7 + y * 0.9);
-      if (d < 1 && g[y][x] === 'ground') g[y][x] = 'grass';
-    }
-  };
-  blob(3.5, 15, 4.6, 6.5);
-  blob(19.5, 25, 2.2, 3.4);
-  // the hinds' clearing at the top
-  const clearing = { x: 4, y: 3, w: 7, h: 4 };
-  for (let y = clearing.y; y < clearing.y + clearing.h; y++) for (let x = clearing.x; x < clearing.x + clearing.w; x++) g[y][x] = 'clear';
-  // trees round the edge and a few inside; a thicket of bushes at the bottom left
-  const trees: Pos[] = [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 4 }, { x: 12, y: 1 }, { x: 0, y: 25 }, { x: 1, y: 29 }, { x: 8, y: 30 },
-    { x: 11, y: 22 }, { x: 0, y: 33 }, { x: 12, y: 32 }, { x: 19, y: 8 }, { x: 20, y: 2 }, { x: 21, y: 16 }, { x: 20, y: 31 }, { x: 9, y: 11 }];
-  for (const t of trees) if (g[t.y][t.x] === 'ground' || g[t.y][t.x] === 'grass') g[t.y][t.x] = 'tree';
-  for (const b of [{ x: 2, y: 27 }, { x: 3, y: 27 }, { x: 2, y: 28 }, { x: 4, y: 28 }, { x: 3, y: 29 }, { x: 5, y: 29 }, { x: 4, y: 30 }]) g[b.y][b.x] = 'bush';
-  const F = (x: number, y: number, kind: FoodKind) => ({ at: { x, y }, kind });
-  const foods: Region['foods'] = [F(6, 13, 'clover'), F(2, 18, 'berries'), F(5, 19, 'clover'), F(4, 10, 'grass'),
-    F(19, 24, 'berries'), F(8, 25, 'grass'), F(6, 31, 'clover')];
-  return { ground: g, foods, riverX, clearing };
-}
-
-export const REGION = makeRegion();
-
-export const groundAt = (p: Pos): Ground | 'edge' => (p.x < 0 || p.y < 0 || p.x >= COLS || p.y >= ROWS ? 'edge' : REGION.ground[p.y][p.x]);
-export const walkable = (p: Pos) => { const t = groundAt(p); return t !== 'edge' && t !== 'water' && t !== 'tree'; };
-export const near = (a: Pos, b: Pos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-
+export * from './roamMap';
+import { COLS, DIR, REGION, ROWS, throughGap, groundAt, near, placeBlurb, placeName, rng, walkable, zoneAt, type Dir, type Pos } from './roamMap';
 
 // ---------- the engine underneath ----------
 import { createAccount, foodDef, foodMenu, getActions, getView, goalDetail, maxHpOf, rollBirth, SEASON_LEN, SPECIES, startRun } from '../../engine';
@@ -90,7 +17,7 @@ import { perform, checkWin } from '../../engine/turn/actions';
 import { beginTurn } from '../../engine/turn/turnStart';
 import { stageOf } from '../../engine/turn/animal';
 import { rnd } from '../../engine/turn/dice';
-import { seasonOf, worldStep } from '../../engine/world';
+import { pathStep, seasonOf, worldStep } from '../../engine/world';
 
 /** The engine place this region stands for: a ford on the river, where everything comes to drink. */
 export const ROAM_LOC = 'shallow_ford';
@@ -101,7 +28,7 @@ export const DAY_MS = 75_000;
 export type TimeOfDay = 'morning' | 'day' | 'dusk' | 'night';
 export function timeOf(t: number): TimeOfDay { return t < 0.15 ? 'morning' : t < 0.55 ? 'day' : t < 0.7 ? 'dusk' : 'night'; }
 
-export interface Hind { id: number; at: Pos; face: 1 | -1 }
+export interface Hind { id: number; at: Pos; face: 1 | -1; home: Pos }
 export interface Wolf { at: Pos; seen: boolean }
 export type Meter = 'health' | 'food' | 'water' | 'energy';
 export interface Choice { id: string; label: string; hint: string }
@@ -126,7 +53,25 @@ export interface RoamState {
   ended: null | 'won' | 'died' | 'old';
   steps: number;
   foundClearing: boolean;
+  /** the stag's last few tiles, newest first: the hinds he has won walk in them behind him */
+  trail: Pos[];
 }
+
+/** Other animals at the water, there for the look: everyone comes to the river. */
+export interface Drinker { sp: 'hare' | 'moose'; at: Pos; face: 1 | -1 }
+function besideRiver(y: number, side: 1 | -1): Pos {
+  // the first walkable tile just off the bank on that side of the river, on this row
+  const row = REGION.ground[y];
+  const w0 = row.indexOf('water'), w1 = row.lastIndexOf('water');
+  const x = side < 0 ? w0 - 2 : w1 + 2;
+  return { x, y };
+}
+export const DRINKERS: Drinker[] = [
+  { sp: 'hare', at: besideRiver(39, -1), face: 1 },
+  { sp: 'moose', at: besideRiver(59, 1), face: -1 },
+];
+const blocked = (s: RoamState, p: Pos) =>
+  s.hinds.some((h) => h.id >= hindsWon(s) && h.at.x === p.x && h.at.y === p.y) || DRINKERS.some((d) => d.at.x === p.x && d.at.y === p.y);
 
 const clamp = (v: number, hi = 100) => Math.max(0, Math.min(hi, Math.round(v * 10) / 10));
 const lastLine = (run: RunState) => run.last.filter(Boolean).join(' ');
@@ -138,11 +83,16 @@ export function newRoam(seed = Date.now() % 100000): RoamState {
   run.loc = ROAM_LOC;
   run.startOffset = SEASON_LEN * 2 - 4;
   run.event = null;
-  const hinds: Hind[] = [{ id: 0, at: { x: 5, y: 4 }, face: 1 }, { id: 1, at: { x: 8, y: 5 }, face: -1 }, { id: 2, at: { x: 7, y: 3 }, face: 1 }];
+  run.visited = [ROAM_LOC];
+  const c = REGION.clearing;
+  const hinds: Hind[] = [{ x: c.x + 1, y: c.y + 1 }, { x: c.x + 4, y: c.y + 2 }, { x: c.x + 3, y: c.y }]
+    .map((at, id) => ({ id, at, home: at, face: id === 1 ? -1 : 1 }));
+  const ford = REGION.centre[ROAM_LOC];
+  const start = { x: Math.round(ford.x) + 3, y: Math.round(ford.y) - 2 };
   return {
-    seed, run, pos: { x: 11, y: 20 }, face: 'right', water: 45,
+    seed, run, pos: start, face: 'left', water: 45,
     day: 1, t: 0.22, hinds, eaten: [], wolf: null, encounter: null,
-    line: 'Your water is low. The river is to the right.', ended: null, steps: 0, foundClearing: false,
+    line: 'Your water is low. The river is right beside you.', ended: null, steps: 0, foundClearing: false, trail: [],
   };
 }
 
@@ -174,6 +124,7 @@ function dawn(s: RoamState): RoamState {
   if (s.water <= 0) run.hp = Math.max(0, run.hp - 2);
   if (run.age >= SPECIES[run.species].maxAge) run.ended = { type: 'old_age', cause: 'You have grown old. Your time is done.' };
   else beginTurn(run, false);
+  if (!run.ended) checkWin(run);
   if (!run.ended && run.hp <= 0) run.ended = { type: 'death', cause: 'You went too long without water.' };
   let next: RoamState = { ...s, run, eaten: [], wolf: null };
   const grew = wasYoung && stageOf(run) !== 'juvenile';
@@ -191,13 +142,21 @@ export function passTime(s: RoamState, ms: number): RoamState {
   let next: RoamState = { ...s, water: clamp(s.water - 46 * dt), t: s.t + dt };
   if (next.t >= 1) next = dawn({ ...next, t: next.t - 1, day: next.day + 1 });
   const tod = timeOf(next.t);
-  if (!next.wolf && !next.encounter && (tod === 'dusk' || tod === 'night')) next = { ...next, wolf: { at: WOLF_DENS[next.day % WOLF_DENS.length], seen: false } };
+  if (!next.wolf && !next.encounter && !next.ended && (tod === 'dusk' || tod === 'night')) { const at = wolfDen(next); if (at) next = { ...next, wolf: { at, seen: false } }; }
   if (next.wolf && tod === 'morning') next = { ...next, wolf: null };
   return next;
 }
 
-/** Where the night's wolf comes out: one edge of the region or another, a different one each night. */
-const WOLF_DENS: Pos[] = [{ x: 18, y: 4 }, { x: 1, y: 22 }, { x: 10, y: 33 }];
+/** Where the night's wolf comes out: somewhere a little way off, out of sight, a different spot each night. */
+function wolfDen(s: RoamState): Pos | null {
+  const r = rng(s.seed * 31 + s.day * 977);
+  for (let i = 0; i < 40; i++) {
+    const a = r() * Math.PI * 2, d = 10 + r() * 4;
+    const p = { x: Math.round(s.pos.x + Math.cos(a) * d), y: Math.round(s.pos.y + Math.sin(a) * d) };
+    if (walkable(p) && groundAt(p) !== 'ford') return p;
+  }
+  return null;
+}
 
 /** The next tile on the shortest way from `a` to `b` over walkable ground (or `a` if there is none). */
 function nextToward(a: Pos, b: Pos): Pos {
@@ -207,6 +166,7 @@ function nextToward(a: Pos, b: Pos): Pos {
   while (q.length) {
     const c = q.shift()!;
     if (c.x === b.x && c.y === b.y) break;
+    if (near(c, a) > 24) continue;
     for (const d of Object.values(DIR)) {
       const n = { x: c.x + d.x, y: c.y + d.y };
       if (prev.has(key(n)) || (!walkable(n) && !(n.x === b.x && n.y === b.y))) continue;
@@ -241,10 +201,24 @@ export function wolfTick(s: RoamState): RoamState {
 export function step(s: RoamState, dir: Dir): RoamState {
   if (clockStopped(s)) return s;
   const to = { x: s.pos.x + DIR[dir].x, y: s.pos.y + DIR[dir].y };
-  if (!walkable(to) || s.hinds.some((h) => h.at.x === to.x && h.at.y === to.y)) return { ...s, face: dir };
+  if (!walkable(to) || blocked(s, to)) return { ...s, face: dir };
   const run = structuredClone(s.run);
   run.energy = Math.max(0, run.energy - 0.15);
-  let next: RoamState = { ...s, run, pos: to, face: dir, steps: s.steps + 1, line: lineFor(to, s), foundClearing: s.foundClearing || groundAt(to) === 'clear' };
+  // the place you stand in is the engine's place: cross a gap and you are in the next one, as the game's Travel would
+  const place = zoneAt(to);
+  const entered = place !== run.loc;
+  if (entered) {
+    run.loc = place;
+    if (!(run.visited ??= []).includes(place)) run.visited.push(place);
+  }
+  // the hinds you have won walk in your tracks
+  const trail = [s.pos, ...s.trail].slice(0, 8);
+  const won = hindsWon(s);
+  const hinds = s.hinds.map((h) => (h.id < won ? { ...h, at: trail[Math.min(trail.length - 1, h.id * 2)], face: (dir === 'left' ? -1 : dir === 'right' ? 1 : h.face) as 1 | -1 } : { ...h, at: h.home }));
+  let next: RoamState = { ...s, run, pos: to, face: dir, steps: s.steps + 1, trail, hinds,
+    line: entered ? `${placeName(place)}. ${placeBlurb(place)}` : lineFor(to, s), foundClearing: s.foundClearing || groundAt(to) === 'clear' };
+  if (entered) checkWin(run);
+  next = endFrom(next);
   if (groundAt(to) === 'grass') {
     const tod = timeOf(s.t);
     const chance = tod === 'night' ? 0.1 : tod === 'dusk' ? 0.07 : 0.03;
@@ -267,11 +241,22 @@ export type ActId = 'drink' | 'eat' | 'roar' | 'spar' | 'sleep' | 'rest';
 export interface Act { id: ActId; label: string; icon: 'drop' | 'leaf' | 'heart' | 'moon' | 'zz' }
 
 const engineAct = (s: RoamState, id: string): Action | undefined => getActions(s.run).find((a) => a.id === id);
-/** The engine food each food tile holds today: what this stag can really eat here, this season. */
+/** What the engine's food menu holds in a place, for this animal now (kept per run, since a run is never changed in place). */
+const menus = new WeakMap<RunState, Map<string, FoodOption[]>>();
+function menuIn(run: RunState, place: string): FoodOption[] {
+  let m = menus.get(run);
+  if (!m) { m = new Map(); menus.set(run, m); }
+  let out = m.get(place);
+  if (!out) { out = foodMenu(place === run.loc ? run : { ...run, loc: place }).filter((o) => !o.disabled); m.set(place, out); }
+  return out;
+}
+const FOOD_AT = new Map(REGION.foods.map((f, i) => [`${f.at.x},${f.at.y}`, i]));
+/** The engine food each food tile holds today: what this stag can really eat in that place, this season. */
 export function foodOn(s: RoamState, at: Pos): FoodOption | undefined {
-  const i = REGION.foods.findIndex((f) => f.at.x === at.x && f.at.y === at.y);
-  if (i < 0 || s.eaten.includes(`${at.x},${at.y}`)) return undefined;
-  const menu = foodMenu(s.run).filter((o) => !o.disabled);
+  const key = `${at.x},${at.y}`;
+  const i = FOOD_AT.get(key);
+  if (i === undefined || s.eaten.includes(key)) return undefined;
+  const menu = menuIn(s.run, REGION.foods[i].zone);
   return menu.length ? menu[i % menu.length] : undefined;
 }
 export const foodSprite = (o: FoodOption) => foodDef(o.id)?.sprite ?? 'grass';
@@ -366,12 +351,23 @@ export function closeEncounter(s: RoamState): RoamState {
 export interface GoalStep { label: string; state: 'done' | 'now' | 'later' | 'locked'; note?: string; why?: string }
 export interface GoalView { goal: string; chip: string; locked: boolean; steps: GoalStep[]; next: string; target: Pos | null }
 const CLEARING_MID: Pos = { x: REGION.clearing.x + Math.floor(REGION.clearing.w / 2), y: REGION.clearing.y + Math.floor(REGION.clearing.h / 2) };
-/** The Sheltered Glen lies beyond this region, up the valley to the north-east; the arrow points off the map there. */
-const GLEN_WAY: Pos = { x: COLS + 6, y: -8 };
+/** The Sheltered Glen, the winter range, up the valley beyond the Deep Pines. */
+const GLEN_MID: Pos = { x: Math.round(REGION.centre.sheltered_glen.x), y: Math.round(REGION.centre.sheltered_glen.y) };
+
+/** The way to a spot in another place goes through the gaps: the arrow points to the gap into the next place on the engine's path. */
+function routeTo(s: RoamState, goal: Pos | null): { at: Pos | null; via: string } {
+  if (!goal) return { at: goal, via: '' };
+  const from = zoneAt(s.pos), to = zoneAt(goal);
+  if (from === to) return { at: goal, via: '' };
+  const next = pathStep(from, to).next;
+  // aim a few steps through the gap, so the arrow leads you on through it, not onto it
+  const through = next ? throughGap(from, next) : null;
+  return through ? { at: through, via: next! } : { at: goal, via: '' };
+}
 
 function nearestOf(s: RoamState, pick: (p: Pos) => boolean): Pos | null {
   let best: Pos | null = null, bd = 1e9;
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+  for (let y = Math.max(0, s.pos.y - 14); y < Math.min(ROWS, s.pos.y + 15); y++) for (let x = Math.max(0, s.pos.x - 14); x < Math.min(COLS, s.pos.x + 15); x++) {
     const p = { x, y };
     if (!pick(p)) continue;
     const d = near(p, s.pos);
@@ -380,18 +376,38 @@ function nearestOf(s: RoamState, pick: (p: Pos) => boolean): Pos | null {
   return best;
 }
 const coverNear = (s: RoamState) => nearestOf(s, (p) => groundAt(p) === 'bush' || (walkable(p) && nearTree(p)));
-const foodNear = (s: RoamState) => nearestOf(s, (p) => !!foodOn(s, p));
+function foodNear(s: RoamState): Pos | null {
+  // the nearest food in this place first, then anywhere
+  let best: Pos | null = null, bd = 1e9;
+  const here = zoneAt(s.pos);
+  for (const f of REGION.foods) {
+    if (!foodOn(s, f.at)) continue;
+    const d = near(f.at, s.pos) + (f.zone === here ? 0 : 40);
+    if (d < bd) { bd = d; best = f.at; }
+  }
+  return best;
+}
 /** A step's label cut to fit the chip at the top of the map. */
 const shortLabel = (t: string) => (t.length <= 22 ? t : `${t.slice(0, 21).replace(/\s+\S*$/, '')}…`);
 /** Turn counts in the engine's words become days here: one turn is one day on the map. */
-const days = (t: string) => t.replace(/\bturns?\b/g, (w) => (w === 'turn' ? 'day' : 'days'));
+const days = (t: string) => t.replace(/\bturns?\b/g, (w) => (w === 'turn' ? 'day' : 'days'))
+  // the engine counts the way in places (a D-pad step is something else here)
+  .replace(/\b(\d+) steps? away\b/g, (_, n) => `${n} place${n === '1' ? '' : 's'} away`);
 
 /**
  * The engine's goal sheet for this life (goalDetail), with the arrow on top: it points to the step's place, or, when
  * the step is locked (his note, Dec 27), to whatever unlocks it: food when Food is short, cover to rest or sleep in when
  * Energy is, and while you wait to grow up or for the season, to food or cover so the waiting is spent well.
  */
+let goalMemo: { key: string; run: RunState; v: GoalView } | null = null;
 export function goalOf(s: RoamState): GoalView {
+  const key = `${s.pos.x},${s.pos.y}|${s.eaten.length}|${s.foundClearing}|${s.ended}`;
+  if (goalMemo && goalMemo.run === s.run && goalMemo.key === key) return goalMemo.v;
+  const v = goalNow(s);
+  goalMemo = { key, run: s.run, v };
+  return v;
+}
+function goalNow(s: RoamState): GoalView {
   const g = goalDetail(s.run);
   const nowIdx = g.steps.findIndex((x) => x.state === 'now');
   const blocker = g.blockers[0];
@@ -402,7 +418,7 @@ export function goalOf(s: RoamState): GoalView {
   }));
   const now = g.steps[nowIdx];
   const won = s.ended === 'won';
-  const short = getView(s.run).goalShort;
+  const short = days(getView(s.run).goalShort ?? '');
   let target: Pos | null = null, chip = short || (now ? shortLabel(days(now.label)) : 'Goal');
   const b = (blocker ?? '').toLowerCase();
   if (won) { target = null; chip = 'Goal won'; }
@@ -412,15 +428,18 @@ export function goalOf(s: RoamState): GoalView {
     else if (/energy|rest/.test(b)) { target = coverNear(s); chip = 'Rest first'; }
     else if (/autumn|season|winter|spring|summer/.test(b)) { target = s.run.satiety < 60 ? foodNear(s) : CLEARING_MID; chip = 'Wait for the rut'; }
     else target = CLEARING_MID;
-  } else if (now && /glen/i.test(now.label)) target = GLEN_WAY;
+  } else if (now && /glen/i.test(now.label)) target = GLEN_MID;
   else target = CLEARING_MID;
   if (!s.foundClearing && !blocker && !won) { target = CLEARING_MID; }
+  const route = routeTo(s, target);
+  target = route.at;
+  const via = route.via ? placeName(route.via) : '';
   return {
     goal: days(g.goal), chip, locked: !!blocker && !won, steps,
     next: blocker
       ? (target && foodNear(s) && target.x === foodNear(s)!.x && target.y === foodNear(s)!.y ? 'The arrow points to the nearest food.'
         : target && /glen/i.test(now?.label ?? '') ? 'The arrow points the way to the Glen.' : target ? 'The arrow points to cover, to rest and stay safe.' : '')
-      : days(g.next ?? g.notes[0] ?? ''),
+      : `${days(g.next ?? g.notes[0] ?? '')}${via ? ` The arrow points to the path into ${via}.` : ''}`.trim(),
     target,
   };
 }
