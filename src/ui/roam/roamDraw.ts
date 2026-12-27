@@ -4,7 +4,7 @@
 // Everything uses the game's own palette and sprites, so a later art pass only has to swap what is drawn here.
 import { FOOD_SPRITES, PAL, SPRITES } from '../pixel/art';
 import { LOCATIONS } from '../../engine/data';
-import { COLS, DRINKERS, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
+import { AMBUSHER, COLS, DRINKERS, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
 type RGB = [number, number, number];
 const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -242,7 +242,8 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const won = hindsWon(s);
   for (const h of s.hinds) items.push({ y: h.at.y * TILE + 15, draw: () => {
     shade(sx(h.at.x) + 2, sy(h.at.y) + 16, 12);
-    sprite(put, SPRITES.deer, sx(h.at.x), sy(h.at.y) + bob, h.face < 0, 3);
+    // your own kind: hinds without antlers for a stag, otherwise the animal's own sprite
+    sprite(put, SPRITES[s.species], sx(h.at.x), sy(h.at.y) + bob, h.face < 0, s.species === 'deer' ? 3 : 0);
     if (h.id < won) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
   } });
   // others at the water: everyone comes to the river
@@ -252,14 +253,15 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   }
   if (f.wolfAt) items.push({ y: f.wolfAt.y * TILE + 15, draw: () => {
     shade(sx(f.wolfAt!.x) + 2, sy(f.wolfAt!.y) + 16, 12);
-    sprite(put, SPRITES.wolf, sx(f.wolfAt!.x), sy(f.wolfAt!.y), (s.pos.x * TILE) < f.wolfAt!.x * TILE);
+    sprite(put, SPRITES[AMBUSHER[s.species] === 'fox' ? 'fox' : 'wolf'], sx(f.wolfAt!.x), sy(f.wolfAt!.y), (s.pos.x * TILE) < f.wolfAt!.x * TILE);
     if (s.wolf?.seen) sprite(put, ['.r.', '.r.', '.r.', '...', '.r.'], sx(f.wolfAt!.x) + 6, sy(f.wolfAt!.y) - 7, false, 0, { r: '#d9534f' });
   } });
   const meY = f.at.y * TILE + 15;
   items.push({ y: meY, draw: () => {
     shade(sx(f.at.x) + 2, sy(f.at.y) + 16, 12);
     // a young stag's antlers are only nubs; a grown one's are dark and full
-    sprite(put, SPRITES.deer.map((r, i) => (i < 3 ? r.replace(/t/g, 'B') : r)), sx(f.at.x), sy(f.at.y), f.flip, isGrown(s) ? 0 : 2);
+    if (s.species === 'deer') sprite(put, SPRITES.deer.map((r, i) => (i < 3 ? r.replace(/t/g, 'B') : r)), sx(f.at.x), sy(f.at.y), f.flip, isGrown(s) ? 0 : 2);
+    else sprite(put, SPRITES[s.species], sx(f.at.x), sy(f.at.y), f.flip);
   } });
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
   // standing in tall grass or a thicket: the blades cover your legs, as in the old games

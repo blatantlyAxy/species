@@ -1379,3 +1379,10 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 /* free roam: an ambush's beat. The alarm shows first; the choices are dimmed and take no tap until the pack has arrived */
 .roamalarm { padding: 10px 12px; border: 2px solid #d9534f; border-radius: 6px; background: rgba(217, 83, 79, 0.14); font-size: 14px; }
 .roamchoices.wait .btn { opacity: 0.45; pointer-events: none; }
+/* free roam: who you'll be. An animal's button turns into the female and male picker */
+.roampick .roambar b { font-size: 15px; letter-spacing: 0.5px; }
+.roampicklist { display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow-y: auto; }
+.roampickrow .btn { width: 100%; }
+.roampickbtn { display: flex; align-items: center; gap: 12px; text-align: left; font-size: 15px; }
+.roamsexes { display: flex; gap: 8px; }
+.roamsexes .btn { flex: 1; font-size: 15px; }

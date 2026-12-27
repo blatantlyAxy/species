@@ -7,12 +7,14 @@ import { PixelScene } from '../pixel/PixelScene';
 import type { PieceSpec } from '../pixel/piece';
 import { reducedMotion } from '../motion';
 import { setStepTravel, stepTravel } from '../../engine';
-import { LOCATIONS } from '../../engine/data';
+import { LOCATIONS, PREDATORS, SPECIES } from '../../engine/data';
+import type { PredatorId } from '../../engine/types';
+import { PAL, SPRITES, type SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
 import { drawFrame, paintRegion } from './roamDraw';
 import {
   act, actsHere, goalOf, metersOf, placeName, seasonNow, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
-  type Act, type Dir, type Meter, type Move, type RoamState,
+  ROAM_SPECIES, type Act, type Dir, type Meter, type Move, type RoamSpecies, type RoamState, type Sex,
 } from './roamWorld';
 
 const VIEW_W = 128;
@@ -42,31 +44,37 @@ function Icon(p: { kind: keyof typeof ICONS; size?: number }) {
 const METER_NAME: Record<Meter, string> = { health: 'Health', food: 'Food', water: 'Water', energy: 'Energy' };
 const ACT_CLASS: Record<Act['id'], string> = { drink: 'water', eat: 'food', roar: 'love', spar: 'love', sleep: 'night', rest: 'night' };
 
-/** The choice itself: the game's own scene, with the pack's arrival and how it ended. */
+/** The engine's hunters, drawn as the game's own sprites. */
+const FOE_SPRITE: Record<string, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_tiger: 'tiger', crows: 'crow' };
+
+/** The choice itself: the game's own scene, with the hunter's arrival and how it ended. */
 function WolfScene(p: { s: RoamState }) {
   const e = p.s.encounter!;
   const done = e.done;
+  const me = p.s.species as SpriteId;
+  const pred = (e.pred in PREDATORS ? e.pred : 'wolf') as PredatorId;
+  const foe = FOE_SPRITE[pred] ?? 'wolf';
   const piece: PieceSpec = !done
-    ? { key: `${p.s.steps}-${p.s.day}-arrive`, player: 'deer', arrive: { pred: 'wolf', foe: 'wolf' } }
+    ? { key: `${p.s.steps}-${p.s.day}-arrive`, player: me, arrive: { pred, foe } }
     : {
-      key: `${p.s.steps}-${p.s.day}-result`, player: 'deer', approachFirst: true,
-      result: { pred: 'wolf', foe: 'wolf', outcome: done.outcome },
+      key: `${p.s.steps}-${p.s.day}-result`, player: me, approachFirst: true,
+      result: { pred, foe, outcome: done.outcome },
       move: done.choice === 'hide' ? 'hide' : done.choice === 'bolt' ? 'bolt' : undefined,
       marks: done.outcome === 'safe' ? undefined : 'you',
     };
   return (
     <PixelScene fill
-      spec={{ biome: LOCATIONS[p.s.run.loc]?.biome ?? 'river', season: seasonNow(p.s), place: 'roam', player: 'deer', foe: done ? undefined : 'wolf', pred: done ? undefined : 'wolf' }}
-      playerTag="You" playerLabel="You, a stag" foeTag={done ? undefined : 'WOLF PACK'} piece={piece} pred={done ? undefined : 'wolf'} />
+      spec={{ biome: LOCATIONS[p.s.run.loc]?.biome ?? 'river', season: seasonNow(p.s), place: 'roam', player: me, foe: done ? undefined : foe, pred: done ? undefined : pred }}
+      playerTag="You" playerLabel={`You, a ${SPECIES[p.s.species].name.toLowerCase()}`} foeTag={done ? undefined : PREDATORS[pred].name.toUpperCase()} piece={piece} pred={done ? undefined : pred} />
   );
 }
 
-export default function RoamDemo(p: { onExit: () => void }) {
+function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void }) {
   // walking is free on this map, so the engine counts the way in places, not in turns of hex walking; the hex board's
   // setting comes back when you leave
   useMemo(() => { const was = stepTravel(); setStepTravel(false); restoreTravel.was = was; }, []);
   useEffect(() => () => setStepTravel(restoreTravel.was), []);
-  const sRef = useRef<RoamState>(newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined));
+  const sRef = useRef<RoamState>(newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined, p.species, p.sex));
   const [, render] = useReducer((n: number) => n + 1, 0);
   const set = (next: RoamState) => { if (next !== sRef.current) { sRef.current = next; render(); } };
   const s = sRef.current;
@@ -303,7 +311,8 @@ export default function RoamDemo(p: { onExit: () => void }) {
         ) : s.ended ? (
           <div className="roamchoices">
             <div className="roamhead"><b>{s.ended === 'won' ? 'You reached your goal.' : s.ended === 'died' ? 'Your life ends.' : 'The season is over.'}</b> {s.line}</div>
-            <button className="btn primary" onClick={() => { const n = newRoam(); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; set(n); }}>Live again</button>
+            <button className="btn primary" onClick={() => { const n = newRoam(undefined, p.species, p.sex); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; set(n); }}>Live again</button>
+            <button className="btn" onClick={p.onPick}>Live as another animal</button>
             <button className="btn" onClick={p.onExit}>Back to the title</button>
           </div>
         ) : (
@@ -334,3 +343,51 @@ export default function RoamDemo(p: { onExit: () => void }) {
   );
 }
 
+
+/**
+ * Free roam's own start: pick an animal, then that same button becomes the female or male picker (his rule, Dec 17:
+ * plain Female and Male, always with the symbols). A stag is the one deer life free roam has for now.
+ */
+function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onExit: () => void }) {
+  const [open, setOpen] = useState<RoamSpecies | null>(null);
+  return (
+    <div className="roam roampick" data-screen="roam-pick">
+      <div className="roambar"><button className="barbtn" aria-label="Back to the title screen" onClick={p.onExit}>‹</button><b>Who will you be?</b></div>
+      <div className="roampicklist">
+        {ROAM_SPECIES.map((sp) => (
+          <div key={sp} className={`roampickrow ${open === sp ? 'open' : ''}`}>
+            {open === sp ? (
+              <div className="roamsexes" role="group" aria-label={`${SPECIES[sp].name}: female or male`}>
+                {sp !== 'deer' && <button className="btn" onClick={() => p.onPick(sp, 'female')}>♀ Female</button>}
+                <button className="btn" onClick={() => p.onPick(sp, 'male')}>♂ Male</button>
+              </div>
+            ) : (
+              <button className="btn roampickbtn" data-sp={sp} onClick={() => setOpen(sp)}>
+                <PixelSprite id={sp as SpriteId} /> <span>{SPECIES[sp].name}</span>
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A small sprite drawn from the game's own art, for the picker. */
+function PixelSprite(p: { id: SpriteId }) {
+  const rows = SPRITES[p.id];
+  return (
+    <svg className="roampicksprite" viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={32} height={32} shapeRendering="crispEdges" aria-hidden="true">
+      {rows.flatMap((r, y) => [...r].map((c, x) => (c !== '.' && PAL[c] ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={PAL[c]} /> : null)))}
+    </svg>
+  );
+}
+
+export default function RoamDemo(p: { onExit: () => void }) {
+  const q = new URLSearchParams(location.search);
+  const want = q.get('sp') as RoamSpecies | null;
+  const [life, setLife] = useState<{ species: RoamSpecies; sex: Sex } | null>(
+    want && (ROAM_SPECIES as readonly string[]).includes(want) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male' } : null);
+  if (!life) return <Picker onPick={(species, sex) => setLife({ species, sex })} onExit={p.onExit} />;
+  return <RoamGame key={`${life.species}-${life.sex}`} species={life.species} sex={life.sex} onExit={p.onExit} onPick={() => setLife(null)} />;
+}
