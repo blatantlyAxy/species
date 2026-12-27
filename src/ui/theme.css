@@ -1,20 +1,36 @@
 /* 3.0 screens (Dec 2026): every screen outside the map in the map's own look. Same 16 colours, same dark outline,
-   flat fills, paper panels over the meadow, one pixel font. The frames are pixel grids made in uikit.ts.
+   flat fills, paper panels over the meadow, one round, readable font. The frames are pixel grids made in uikit.ts.
    Scoped to the menus (.console:not(.playing)) so the play screen and the free-roam map keep their own styles. */
 
+/* the letters (his note, Dec 27: the pixel font was "downright unreadable"): Nunito, a round, open sans that reads
+   easily at phone sizes and sits well beside pixel art. The pixel look stays in the frames, icons and the wordmark. */
 @font-face {
-  font-family: 'Pixelify Sans';
+  font-family: 'Nunito';
   font-style: normal;
   font-display: swap;
-  font-weight: 400 600;
-  src: url('../../node_modules/@fontsource/pixelify-sans/files/pixelify-sans-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  src: url('../../node_modules/@fontsource/nunito/files/nunito-latin-400-normal.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Pixelify Sans';
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../../node_modules/@fontsource/nunito/files/nunito-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
   font-style: normal;
   font-display: swap;
   font-weight: 700;
-  src: url('../../node_modules/@fontsource/pixelify-sans/files/pixelify-sans-latin-700-normal.woff2') format('woff2');
+  src: url('../../node_modules/@fontsource/nunito/files/nunito-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  src: url('../../node_modules/@fontsource/nunito/files/nunito-latin-800-normal.woff2') format('woff2');
 }
 
 :root {
@@ -29,7 +45,7 @@
   --red: #d9534f;
   --ink-2: #566178;   /* quieter text on paper, about 6:1 */
   --px: 3px;          /* one art pixel on screen */
-  --ui-font: 'Pixelify Sans', ui-rounded, system-ui, sans-serif;
+  --ui-font: 'Nunito', ui-rounded, system-ui, sans-serif;
 }
 
 /* the meadow behind the menus */
@@ -632,3 +648,91 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .roamact.night .roamactball { background-image: var(--f-ballNight); }
 .roamconsole .roamact:active .roamactball { transform: translateY(var(--px)); }
 .roamconsole .roamactA { color: var(--k); opacity: 0.55; font-weight: 700; top: 18%; }
+
+/* the minimap (his note, Dec 27): the whole valley in the top right corner, tap it for the big map and its key */
+.roamconsole .roamgoal { left: 6px; transform: none; max-width: calc(100% - 96px); }
+.roamconsole .roammini {
+  position: absolute; top: 6px; right: 6px; z-index: 2; width: 78px; padding: 0; cursor: pointer; line-height: 0;
+  border: calc(var(--px) * 2) solid transparent; border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch; background: none;
+}
+.roamconsole .roamminicanvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.roamconsole .roammapsheet {
+  position: absolute; inset: 6px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px;
+  border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch; color: var(--k);
+}
+.roamconsole .roammapbig { flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; }
+.roamconsole .roammapbig { align-items: center; }
+.roamconsole .roammapbig .roamminicanvas { width: min(100%, calc((100dvh - 360px) * 60 / 72)); height: auto; box-shadow: 0 0 0 var(--px) var(--k); }
+.roamconsole .roammapkey { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 14px; font-weight: 700; }
+.roamconsole .roammapkey li { display: flex; align-items: center; gap: 5px; }
+.roamconsole .roammapkey i { width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--k); }
+.roamconsole .roammapsheet .btn { width: 100%; flex: none; }
+/* readable weights in the new letters */
+.roamconsole .btn, .console:not(.playing) .btn { font-weight: 600; }
+
+/* ---------- one phone screen each (his note, Dec 27: fit what we can on one screen) ---------- */
+.console:not(.playing) .screen.stack { gap: 8px; }
+.console:not(.playing) .screen h3 { margin: 4px 0 0; }
+/* settings: tighter rows, the hints on one or two short lines */
+.console:not(.playing) .setgroup .btn.switch { min-height: 0; padding-top: 6px; padding-bottom: 6px; font-size: 15px; }
+.console:not(.playing) .setgroup .btn.switch .hint, .console:not(.playing) .setgroup .btn.switch .small { font-size: 12.5px; line-height: 1.3; }
+.console:not(.playing) [data-screen="settings"] .btn:not(.switch) { min-height: 44px; font-size: 15px; }
+/* account: perks two to a row, species as small tiles */
+.console:not(.playing) .perkgrid { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.console:not(.playing) .perkgrid .card.perk { padding: 6px 8px; gap: 2px; }
+.console:not(.playing) .perkgrid .card.perk .row.spread { flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.console:not(.playing) .perkgrid .card.perk b { font-size: 14px; }
+.console:not(.playing) .perkgrid .card.perk .badge { font-size: 11px; padding: 0 5px; }
+.console:not(.playing) .perkgrid .card.perk .small { font-size: 12px; line-height: 1.25; }
+.console:not(.playing) .account .specgrid { grid-template-columns: 1fr 1fr; gap: 6px; }
+.console:not(.playing) .account .specrow { padding: 4px 6px; gap: 6px; font-size: 14px; }
+.console:not(.playing) .account .specrow .small { font-size: 11.5px; line-height: 1.25; display: block; }
+/* codex: smaller cards */
+.console:not(.playing) .codexcard { padding: 6px 8px 8px; gap: 4px; }
+.console:not(.playing) .codexcard .small { font-size: 13px; line-height: 1.3; }
+/* the title: a little less sky when there's a life to carry on */
+.console:not(.playing) .menulist { gap: 8px; }
+.console:not(.playing) .btn.tile { min-height: 78px; }
+@media (max-height: 900px) { .console:not(.playing) .titlehero { aspect-ratio: 126 / 88; } }
+/* free roam's own How to play */
+.console:not(.playing) .roamguidelead { margin: 0; font-size: 15px; line-height: 1.35; }
+.roamguidelist { display: grid; gap: 7px; margin: 0; }
+.roamguidelist > div { display: grid; gap: 1px; }
+.roamguidelist dt { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15px; }
+.roamguidelist dd { margin: 0 0 0 22px; font-size: 14px; line-height: 1.3; }
+.console:not(.playing) .roamguidelist { gap: 0; padding: 4px 10px; border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch; }
+.console:not(.playing) .roamguidelist > div { padding: 6px 0; }
+.console:not(.playing) .roamguidelist > div + div { border-top: 2px dotted #c9b68a; }
+/* the pause box can hold the help too */
+.roamconsole .roampause { inset: 4% 4% auto; max-height: 92%; overflow: auto; gap: 8px; }
+.roamconsole .roampause .roamguidelist dd { font-size: 13.5px; }
+.roamconsole .roampausenote { margin: 0; color: #566178; font-size: 14px; text-align: center; }
+.roamconsole .roampause .row.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.roamconsole .roammapkey li i { display: inline-block; }
+
+.console:not(.playing) .account .specgrid { grid-template-columns: 1fr 1fr 1fr; }
+.console:not(.playing) .account .specrow { display: flex; flex-direction: column; text-align: center; align-items: center; justify-content: flex-start; padding: 4px; gap: 2px; min-width: 0; }
+.console:not(.playing) .account .specrow > span:last-child { display: block; min-width: 0; }
+.console:not(.playing) .account .specrow b { font-size: 13px; }
+.console:not(.playing) [data-screen="settings"] .setgroup:not(.privacy) .btn.switch .hint { display: none; }
+.console:not(.playing) [data-screen="settings"] > p.small { font-size: 13px; margin: 0; }
+
+.roamguidelist dd { line-height: 1.25; }
+.console:not(.playing) .roamguidelist > div { padding: 5px 0; }
+.console:not(.playing) [data-screen="settings"] h3 { margin: 2px 0 0; }
+.console:not(.playing) [data-screen="settings"] .row.two .btn { min-height: 40px; }
+
+/* account perks: one short row each */
+.console:not(.playing) .perkgrid .card.perk { display: block; padding: 4px 8px; }
+.console:not(.playing) .perkgrid .card.perk .row.spread { display: inline-flex; flex-wrap: nowrap; margin-right: 6px; vertical-align: middle; }
+.console:not(.playing) .perkgrid .card.perk .small { display: inline; }
+.console:not(.playing) .account .specrow .pickart { width: 40px; height: 34px; }
+/* codex: two to a row */
+.console:not(.playing) .codexgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.console:not(.playing) .codexgrid .codexcard .pickhead { gap: 6px; }
+.console:not(.playing) .codexgrid .codexcard .pickart { width: 44px; height: 40px; }
+.console:not(.playing) .codexgrid .codexcard .pickname { font-size: 15px; }
+.console:not(.playing) .codexgrid .codexcard .small { font-size: 12.5px; }
+.roamconsole .roamearned { display: block; margin-top: 4px; color: var(--leaf-d); font-weight: 800; }
+
+.roamconsole .roamsign { top: 52px; }
