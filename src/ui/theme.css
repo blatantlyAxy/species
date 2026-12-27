@@ -623,10 +623,12 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .menusprite { display: inline-block; }
 .roamconsole .menusprite svg { display: block; width: 100%; height: 100%; }
 .roamconsole .roamsexes .btn { font-size: 19px; min-height: 64px; text-align: center; }
-/* the action ball: a paper face with a coloured rim, so the coloured icon always shows */
+/* the action ball: a round pixel disc like the stick (uikit.ts), paper face, coloured rim; same size and hit area */
 .roamconsole .roamactball {
-  background: radial-gradient(circle at 50% 38%, #ffffff 0 30%, var(--paper) 31% 62%, var(--ball) 63% 76%, var(--lo) 77%);
-  border: var(--px) solid var(--k); box-shadow: 0 var(--px) 0 #0c0e15;
+  background: var(--f-ballFood) center / 100% 100% no-repeat; border: none; border-radius: 0; box-shadow: none;
 }
-.roamconsole .roamactA { color: var(--k); opacity: 0.55; font-weight: 700; top: 7px; }
-.roamconsole .roamact.night { --ball: #7d8aa0; --lo: #566178; }
+.roamconsole .roamact.water .roamactball { background-image: var(--f-ballWater); }
+.roamconsole .roamact.love .roamactball { background-image: var(--f-ballLove); }
+.roamconsole .roamact.night .roamactball { background-image: var(--f-ballNight); }
+.roamconsole .roamact:active .roamactball { transform: translateY(var(--px)); }
+.roamconsole .roamactA { color: var(--k); opacity: 0.55; font-weight: 700; top: 18%; }
