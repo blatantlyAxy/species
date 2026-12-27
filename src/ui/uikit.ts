@@ -17,6 +17,8 @@ const EXTRA: Record<string, string> = {
   Y: '#c99a2a', // dark yellow, a gold button's shade
   P: '#fbf6e8', // paper, a touch warmer than white, inside panels
   Q: '#efe4c6', // paper shade, for rows inside a panel
+  U: '#3f86b8', // dark water, a water button's lower rim (map)
+  S: '#c8607a', // dark pink, a mating button's lower rim
 };
 const colour = (c: string) => EXTRA[c] ?? PAL[c] ?? 'transparent';
 
@@ -158,6 +160,26 @@ function grass(): Grid {
   return g.map((row) => row.join(''));
 }
 
+/** The free-roam A button as a round pixel disc, like the stick: dark outline, a coloured rim with a darker lower
+ * edge, a paper face with a white spot. 24 by 24 grid, scaled to the button. */
+function ball(rim: string, rimLo: string): Grid {
+  const n = 24, r = n / 2, g: string[] = [];
+  for (let y = 0; y < n; y++) {
+    let row = '';
+    for (let x = 0; x < n; x++) {
+      const d = Math.hypot(x + 0.5 - r, y + 0.5 - r);
+      const dt = Math.hypot(x + 0.5 - r, y + 0.5 - r * 0.85);
+      if (d > r) row += '.';
+      else if (d > r - 1.3) row += 'k';
+      else if (d > r - 3.4) row += y > r + 2 ? rimLo : rim;
+      else if (d > r - 4.4) row += 'k';
+      else row += dt < r * 0.32 ? 'w' : 'P';
+    }
+    g.push(row);
+  }
+  return g;
+}
+
 let installed = false;
 export function installUiKit(): void {
   if (installed || typeof document === 'undefined') return;
@@ -165,4 +187,8 @@ export function installUiKit(): void {
   const root = document.documentElement.style;
   for (const [name, g] of Object.entries(FRAMES)) root.setProperty(`--f-${name}`, gridURL(g));
   root.setProperty('--f-grass', gridURL(grass()));
+  root.setProperty('--f-ballWater', gridURL(ball('u', 'U')));
+  root.setProperty('--f-ballFood', gridURL(ball('v', 'V')));
+  root.setProperty('--f-ballLove', gridURL(ball('p', 'S')));
+  root.setProperty('--f-ballNight', gridURL(ball('G', 'D')));
 }
