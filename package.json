@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit && tsc -p worker/tsconfig.json",
     "sim": "tsx scripts/sim.ts",
     "icons": "tsx scripts/icons.ts",
+    "splash": "tsx scripts/splash.ts",
     "test:sim": "tsx scripts/sim.ts 300 | diff - scripts/sim.snapshot.txt",
     "sim:sig": "tsx scripts/sigsim.ts 1500",
     "test:core": "tsx scripts/core.ts",

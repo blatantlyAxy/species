@@ -272,6 +272,18 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(skyRowsFor(300, 5000), SKY_MAX, 'sky rows are capped');
   eq([skyRowsFor(0, 500), skyRowsFor(400, 0), skyRowsFor(NaN, 500)], [0, 0, 0], 'an unmeasured stage gets no sky');
 }
+// 2.8.0: the opening splash (deer and wolf face-off) draws every frame fully, and the meadow alone first
+{
+  const { SPLASH_W, SPLASH_H, SPLASH_FRAMES, splashFrame } = await import('../src/ui/pixel/splash');
+  const f0 = splashFrame(0);
+  if (f0.length !== SPLASH_W * SPLASH_H) fail('splash frame size');
+  for (let f = 0; f < SPLASH_FRAMES; f++) if (splashFrame(f).some((v) => v === 0)) fail(`unpainted pixels in splash frame ${f}`);
+  if (splashFrame(10).join(',') === f0.join(',')) fail('the animals should have walked in by frame 10');
+  if (splashFrame(12).join(',') !== splashFrame(12).join(',')) fail('a splash frame should always draw the same');
+  const { readFileSync } = await import('node:fs');
+  if (!readFileSync('public/splash-0.png').subarray(1, 4).equals(Buffer.from('PNG'))) fail('public/splash-0.png is missing; run npm run splash');
+  if (!readFileSync('index.html', 'utf8').includes('id="splash"')) fail('index.html should hold the splash');
+}
 // --- the card's line leaves the sums to its chips ---
 {
   const { cardLine } = await import('../src/ui/PlayParts');
