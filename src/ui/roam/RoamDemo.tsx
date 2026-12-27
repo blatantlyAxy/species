@@ -128,7 +128,10 @@ export default function RoamDemo(p: { onExit: () => void }) {
             const wf = a.wolfFrom ?? w.at; const wk = Math.min(1, (now - a.wolfAt) / 300);
             wolfAt = { x: wf.x + (w.at.x - wf.x) * wk, y: wf.y + (w.at.y - wf.y) * wk };
           }
-          drawFrame(ctx, region, next, { at, flip: a.flip, wolfAt, ms: still ? 0 : now, target: goalOf(next).target });
+          // walk frames play while a step glides or the pad is held; the wolf's while it closes in
+          const moving = !still && (k < 1 || held.current !== null);
+          const wolfMoving = !still && !!w && !!a.wolfFrom && (now - a.wolfAt) < 300 && (a.wolfFrom.x !== w.at.x || a.wolfFrom.y !== w.at.y);
+          drawFrame(ctx, region, next, { at, flip: a.flip, wolfAt, ms: still ? 0 : now, target: goalOf(next).target, moving, wolfMoving });
         }
       }
       raf = requestAnimationFrame(loop);
