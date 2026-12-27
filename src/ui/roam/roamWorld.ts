@@ -197,11 +197,30 @@ export function wolfTick(s: RoamState): RoamState {
   return next;
 }
 
+/** The D-pad's eight ways: the four arrows and the corners between them (his note, Dec 27: allow sideways movement). */
+export type Move = Dir | 'upleft' | 'upright' | 'downleft' | 'downright';
+export const MOVE: Record<Move, Pos> = { ...DIR, upleft: { x: -1, y: -1 }, upright: { x: 1, y: -1 }, downleft: { x: -1, y: 1 }, downright: { x: 1, y: 1 } };
+const free = (s: RoamState, p: Pos) => walkable(p) && !blocked(s, p);
+/** Where a move lands: a corner step needs one of its two sides open (no slipping between two trees); against a wall,
+ *  a corner step slides along it, so walking into a tree line at an angle keeps you moving. */
+function landing(s: RoamState, m: Move): { to: Pos; dir: Dir } | null {
+  const d = MOVE[m];
+  const hx: Dir = d.x < 0 ? 'left' : 'right', vy: Dir = d.y < 0 ? 'up' : 'down';
+  if (d.x === 0 || d.y === 0) { const to = { x: s.pos.x + d.x, y: s.pos.y + d.y }; return free(s, to) ? { to, dir: m as Dir } : null; }
+  const side = { x: s.pos.x + d.x, y: s.pos.y }, up = { x: s.pos.x, y: s.pos.y + d.y }, corner = { x: s.pos.x + d.x, y: s.pos.y + d.y };
+  if (free(s, corner) && (free(s, side) || free(s, up))) return { to: corner, dir: hx };
+  if (free(s, side)) return { to: side, dir: hx };
+  if (free(s, up)) return { to: up, dir: vy };
+  return null;
+}
+
 /** One step with the D-pad. Tall grass can hide a pack: each step there might start a choice. */
-export function step(s: RoamState, dir: Dir): RoamState {
+export function step(s: RoamState, m: Move): RoamState {
   if (clockStopped(s)) return s;
-  const to = { x: s.pos.x + DIR[dir].x, y: s.pos.y + DIR[dir].y };
-  if (!walkable(to) || blocked(s, to)) return { ...s, face: dir };
+  const land = landing(s, m);
+  const dir: Dir = land?.dir ?? (MOVE[m].x < 0 ? 'left' : MOVE[m].x > 0 ? 'right' : (m as Dir));
+  if (!land) return { ...s, face: dir };
+  const to = land.to;
   const run = structuredClone(s.run);
   run.energy = Math.max(0, run.energy - 0.15);
   // the place you stand in is the engine's place: cross a gap and you are in the next one, as the game's Travel would
@@ -214,7 +233,7 @@ export function step(s: RoamState, dir: Dir): RoamState {
   // the hinds you have won walk in your tracks
   const trail = [s.pos, ...s.trail].slice(0, 8);
   const won = hindsWon(s);
-  const hinds = s.hinds.map((h) => (h.id < won ? { ...h, at: trail[Math.min(trail.length - 1, h.id * 2)], face: (dir === 'left' ? -1 : dir === 'right' ? 1 : h.face) as 1 | -1 } : { ...h, at: h.home }));
+  const hinds = s.hinds.map((h) => (h.id < won ? { ...h, at: trail[h.id * 2] ?? h.at, face: (dir === 'left' ? -1 : dir === 'right' ? 1 : h.face) as 1 | -1 } : { ...h, at: h.home }));
   let next: RoamState = { ...s, run, pos: to, face: dir, steps: s.steps + 1, trail, hinds,
     line: entered ? `${placeName(place)}. ${placeBlurb(place)}` : lineFor(to, s), foundClearing: s.foundClearing || groundAt(to) === 'clear' };
   if (entered) checkWin(run);
@@ -394,6 +413,40 @@ const days = (t: string) => t.replace(/\bturns?\b/g, (w) => (w === 'turn' ? 'day
   // the engine counts the way in places (a D-pad step is something else here)
   .replace(/\b(\d+) steps? away\b/g, (_, n) => `${n} place${n === '1' ? '' : 's'} away`);
 
+/** Somewhere with water to drink: the riverbank or the Glen's pool, the nearest one. */
+function waterNear(s: RoamState): Pos | null {
+  const here = nearestOf(s, (p) => walkable(p) && besideWater(p));
+  if (here) return here;
+  const spots = [REGION.centre.shallow_ford, REGION.centre.reed_bank, { x: REGION.pool.x, y: REGION.pool.y + 2 }].map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+  return spots.sort((a, b) => near(a, s.pos) - near(b, s.pos))[0];
+}
+/** The nearest place this animal hasn't been to yet, by the engine's paths. */
+function unexplored(s: RoamState): string | null {
+  const seen = s.run.visited ?? [];
+  let best: string | null = null, bd = 99;
+  for (const id of Object.keys(REGION.centre)) {
+    if (seen.includes(id)) continue;
+    const d = pathStep(s.run.loc, id).dist;
+    if (d < bd) { bd = d; best = id; }
+  }
+  return best;
+}
+/**
+ * While the goal waits (growing up, or the season), the arrow points to something worth doing now (his note, Dec 27:
+ * it sat on a tree all day): cover only once dusk comes, to sleep in; before that water when it's low, then food until
+ * he's well fed, then a place he hasn't seen yet, then the hinds' meadow.
+ */
+function meanwhile(s: RoamState): { at: Pos | null; note: string } {
+  const tod = timeOf(s.t);
+  if (tod === 'dusk' || tod === 'night') return { at: coverNear(s), note: 'It is getting late. The arrow points to cover, to sleep in safely.' };
+  if (s.water < 60) return { at: waterNear(s), note: 'The arrow points to water. Drink while it is light.' };
+  const food = s.run.satiety < 85 ? foodNear(s) : null;
+  if (food) return { at: food, note: 'The arrow points to food. Eat well while you wait to grow.' };
+  const place = unexplored(s);
+  if (place) return { at: { x: Math.round(REGION.centre[place].x), y: Math.round(REGION.centre[place].y) }, note: `The arrow points the way to ${placeName(place)}, a place you haven't seen yet.` };
+  return { at: CLEARING_MID, note: 'The arrow points to the hinds in the Open Meadow.' };
+}
+
 /**
  * The engine's goal sheet for this life (goalDetail), with the arrow on top: it points to the step's place, or, when
  * the step is locked (his note, Dec 27), to whatever unlocks it: food when Food is short, cover to rest or sleep in when
@@ -401,7 +454,7 @@ const days = (t: string) => t.replace(/\bturns?\b/g, (w) => (w === 'turn' ? 'day
  */
 let goalMemo: { key: string; run: RunState; v: GoalView } | null = null;
 export function goalOf(s: RoamState): GoalView {
-  const key = `${s.pos.x},${s.pos.y}|${s.eaten.length}|${s.foundClearing}|${s.ended}`;
+  const key = `${s.pos.x},${s.pos.y}|${s.eaten.length}|${s.foundClearing}|${s.ended}|${timeOf(s.t)}|${s.water < 60}|${s.water < 25}|${s.run.satiety < 20}`;
   if (goalMemo && goalMemo.run === s.run && goalMemo.key === key) return goalMemo.v;
   const v = goalNow(s);
   goalMemo = { key, run: s.run, v };
@@ -421,24 +474,29 @@ function goalNow(s: RoamState): GoalView {
   const short = days(getView(s.run).goalShort ?? '');
   let target: Pos | null = null, chip = short || (now ? shortLabel(days(now.label)) : 'Goal');
   const b = (blocker ?? '').toLowerCase();
+  let aimNote = '';
+  const toGlen = hindsWon(s) >= 3 || /glen/i.test(short);
+  const lock = !!blocker && !toGlen;
   if (won) { target = null; chip = 'Goal won'; }
-  else if (blocker) {
-    if (/matur|grow|young|juvenile/.test(b)) { target = s.run.satiety < 60 ? foodNear(s) : coverNear(s); chip = 'Grow up first'; }
+  else if (lock) {
+    if (/matur|grow|young|juvenile/.test(b)) { const m = meanwhile(s); target = m.at; aimNote = m.note; chip = 'Grow up first'; }
     else if (/\bfood\b/.test(b)) { target = foodNear(s); chip = 'Eat first'; }
-    else if (/energy|rest/.test(b)) { target = coverNear(s); chip = 'Rest first'; }
-    else if (/autumn|season|winter|spring|summer/.test(b)) { target = s.run.satiety < 60 ? foodNear(s) : CLEARING_MID; chip = 'Wait for the rut'; }
+    else if (/energy|rest/.test(b)) { target = coverNear(s); aimNote = 'The arrow points to cover, to rest and stay safe.'; chip = 'Rest first'; }
+    else if (/autumn|season|winter|spring|summer/.test(b)) { const m = meanwhile(s); target = m.at; aimNote = m.note; chip = 'Wait for the rut'; }
     else target = CLEARING_MID;
-  } else if (now && /glen/i.test(now.label)) target = GLEN_MID;
+  } else if ((now && /glen/i.test(now.label)) || /glen/i.test(short) || hindsWon(s) >= 3) target = GLEN_MID; // the chip and the arrow agree: with the hinds won, the Glen
   else target = CLEARING_MID;
-  if (!s.foundClearing && !blocker && !won) { target = CLEARING_MID; }
+  if (!s.foundClearing && !lock && !toGlen && !won) { target = CLEARING_MID; }
+  // whatever the goal, a parched or starving animal is pointed to water or food first
+  if (!won && s.water < 25) { target = waterNear(s); aimNote = 'You are very thirsty. The arrow points to water.'; }
+  else if (!won && s.run.satiety < 20 && foodNear(s)) { target = foodNear(s); aimNote = 'You are starving. The arrow points to food.'; }
   const route = routeTo(s, target);
   target = route.at;
   const via = route.via ? placeName(route.via) : '';
   return {
-    goal: days(g.goal), chip, locked: !!blocker && !won, steps,
-    next: blocker
-      ? (target && foodNear(s) && target.x === foodNear(s)!.x && target.y === foodNear(s)!.y ? 'The arrow points to the nearest food.'
-        : target && /glen/i.test(now?.label ?? '') ? 'The arrow points the way to the Glen.' : target ? 'The arrow points to cover, to rest and stay safe.' : '')
+    goal: days(g.goal), chip, locked: lock && !won, steps,
+    next: lock || aimNote
+      ? (aimNote || (target ? 'The arrow points to the nearest food.' : ''))
       : `${days(g.next ?? g.notes[0] ?? '')}${via ? ` The arrow points to the path into ${via}.` : ''}`.trim(),
     target,
   };
