@@ -115,6 +115,8 @@ export interface RoamState {
   steps: number;
   /** the first-life hints still to show */
   firstHint: boolean;
+  /** you have found the hinds' clearing */
+  foundClearing: boolean;
 }
 
 export const GOAL = 3;
@@ -130,7 +132,7 @@ export function newRoam(seed = Date.now() % 100000): RoamState {
     seed, pos: { x: 11, y: 20 }, face: 'right',
     meters: { health: 100, food: 70, water: 45, energy: 80 },
     day: 1, t: 0.22, hinds, won: 0, eaten: [], wolf: null, encounter: null,
-    line: 'Your water is low. The river is to the right.', ended: null, steps: 0, firstHint: true,
+    line: 'Your water is low. The river is to the right.', ended: null, steps: 0, firstHint: true, foundClearing: false,
   };
 }
 
@@ -217,7 +219,7 @@ export function step(s: RoamState, dir: Dir): RoamState {
   const to = { x: s.pos.x + DIR[dir].x, y: s.pos.y + DIR[dir].y };
   if (!walkable(to) || s.hinds.some((h) => h.at.x === to.x && h.at.y === to.y)) return { ...s, face: dir };
   const m = { ...s.meters, energy: clamp(s.meters.energy - 0.3) };
-  let next: RoamState = { ...s, pos: to, face: dir, meters: m, steps: s.steps + 1, line: lineFor(to, s) };
+  let next: RoamState = { ...s, pos: to, face: dir, meters: m, steps: s.steps + 1, line: lineFor(to, s), foundClearing: s.foundClearing || groundAt(to) === 'clear' };
   if (groundAt(to) === 'grass') {
     const tod = timeOf(s.t);
     const chance = tod === 'night' ? 0.12 : tod === 'dusk' ? 0.09 : 0.04;
@@ -333,4 +335,26 @@ export function closeEncounter(s: RoamState): RoamState {
   if (!s.encounter?.done) return s;
   const killed = s.encounter.done.outcome === 'killed';
   return endCheck({ ...s, encounter: null, line: s.encounter.done.text, ...(killed ? { ended: 'died' as const } : {}) });
+}
+
+// ---------- the goal, always in view (his note, Dec 27: keep a clear view of the goal and its steps) ----------
+export interface GoalStep { label: string; state: 'done' | 'now' | 'later'; note?: string }
+export interface GoalView { goal: string; chip: string; steps: GoalStep[]; next: string; target: Pos | null }
+const CLEARING_MID: Pos = { x: REGION.clearing.x + Math.floor(REGION.clearing.w / 2), y: REGION.clearing.y + Math.floor(REGION.clearing.h / 2) };
+
+/** What the goal is, which step you are on, and where on the map it points you. */
+export function goalOf(s: RoamState): GoalView {
+  const daysLeft = Math.max(0, LIFE_DAYS - s.day + 1);
+  const found = s.foundClearing || s.won > 0;
+  const steps: GoalStep[] = [
+    { label: 'Find the hinds in their clearing', state: found ? 'done' : 'now' },
+    { label: `Win ${GOAL} hinds`, state: s.won >= GOAL ? 'done' : found ? 'now' : 'later', note: `${s.won}/${GOAL}` },
+    { label: 'Do it before winter comes', state: s.ended === 'won' ? 'done' : 'later', note: `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left` },
+  ];
+  const chip = !found ? 'Find the hinds' : `Hinds ${s.won}/${GOAL}`;
+  const next = !found ? 'The hinds wait in a clearing to the north. Follow the arrow.'
+    : s.won >= GOAL ? 'You won the rut.'
+    : s.meters.energy < 25 ? 'Courting takes energy. Rest or sleep first, then go back to the hinds.'
+    : 'Walk up next to a hind and press Court.';
+  return { goal: `Win the rut: win ${GOAL} hinds before winter.`, chip, steps, next, target: s.won >= GOAL ? null : CLEARING_MID };
 }

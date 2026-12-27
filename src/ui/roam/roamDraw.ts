@@ -126,6 +126,8 @@ export function lightAt(t: number): Look {
 }
 
 export interface Frame {
+  /** the goal's place, so an arrow at the screen's edge can point to it when it is off screen */
+  target?: Pos | null;
   /** where you are drawn, in tiles, with the step's progress already in it */
   at: { x: number; y: number };
   flip: boolean;
@@ -188,6 +190,23 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   }
   // the marker over you sits above the light, like the buttons
   if (s.steps < 40 || timeOf(s.t) === 'night') sprite(put, ARROW, sx(f.at.x) + 5, sy(f.at.y) - 9 - (Math.floor(f.ms / 300) % 2), false, 0, { k: '#1a1c2c', y: '#ffd34e' });
+  // the goal is off screen: a small gold arrow at the edge points the way
+  if (f.target) {
+    const tx = f.target.x * TILE + 8 - view.x, ty = f.target.y * TILE + 8 - view.y;
+    if (tx < 0 || ty < 0 || tx > W || ty > H) {
+      const mx = W / 2, my = H / 2, ang = Math.atan2(ty - my, tx - mx);
+      const k = Math.min((W / 2 - 10) / Math.max(1e-3, Math.abs(Math.cos(ang))), (H / 2 - 22) / Math.max(1e-3, Math.abs(Math.sin(ang))));
+      const ax = mx + Math.cos(ang) * k, ay = my + Math.sin(ang) * k;
+      const pulse = Math.floor(f.ms / 350) % 2;
+      for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
+        const u = i * Math.cos(ang) + j * Math.sin(ang), v = -i * Math.sin(ang) + j * Math.cos(ang);
+        const inside = u > -4 && u < 5 - pulse && Math.abs(v) < (5 - u) * 0.6;
+        const rim = u > -5 && u < 6 - pulse && Math.abs(v) < (6.2 - u) * 0.6;
+        if (inside) put(Math.round(ax + i), Math.round(ay + j), [255, 211, 78]);
+        else if (rim) put(Math.round(ax + i), Math.round(ay + j), [26, 28, 44]);
+      }
+    }
+  }
   ctx.putImageData(img, 0, 0);
 }
 
