@@ -32,8 +32,32 @@ function stageFiles(): Plugin {
   };
 }
 
+/** 2.8.0: put the game's one big inlined script at the end of the page instead of the head, so the browser reaches the
+ *  splash (index.html's #splash) and paints it before it reads three megabytes of script. A module script runs after
+ *  the page is read either way, so nothing else changes. */
+function scriptLast(): Plugin {
+  return {
+    name: 'species-script-last',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_opts, bundle) {
+      const html = bundle['index.html'];
+      if (!html || html.type !== 'asset' || typeof html.source !== 'string') return;
+      const src = html.source;
+      const start = src.indexOf('<script type="module"');
+      const end = start < 0 ? -1 : src.indexOf('</script>', start);
+      const body = src.lastIndexOf('</body>');
+      if (start < 0 || end < 0 || body < end) return;
+      const tag = src.slice(start, end + '</script>'.length);
+      const rest = src.slice(0, start) + src.slice(end + '</script>'.length);
+      const at = rest.lastIndexOf('</body>');
+      html.source = rest.slice(0, at) + tag + '\n  ' + rest.slice(at);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), viteSingleFile(), stageFiles()],
+  plugins: [react(), viteSingleFile(), scriptLast(), stageFiles()],
   base: './',
   define: {
     __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
