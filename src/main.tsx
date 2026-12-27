@@ -12,6 +12,7 @@ import { reducedMotion } from './ui/motion';
 import './ui/styles.css';
 import './ui/theme.css';
 import { installUiKit } from './ui/uikit';
+import { LOGO as logoUrl } from './ui/art/assets';
 
 installUiKit();
 initSound();
@@ -27,7 +28,7 @@ markFramed();
     const skip = q.has('nosplash') || (navigator.webdriver && !q.has('splash'));
     let still = reducedMotion();
     try { still = still || !!JSON.parse(localStorage.getItem('species_account_v1') || '{}')?.settings?.reduceMotion; } catch { /* ignore */ }
-    if (skip) host.remove(); else void playSplash(host, still);
+    if (skip) host.remove(); else void playSplash(host, still, logoUrl);
   }
 }
 

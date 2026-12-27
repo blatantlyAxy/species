@@ -14,9 +14,11 @@ import { gameModel, worldModel } from './phaser/gameBoard';
 import type { Hex } from './phaser/hexWorld';
 import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
-import { EndingArt, MeterIcon, SpeciesSprite, TitleArt } from './pixel/Art';
+import { EndingArt, MeterIcon, SpeciesSprite } from './pixel/Art';
 import { PixelHeading, PixelText } from './pixel/PixelText';
-import { Icon, ScreenHead } from './Kit';
+import { Icon, MenuSprite, PicSprite, ScreenHead } from './Kit';
+import { ROAM_ANIMALS } from './roam/roamArt';
+import { LOGO as logoUrl, VALLEY as valleyUrl } from './art/assets';
 import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
 import { mealOf, turnSounds } from './sound/turnSounds';
@@ -405,28 +407,27 @@ function Menu(p: {
   const [askAbandon, setAskAbandon] = useState(false);
   return (
     <>
-      <div className="screen pad titlecard">
-        {/* 1.14.4: feedback at the top as well as in the footer, so it is in reach without scrolling.
-            2.2.5: in a row of their own above the title art, as bordered chips like the play screen's goal pill, so the
-            text never sits on the art's pale sky (Akshay: "aren't clearly visible") */}
+      <div className="titlecard titlehero">
+        {/* 3.0 screens (his ask, Dec 27): the title is a picture now: the valley (SpriteCook) with the game's own
+            animals in it and the SpriteCook wordmark over the sky */}
+        <img className="valley" src={valleyUrl} alt="" />
+        <span className="herocast" aria-hidden="true">
+          <PicSprite pic={ROAM_ANIMALS.stag[0]} className="hero deer tbob" />
+          <PicSprite pic={ROAM_ANIMALS.wolf[0]} className="hero wolf tbob b" flip />
+          <PicSprite pic={ROAM_ANIMALS.hare[0]} className="hero mouse tbob c" flip />
+        </span>
+        <h1 className="herologo"><span className="sr">Mayfly</span><img src={logoUrl} alt="" /></h1>
         <div className="titletop">
-          <button type="button" className="topchip" onClick={p.onFeedback}><Icon id="chat" size={18} />Feedback</button>
+          <button type="button" className="topchip" onClick={p.onFeedback}><Icon id="chat" size={16} />Feedback</button>
           <button type="button" className="topchip" aria-pressed={soundOn} onClick={p.onSoundToggle}>
-            <Icon id={soundOn ? 'soundOn' : 'soundOff'} size={18} />{soundOn ? 'Sound on' : 'Sound off'}
+            <Icon id={soundOn ? 'soundOn' : 'soundOff'} size={16} />{soundOn ? 'Sound on' : 'Sound off'}
           </button>
         </div>
-        <TitleArt />
-        <PixelHeading level={1} text="Mayfly" className="logo" />
-        <p className="tagline">Live one life at a time. Die often. Come back stranger.</p>
-        <div className="levelline">
-          <span className="badge">Level {p.account.level}</span>
-          <div className="meter" aria-hidden="true"><div style={{ width: `${levelProgress(p.account) * 100}%` }} /></div>
-          <span className="small dim">{p.account.lives === 1 ? '1 life lived' : `${p.account.lives} lives lived`}</span>
-        </div>
       </div>
+      <p className="tagline herotag">Live one life at a time. Die often. Come back stranger.</p>
       <div className="screen pad stack menulist">
         {(p.hasRun || p.hasEnded) && (
-          <button className="btn primary big" onClick={p.onContinue}><Icon id="play" size={24} />{p.hasEnded ? 'See how your last life ended' : 'Continue your life'}</button>
+          <button className="btn primary big" onClick={p.onContinue}>{p.hasEnded ? 'See how your last life ended' : 'Continue your life'}</button>
         )}
         {askAbandon && p.liveLife ? (
           <div className="abandonask" role="alertdialog" aria-labelledby="abandon-q">
@@ -439,14 +440,19 @@ function Menu(p: {
           </div>
         ) : (
           <button className={`btn big ${p.hasRun || p.hasEnded ? '' : 'primary'}`} onClick={() => (p.liveLife ? setAskAbandon(true) : p.onStart())}>
-            {!(p.hasRun || p.hasEnded) && <Icon id="play" size={24} />}{p.hasRun || p.hasEnded ? 'Start a new life' : 'Play'}
+            {p.hasRun || p.hasEnded ? 'Start a new life' : 'Play'}
           </button>
         )}
+        <div className="levelline">
+          <span className="badge">Level {p.account.level}</span>
+          <div className="meter" aria-hidden="true"><div style={{ width: `${levelProgress(p.account) * 100}%` }} /></div>
+          <span className="small dim">{p.account.lives === 1 ? '1 life lived' : `${p.account.lives} lives lived`}</span>
+        </div>
         <div className="menugrid">
-          <button className="btn tile" onClick={p.onGuide}><Icon id="book" size={36} />How to play</button>
-          <button className="btn tile" onClick={p.onCodex}><Icon id="lens" size={36} />Codex</button>
-          <button className="btn tile" onClick={p.onAccount}><Icon id="star" size={36} />Account</button>
-          <button className="btn tile" onClick={p.onSettings}><Icon id="gear" size={36} />Settings</button>
+          <button className="btn tile" onClick={p.onGuide}><Icon id="book" size={32} />How to play</button>
+          <button className="btn tile" onClick={p.onCodex}><Icon id="lens" size={32} />Codex</button>
+          <button className="btn tile" onClick={p.onAccount}><Icon id="star" size={32} />Account</button>
+          <button className="btn tile" onClick={p.onSettings}><Icon id="gear" size={32} />Settings</button>
         </div>
         {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !p.account.unlocked[id]) && (
           <button className="btn testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
@@ -479,7 +485,7 @@ function Intro(p: { onDone: () => void; lastLabel: string }) {
   return (
     <div className="screen pad stack introcard" data-intro={i}>
       <div className="birthplate introplate" aria-hidden="true">
-        <span>{INTRO_ART[i % INTRO_ART.length].map((id, k) => <SpeciesSprite key={`${id}${k}`} id={id} px={5} className={`tbob ${k ? 'b' : ''}`} />)}</span>
+        <span>{INTRO_ART[i % INTRO_ART.length].map((id, k) => <MenuSprite key={`${id}${k}`} id={id} px={5} className={`tbob ${k ? 'b' : ''}`} />)}</span>
       </div>
       <h2 style={{ textAlign: 'center' }}>{card.title}</h2>
       <p className="introtext">{card.text}</p>
@@ -533,21 +539,21 @@ function SettingsScreen(p: {
   return (
     <div className="screen pad stack" data-screen="settings">
       <ScreenHead title="Settings" onBack={p.onBack} />
-      <h3>Sound</h3>
+      <h3><Icon id="soundOn" size={16} />Sound</h3>
       <div className="setgroup">
         <Switch label="Sound effects" on={p.account.settings.sound} onChange={p.onSound} />
         <Switch label="Music and nature sounds" on={p.account.settings.music} onChange={p.onMusic}
-          hint="The speaker button while you play mutes everything. On iPhone, so does the silent switch." />
+          hint="The speaker button in a life mutes all sound. So does the iPhone silent switch." />
         <Switch label="Vibration" on={p.account.settings.vibration} onChange={p.onVibration} hint="Buzzes when a hunter hits you. Not in iPhone browsers." />
       </div>
-      <h3>Motion</h3>
+      <h3><Icon id="bolt" size={16} />Motion</h3>
       <div className="setgroup">
         <Switch label="Reduce motion" on={p.account.settings.reduceMotion} onChange={p.onReduceMotion}
-          hint="Hunts and weather show only how they end. On by itself if your device reduces motion." />
+          hint="Hunts and weather jump to how they end. On by itself if your phone asks for less motion." />
       </div>
-      <h3>Play</h3>
+      <h3><Icon id="play" size={16} />Play</h3>
       <div className="setgroup">
-        <Switch label="Don't show tips" on={p.account.tutorial.tipsOff} onChange={p.onTipsOff} hint="Hides the short hints shown the first time something happens." />
+        <Switch label="Don't show tips" on={p.account.tutorial.tipsOff} onChange={p.onTipsOff} hint="Hides the hints that show the first time something happens." />
         <Switch label="Classic view" on={p.account.settings.classicScene} onChange={p.onClassicScene} hint="Shows the simple emoji scene. Try it if the pixel scene is slow." />
         <Switch label="Actions as a single list" on={p.account.settings.actionList} onChange={p.onActionList} hint="Off puts two buttons in a row, so more fits on screen." />
       </div>
@@ -559,14 +565,14 @@ function SettingsScreen(p: {
       </div>
       {statsAvailable() && (
         <>
-          <h3>Privacy</h3>
+          <h3><Icon id="shield" size={16} />Privacy</h3>
           <div className="setgroup">
             <Switch label="Count my plays anonymously" on={p.account.settings.shareStats} onChange={p.onShareStats}
               hint="Sends how your lives go, with no name or account. It shows what to fix next." />
           </div>
         </>
       )}
-      <h3>Your save</h3>
+      <h3><Icon id="acorn" size={16} />Your save</h3>
       <p className="small dim">Progress stays on this device. A save code backs it up or moves it, but not a life in progress.</p>
       <button className="btn" onClick={copy}>Copy save code</button>
       <textarea ref={exportRef} className="fbtext codebox" rows={2} readOnly value={saveCode} aria-label="Your save code" onFocus={(e) => e.currentTarget.select()} />
@@ -654,10 +660,10 @@ function Select(p: { account: Account; onPick: (id: SpeciesId, sex?: Sex) => voi
             return (
               <div key={id} className={`card ${open ? 'pick' : 'locked'}${sexFor === id ? ' choosing' : ''}`} onClick={() => tap(id)}>
                 <div className="pickhead">
-                  <span className="pickart"><SpeciesSprite id={id} px={3} locked={!open} /></span>
+                  <span className="pickart"><MenuSprite id={id} px={3} locked={!open} /></span>
                   <span className="pickinfo">
                     <b className="pickname">{open ? d.name : '???'}</b>
-                    <span className={`badge ${open ? '' : 'dimtag'}`}>{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : <><Icon id="lock" size={14} /> Locked</>}</span>
+                    <span className={`badge ${open ? '' : 'dimtag'}`}>{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : <><Icon id="lock" size={16} /> Locked</>}</span>
                   </span>
                 </div>
                 {open && sexFor === id ? (
@@ -960,7 +966,7 @@ function Birth(p: {
   return (
     <div className="screen pad stack birth">
       <ScreenHead title="Birth luck" onBack={p.onBack}><span className={`badge ${p.birth.luck}`}>{p.birth.luck}</span></ScreenHead>
-      <div className={`birthplate ${season}`} aria-hidden="true"><SpeciesSprite id={p.species} px={6} className="tbob" /></div>
+      <div className={`birthplate ${season}`} aria-hidden="true"><MenuSprite id={p.species} px={6} className="tbob" /></div>
       {firstLife && (
         <p className="small dim">Season, Start and Place shape this life. Tap a label to learn more.</p>
       )}
@@ -2948,7 +2954,7 @@ function Codex(p: { account: Account; onBack: () => void }) {
         return (
           <div key={id} className={`card codexcard ${f > 0 ? '' : 'unmet'}`}>
             <div className="pickhead">
-              <span className="pickart"><SpeciesSprite id={id} px={3} locked={f === 0} /></span>
+              <span className="pickart"><MenuSprite id={id} px={3} locked={f === 0} /></span>
               <span className="pickinfo"><b className="pickname">{f > 0 ? e.name : '???'}</b><span className="badge">{f}/100</span></span>
             </div>
             <div className="meter"><div style={{ width: `${f}%` }} /></div>
@@ -2971,18 +2977,18 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
         <div className="meter" aria-hidden="true"><div style={{ width: `${levelProgress(a) * 100}%` }} /></div>
         <span className="small dim">{a.xp} of {xpForLevel(a.level + 1)} XP</span>
       </div>
-      <h3>Perks</h3>
+      <h3><Icon id="star" size={16} />Perks</h3>
       {PERKS.map((perk) => {
         const got = a.level >= perk.level;
         return (
           <div key={perk.name} className={`card perk ${got ? 'got' : 'locked'}`}>
-            <div className="row spread"><b>{got ? <Icon id="star" size={18} /> : <Icon id="lock" size={18} />} {perk.name}</b>
+            <div className="row spread"><b>{got ? <Icon id="star" size={16} /> : <Icon id="lock" size={16} />} {perk.name}</b>
               <span className={`badge ${got ? 'lucky' : 'dimtag'}`}>{got ? `Level ${perk.level}` : `Needs level ${perk.level}`}</span></div>
             <div className="small dim">{perk.text}</div>
           </div>
         );
       })}
-      <h3>Species</h3>
+      <h3><Icon id="paw" size={16} />Species</h3>
       <div className="specgrid">
         {(Object.keys(SPECIES) as SpeciesId[]).map((id) => (
           // 1.12.5: a hidden species stays a secret here until it is found, as on the species screen
@@ -2993,7 +2999,7 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
             </div>
           ) : (
             <div key={id} className="card specrow" data-named={id}>
-              <span className="pickart"><SpeciesSprite id={id} px={2} locked={!a.unlocked[id]} /></span>
+              <span className="pickart"><MenuSprite id={id} px={2} locked={!a.unlocked[id]} /></span>
               <span><b>{SPECIES[id].name}</b>
                 <span className="small dim">Mastery {masteryLevel(a.mastery[id])} ({a.mastery[id]}/{MASTERY_STEPS[Math.min(MASTERY_STEPS.length - 1, masteryLevel(a.mastery[id]) + 1)]}) &middot; {a.wins[id]} wins &middot; {a.gp[id]} Gene Points</span></span>
             </div>
