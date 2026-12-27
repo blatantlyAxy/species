@@ -463,13 +463,25 @@ export function closeEncounter(s: RoamState): RoamState {
 
 // ---------- the goal, from the engine's own goal sheet, always in view ----------
 export interface GoalStep { label: string; state: 'done' | 'now' | 'later' | 'locked'; note?: string; why?: string }
-export interface GoalView { goal: string; chip: string; locked: boolean; steps: GoalStep[]; next: string; target: Pos | null }
+export interface GoalView {
+  goal: string; chip: string; locked: boolean; steps: GoalStep[]; next: string;
+  /** where the arrow would point now, through the gaps on the way */
+  target: Pos | null;
+  /** the end of the way: the spot itself, before routing */
+  aim: Pos | null;
+  /**
+   * His call (Dec 27): the arrow locks on only for goals you can see and reach, like your own kind to court, a rival
+   * to fight or a named place like the Glen. For needs (eat, grow, wait for the season) it stays away unless asked
+   * for, and useful things nearby glow instead.
+   */
+  tangible: boolean;
+}
 const CLEARING_MID: Pos = { x: REGION.clearing.x + Math.floor(REGION.clearing.w / 2), y: REGION.clearing.y + Math.floor(REGION.clearing.h / 2) };
 /** The Sheltered Glen, the winter range, up the valley beyond the Deep Pines. */
 const GLEN_MID: Pos = { x: Math.round(REGION.centre.sheltered_glen.x), y: Math.round(REGION.centre.sheltered_glen.y) };
 
 /** The way to a spot in another place goes through the gaps: the arrow points to the gap into the next place on the engine's path. */
-function routeTo(s: RoamState, goal: Pos | null): { at: Pos | null; via: string } {
+export function routeTo(s: RoamState, goal: Pos | null): { at: Pos | null; via: string } {
   if (!goal) return { at: goal, via: '' };
   const from = zoneAt(s.pos), to = zoneAt(goal);
   if (from === to) return { at: goal, via: '' };
@@ -591,16 +603,21 @@ function goalNow(s: RoamState): GoalView {
   const lock = !!blocker && !toGlen;
   const kin = kinMid(s);
   const rut = ['deer', 'moose'].includes(s.species);
+  let tangible = false;
   if (won) { target = null; chip = 'Goal won'; }
   else if (lock) {
-    if (/matur|grow|young|juvenile/.test(b)) { const m = meanwhile(s); target = m.at; aimNote = m.note; chip = 'Grow up first'; }
+    if (/matur|grow|young|juvenile/.test(b)) {
+      const m = meanwhile(s); target = m.at; aimNote = m.note;
+      const left = Number(/(\d+) turns? away/.exec(blocker!)?.[1] ?? 0);
+      chip = left ? `Growing up: day ${s.run.age + 1} of ${s.run.age + left + 1}` : 'Grow up first';
+    }
     else if (/\bfood\b/.test(b)) { target = foodNear(s); chip = 'Eat first'; }
     else if (/energy|rest/.test(b)) { target = coverNear(s); aimNote = 'The arrow points to cover, to rest and stay safe.'; chip = 'Rest first'; }
     else if (/cover|den\b|nest|thick|shelter/.test(b)) { const c = coverPlace(s); target = c.at; aimNote = c.note; }
     else if (/autumn|season|winter|spring|summer/.test(b)) { const m = meanwhile(s); target = m.at; aimNote = m.note; chip = rut ? 'Wait for the rut' : 'Wait for the season'; }
     else { const m = meanwhile(s); target = kin ?? m.at; aimNote = kin ? '' : m.note; }
-  } else if (toGlen) target = GLEN_MID; // the chip and the arrow agree: with the hinds won, the Glen
-  else if (stag) target = CLEARING_MID;
+  } else if (toGlen) { target = GLEN_MID; tangible = true; } // the chip and the arrow agree: with the hinds won, the Glen
+  else if (stag) { target = CLEARING_MID; tangible = true; }
   else {
     // any other animal: the goal's action, where it can be done
     const acts = goalActs(s);
@@ -609,17 +626,18 @@ function goalNow(s: RoamState): GoalView {
     const label = (now?.label ?? '').toLowerCase();
     const named = placeIn(g.next ?? '');
     if (ready) { target = null; aimNote = `You can ${actWord(ready.a).toLowerCase()} right here.`; }
-    else if (needKin && kin) { target = kin; aimNote = `The arrow points to your own kind, in the ${placeName(zoneAt(kin))}.`; }
-    else if (named && named !== s.run.loc && !(/mate|jill|female|bull|scent|pair/i.test(g.next ?? '') && kin)) { target = centreOf(named); aimNote = `The arrow points the way to ${placeName(named)}.`; }
+    else if (needKin && kin) { target = kin; tangible = true; aimNote = `The arrow points to your own kind, in the ${placeName(zoneAt(kin))}.`; }
+    else if (named && named !== s.run.loc && !(/mate|jill|female|bull|scent|pair/i.test(g.next ?? '') && kin)) { target = centreOf(named); tangible = true; aimNote = `The arrow points the way to ${placeName(named)}.`; }
     else if (/den|cover|hibernate|nest|shelter/.test(label)) { const c = coverPlace(s); target = c.at; aimNote = c.note; }
-    else if (/territor|mark|leave/.test(label)) { const p = unexplored(s) ?? LOCATIONS[s.run.loc].adj[0]; target = centreOf(p); aimNote = `The arrow points the way to ${placeName(p)}.`; }
-    else if (/mate|litter|bull|rival|rut|jill|female|bond|pair/.test(label) && kin) { target = kin; aimNote = `The arrow points to your own kind, in the ${placeName(zoneAt(kin))}.`; }
+    else if (/territor|mark|leave/.test(label)) { const p = unexplored(s) ?? LOCATIONS[s.run.loc].adj[0]; target = centreOf(p); tangible = true; aimNote = `The arrow points the way to ${placeName(p)}.`; }
+    else if (/mate|litter|bull|rival|rut|jill|female|bond|pair/.test(label) && kin) { target = kin; tangible = true; aimNote = `The arrow points to your own kind, in the ${placeName(zoneAt(kin))}.`; }
     else { const m = meanwhile(s); target = m.at; aimNote = m.note; }
   }
   if (stag && !s.foundClearing && !lock && !toGlen && !won) { target = CLEARING_MID; }
   // whatever the goal, a parched or starving animal is pointed to water or food first
-  if (!won && s.water < 25) { target = waterNear(s); aimNote = 'You are very thirsty. The arrow points to water.'; }
-  else if (!won && s.run.satiety < 20 && foodNear(s)) { target = foodNear(s); aimNote = 'You are starving. The arrow points to food.'; }
+  if (!won && s.water < 25) { target = waterNear(s); tangible = false; aimNote = 'You are very thirsty. The arrow points to water.'; }
+  else if (!won && s.run.satiety < 20 && foodNear(s)) { target = foodNear(s); tangible = false; aimNote = 'You are starving. The arrow points to food.'; }
+  const aim = target;
   const route = routeTo(s, target);
   target = route.at;
   const via = route.via ? placeName(route.via) : '';
@@ -628,6 +646,20 @@ function goalNow(s: RoamState): GoalView {
     next: lock
       ? (aimNote || (target ? 'The arrow points to the nearest food.' : ''))
       : `${buttonWords(s, days(g.next ?? g.notes[0] ?? ''))} ${aimNote || (via ? `The arrow points to the path into ${via}.` : '')}`.trim(),
-    target,
+    target, aim, tangible,
   };
+}
+
+/**
+ * What glows softly on the map while no arrow shows (his call, Dec 27): food nearby while you could eat more, the
+ * nearest drink while Water is low, and cover to sleep in once dusk comes. Each with its kind, for its colour.
+ */
+export function glowsOf(s: RoamState): { at: Pos; kind: 'food' | 'water' | 'cover' }[] {
+  if (s.ended || s.encounter) return [];
+  const out: { at: Pos; kind: 'food' | 'water' | 'cover' }[] = [];
+  if (s.run.satiety < 85) for (const f of REGION.foods) if (near(f.at, s.pos) <= 12 && foodOn(s, f.at)) out.push({ at: f.at, kind: 'food' });
+  if (s.water < 60) { const w = nearestOf(s, (p) => walkable(p) && besideWater(p)); if (w) out.push({ at: w, kind: 'water' }); }
+  const tod = timeOf(s.t);
+  if (tod === 'dusk' || tod === 'night') { const c = coverNear(s); if (c) out.push({ at: c, kind: 'cover' }); }
+  return out;
 }

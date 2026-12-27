@@ -2,7 +2,7 @@
 // part around you into a small canvas, adds the animals, then lays the time of day over it as one gentle colour, in the
 // way Pokemon Emerald does day and night: nothing ever goes near-black, and night is a clear blue in any season.
 // Everything uses the game's own palette and sprites, so a later art pass only has to swap what is drawn here.
-import { FOOD_SPRITES, PAL, SPRITES } from '../pixel/art';
+import { FOOD_SPRITES, PAL, SPRITES, type SpriteId } from '../pixel/art';
 import { LOCATIONS } from '../../engine/data';
 import { AMBUSHER, COLS, DRINKERS, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
@@ -204,7 +204,31 @@ export function lightAt(t: number): Look {
   return keys[1][1];
 }
 
+/** A choice played right on the map (his note, Dec 27: no flip): the hunter, the camera easing in, the rest dimmed. */
+export interface Scene {
+  foe: SpriteId;
+  /** where the hunter is drawn, in tiles */
+  foeAt: { x: number; y: number };
+  /** what the camera centres on, in tiles */
+  focus: { x: number; y: number };
+  /** 1 for none; a little more to ease in */
+  zoom: number;
+  /** 0 to 1: how much the map round the two of you is dimmed */
+  dim: number;
+  /** the hit: you flash red */
+  flash: boolean;
+  /** hiding: you crouch low */
+  crouch: boolean;
+  /** caught: you fade, 0 to 1 */
+  fade: number;
+  /** a small shake on a hit, in art pixels */
+  shake: number;
+}
+
 export interface Frame {
+  /** what glows softly while no arrow shows: food, water, cover */
+  glows?: { at: Pos; kind: 'food' | 'water' | 'cover' }[];
+  scene?: Scene | null;
   /** the goal's place, so an arrow at the screen's edge can point to it when it is off screen */
   target?: Pos | null;
   /** where you are drawn, in tiles, with the step's progress already in it */
@@ -218,7 +242,8 @@ export interface Frame {
 export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasElement, s: RoamState, f: Frame) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   // the camera keeps you in the middle, and stops at the region's edge
-  const cx = Math.round(f.at.x * TILE + 8 - W / 2), cy = Math.round(f.at.y * TILE + 8 - H / 2);
+  const centre = f.scene ? f.scene.focus : f.at;
+  const cx = Math.round(centre.x * TILE + 8 - W / 2), cy = Math.round(centre.y * TILE + 8 - H / 2);
   const view = { x: Math.max(0, Math.min(COLS * TILE - W, cx)), y: Math.max(0, Math.min(ROWS * TILE - H, cy)), w: W, h: H };
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(region, view.x, view.y, W, H, 0, 0, W, H);
@@ -256,12 +281,21 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     sprite(put, SPRITES[AMBUSHER[s.species] === 'fox' ? 'fox' : 'wolf'], sx(f.wolfAt!.x), sy(f.wolfAt!.y), (s.pos.x * TILE) < f.wolfAt!.x * TILE);
     if (s.wolf?.seen) sprite(put, ['.r.', '.r.', '.r.', '...', '.r.'], sx(f.wolfAt!.x) + 6, sy(f.wolfAt!.y) - 7, false, 0, { r: '#d9534f' });
   } });
+  const sc = f.scene;
+  if (sc) items.push({ y: sc.foeAt.y * TILE + 15, draw: () => {
+    shade(sx(sc.foeAt.x) + 2, sy(sc.foeAt.y) + 16, 12);
+    sprite(put, SPRITES[sc.foe], sx(sc.foeAt.x), sy(sc.foeAt.y), sc.foeAt.x > f.at.x);
+  } });
   const meY = f.at.y * TILE + 15;
   items.push({ y: meY, draw: () => {
     shade(sx(f.at.x) + 2, sy(f.at.y) + 16, 12);
     // a young stag's antlers are only nubs; a grown one's are dark and full
-    if (s.species === 'deer') sprite(put, SPRITES.deer.map((r, i) => (i < 3 ? r.replace(/t/g, 'B') : r)), sx(f.at.x), sy(f.at.y), f.flip, isGrown(s) ? 0 : 2);
-    else sprite(put, SPRITES[s.species], sx(f.at.x), sy(f.at.y), f.flip);
+    const low = sc?.crouch ? 3 : 0;
+    const me: Px = sc && (sc.flash || sc.fade > 0)
+      ? (x, y, c) => put(x, y, sc.flash ? mix(c, [217, 83, 79], 0.65) : mix(c, [40, 40, 52], sc.fade))
+      : put;
+    if (s.species === 'deer') sprite(me, SPRITES.deer.map((r, i) => (i < 3 ? r.replace(/t/g, 'B') : r)), sx(f.at.x), sy(f.at.y) + low, f.flip, isGrown(s) ? 0 : 2);
+    else sprite(me, SPRITES[s.species], sx(f.at.x), sy(f.at.y) + low, f.flip);
   } });
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
   // standing in tall grass or a thicket: the blades cover your legs, as in the old games
@@ -281,12 +315,49 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     d[i + 1] = Math.min(255, L.lift[1] + g * L.mul[1] * (255 - L.lift[1]) / 255);
     d[i + 2] = Math.min(255, L.lift[2] + b * L.mul[2] * (255 - L.lift[2]) / 255);
   }
+  // the rest of the map dims a little round a choice, so the two of you stand out
+  if (sc && sc.dim > 0) {
+    const fx = sx(sc.focus.x) + 8, fy = sy(sc.focus.y) + 8;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const dd = Math.hypot(x - fx, (y - fy) * 0.9);
+      if (dd < 30) continue;
+      const k = 1 - 0.45 * sc.dim * Math.min(1, (dd - 30) / 18);
+      const o = (y * W + x) * 4; d[o] *= k; d[o + 1] *= k; d[o + 2] *= k;
+    }
+  }
+  // what glows while no arrow shows: a soft pulse round food, the nearest drink, cover at dusk (his call, Dec 27)
+  if (f.glows?.length && !sc) {
+    const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(f.ms / 320));
+    const tone: Record<string, RGB> = { food: [255, 211, 78], water: [159, 224, 255], cover: [200, 240, 160] };
+    for (const gl of f.glows) {
+      const x0 = sx(gl.at.x), y0 = sy(gl.at.y);
+      if (x0 < -16 || y0 < -16 || x0 > W || y0 > H) continue;
+      const col = tone[gl.kind];
+      const blend: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] += (c[0] - d[o]) * pulse; d[o + 1] += (c[1] - d[o + 1]) * pulse; d[o + 2] += (c[2] - d[o + 2]) * pulse; };
+      // four little corners round the tile
+      for (const [cx2, cy2, dx, dy] of [[0, 2, 1, -1], [15, 2, -1, -1], [0, 17, 1, 1], [15, 17, -1, 1]]) {
+        for (let i = 0; i < 3; i++) { blend(x0 + cx2 + dx * i, y0 + cy2, col); blend(x0 + cx2, y0 + cy2 - dy * i, col); }
+      }
+    }
+  }
   // the marker over you sits above the light, like the buttons
   if (s.steps < 20 || timeOf(s.t) === 'night') sprite(put, ARROW, sx(f.at.x) + 5, sy(f.at.y) - 9 - (Math.floor(f.ms / 300) % 2), false, 0, { k: '#1a1c2c', y: '#f4f4f4' }); // white, so it never reads as the gold goal arrow
   // the goal arrow (his note, Dec 27): small, blinking toward the target, one sprite for each of eight directions
   // plus one for "here" over a target on screen; it only swaps sprite while it is off, so turns blend
-  if (f.target) drawGoalArrow(put, f, view, W, H);
+  if (f.target && !sc) drawGoalArrow(put, f, view, W, H);
   ctx.putImageData(img, 0, 0);
+  // the camera eases in on a choice, and shakes a little on a hit
+  if (sc && (sc.zoom > 1.01 || sc.shake)) {
+    const tmp = zoomCanvas(W, H);
+    const tctx = tmp.getContext('2d')!;
+    tctx.drawImage(ctx.canvas, 0, 0);
+    const fx = sx(sc.focus.x) + 8, fy = sy(sc.focus.y) + 8;
+    const zw = W / sc.zoom, zh = H / sc.zoom;
+    const ox = Math.max(0, Math.min(W - zw, fx - zw / 2)) + (sc.shake ? Math.round(Math.sin(f.ms / 30) * sc.shake) : 0);
+    const oy = Math.max(0, Math.min(H - zh, fy - zh / 2));
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(tmp, ox, oy, zw, zh, 0, 0, W, H);
+  }
 }
 
 // Arrow sprites, 7 by 7: 'k' outline, 'y' gold. The other directions are these turned and mirrored.
@@ -324,6 +395,13 @@ function drawGoalArrow(put: Px, f: Frame, view: { x: number; y: number }, W: num
     ay = Math.round(H / 2 + Math.sin(a) * k - 3 + Math.sin(a) * nudge);
   }
   sprite(put, ARROWS[dir], ax, ay, false, 0, { k: '#1a1c2c', y: '#ffd34e' });
+}
+
+let zoomTmp: HTMLCanvasElement | null = null;
+function zoomCanvas(w: number, h: number) {
+  if (!zoomTmp) zoomTmp = document.createElement('canvas');
+  if (zoomTmp.width !== w || zoomTmp.height !== h) { zoomTmp.width = w; zoomTmp.height = h; }
+  return zoomTmp;
 }
 
 export type { Pos };
