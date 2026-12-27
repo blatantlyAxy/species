@@ -1,5 +1,19 @@
 # Changelog
 
+## New look for every screen outside the map (dev copy, version still 2.8.0)
+
+His ask (Dec 27): "redo the settings, species selection, and other screens as well. The whole game should be polished by the end of it."
+
+- **One look, the map's own.** Every screen outside the map now uses the same 16 colours as the animals and the free-roam map, with the same dark outline and flat fills: paper panels over a pixel meadow, chunky pixel buttons that press down when tapped, green for the way forward, red only for erasing or abandoning. The frames are tiny pixel grids drawn in code (`src/ui/uikit.ts`, `src/ui/theme.css`), so they stay sharp at any size. The play screen and the free-roam map keep their own styles for now.
+- **One readable pixel font.** Pixelify Sans (open font licence, bundled with the game) for all screen text; the game's own pixel letters stay for titles and the logo.
+- **Every screen opens with a green title bar and a Back button at its top left**, in the same place on every screen.
+- **Title screen:** one big green Play button (it was Begin), then How to play, Codex, Account and Settings as four picture buttons, and the level as a meter. With a life still going, Continue your life comes first and the second button reads Start a new life.
+- **Settings:** each switch is a row with its explanation inside it and a little sliding switch on the right, in groups for Sound, Motion, Play and Privacy.
+- **Species:** each card shows the animal standing on a patch of sky and grass, then its name and Gene Points; locked ones are greyed with a lock. The female/male pick still opens in the tapped card, as two big buttons with ♀ and ♂.
+- **Birth:** the newborn stands in its season's colours above the birth luck rows; the name box and Into the wild are bigger.
+- **Build, intro, codex, account, how to play, feedback, the end of a life and the find screens** use the same panels, rows, tags and meters. The intro, codex and account show the game's pixel animals in place of emoji.
+- **Privacy and terms pages** use the same colours (paper on the meadow), kept in the phone's own font for easy reading.
+
 ## Free roam slice (dev copy only, ?roam)
 - A first playable slice of free roam: a stag in one autumn region, out to win three hinds. Walk with the D-pad or the arrow keys; one action button shows only when there is something to do (Drink at the river, Eat clover, Court a hind, Sleep at dusk). Tall grass hides wolves; at dusk a wolf comes out and runs you down on open ground; either flips the map to the game's scene for Bolt, Hide or Fight.
 - The day runs in real time while you roam and stops while a choice is on screen. The light changes as one gentle tint, Emerald style: cool morning, warm dusk, clear blue night, always readable.
@@ -18,7 +32,8 @@
 - Controls (his notes, Dec 27): an Xbox-style thumbstick on the left replaces the arrows. It walks any of eight ways, a light push walks and a full push trots, and it's drawn in the game's pixel style. The action button on the right is the A button. On a computer the stick gives way to key hints: WASD or the arrows to walk (two at once for a corner), Space or Enter for the A button, E for the small one, 1 to 4 for a choice, G or Tab for the goal, Esc to pause. Every button shows its key. A gamepad works too (stick or cross, A, B, X, Y, Back, Start).
 - Choices play right on the map (his note, Dec 27): no flip. The hunter walks in, the camera eases in on the two of you, and the rest of the map dims. The alarm shows first, then the choices, dimmed for a moment so a tap already on its way can't count. The result plays on the map (a hunter giving up and leaving, or a lunge and a hit with a flash and a small shake), and its words and button come after.
 - The goal arrow (his call, Dec 27): it locks on only for goals you can see and reach, like your own kind to court, a rival or a named place like the Glen, and holds that spot until you reach it. For needs like eating and growing up it stays away. Food nearby, the nearest drink when Water is low, and cover at dusk glow softly instead, and the chip shows progress ("Growing up: day 2 of 6"). The arrow still shows if you ask for it (Show me the way on the goal sheet) or stand still for a while.
-- Uses the game's own sprites for now. Only on the dev copy: not on test, live or the store apps.
+- Only on the dev copy: not on test, live or the store apps.
+- New art (Dec 27, SpriteCook): every animal on the map (young stag, grown stag, hind, wolf, hare, moose) is a new 16 px sprite in the game's own colours with its dark outline, with a four-frame walk while it moves. Trees (oak, birch, pine), bushes, boulders, crags, tall grass, reeds, cattails, ford stones and clover come in summer, autumn and winter sets, and the ground carries small flowers, leaves, mushrooms, pebbles or snow by place and season.
 
 ## Store apps (on the dev copy, version still 2.8.0)
 

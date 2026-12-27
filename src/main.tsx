@@ -10,7 +10,10 @@ import { markFramed } from './ui/frame';
 import { playSplash } from './ui/pixel/splash';
 import { reducedMotion } from './ui/motion';
 import './ui/styles.css';
+import './ui/theme.css';
+import { installUiKit } from './ui/uikit';
 
+installUiKit();
 initSound();
 showStageBadge();
 markFramed();

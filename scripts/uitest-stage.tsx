@@ -47,7 +47,7 @@ if (find('open all species')) fail('test copy: the switch should go away once ev
 
 // back on the menu, Begin now goes to the species screen even though no life has been lived
 await click(find('Back') ?? fail('no Back'));
-await click(find('Begin') ?? fail('no Begin'));
+await click((buttons().find((b) => (b.textContent ?? '').trim() === 'Play') ?? fail('no Play')));
 if (!document.body.textContent!.includes('Choose a species')) fail('test copy: Begin should open the species screen once all are open');
 // 2.6.1: tapping a species whose lives differ by sex turns its card into the female/male pick
 await click(find('Wolf') ?? fail('no Wolf card'));

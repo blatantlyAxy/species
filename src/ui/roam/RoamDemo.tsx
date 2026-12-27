@@ -197,7 +197,10 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           wolfAt = { x: wf.x + (w.at.x - wf.x) * wk, y: wf.y + (w.at.y - wf.y) * wk };
         }
         const sc = sceneAt(next, at, now);
-        drawFrame(ctx, region, next, { at, flip: a.flip, wolfAt: sc ? null : wolfAt, ms: still ? 0 : now, target: arrowFor(next, now), glows: glowsOf(next), scene: sc });
+        // walk frames play while a step glides or the stick is held; the wolf's while it closes in
+        const moving = !still && (k < 1 || held.current !== null);
+        const wolfMoving = !still && !!w && !!a.wolfFrom && (now - a.wolfAt) < 300 && (a.wolfFrom.x !== w.at.x || a.wolfFrom.y !== w.at.y);
+        drawFrame(ctx, region, next, { at, flip: a.flip, wolfAt: sc ? null : wolfAt, ms: still ? 0 : now, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving });
       }
       raf = requestAnimationFrame(loop);
     };

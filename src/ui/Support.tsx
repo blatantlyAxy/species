@@ -1,4 +1,4 @@
-import { PixelHeading } from './pixel/PixelText';
+import { ScreenHead } from './Kit';
 import { Component, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BUILD_DATE, FEEDBACK_EMAIL, FEEDBACK_SUBJECT, VERSION } from './version';
@@ -236,7 +236,7 @@ export function Feedback(p: { context: string; onClose: () => void }) {
           )}
         </div>
       </div>
-      <PixelHeading text="Send feedback" />
+      <ScreenHead title="Send feedback" />
       <p className="small dim">Tell us what you noticed. The version and game details are attached.</p>
       <div className="row">
         {CATEGORIES.map((c) => (
