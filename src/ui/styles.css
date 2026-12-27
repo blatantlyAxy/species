@@ -1303,3 +1303,54 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 @keyframes tourbobup { 0%, 100% { transform: translateY(5px); } 50% { transform: translateY(-1px); } }
 @media (prefers-reduced-motion: reduce) { .tourarrow { animation: none; } }
 .tour.doing .tourlight { box-shadow: 0 0 0 9999px rgba(6, 8, 14, 0.45), 0 0 0 3px var(--accent), 0 0 18px 4px rgba(255, 211, 78, 0.35); }
+
+/* Free roam slice (dev copy only, ?roam): the map fills the screen, the meters sit in a thin bar on top, and the
+   D-pad and one action button sit below. The map flips over to the game's scene for a choice, as the hex board did. */
+.roam { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; user-select: none; -webkit-user-select: none; }
+.roambar { flex: none; display: flex; align-items: center; gap: 8px; }
+.roammeters { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.roammeter { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.roamtrack { flex: 1; height: 6px; background: #2a2c40; border-radius: 1px; overflow: hidden; }
+.roamfill { display: block; height: 100%; background: var(--tone); transition: width 0.3s; }
+.roammeter.low .roamfill { background: #e8a33b; }
+.roamicon { flex: none; image-rendering: pixelated; }
+.roamflip { position: relative; flex: 1 1 auto; min-height: 0; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.45, 0.05, 0.25, 1); }
+.roamflip.flipped { transform: rotateY(180deg); }
+.roamface { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; border-radius: 6px;
+  border: 2px solid var(--bezel-hi); background: #1a1c2c; transition: visibility 0s linear 0.3s; }
+.roamback { transform: rotateY(180deg); display: flex; }
+.roamback > * { flex: 1; }
+.roamflip:not(.flipped) > .roamback, .roamflip.flipped > .roamfront { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .roamflip { transition: none; } }
+.roammap { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
+.roamgoal { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 4px 10px;
+  background: rgba(26, 28, 44, 0.88); border: 2px solid #1a1c2c; border-radius: 4px; font-size: 13px; letter-spacing: 0.5px; white-space: nowrap; }
+.roamline { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 6px 9px; background: rgba(26, 28, 44, 0.85); border-radius: 4px;
+  font-size: 12px; line-height: 1.35; pointer-events: none; }
+.roamcontrols { flex: none; min-height: 148px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
+.dpad { position: relative; width: 132px; height: 132px; touch-action: none; }
+.dkey { position: absolute; width: 46px; height: 46px; padding: 0; border: 2px solid #1a1c2c; background: #566178; box-shadow: inset 0 2px 0 #7d8aa0;
+  border-radius: 4px; cursor: pointer; touch-action: none; display: grid; place-items: center; }
+.dkey:active { background: #4a5268; box-shadow: none; }
+.dkey:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dkey.up { left: 43px; top: 0; } .dkey.down { left: 43px; bottom: 0; } .dkey.left { left: 0; top: 43px; } .dkey.right { right: 0; top: 43px; }
+.dhub { position: absolute; left: 43px; top: 43px; width: 46px; height: 46px; background: #4a5268; border: 2px solid #1a1c2c; box-sizing: border-box; }
+.dtri { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 9px solid #b8c2d0; }
+.dkey.down .dtri { transform: rotate(180deg); } .dkey.left .dtri { transform: rotate(-90deg); } .dkey.right .dtri { transform: rotate(90deg); }
+.roamacts { display: flex; align-items: flex-end; gap: 12px; }
+.roamact { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: none; padding: 0; color: var(--ink); font: inherit; cursor: pointer; }
+.roamactball { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; border: 3px solid #1a1c2c;
+  background: radial-gradient(circle at 50% 30%, var(--hi) 0 35%, var(--ball) 36% 70%, var(--lo) 71%); box-shadow: 0 3px 0 #11121c; }
+.roamact.small .roamactball { width: 58px; height: 58px; }
+.roamact:active .roamactball { transform: translateY(2px); box-shadow: none; }
+.roamact:focus-visible .roamactball { outline: 2px solid var(--accent); outline-offset: 3px; }
+.roamactlabel { font-size: 14px; letter-spacing: 1px; text-transform: uppercase; text-shadow: 1px 1px 0 #1a1c2c; }
+.roamact.small .roamactlabel { font-size: 11px; }
+.roamact.water { --ball: #55a8e0; --hi: #7cc0ea; --lo: #3f86b8; }
+.roamact.food { --ball: #4e9a48; --hi: #6fbf5c; --lo: #2f6038; }
+.roamact.love { --ball: #e07890; --hi: #f2a2b0; --lo: #b85070; }
+.roamact.night { --ball: #566178; --hi: #7d8aa0; --lo: #3a4258; }
+.roamchoices { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.roamhead { font-size: 13px; line-height: 1.35; }
+.roamchoices .btn { text-align: left; }
+.roamchoices .btn .hint { display: block; font-size: 11px; opacity: 0.75; }

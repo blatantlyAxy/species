@@ -1,0 +1,194 @@
+// Free roam slice: drawing. The region is painted once at art size (1 art pixel per game pixel); each frame copies the
+// part around you into a small canvas, adds the animals, then lays the time of day over it as one gentle colour, in the
+// way Pokemon Emerald does day and night: nothing ever goes near-black, and night is a clear blue in any season.
+// Everything uses the game's own palette and sprites, so a later art pass only has to swap what is drawn here.
+import { FOOD_SPRITES, PAL, SPRITES } from '../pixel/art';
+import { COLS, REGION, RIVER_W, ROWS, TILE, groundAt, riverLeft, timeOf, type FoodKind, type Pos, type RoamState } from './roamWorld';
+
+type RGB = [number, number, number];
+const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+function rnd(seed: number) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// autumn meadow, from the game's own scene colours
+const G1 = hx('#c9a04a'), G2 = hx('#9a7434'), GL = mix(G1, hx('#f4e2b4'), 0.35);
+const CLEAR = mix(G1, hx('#f4e2b4'), 0.45);
+const WATER = hx('#4f8eb0'), WATER_D = hx('#3d7394'), FOAM = hx('#d2eef0');
+const BANK = mix(G1, hx('#e8d8a8'), 0.55);
+const TG = [hx('#5a6a22'), hx('#7a8a2e'), hx('#a8b04a')];
+const LEAF = hx('#e8823a'), LEAF_D = hx('#b85a20'), TRUNK = hx('#6f4426');
+
+type Px = (x: number, y: number, c: RGB) => void;
+
+function sprite(put: Px, rows: string[], x: number, y: number, flip = false, skipRows = 0, pal: Record<string, string> = PAL, onlyBelow?: number) {
+  rows.forEach((row, ry) => {
+    if (ry < skipRows || (onlyBelow !== undefined && ry < onlyBelow)) return;
+    [...row].forEach((ch, rx) => {
+      const col = pal[ch];
+      if (ch === '.' || !col) return;
+      put(x + (flip ? row.length - 1 - rx : rx), y + ry, hx(col));
+    });
+  });
+}
+
+const tuft = (put: Px, x: number, y: number, sway: number) => {
+  [6, 8, 5, 9, 7, 6].forEach((h, i) => { for (let j = 0; j < h; j++) put(x + i + (j > h - 3 ? sway : 0), y - j, TG[i % 3]); });
+};
+
+/** The region painted once, without anything that moves or can be eaten. */
+export function paintRegion(): HTMLCanvasElement {
+  const W = COLS * TILE, H = ROWS * TILE;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(W, H);
+  const put: Px = (x, y, col) => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const o = (y * W + x) * 4; img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
+  };
+  const r = rnd(7);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(x, y, G1);
+  for (let i = 0; i < W * H / 40; i++) put(Math.floor(r() * W), Math.floor(r() * H), r() < 0.6 ? G2 : GL);
+  // the hinds' clearing: an oval of pale ground
+  {
+    const c0 = REGION.clearing, ccx = (c0.x + c0.w / 2) * TILE, ccy = (c0.y + c0.h / 2) * TILE, rx = (c0.w / 2 + 0.6) * TILE, ry = (c0.h / 2 + 0.6) * TILE;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const dx = (x - ccx) / rx, dy = (y - ccy) / ry; if (dx * dx + dy * dy < 1 && (x + y) % 5) put(x, y, CLEAR); }
+  }
+  // the river: one smooth curve, a strip of pale bank on each side, foam lines drifting on it
+  for (let y = 0; y < H; y++) {
+    const lx = Math.round(riverLeft(y)), rx = lx + RIVER_W;
+    for (let x = lx - 5; x < lx; x++) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
+    for (let x = rx; x < rx + 5; x++) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
+    for (let x = lx; x < rx; x++) put(x, y, (x + Math.floor(y / 2)) % 9 ? WATER : WATER_D);
+    if (y % 7 === 0) { const sx = lx + 4 + (y * 5) % 36; for (let i = 0; i < 4; i++) put(sx + i, y, FOAM); }
+  }
+  // the ford's stepping stones
+  for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) if (REGION.ground[ty][tx] === 'ford') {
+    for (const [dx, dy] of [[2, 3], [9, 6], [4, 11]]) {
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) put(tx * TILE + dx + i, ty * TILE + dy + j, j === 2 ? hx('#7d8aa0') : hx('#b8c2d0'));
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/** The tall grass, trees and bushes: drawn each frame so animals can stand in front of and behind them. */
+function scenery(put: Px, view: { x: number; y: number; w: number; h: number }, wind: number) {
+  const t0x = Math.max(0, Math.floor(view.x / TILE) - 1), t1x = Math.min(COLS, Math.ceil((view.x + view.w) / TILE) + 1);
+  const t0y = Math.max(0, Math.floor(view.y / TILE) - 1), t1y = Math.min(ROWS, Math.ceil((view.y + view.h) / TILE) + 2);
+  const items: { y: number; draw: () => void }[] = [];
+  for (let ty = t0y; ty < t1y; ty++) for (let tx = t0x; tx < t1x; tx++) {
+    const g = REGION.ground[ty][tx]; const x0 = tx * TILE - view.x, y0 = ty * TILE - view.y;
+    if (g === 'grass') {
+      const sway = Math.sin(wind + tx * 0.8 + ty * 0.5) > 0.6 ? 1 : 0;
+      items.push({ y: ty * TILE + 8, draw: () => { tuft(put, x0, y0 + 8, sway); tuft(put, x0 + 6, y0 + 9, sway); tuft(put, x0 + 3, y0 + 15, sway); tuft(put, x0 + 9, y0 + 16, sway); } });
+    }
+    if (g === 'tree') items.push({ y: ty * TILE + 15, draw: () => {
+      for (let j = 0; j < 13; j++) for (let i = 0; i < 16; i++) {
+        const dx = (i - 7.5) / 8, dy = (j - 6) / 6.5;
+        if (dx * dx + dy * dy < 1) put(x0 + i, y0 - 6 + j, dy > 0.3 || (i + j) % 4 === 0 ? LEAF_D : LEAF);
+      }
+      for (let j = 0; j < 6; j++) { put(x0 + 7, y0 + 7 + j, TRUNK); put(x0 + 8, y0 + 7 + j, TRUNK); }
+    } });
+    if (g === 'bush') items.push({ y: ty * TILE + 12, draw: () => sprite(put, ['...vvvv...', '.vvVvvVvv.', 'vVvvVvvVvv', 'vvVvvVvvVv', '.VvVVvVVv.', '..BB..BB..'],
+      x0 + 3, y0 + 6, false, 0, { v: '#8a8a34', V: '#5e6624', B: '#6f4426' }) });
+  }
+  return items;
+}
+
+const FOOD_SPRITE: Record<FoodKind, keyof typeof FOOD_SPRITES> = { clover: 'clover', berries: 'berries', grass: 'grass' };
+const HEART = ['.r.r.', 'rrrrr', 'rrrrr', '.rrr.', '..r..'];
+const ARROW = ['kkkkkkk', 'kyyyyyk', '.kyyyk.', '..kyk..', '...k...'];
+
+export interface Look { mul: RGB; lift: RGB; night: number }
+/** The light for a point in the day: morning cool, midday plain, dusk warm orange, night clear blue. Blends between them. */
+export function lightAt(t: number): Look {
+  const keys: [number, Look][] = [
+    [0.0, { mul: [0.97, 1.0, 1.04], lift: [6, 6, 6], night: 0 }],
+    [0.12, { mul: [1, 1, 1], lift: [0, 0, 0], night: 0 }],
+    [0.5, { mul: [1, 0.97, 0.9], lift: [0, 0, 0], night: 0 }],
+    [0.62, { mul: [1, 0.86, 0.75], lift: [4, 4, 4], night: 0 }],
+    [0.72, { mul: [0.78, 0.86, 1], lift: [7, 12, 35], night: 1 }],
+    [0.95, { mul: [0.78, 0.86, 1], lift: [7, 12, 35], night: 1 }],
+    [1.0, { mul: [0.97, 1.0, 1.04], lift: [6, 6, 6], night: 0 }],
+  ];
+  for (let i = 0; i < keys.length - 1; i++) {
+    const [a, la] = keys[i], [b, lb] = keys[i + 1];
+    if (t >= a && t <= b) {
+      const k = (t - a) / (b - a);
+      return { mul: mix(la.mul, lb.mul, k), lift: mix(la.lift, lb.lift, k), night: la.night + (lb.night - la.night) * k };
+    }
+  }
+  return keys[1][1];
+}
+
+export interface Frame {
+  /** where you are drawn, in tiles, with the step's progress already in it */
+  at: { x: number; y: number };
+  flip: boolean;
+  wolfAt: { x: number; y: number } | null;
+  ms: number;
+}
+
+/** Draw one frame of the map into `ctx` (art size). */
+export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasElement, s: RoamState, f: Frame) {
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  // the camera keeps you in the middle, and stops at the region's edge
+  const cx = Math.round(f.at.x * TILE + 8 - W / 2), cy = Math.round(f.at.y * TILE + 8 - H / 2);
+  const view = { x: Math.max(0, Math.min(COLS * TILE - W, cx)), y: Math.max(0, Math.min(ROWS * TILE - H, cy)), w: W, h: H };
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(region, view.x, view.y, W, H, 0, 0, W, H);
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+  const put: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; };
+  const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] *= 0.7; d[o + 1] *= 0.7; d[o + 2] *= 0.72; } };
+  const sx = (tx: number) => Math.round(tx * TILE - view.x), sy = (ty: number) => Math.round(ty * TILE - view.y);
+  // foods still on the ground
+  for (const food of REGION.foods) if (!s.eaten.includes(`${food.at.x},${food.at.y}`)) sprite(put, FOOD_SPRITES[FOOD_SPRITE[food.kind]], sx(food.at.x) + 4, sy(food.at.y) + 6);
+  // everything that stands up, drawn back to front
+  const bob = Math.floor(f.ms / 450) % 2;
+  const items = scenery(put, view, f.ms / 700);
+  for (const h of s.hinds) items.push({ y: h.at.y * TILE + 15, draw: () => {
+    shade(sx(h.at.x) + 2, sy(h.at.y) + 16, 12);
+    sprite(put, SPRITES.deer, sx(h.at.x), sy(h.at.y) + bob, h.face < 0, 3);
+    if (h.won) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
+  } });
+  // a hare drinking on the far bank: everyone comes to the river
+  items.push({ y: 13 * TILE + 15, draw: () => { shade(sx(18) + 3, sy(13) + 16, 10); sprite(put, SPRITES.hare, sx(18), sy(13), true); } });
+  if (f.wolfAt) items.push({ y: f.wolfAt.y * TILE + 15, draw: () => {
+    shade(sx(f.wolfAt!.x) + 2, sy(f.wolfAt!.y) + 16, 12);
+    sprite(put, SPRITES.wolf, sx(f.wolfAt!.x), sy(f.wolfAt!.y), (s.pos.x * TILE) < f.wolfAt!.x * TILE);
+    if (s.wolf?.seen) sprite(put, ['.r.', '.r.', '.r.', '...', '.r.'], sx(f.wolfAt!.x) + 6, sy(f.wolfAt!.y) - 7, false, 0, { r: '#d9534f' });
+  } });
+  const meY = f.at.y * TILE + 15;
+  items.push({ y: meY, draw: () => {
+    shade(sx(f.at.x) + 2, sy(f.at.y) + 16, 12);
+    sprite(put, SPRITES.deer.map((r, i) => (i < 3 ? r.replace(/t/g, 'B') : r)), sx(f.at.x), sy(f.at.y), f.flip);
+  } });
+  items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
+  // standing in tall grass or a thicket: the blades cover your legs, as in the old games
+  const under = groundAt({ x: Math.round(f.at.x), y: Math.round(f.at.y) });
+  if (under === 'grass') { const x0 = sx(f.at.x), y0 = sy(f.at.y); tuft(put, x0 + 1, y0 + 16, 0); tuft(put, x0 + 7, y0 + 16, 0); tuft(put, x0 + 11, y0 + 17, 0); }
+  // the time of day: one colour over everything on the map
+  const L = lightAt(s.t);
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i], g = d[i + 1], b = d[i + 2];
+    if (L.night > 0) {
+      const gr = 0.3 * r + 0.59 * g + 0.11 * b;
+      const k = 0.55 * L.night;
+      r = r + (gr - r) * k; g = g + (gr - g) * k; b = b + (gr - b) * k;
+      r *= 1 - 0.38 * L.night; g *= 1 - 0.26 * L.night; b = b + 38 * L.night;
+    }
+    d[i] = Math.min(255, L.lift[0] + r * L.mul[0] * (255 - L.lift[0]) / 255);
+    d[i + 1] = Math.min(255, L.lift[1] + g * L.mul[1] * (255 - L.lift[1]) / 255);
+    d[i + 2] = Math.min(255, L.lift[2] + b * L.mul[2] * (255 - L.lift[2]) / 255);
+  }
+  // the marker over you sits above the light, like the buttons
+  if (s.steps < 40 || timeOf(s.t) === 'night') sprite(put, ARROW, sx(f.at.x) + 5, sy(f.at.y) - 9 - (Math.floor(f.ms / 300) % 2), false, 0, { k: '#1a1c2c', y: '#ffd34e' });
+  ctx.putImageData(img, 0, 0);
+}
+
+export type { Pos };
