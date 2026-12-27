@@ -179,7 +179,10 @@ export function paintRegion(season = 2): HTMLCanvasElement {
     else if (biome === 'forest') bit = season === 2 && k < 2 ? ROAM_BITS.leaves : k === 0 ? ROAM_BITS.mushroom : k === 1 ? ROAM_BITS.twig : ROAM_BITS.tuft;
     else if (season === 2) bit = k < 2 ? ROAM_BITS.leaves : ROAM_BITS.tuft;
     else bit = k === 0 ? ROAM_BITS.yellow : k === 1 ? ROAM_BITS.pink : ROAM_BITS.tuft;
-    pic(put, bit, x0 + 2 + Math.floor(h * 20), y0 + 4 + Math.floor(hash(tx + 9, ty) * 6));
+    // fallen leaves sit close to the ground's own colour, with no dark edge, so they never read as a food spot
+    const ground = baseOf(zone);
+    const putBit: Px = bit === ROAM_BITS.leaves ? (x, y, c) => put(x, y, mix(ground, mix(c, LEAF_D, 0.3), 0.35)) : put;
+    pic(putBit, bit, x0 + 2 + Math.floor(h * 20), y0 + 4 + Math.floor(hash(tx + 9, ty) * 6));
   }
   ctx.putImageData(img, 0, 0);
   return c;
