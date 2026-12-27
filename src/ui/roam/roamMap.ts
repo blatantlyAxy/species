@@ -197,7 +197,8 @@ export function makeWorld(): Region {
   const foods: Region['foods'] = [];
   const kinds: FoodKind[] = ['clover', 'berries', 'grass'];
   for (const id of PLACE_IDS) {
-    const want = Math.max(1, LOCATIONS[id].food);
+    // one more than the place's Food, and two at least, so a small animal or a hunter always has a meal near (Dec 27, was the Food alone)
+    const want = Math.max(2, LOCATIONS[id].food + 1);
     const tiles = tilesOf(id).filter((p) => (g[p.y][p.x] === 'ground' || g[p.y][p.x] === 'grass') && !borderWith(p.x, p.y));
     for (let i = 0; i < want && tiles.length; i++) {
       const at = tiles.splice(Math.floor(r() * tiles.length), 1)[0];
