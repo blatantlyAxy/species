@@ -1,5 +1,9 @@
 # Changelog
 
+## Wolf packs ease off the moose (dev copy, Dec 28)
+
+His call: "Ease off maybe 20%". A wolf pack's bite now does about a fifth less harm to a moose (6 to 5 Health a strike). Packs still kill: in 16 test lives they killed 5 moose, and across 300 lives a cow's deaths to wolves went from 27 to 20.
+
 ## Free roam: no food dots on the maps (dev copy, Dec 28)
 
 His note: "Food doesn't need a marker on the map". The small and big maps no longer dot every food spot, and the key drops Food. Places, the goal ring, water, your kind, your young, finds and the Falls stay.

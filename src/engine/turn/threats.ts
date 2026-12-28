@@ -78,7 +78,9 @@ function codexOf(pred: PredatorDef): CodexId | null {
 }
 
 function takeHit(run: RunState, pred: PredatorDef, softer = 0) {
-  const dmg = Math.max(1, pred.damage - softer);
+  // his call (Dec 28): wolf packs ease off the moose by about a fifth, but stay dangerous
+  const ease = run.species === 'moose' && pred.id === 'wolf' ? 0.8 : 1;
+  const dmg = Math.max(1, Math.round((pred.damage - softer) * ease));
   run.hp -= dmg;
   say(run, `The ${pred.name.toLowerCase()} strikes. -${dmg} Health.`);
   // young hidden elsewhere are safe; only a nest you are standing at is caught up in the attack. A hawk's nest is
