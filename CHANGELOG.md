@@ -1,5 +1,16 @@
 # Changelog
 
+## Free roam: the Falls redone, mates that wait for you, and the goal sheet fits (dev copy, Dec 28)
+
+His notes from playing the jack (Dec 28): the waterfall looked nothing like one and still had land above it; in the mating season there was nothing to do where the mates were; the chip said Year; the goal sheet ran off his phone.
+
+- **The Falls:** the river now starts at the very top of the map. Water pours straight down from the edge in bright white bands between layered grey rock, churns into foam in a wide round pool, and throws up spray and mist. Nothing is above it. The camera leans toward the Falls as you walk up, so the whole fall fills the screen.
+- **A jill waits for the jack:** in spring and summer, once he's grown and rested, a jill is on the map whenever he can court one: where he stands if it's open ground, else in the Clover Field. He walks up to the hares and gets a big Chase button. The same goes for the male mouse and, once both his places are marked, the male tiger's tigress. The engine's own odds still decide the chase.
+- **The goal button comes first:** a mate beside you now always gets the big button, ahead of drinking or eating.
+- **Day, not Year:** the jack's chip reads "Litters 0/2 · Day 10/24".
+- **The goal sheet fits:** it scrolls inside the map, with Show me the way and Back to the map pinned at its foot.
+- **No sealed pockets:** a pass after the map is grown opens any patch of ground that trees and rock wall off.
+
 ## Free roam: curious finds, little goals, the Taiga and the Falls (dev copy, Dec 28)
 
 His picks (Dec 28): "Build curious finds and little goals. Little goals are optional but provide a sliver of exp. Let's go with Taiga." And his idea: a waterfall where the river starts.
