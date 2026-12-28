@@ -610,17 +610,19 @@ function SettingsScreen(p: {
           <h3><Icon id="shield" size={16} />Privacy</h3>
           <div className="setgroup privacy">
             <Switch label="Count my plays anonymously" on={p.account.settings.shareStats} onChange={p.onShareStats}
-              hint="How your lives go, with no name or account, to show what to fix." />
+              hint="No name or account: it shows what to fix." />
           </div>
         </>
       )}
       <h3><Icon id="acorn" size={16} />Your save</h3>
-      <p className="small dim">Progress stays on this device. A save code backs it up or moves it, but not a life in progress.</p>
+      <p className="small dim">Kept on this device. A save code backs it up or moves it.</p>
       <div className="row two">
         <button className="btn" onClick={copy}>Copy save code</button>
         {!importing && <button className="btn" onClick={() => setImporting(true)}>Load a save code</button>}
       </div>
-      <textarea ref={exportRef} className="fbtext codebox" rows={1} readOnly value={saveCode} aria-label="Your save code" onFocus={(e) => e.currentTarget.select()} />
+      <details className="savecode"><summary className="small">Show the code</summary>
+        <textarea ref={exportRef} className="fbtext codebox" rows={2} readOnly value={saveCode} aria-label="Your save code" onFocus={(e) => e.currentTarget.select()} />
+      </details>
       {!importing ? null : (
         <>
           <textarea className="fbtext codebox" rows={3} value={code} placeholder="Paste a save code here" aria-label="Save code to load"
@@ -3028,7 +3030,7 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
         return (
           <div key={perk.name} className={`card perk ${got ? 'got' : 'locked'}`}>
             <div className="row spread"><b>{got ? <Icon id="star" size={16} /> : <Icon id="lock" size={16} />} {perk.name}</b>
-              <span className={`badge ${got ? 'lucky' : 'dimtag'}`}>{got ? `Level ${perk.level}` : `Needs level ${perk.level}`}</span></div>
+              <span className={`badge ${got ? 'lucky' : 'dimtag'}`}>{got ? `Level ${perk.level}` : `At level ${perk.level}`}</span></div>
             <div className="small dim">{perk.text}</div>
           </div>
         );

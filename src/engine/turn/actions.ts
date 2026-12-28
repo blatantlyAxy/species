@@ -87,13 +87,14 @@ export function getActions(run: RunState): Action[] {
     acts.push({ id: 'hide', label: HIDE[run.species] ?? 'Stand still in cover', hint: odds('hide', pred) });
     if (canRun) {
       acts.push({
-        id: 'bolt', label: BOLT[run.species] ?? 'Bolt with the herd',
+        // only a doe has a herd to run with (Dec 28: a stag, a wolf and a tiger were told to bolt with one)
+        id: 'bolt', label: BOLT[run.species] ?? (run.species === 'deer' ? (isStag(run) ? 'Bound away' : 'Bolt with the herd') : 'Run for it'),
         hint: odds('bolt', pred), disabled: tired ? needs(10, 'Energy') : undefined,
       });
     }
     if (run.species === 'deer') {
       acts.push({ id: 'fight', label: 'Stand and fight', hint: odds('fight', pred), disabled: tired ? needs(10, 'Energy') : undefined });
-      acts.push({ id: 'warn', label: 'Call a warning to the herd', hint: odds('warn', pred) });
+      acts.push({ id: 'warn', label: isStag(run) ? 'Bark a warning to the deer near you' : 'Call a warning to the herd', hint: odds('warn', pred) });
     }
     if (run.species === 'moose') {
       acts.push({ id: 'fight', label: 'Stand and kick', hint: odds('fight', pred), disabled: tired ? needs(10, 'Energy') : undefined });
