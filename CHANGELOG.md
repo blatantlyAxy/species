@@ -1,5 +1,9 @@
 # Changelog
 
+## Free roam: no food dots on the maps (dev copy, Dec 28)
+
+His note: "Food doesn't need a marker on the map". The small and big maps no longer dot every food spot, and the key drops Food. Places, the goal ring, water, your kind, your young, finds and the Falls stay.
+
 ## Free roam: your young on the map, and places on the map (dev copy, Dec 28)
 
 His notes (Dec 28): "I can't see the leverets anywhere, and the goal of feeding them remains cryptic unless I do. Also - the minimap needs markers for places, especially the ones that are goal linked."
