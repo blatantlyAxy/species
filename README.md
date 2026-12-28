@@ -6,8 +6,9 @@ not linked from the game, itch or the stores.
 
 - `scripts/list-versions.sh` lists every version: the last commit on `dev` that carries it in `package.json`, plus
   the builds in `extras.tsv` (2.5.0 from `next`, which never shipped, and the 2.8.0 hex board from `test`).
-- `scripts/build-all.sh` builds each one with `vite build` only, exactly as players got it (no stage), into
-  `site/versions/<version>/`.
+- `scripts/build-all.sh` builds each one with `vite build` only into `site/versions/<version>/`, as the test copy
+  (TEST label, Open all species and the test tools, as each was tried before release). The newest commit on `dev`
+  is built as the dev copy, since free roam shows only there.
 - `worker.js` answers every request from the chosen version's folder, so each build runs at `/` unchanged. The version
   is kept in a cookie and switched from `/timeline`, which also keeps each version's save apart.
 - Private: nothing answers until `/open/<key>` has been opened once. Only the key's SHA-256 is in `wrangler.jsonc`.
