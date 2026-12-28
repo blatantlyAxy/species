@@ -240,6 +240,7 @@ const ARRIVE: Record<string, { ms: number; play: Play; sounds: { at: number; id:
   fox: { ms: 1200, play: foxArrive, sounds: [{ at: 0, id: 'rustle' }] },
   rival: { ms: 1000, play: walkArrive, sounds: [{ at: 600, id: 'growl' }] },
   rival_tiger: { ms: 1000, play: walkArrive, sounds: [] },
+  tiger: { ms: 1000, play: walkArrive, sounds: [] },
   swallow: { ms: 700, play: swoopArrive, sounds: [] },
   trout: { ms: 900, play: troutArrive, sounds: [] },
   crows: { ms: 1200, play: crowsArrive, sounds: [] },
@@ -495,6 +496,7 @@ const RESULT: Record<string, ResultPlay> = {
   wolf: PACK_RESULT, dholes: PACK_RESULT,
   fox: POUNCE_RESULT, rival: { ...POUNCE_RESULT, sounds: (o) => [{ at: 450, id: 'snarl' }, ...POUNCE_RESULT.sounds(o, false)] },
   rival_tiger: { ...POUNCE_RESULT, sounds: (o) => [{ at: 500, id: 'hunt_swipe' }, ...POUNCE_RESULT.sounds(o, false)] },
+  tiger: { ...POUNCE_RESULT, sounds: (o) => [{ at: 500, id: 'hunt_swipe' }, ...POUNCE_RESULT.sounds(o, false)] },
   swallow: POUNCE_RESULT, trout: { ...POUNCE_RESULT, sounds: (o) => [{ at: 200, id: 'splash' }, ...POUNCE_RESULT.sounds(o, false)] },
   crows: { ...POUNCE_RESULT, sounds: (o) => [{ at: 100, id: 'crow_caws' }, ...POUNCE_RESULT.sounds(o, false)] },
 };

@@ -11,14 +11,14 @@ import { LOCATIONS, PREDATORS, SPECIES } from '../../engine/data';
 import type { PredatorId } from '../../engine/types';
 import type { SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
-import { drawFrame, paintRegion, type Scene } from './roamDraw';
+import { CALL_ACTS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
 import { RoamGuideList } from './RoamGuide';
 import { playSfx, setBackdrop } from '../sound/audio';
 import { SEASONS } from '../sound/places';
 import { MEAL_SFX, THREAT_SFX, stepSfx } from '../sound/turnSounds';
-import { foodDef } from '../../engine';
+import { foodDef, SEASON_LEN } from '../../engine';
 import {
-  act, actsHere, glowsOf, goalOf, loadRoam, mapMarks, metersOf, COLS, ROWS, type MapMarks, near, placeName, routeTo, saveRoam, seasonNow, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
+  act, actsHere, glowsOf, goalOf, loadRoam, mapMarks, metersOf, COLS, ROWS, type MapMarks, near, placeName, routeTo, saveRoam, seasonNow, seasonDay, SEASON_NAMES, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
   ROAM_SPECIES, type Act, type Dir, type Pos, type Meter, type Move, type RoamSpecies, type RoamState, type Sex,
 } from './roamWorld';
 
@@ -71,7 +71,7 @@ const METER_NAME: Record<Meter, string> = { health: 'Health', food: 'Food', wate
 const ACT_CLASS: Record<Act['id'], string> = { drink: 'water', eat: 'food', roar: 'love', spar: 'love', sleep: 'night', rest: 'night' };
 
 /** The engine's hunters, drawn as the game's own sprites. */
-const FOE_SPRITE: Record<string, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_tiger: 'tiger', crows: 'crow' };
+const FOE_SPRITE: Record<string, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_tiger: 'tiger', tiger: 'tiger', crows: 'crow' };
 
 /** What a life earned on the account, for the end of it: XP, a new level, animals it opened. */
 export interface LifeEarned { xp: number; levelUp: number; unlocks: string[] }
@@ -103,6 +103,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   const movedAt = useRef(performance.now());
   const paused = useRef(false);
   /** a sleep playing out: the night passing to dawn before the morning's state is shown */
+  const actFx = useRef<{ id: string; ok: boolean; start: number; at: { x: number; y: number }; ms: number } | null>(null);
   const sleepFx = useRef<{ start: number; fromT: number; next: RoamState } | null>(null);
   const [sleeping, setSleeping] = useState(false);
   /** the goal sheet is open: the day waits while you read it */
@@ -113,10 +114,15 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   const [pauseHelp, setPauseHelp] = useState(false);
   const pause = (v: boolean) => { paused.current = v; held.current = null; setPaused(v); };
 
+  const [goalOpen, setGoalOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  /** a step or an action closes the goal steps and the big map (his note, Dec 28: things went on behind the sheet) */
+  const closeSheets = () => { if (sheetOpen.current) { sheetOpen.current = false; setGoalOpen(false); setMapOpen(false); } };
   const tryStep = (dir: Move, now: number) => {
     const cur = sRef.current;
     if (paused.current || sleepFx.current || clockStopped(cur) || now - lastStep.current < holdMs.current) return;
     lastStep.current = now;
+    closeSheets();
     const next = step(cur, dir);
     const a = anim.current;
     if (next.pos.x !== cur.pos.x || next.pos.y !== cur.pos.y) {
@@ -290,7 +296,8 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         const walkMs = sc ? now : (a.steps * 2 + (k >= 0.5 ? 1 : 0)) * 125;
         const wolfMoving = !still && !!w && !!a.wolfFrom && (now - a.wolfAt) < 300 && (a.wolfFrom.x !== w.at.x || a.wolfFrom.y !== w.at.y);
         const shown = sleepFx.current ? { ...next, t: sleepLight((now - sleepFx.current.start) / SLEEP_MS, sleepFx.current.fromT) } : next;
-        drawFrame(ctx, region, shown, { at: sc ? sc.playerAt : at, flip: sc ? sc.playerFlip : a.flip, wolfAt: sc ? null : wolfAt, packAt: sc ? [] : packAt, ms: still ? 0 : now, walkMs, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving, insetTop: insets.current.top, insetBottom: insets.current.bottom });
+        drawFrame(ctx, region, shown, { at: sc ? sc.playerAt : at, flip: sc ? sc.playerFlip : a.flip, wolfAt: sc ? null : wolfAt, packAt: sc ? [] : packAt, ms: still ? 0 : now, walkMs, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving, insetTop: insets.current.top, insetBottom: insets.current.bottom,
+          actFx: actFx.current && now - actFx.current.start < actFx.current.ms ? { id: actFx.current.id, ok: actFx.current.ok, at: actFx.current.at, species: next.species, k: (now - actFx.current.start) / actFx.current.ms } : null });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -315,8 +322,6 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   }, []);
 
   const acts = actsHere(s);
-  const [goalOpen, setGoalOpen] = useState(false);
-  const [mapOpen, setMapOpen] = useState(false);
   sheetOpen.current = goalOpen || mapOpen;
   // what each key and gamepad button does right now, kept in a ref for the listeners
   const keysNow = useRef({ acts, enc, ready, ended: s.ended, goalOpen, mapOpen });
@@ -327,6 +332,12 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     const before = sRef.current;
     const after = act(before, id);
     if (after === before) return;
+    closeSheets();
+    // a call goes out over the map, and a cow's call brings the bulls (his note, Dec 28: it showed only words)
+    if (CALL_ACTS.includes(id)) {
+      const ok = id === 'call' ? !!after.run.calf && !before.run.calf : true;
+      actFx.current = { id, ok, start: performance.now(), at: { ...before.pos }, ms: actFxMs(id, ok, before.species) };
+    }
     if (id === 'eat') { const f = after.run.lastFood; const spr = (f && foodDef(f)?.sprite) as keyof typeof MEAL_SFX | undefined; playSfx(spr && MEAL_SFX[spr] ? MEAL_SFX[spr] : 'eat'); }
     else if (id === 'drink') playSfx('drips');
     else if (id === 'sleep' || id === 'rest') playSfx('rest');
@@ -547,7 +558,14 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           </div>
         )}
         {!enc && !goalOpen && !mapOpen && (
-          <MiniMap region={region} marks={mapMarks(s)} px={2} className="roammini" label="Map of the valley. Tap to open it." onClick={() => setMapOpen(true)} />
+          <div className="roamminibox">
+            <MiniMap region={region} marks={mapMarks(s)} px={2} className="roammini" label="Map of the valley. Tap to open it." onClick={() => setMapOpen(true)} />
+            {/* the season clock (his note, Dec 28): the season, and a pip for each of its six days */}
+            <div className={`roamseason s${seasonNow(s)}`} aria-label={`${SEASON_NAMES[seasonNow(s)]}, day ${seasonDay(s)} of ${SEASON_LEN}`}>
+              <b>{SEASON_NAMES[seasonNow(s)]}</b>
+              <span aria-hidden="true">{Array.from({ length: SEASON_LEN }, (_, i) => <i key={i} className={i < seasonDay(s) ? 'on' : ''} />)}</span>
+            </div>
+          </div>
         )}
         {mapOpen && !enc && (
           <div className="roammapsheet" role="dialog" aria-label="Map of the valley">
