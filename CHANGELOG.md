@@ -1,5 +1,14 @@
 # Changelog
 
+## Free roam: your young on the map, and places on the map (dev copy, Dec 28)
+
+His notes (Dec 28): "I can't see the leverets anywhere, and the goal of feeding them remains cryptic unless I do. Also - the minimap needs markers for places, especially the ones that are goal linked."
+
+- **Your young, drawn:** a hare's leverets and a mouse's pups lie in a woven grass nest; a tigress's cubs and a wolf's pups lie in a dark den; once they come out, a tigress's cubs walk behind her, and a cow moose's calf walks at her side. Each is a small hand-drawn sprite in its species' own colours. The nest is set a few steps from you on clear ground, below you rather than under the map.
+- **Feeding means going to them:** Feed, Nurse, Guard and Bring food work beside the young, a heart bobs over them while they still need you today, and the arrow leads to them, or back to them when you've wandered off (the bot runs found a she-wolf that stayed in another place for weeks; fixed).
+- **Places on the maps:** each place has a small marker on both maps, and the place your goal points to has a bright ring. The big map names every place, the goal's place in gold.
+- **No trap buttons:** with two steps open, the goal's own step comes first (the male wolf's Mate had been hidden behind Howl), and a wolf's Howl goes once the bond is built.
+
 ## Free roam: pool ripples, find cards, field notes, and your kind scatter from hunters (dev copy, Dec 28)
 
 His notes from his latest play (Dec 28): ripples in the pool; better text and placement for finds, and results that go away in about three seconds, perhaps line by line; the other hares just stood there when a fox came ("Scatter and reassemble maybe?"); and his idea to keep the tidbits in a list the player can store.

@@ -155,6 +155,8 @@ export interface RoamState {
   fallsSeen?: number;
   /** the field notes you hold (fact ids), kept on this phone across lives; the screen loads them in */
   known?: string[];
+  /** where your young are on the map: the nest or den's own spot, set when they are born there (his note, Dec 28) */
+  nestAt?: { loc: string; at: Pos };
   /** a note just learned, shown as a card on the map for a few seconds */
   card?: { id: string; label: string; title: string; body: string; isNew: boolean; n: number };
   /** engine steps that take a whole day, done today (nursing, a den's work, a call): once a day each */
@@ -260,8 +262,55 @@ function ensureSuitor(s: RoamState): RoamState {
   return { ...s, run, hinds: [], line: `${s.line ? `${s.line} ` : ''}${who} is ready to mate, ${where}. Go to her.${extra}`.trim() };
 }
 
+/**
+ * Your young, as the map shows them (his note, Dec 28: "I can't see the leverets anywhere, and the goal of feeding them
+ * remains cryptic"): a mouse's pups and a hare's leverets in their nest, a tigress's cubs and a wolf's pups in the den,
+ * and, once they are out, a tigress's cubs and a cow moose's calf walking behind her.
+ */
+export type YoungLook = 'leveret' | 'mousepup' | 'cub' | 'wolfpup' | 'calf';
+export interface YoungView { look: YoungLook; count: number; loc: string; follow: boolean; word: string }
+export function youngOf(s: Pick<RoamState, 'species' | 'run' | 'ended'>): YoungView | null {
+  const r = s.run;
+  if (s.ended) return null;
+  if (r.nest && LOCATIONS[r.nest.loc] && (s.species === 'hare' || s.species === 'mouse'))
+    return { look: s.species === 'hare' ? 'leveret' : 'mousepup', count: r.nest.pups, loc: r.nest.loc, follow: false, word: s.species === 'hare' ? 'leverets' : 'pups' };
+  const b = r.breed;
+  if (b && (b.stage === 'den' || b.stage === 'teach') && (b.young ?? 0) > 0 && b.loc && LOCATIONS[b.loc] && (s.species === 'tiger' || s.species === 'wolf'))
+    return { look: s.species === 'tiger' ? 'cub' : 'wolfpup', count: b.young!, loc: b.loc, follow: b.stage === 'teach', word: s.species === 'tiger' ? 'cubs' : 'pups' };
+  if (s.species === 'moose' && r.calf?.stage === 'with') return { look: 'calf', count: r.calf.count, loc: r.loc, follow: true, word: r.calf.count > 1 ? 'calves' : 'calf' };
+  return null;
+}
+/** The nest or den's own spot: beside you if you are in its place when the young come, else in the middle of the place. */
+function ensureNest(s: RoamState): RoamState {
+  const y = youngOf(s);
+  if (!y || y.follow) return s.nestAt ? { ...s, nestAt: undefined } : s;
+  if (s.nestAt?.loc === y.loc) return s;
+  const here = zoneAt(s.pos) === y.loc;
+  // a clear patch of ground, a step or two from you, with nothing tall right beside it, so the young are easy to see
+  const from = here ? s.pos : { x: Math.round(REGION.centre[y.loc].x), y: Math.round(REGION.centre[y.loc].y) };
+  // the clover in flower that the map draws on open ground in the Clover Field (roamDraw's own tile hash)
+  const flower = (p: Pos) => zoneAt(p) === 'clover_field' && groundAt(p) === 'ground' && (((p.x * 73856093) ^ (p.y * 19349663)) >>> 0) % 1000 / 1000 < 0.18;
+  const clear = (p: Pos) => groundAt(p) === 'ground' && zoneAt(p) === y.loc && !FOOD_AT.has(`${p.x},${p.y}`)
+    && [-1, 0, 1].every((dx) => [-1, 0, 1].every((dy) => { const q = { x: p.x + dx, y: p.y + dy }; return !['tree', 'rock', 'bush', 'water', 'cliff', 'grass'].includes(groundAt(q) ?? '') && !FOOD_AT.has(`${q.x},${q.y}`) && !flower(q); }));
+  // nearest first, and below or level with you rather than above, where the chip and the map would cover them
+  const cands: { p: Pos; k: number }[] = [];
+  for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) {
+    const r = Math.max(Math.abs(dx), Math.abs(dy));
+    if (r < 2) continue;
+    cands.push({ p: { x: from.x + dx, y: from.y + dy }, k: r + (dy < 0 ? 2.5 : 0) + Math.abs(dx) * 0.1 });
+  }
+  cands.sort((a, b) => a.k - b.k);
+  let at: Pos | null = cands.find((c) => clear(c.p))?.p ?? null;
+  at ??= here ? (openNear(s.pos, 1, [s.pos])[0] ?? s.pos) : openNear(REGION.centre[y.loc], 1)[0];
+  return at ? { ...s, nestAt: { loc: y.loc, at } } : s;
+}
+/** Steps that look after the young: done beside them. */
+const YOUNG_ACTS = ['nurse', 'tend'];
+const besideYoung = (s: RoamState) => !s.nestAt || near(s.nestAt.at, s.pos) <= 2;
+
 function placeKin(s: RoamState): RoamState {
   s = ensureSuitor(s);
+  s = ensureNest(s);
   if (isDoe(s)) return s.hinds.length === herdShown(s.run) ? s : { ...s, hinds: herdAround(s) };
   if (s.species === 'wolf') {
     // a young wolf's family stands round where it was born; once it leaves to find a mate, there is no one waiting
@@ -664,7 +713,7 @@ function spawnWanderers(s: RoamState): Wanderer[] {
 }
 /** Each tick, a wanderer may take a step; one you come close to for the first time today teaches you a little. */
 function wanderTick(s: RoamState): RoamState {
-  if (!clockStopped(s) && suitorReady(s)) s = placeKin(s);
+  if (!clockStopped(s) && (suitorReady(s) || (!s.nestAt && youngOf(s) && !youngOf(s)!.follow))) s = placeKin(s);
   if (!s.wanderers && !s.ended) s = { ...s, wanderers: spawnWanderers(s) };
   if (!s.dayGoals && !s.ended) s = { ...s, dayGoals: newDayGoals(s), today: { meals: 0, met: 0, found: 0 } };
   if (!s.wanderers?.length || clockStopped(s)) return s;
@@ -884,8 +933,10 @@ const DAILY = ['nurse', 'tend', 'den', 'mate', 'call', 'howl', 'court'];
 /** A jack or a male mouse may try again for a female who is still near: his chase is a try, not a day's work. */
 const isDaily = (s: Pick<RoamState, 'species' | 'run'>, id: string) => DAILY.includes(id) && !(id === 'court' && (s.species === 'hare' || s.species === 'mouse'));
 function goalActs(s: RoamState): { a: Action; here: boolean }[] {
-  return getActions(s.run).filter((a) => !MAP_ACTS.includes(a.id) && !(a.id === 'howl' && /family/.test(a.label)))
-    .map((a) => ({ a, here: !a.disabled && !(isDaily(s, a.id) && s.doneToday?.includes(a.id)) && !(a.id === 'hibernate' && fatShort(s)) && (
+  // a paired wolf's howl builds the bond; once it is built, the button would only be a trap (his jack note, Dec 28)
+  const bonded = s.species === 'wolf' && s.run.breed?.stage === 'paired' && s.run.standing >= 3;
+  return getActions(s.run).filter((a) => !MAP_ACTS.includes(a.id) && !(a.id === 'howl' && /family/.test(a.label)) && !(a.id === 'howl' && bonded))
+    .map((a) => ({ a, here: !a.disabled && !(isDaily(s, a.id) && s.doneToday?.includes(a.id)) && !(a.id === 'hibernate' && fatShort(s)) && !(YOUNG_ACTS.includes(a.id) && !besideYoung(s)) && (
     s.species === 'tiger' && a.id === 'court' && s.run.scent ? s.run.scent.loc === s.run.loc
       : s.species === 'tiger' && TERRITORY_ACTS.includes(a.id) ? inTerritory(s)
       : ALONE_ACTS[s.species]?.includes(a.id) ? true
@@ -900,8 +951,12 @@ export function actsHere(s: RoamState): Act[] {
   const out: Act[] = [];
   // what this animal's goal moves by, where it can be done (with your own kind for courting, anywhere for the rest),
   // first: a mate beside you must never lose her button to a drink or a flower (his note, Dec 28)
-  for (const { a, here } of goalActs(s)) {
-    if (!here || out.length >= 1) continue;
+  // the goal's step first: a fresh step (mate, once the bond is built) ahead of one that only repeats (a howl)
+  const ga = goalActs(s).filter((x) => x.here);
+  const g = goalDetail(s.run), stepNow = `${g.next ?? ''}`.toLowerCase();
+  ga.sort((x, y) => (stepNow.includes(actWord(y.a, s.species).toLowerCase()) ? 1 : 0) - (stepNow.includes(actWord(x.a, s.species).toLowerCase()) ? 1 : 0));
+  for (const { a, here } of ga) {
+    if (!here || out.length >= 2) continue;
     out.push({ id: a.id, label: actWord(a, s.species), icon: a.id === 'hibernate' ? 'moon' : 'heart' });
   }
   const meal = mealHere(s);
@@ -1229,14 +1284,22 @@ let goalMemo: { key: string; run: RunState; v: GoalView } | null = null;
  * back to them (the sweep's mouse was sent off to explore with her pups a day from weaning).
  */
 function nestAim(s: RoamState): { at: Pos; note: string } | null {
-  const n = s.run.nest;
-  if (!n || !LOCATIONS[n.loc] || s.ended) return null;
-  const young = s.species === 'hare' ? 'leverets' : 'pups';
-  if (n.loc !== s.run.loc) return { at: centreOf(n.loc), note: `Your ${young} are in ${placeName(n.loc)}. The arrow points the way back.` };
-  if (s.doneToday?.some((id) => id === 'nurse' || id === 'tend')) {
+  const y = youngOf(s);
+  if (!y || y.follow || !s.nestAt) return null;
+  const word = y.word, at = s.nestAt.at;
+  // what looking after them is, for this animal: a tigress nurses her cubs, a she-wolf guards the pups, their father
+  // brings food to the den, a mouse or a hare feeds her young
+  const [did, todo] = s.species === 'tiger' ? ['nursed', 'nurse'] : s.species === 'wolf' ? (s.run.sex === 'male' ? ['brought food to', 'bring them food'] : ['guarded', 'guard']) : ['fed', 'feed'];
+  const fed = s.doneToday?.some((id) => YOUNG_ACTS.includes(id));
+  const canFeed = getActions(s.run).some((a) => YOUNG_ACTS.includes(a.id) && (!a.disabled || /not with|not at the nest|away/i.test(a.disabled)));
+  if (fed) {
     const c = coverPlace(s);
-    return c.at ? { at: c.at, note: `You have fed your ${young} today. Stay near them, and feed them again tomorrow.` } : null;
+    const note = `You have ${did} your ${word} today. Stay near them, and ${todo === 'bring them food' ? 'bring them food' : `${todo} them`} again tomorrow.`;
+    // stay by them: in their own place, cover there if there is any, never off to another place
+    if (near(at, s.pos) > 6 || zoneAt(s.pos) !== y.loc) return { at, note };
+    return c.at && zoneAt(c.at) === y.loc ? { at: c.at, note } : null;
   }
+  if (canFeed && near(at, s.pos) > 2) return { at, note: `Your ${word} are waiting in ${placeName(y.loc)}. Walk up to them to ${todo === 'bring them food' ? 'bring them food' : `${todo} them`}.` };
   return null;
 }
 function suitorAim(s: RoamState): { at: Pos; note: string; tangible: boolean; chip?: string } | null {
@@ -1290,6 +1353,10 @@ function goalNow(s: RoamState): GoalView {
     }
     else if (/\bfat\b/.test(b)) { target = foodNear(s); chip = 'Eat to store Fat'; aimNote = 'Keep eating past full Food: what you eat now is stored as Fat for the winter sleep. The arrow points to food.'; }
     else if (/\bfood\b/.test(b)) { target = foodNear(s); chip = 'Eat first'; }
+    else if (/not at the den|not at the nest|not with the|they are at|the den is at|away from the den|away from the nest|go back to/.test(b) && s.nestAt && youngOf(s) && !youngOf(s)!.follow) {
+      // away from the young: the way back to them, not to any cover (the sweep's she-wolf stayed in the Glen for weeks)
+      target = s.nestAt.at; tangible = true; chip = `Back to your ${youngOf(s)!.word}`; aimNote = `Your ${youngOf(s)!.word} are in ${placeName(s.nestAt.loc)}. The arrow points the way back.`;
+    }
     else if (/cover|den\b|nest|thick|shelter/.test(b)) { const c = coverPlace(s); target = c.at; aimNote = c.note; chip = 'Find thick cover'; }
     else if (/\benergy\b|\brest\b/.test(b)) { target = coverNear(s); aimNote = 'The arrow points to cover, to rest and stay safe.'; chip = 'Rest first'; }
     else if (/away from your territory|go to your territory/.test(b) && tigerAim(s)) { const t = tigerAim(s)!; target = t.at; tangible = true; aimNote = t.note; chip = 'Go to your territory'; }
@@ -1393,7 +1460,13 @@ export function roamSaveLabel(s: RoamState): string {
 }
 
 // ---------- the minimap (his note, Dec 27: bring it back, with food, water and mates on it) ----------
-export interface MapMarks { you: Pos; food: Pos[]; water: Pos[]; kin: Pos[]; goal: Pos | null; hunters: Pos[]; finds: Pos[]; falls: Pos }
+export interface MapMarks {
+  you: Pos; food: Pos[]; water: Pos[]; kin: Pos[]; goal: Pos | null; hunters: Pos[]; finds: Pos[]; falls: Pos;
+  /** each place, by its middle (his note, Dec 28: markers for places, the goal's own place standing out) */
+  places: { id: string; at: Pos; name: string; goal: boolean; here: boolean }[];
+  /** your young in their nest or den */
+  young: Pos | null;
+}
 /** Water you can always find: the ford, the reeds and the Glen's pool. */
 const WATER_SPOTS: Pos[] = [REGION.centre.shallow_ford, REGION.centre.reed_bank, { x: REGION.pool.x, y: REGION.pool.y + 1 }]
   .map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
@@ -1404,5 +1477,11 @@ export function mapMarks(s: RoamState): MapMarks {
   const g = goalOf(s);
   // a hunter shows only once it has seen you: then you know it's coming
   const hunters = s.wolf?.seen ? [s.wolf.at, ...(s.wolf.pack ?? [])] : [];
-  return { you: s.pos, food, water: WATER_SPOTS, kin, goal: g.tangible ? g.aim : null, hunters, finds: findsLeft(s).map((f) => f.at), falls: FALLS_AT };
+  // the goal's place: where its arrow points, whichever step that is
+  const goalPlace = g.aim ? zoneAt(g.aim) : null;
+  const here = zoneAt(s.pos);
+  const places = Object.keys(REGION.centre).map((id) => ({ id, at: { x: Math.round(REGION.centre[id].x), y: Math.round(REGION.centre[id].y) }, name: placeName(id), goal: id === goalPlace && id !== here, here: id === here }));
+  const y = youngOf(s);
+  return { you: s.pos, food, water: WATER_SPOTS, kin, goal: g.tangible ? g.aim : null, hunters, finds: findsLeft(s).map((f) => f.at), falls: FALLS_AT,
+    places, young: y && !y.follow && s.nestAt ? s.nestAt.at : null };
 }
