@@ -1196,11 +1196,11 @@ const SEASON_INDEX: Record<string, number> = { Spring: 0, Summer: 1, Autumn: 2, 
 const NEST_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'Nest', hare: 'Leverets', tiger: 'Den', hawk: 'Nest' };
 const YOUNG_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'pups', hare: 'leverets', tiger: 'cubs', hawk: 'chicks' };
 const FOE_SPRITE: Record<string, SpriteId> = {
-  hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf', rival_tiger: 'tiger', swallow: 'swallow', trout: 'trout',
+  hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf', rival_tiger: 'tiger', tiger: 'tiger', swallow: 'swallow', trout: 'trout',
   rival_hawk: 'hawk', crows: 'crow', dholes: 'wolf',
 };
 const FOE_TAG: Record<string, string> = {
-  hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival', rival_tiger: 'Rival tiger', swallow: 'Swallow', trout: 'Trout',
+  hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival', rival_tiger: 'Rival tiger', tiger: 'Tiger', swallow: 'Swallow', trout: 'Trout',
   rival_hawk: 'Rival hawk', crows: 'Crows', dholes: 'Wild dogs',
 };
 
@@ -1802,7 +1802,7 @@ function SurroundingsPanel(p: {
 const THREAT_ACT: Record<NonNullable<TurnReport['threat']>['pred'], string> = {
   hawk: 'Hawk dived', fox: 'Fox pounced', wolf: 'Wolves attacked', swallow: 'Swallows swooped', trout: 'Trout leapt',
   crows: 'Crows swooped', rival: 'A strange wolf challenged you', rival_tiger: 'Rival tiger challenged you',
-  rival_hawk: 'Rival hawk challenged you', dholes: 'Wild dogs came at the den',
+  rival_hawk: 'Rival hawk challenged you', dholes: 'Wild dogs came at the den', tiger: 'A tiger sprang at you',
 };
 
 /** One line for the result card: the threat's verdict, how a life ended, or the first thing that happened. */

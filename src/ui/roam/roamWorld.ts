@@ -11,11 +11,12 @@ export * from './roamMap';
 import { COLS, DIR, REGION, ROWS, throughGap, groundAt, near, placeBlurb, placeName, rng, walkable, zoneAt, type Dir, type Pos } from './roamMap';
 
 // ---------- the engine underneath ----------
+import { YEAR_LEN } from '../../engine/data';
 import { createAccount, foodDef, foodMenu, getActions, getView, goalDetail, maxHpOf, rollBirth, SEASON_LEN, sexNoun, SPECIES, startRun } from '../../engine';
-import type { Action, FoodOption, RunState } from '../../engine';
+import type { Action, CodexId, FoodOption, RunState } from '../../engine';
 import { perform, checkWin } from '../../engine/turn/actions';
 import { beginTurn } from '../../engine/turn/turnStart';
-import { stageOf } from '../../engine/turn/animal';
+import { addFam, stageOf } from '../../engine/turn/animal';
 import { NEST_COVER } from '../../engine/turn/species';
 import { sexOf } from '../../engine/sexes';
 import { rnd } from '../../engine/turn/dice';
@@ -140,6 +141,8 @@ export interface RoamState {
   calm?: string[];
   /** a wolf's mate, walking with it */
   wolfMate?: boolean;
+  /** other animals out and about today, walking where they please (his note, Dec 28) */
+  wanderers?: Wanderer[];
   /** engine steps that take a whole day, done today (nursing, a den's work, a call): once a day each */
   doneToday?: string[];
 }
@@ -263,7 +266,7 @@ export function newRoam(seed = Date.now() % 100000, species: RoamSpecies = 'deer
       : species === 'deer' ? `You are a young doe in the ${placeName(run.loc)}, and your herd is all round you. Your water is low: the river runs down the west side of the valley.`
       : `You are a young ${name} in the ${placeName(run.loc)}. Your water is low: the river runs down the west side of the valley.`,
     ended: null, steps: 0, foundClearing: false, trail: [],
-  });
+  }) as RoamState;
 }
 
 /** The four meters as the screen shows them, each 0 to 100. Health, Food and Energy are the engine's. */
@@ -271,6 +274,9 @@ export function metersOf(s: RoamState): Record<Meter, number> {
   return { health: clamp((100 * s.run.hp) / Math.max(1, maxHpOf(s.run))), food: clamp(s.run.satiety), water: clamp(s.water), energy: clamp(s.run.energy) };
 }
 export const seasonNow = (s: RoamState) => seasonOf(s.run);
+/** Where you are in the season, for the season clock by the minimap (his note, Dec 28): which day of six. */
+export const seasonDay = (s: RoamState) => ((s.run.startOffset + s.run.age) % SEASON_LEN) + 1;
+export const SEASON_NAMES = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
 export const isGrown = (s: RoamState) => stageOf(s.run) !== 'juvenile';
 /** How many of your own kind walk with you: a stag's won hinds, or a doe's whole herd. Other animals' kin stay at their ground. */
 export const hindsWon = (s: RoamState) => (isStag(s) ? s.run.hinds ?? 0 : isDoe(s) || (s.species === 'wolf' && s.wolfMate) ? s.hinds.length : 0);
@@ -299,6 +305,7 @@ function dawn(s: RoamState): RoamState {
   if (!run.ended) checkWin(run);
   if (!run.ended && run.hp <= 0) run.ended = { type: 'death', cause: s.water <= 0 ? 'You went too long without water.' : 'Your strength gave out in the night.' };
   let next: RoamState = { ...s, run, eaten: [], fled: [], calm: [], doneToday: [], wolf: null };
+  next.wanderers = spawnWanderers(next);
   const grew = wasYoung && stageOf(run) !== 'juvenile';
   const said = lastLine(run);
   next.line = grew
@@ -365,7 +372,8 @@ export function passTime(s: RoamState, ms: number): RoamState {
 }
 
 /** How many hunt together: wolves hunt the deer, the moose and the tiger as a pack; a fox or a strange wolf comes alone. */
-export const packSize = (s: Pick<RoamState, 'species'>) => (AMBUSHER[s.species] === 'wolf' ? 3 : 1);
+/** How many wolves hunt today: two to four, a different pack each day (his note, Dec 28: one size made a kick too safe). */
+export const packSize = (s: Pick<RoamState, 'species' | 'seed' | 'day'>) => (AMBUSHER[s.species] === 'wolf' ? 2 + Math.floor(rng(s.seed * 31 + s.day * 977)() * 3) : 1);
 /** Where the rest of a pack stands round its leader. */
 const PACK_SLOTS: Pos[] = [{ x: -2, y: -1 }, { x: -1, y: 2 }, { x: 2, y: 1 }];
 function packAround(at: Pos, n: number): Pos[] {
@@ -409,7 +417,63 @@ function nextToward(a: Pos, b: Pos): Pos {
 const hiddenAt = (p: Pos) => groundAt(p) === 'grass' || groundAt(p) === 'bush';
 
 /** The wolf's own move: it wanders until it spots you on open ground, then comes straight at you. */
+// ---------- other animals out and about (his note, Dec 28: animals moving round the map, worth a little XP) ----------
+export interface Wanderer { look: 'hind' | 'mouse' | 'fox' | 'wolf' | 'hare' | 'moose'; at: Pos; face: 1 | -1; met?: boolean; moved?: number }
+/** Each look, the game's own animal it teaches you about (its codex entry), and its name. */
+const WANDER_KINDS: { look: Wanderer['look']; codex?: CodexId; name: string; size: 'small' | 'big' }[] = [
+  { look: 'hind', codex: 'deer', name: 'deer', size: 'big' }, { look: 'mouse', codex: 'mouse', name: 'mouse', size: 'small' },
+  { look: 'fox', codex: 'fox', name: 'fox', size: 'small' }, { look: 'wolf', codex: 'wolf', name: 'wolf', size: 'big' },
+  { look: 'hare', name: 'hare', size: 'small' }, { look: 'moose', name: 'moose', size: 'big' },
+];
+/**
+ * Who may wander past this animal: never its own kind (that is its kin), never what hunts it (a wolf passing a deer
+ * by would read as a threat that never comes), and never a hunter's own prey (it would look catchable and isn't).
+ */
+function wanderPool(s: Pick<RoamState, 'species'>): typeof WANDER_KINDS {
+  const own: Record<string, Wanderer['look'][]> = { deer: ['hind', 'wolf'], moose: ['moose', 'wolf'], mouse: ['mouse', 'fox'], hare: ['hare', 'fox', 'wolf'], dormouse: ['fox', 'mouse'], wolf: ['wolf', 'hind', 'hare', 'mouse'], tiger: ['hind', 'hare', 'mouse'] };
+  const skip = own[s.species] ?? [];
+  return WANDER_KINDS.filter((k) => !skip.includes(k.look));
+}
+export const WANDER_COUNT = 6;
+/** A new day's wanderers, spread over the valley away from you. */
+function spawnWanderers(s: RoamState): Wanderer[] {
+  const pool = wanderPool(s);
+  if (!pool.length) return [];
+  const r = rng(s.seed * 17 + s.day * 7919);
+  const out: Wanderer[] = [];
+  for (let i = 0, tries = 0; out.length < WANDER_COUNT && tries < 400; tries++) {
+    const at = { x: 1 + Math.floor(r() * (COLS - 2)), y: 1 + Math.floor(r() * (ROWS - 2)) };
+    if (!walkable(at) || groundAt(at) === 'grass' || near(at, s.pos) < 8 || out.some((w) => near(w.at, at) < 6)) continue;
+    out.push({ look: pool[i++ % pool.length].look, at, face: r() < 0.5 ? 1 : -1 });
+  }
+  return out;
+}
+/** Each tick, a wanderer may take a step; one you come close to for the first time today teaches you a little. */
+function wanderTick(s: RoamState): RoamState {
+  if (!s.wanderers && !s.ended) s = { ...s, wanderers: spawnWanderers(s) };
+  if (!s.wanderers?.length || clockStopped(s)) return s;
+  const r = rng(s.seed * 3 + s.steps * 101 + Math.floor(s.t * 5000));
+  let run: RunState | null = null, line = s.line;
+  const ws = s.wanderers.map((w) => {
+    let n = w;
+    if (r() < 0.3) {
+      const d = Object.values(DIR)[Math.floor(r() * 4)];
+      const to = { x: w.at.x + d.x, y: w.at.y + d.y };
+      if (walkable(to) && !(to.x === s.pos.x && to.y === s.pos.y)) n = { ...w, at: to, face: d.x ? (d.x > 0 ? 1 : -1) : w.face, moved: s.day + s.t };
+    }
+    if (!n.met && near(n.at, s.pos) <= 3) {
+      const k = WANDER_KINDS.find((x) => x.look === n.look)!;
+      n = { ...n, met: true };
+      if (k.codex) { run ??= structuredClone(s.run); addFam(run, k.codex, 3, 'watched one pass by'); }
+      line = `A ${k.name} ${k.size === 'big' ? 'walks' : 'scurries'} past and pays you no mind.${k.codex ? ` You learn a little about the ${k.name}.` : ''}`;
+    }
+    return n;
+  });
+  return { ...s, wanderers: ws, line, ...(run ? { run } : {}) };
+}
+
 export function wolfTick(s: RoamState): RoamState {
+  s = wanderTick(s);
   if (!s.wolf || clockStopped(s)) return s;
   const w = s.wolf;
   const seen = !hiddenAt(s.pos) && near(w.at, s.pos) <= 9;
@@ -488,7 +552,7 @@ export function step(s: RoamState, m: Move): RoamState {
 
 function lineFor(p: Pos, s: RoamState): string {
   const g = groundAt(p);
-  if (g === 'grass') return 'Tall grass: good food, but something could be lying in it.';
+  if (g === 'grass') return 'Tall grass: food grows at its edges, but something could be lying in it.';
   if (g === 'ford') return 'Stones under the water. You can cross here.';
   if (g === 'clear' && isStag(s)) { const roar = engineAct(s, 'roar'); return !roar ? '' : roar.disabled ? `The hinds' ground. ${roar.disabled}.` : 'The hinds watch you. Roar to gather them.'; }
   if (g === 'bush') return 'A thicket. Safe cover for the night.';
@@ -516,9 +580,25 @@ export function foodOn(s: RoamState, at: Pos): FoodOption | undefined {
   const key = `${at.x},${at.y}`;
   const i = FOOD_AT.get(key);
   if (i === undefined || s.eaten.includes(key) || s.fled?.some((f) => f.key === key)) return undefined;
-  const menu = menuIn(s.run, REGION.foods[i].zone);
-  return menu.length ? menu[i % menu.length] : undefined;
+  const f = REGION.foods[i];
+  const menu = menuIn(s.run, f.zone);
+  if (!menu.length) return undefined;
+  // the food fits its spot (his note, Dec 28): water plants and fish only by the water; by tall grass, the grass foods
+  // come first; by trees, the woods' foods; whatever fits nowhere else stays on open ground
+  const kindOf = (o: FoodOption) => SPOT_OF[foodSprite(o)] ?? 'open';
+  const near = menu.filter((o) => kindOf(o) === f.spot);
+  const dry = menu.filter((o) => kindOf(o) !== 'water');
+  const pick = f.spot === 'water' ? (near.length ? near : menu) : near.length ? near : dry;
+  return pick.length ? pick[i % pick.length] : undefined;
 }
+/** Which spot each food sprite belongs at. Prey animals go anywhere. */
+const SPOT_OF: Record<string, 'water' | 'grass' | 'tree'> = {
+  lily: 'water', reeds: 'water', fish: 'water',
+  seeds: 'grass', seedheads: 'grass', grass: 'grass', clover: 'grass', herbs: 'grass', straw: 'grass', worms: 'grass',
+  beetle: 'grass', stalks: 'grass', hips: 'grass', flowers: 'grass', heather: 'grass',
+  berries: 'tree', acorns: 'tree', nuts: 'tree', leaves: 'tree', buds: 'tree', bark: 'tree', twigs: 'tree', ivy: 'tree',
+  bramble: 'tree', cone: 'tree', grubs: 'tree', bilberries: 'tree',
+};
 export const foodSprite = (o: FoodOption) => foodDef(o.id)?.sprite ?? 'grass';
 
 // ---------- prey (his note, Dec 28: animals don't just stand there while a tiger stalks) ----------
@@ -578,7 +658,7 @@ const DAILY = ['nurse', 'tend', 'den', 'mate', 'call', 'howl', 'court'];
 const isDaily = (s: Pick<RoamState, 'species' | 'run'>, id: string) => DAILY.includes(id) && !(id === 'court' && (s.species === 'hare' || s.species === 'mouse'));
 function goalActs(s: RoamState): { a: Action; here: boolean }[] {
   return getActions(s.run).filter((a) => !MAP_ACTS.includes(a.id) && !(a.id === 'howl' && /family/.test(a.label)))
-    .map((a) => ({ a, here: !a.disabled && !(isDaily(s, a.id) && s.doneToday?.includes(a.id)) && (
+    .map((a) => ({ a, here: !a.disabled && !(isDaily(s, a.id) && s.doneToday?.includes(a.id)) && !(a.id === 'hibernate' && fatShort(s)) && (
     s.species === 'tiger' && a.id === 'court' && s.run.scent ? s.run.scent.loc === s.run.loc
       : s.species === 'tiger' && TERRITORY_ACTS.includes(a.id) ? inTerritory(s)
       : ALONE_ACTS[s.species]?.includes(a.id) ? true
@@ -658,6 +738,7 @@ function openThreat(s: RoamState, text: string): RoamState {
   const run = structuredClone(s.run);
   const pred = AMBUSHER[s.species];
   if (!run.event || run.event.kind !== 'threat') run.event = { id: `roam_${pred}`, name: foeWords(s).Name, text, kind: 'threat', pred };
+  if (run.event.pred === 'wolf') run.event.pack = packSize(s);
   // keep eating is a choice only when you were eating: standing on food
   let acts = getActions(run).filter((a) => !a.disabled && (a.id !== 'risky' || !!foodOn(s, s.pos)));
   // his rule: four buttons at most; the risky keep-eating choice goes first, then the herd warning
@@ -845,16 +926,48 @@ function unexplored(s: RoamState): string | null {
  * it sat on a tree all day): cover only once dusk comes, to sleep in; before that water when it's low, then food until
  * he's well fed, then a place he hasn't seen yet, then the hinds' meadow.
  */
-function meanwhile(s: RoamState): { at: Pos | null; note: string } {
+/** A grown dormouse still short of the Fat that lasts to spring (the sweep: it hibernated too thin and never woke). */
+function fatShort(s: RoamState): boolean {
+  if (s.species !== 'dormouse' || !isGrown(s)) return false;
+  const st = goalDetail(s.run).steps.find((x) => /Fat to sleep/.test(x.label));
+  return !!st && st.state !== 'done';
+}
+function meanwhile(s: RoamState): { at: Pos | null; note: string; step: string } {
   const tod = timeOf(s.t);
-  if (tod === 'dusk' || tod === 'night') return { at: coverNear(s), note: 'It is getting late. The arrow points to cover, to sleep in safely.' };
-  if (s.water < 60) return { at: waterNear(s), note: 'The arrow points to water. Drink while it is light.' };
+  if (fatShort(s) && tod !== 'dusk' && tod !== 'night' && s.water >= 40 && foodNear(s)) return { at: foodNear(s), step: 'Store Fat', note: 'Eat past full Food: it is stored as Fat for the winter sleep. The arrow points to food.' };
+  if (tod === 'dusk' || tod === 'night') return { at: coverNear(s), step: 'Find cover', note: 'It is getting late. The arrow points to cover, to sleep in safely.' };
+  if (s.water < 60) return { at: waterNear(s), step: 'Drink', note: 'The arrow points to water. Drink while it is light.' };
   const food = s.run.satiety < 85 ? foodNear(s) : null;
-  if (food) return { at: food, note: isGrown(s) ? 'The arrow points to food. Eat well.' : 'The arrow points to food. Eat well while you wait to grow.' };
+  if (food) return { at: food, step: 'Eat', note: isGrown(s) ? 'The arrow points to food. Eat well.' : 'The arrow points to food. Eat well while you wait to grow.' };
   const place = unexplored(s);
-  if (place) return { at: { x: Math.round(REGION.centre[place].x), y: Math.round(REGION.centre[place].y) }, note: `The arrow points the way to ${placeName(place)}, a place you haven't seen yet.` };
-  if (isStag(s)) return { at: CLEARING_MID, note: 'The arrow points to the hinds in the Open Meadow.' };
-  return { at: foodNear(s), note: 'You know the whole valley. Eat, drink and stay safe.' };
+  if (place) return { at: { x: Math.round(REGION.centre[place].x), y: Math.round(REGION.centre[place].y) }, step: 'Explore', note: `The arrow points the way to ${placeName(place)}, a place you haven't seen yet.` };
+  if (isStag(s)) return { at: CLEARING_MID, step: 'Watch the hinds', note: 'The arrow points to the hinds in the Open Meadow.' };
+  // fed, watered and the valley known: rest, and let the days pass (his note, Dec 28: the arrow kept leading to food)
+  return { at: coverNear(s), step: 'Rest', note: 'You are fed and you know the valley. Rest in cover, or sleep at dusk to pass the days.' };
+}
+/**
+ * A goal that waits for a season gets a step to do meanwhile, named on the chip with the days left (his note, Dec 28:
+ * the arrow led to food with no reason given). `text` is the goal's own line that names the season.
+ */
+function seasonStep(s: RoamState, text: string, rut: boolean, chip: string): { at: Pos | null; chip: string; note: string } {
+  const names = ['spring', 'summer', 'autumn', 'winter'];
+  const name = names.find((n) => new RegExp(n, 'i').test(text));
+  const m = meanwhile(s);
+  if (!name) return { at: m.at, chip, note: m.note };
+  const d = daysUntil(s, names.indexOf(name));
+  const what = rut ? 'Rut' : name[0].toUpperCase() + name.slice(1);
+  return {
+    at: m.at,
+    chip: d > 0 ? `${what} in ${d} day${d === 1 ? '' : 's'} · ${m.step}` : chip,
+    note: d > 0 ? `${rut ? 'The rut' : what} comes in ${d} day${d === 1 ? '' : 's'}. Until then: ${m.note.charAt(0).toLowerCase()}${m.note.slice(1)}` : m.note,
+  };
+}
+
+/** Days until a season starts, counted from today (0 if it is that season now). */
+function daysUntil(s: RoamState, season: number): number {
+  const at = (s.run.startOffset + s.run.age) % YEAR_LEN;
+  const start = season * SEASON_LEN;
+  return seasonNow(s) === season ? 0 : (start - at + YEAR_LEN) % YEAR_LEN;
 }
 
 /**
@@ -926,7 +1039,7 @@ function goalNow(s: RoamState): GoalView {
   let tangible = false;
   if (won) { target = null; chip = 'Goal won'; }
   else if (lock) {
-    if (/matur|grow|young|juvenile/.test(b)) {
+    if (/matur|young|juvenile/.test(b)) {
       const m = meanwhile(s); target = m.at; aimNote = m.note;
       const left = Number(/(\d+) turns? away/.exec(blocker!)?.[1] ?? 0);
       // the eat goal says so on the chip (his note, Dec 27): eat and grow, or plainly eat when Food is low
@@ -942,7 +1055,7 @@ function goalNow(s: RoamState): GoalView {
       const m = meanwhile(s); target = m.at; chip = "Win the herd's trust";
       aimNote = 'Stay close to your herd and warn them of hunters. Each day with them, and each place you walk them toward the Glen, earns their trust.';
     }
-    else if (/autumn|season|winter|spring|summer/.test(b)) { const m = meanwhile(s); target = m.at; aimNote = m.note; chip = rut ? 'Wait for the rut' : 'Wait for the season'; }
+    else if (/autumn|season|winter|spring|summer/.test(b)) { const w = seasonStep(s, b, rut, chip); target = w.at; chip = w.chip; aimNote = w.note; }
     else { const m = meanwhile(s); target = kin ?? m.at; aimNote = kin ? '' : m.note; }
   } else if (toGlen) { target = GLEN_MID; tangible = true; } // the chip and the arrow agree: with the hinds won, the Glen
   else if (stag) { target = CLEARING_MID; tangible = true; }
@@ -963,6 +1076,7 @@ function goalNow(s: RoamState): GoalView {
     else if (/den|cover|hibernate|nest|shelter/.test(label)) { const c = coverPlace(s); target = c.at; aimNote = c.note; }
     else if (/territor|mark|leave/.test(label)) { const p = unexplored(s) ?? LOCATIONS[s.run.loc].adj[0]; target = centreOf(p); tangible = true; aimNote = `The arrow points the way to ${placeName(p)}.`; }
     else if (/mate|litter|bull|rival|rut|jill|female|bond|pair/.test(label) && kin && acts.some((x) => !x.a.disabled && KIN_ACTS.includes(x.a.id))) { target = kin; tangible = true; aimNote = `The arrow points to your own kind, in the ${placeName(zoneAt(kin))}.`; }
+    else if (/wait for the (autumn|spring|summer|winter)/i.test(g.next ?? '')) { const w = seasonStep(s, g.next ?? '', rut, chip); target = w.at; chip = w.chip; aimNote = w.note; }
     else { const m = meanwhile(s); target = m.at; aimNote = m.note; }
   }
   if (stag && !s.foundClearing && !lock && !toGlen && !won) { target = CLEARING_MID; }

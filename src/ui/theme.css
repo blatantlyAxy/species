@@ -761,3 +761,14 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .roamzzz span:nth-child(3) { font-size: 24px; animation-delay: 1.2s; left: 22px; }
 @keyframes zzz { 0% { opacity: 0; transform: translateY(0); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-46px); } }
 .roamconsole .roamacts.asleep { opacity: 0.35; pointer-events: none; }
+/* the minimap with the season clock under it (his note, Dec 28) */
+.roamconsole .roamminibox { position: absolute; top: 6px; right: 6px; z-index: 2; width: 78px; display: flex; flex-direction: column; gap: 3px; }
+.roamconsole .roamminibox .roammini { position: static; width: 100%; }
+.roamconsole .roamseason { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 4px 3px; background: var(--paper); box-shadow: 0 0 0 var(--px) var(--k); color: var(--k); line-height: 1; }
+.roamconsole .roamseason b { font-size: 11px; font-weight: 800; }
+.roamconsole .roamseason span { display: flex; gap: 2px; }
+.roamconsole .roamseason i { width: 7px; height: 7px; box-shadow: 0 0 0 1px var(--k); background: transparent; }
+.roamconsole .roamseason.s0 i.on { background: #6abe30; }
+.roamconsole .roamseason.s1 i.on { background: #fbf236; }
+.roamconsole .roamseason.s2 i.on { background: #df7126; }
+.roamconsole .roamseason.s3 i.on { background: #9bd4f4; }

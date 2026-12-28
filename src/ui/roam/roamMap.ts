@@ -12,6 +12,8 @@ export const ROWS = 72;
 
 export type Ground = 'ground' | 'grass' | 'water' | 'ford' | 'bank' | 'tree' | 'bush' | 'clear' | 'rock' | 'path';
 export type FoodKind = 'clover' | 'berries' | 'grass';
+/** What a food spot sits beside, so the food on it fits (his note, Dec 28): water plants by water, grass foods by tall grass, nuts and leaves by trees. */
+export type FoodSpot = 'water' | 'grass' | 'tree' | 'open';
 export interface Pos { x: number; y: number }
 export type Dir = 'up' | 'down' | 'left' | 'right';
 export const DIR: Record<Dir, Pos> = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
@@ -21,7 +23,7 @@ export interface Region {
   ground: Ground[][];
   /** which engine place each tile belongs to */
   zone: string[][];
-  foods: { at: Pos; kind: FoodKind; zone: string }[];
+  foods: { at: Pos; kind: FoodKind; zone: string; spot: FoodSpot }[];
   /** the hinds' clearing, in the Open Meadow */
   clearing: { x: number; y: number; w: number; h: number };
   /** the middle of each place, in tiles */
@@ -196,15 +198,24 @@ export function makeWorld(): Region {
   // food: as many spots as the engine's own Food for the place says
   const foods: Region['foods'] = [];
   const kinds: FoodKind[] = ['clover', 'berries', 'grass'];
+  const beside = (p: Pos, t: Ground[]) => [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => inMap(p.x + dx, p.y + dy) && t.includes(g[p.y + dy][p.x + dx]));
+  const spotOf = (p: Pos): FoodSpot => beside(p, ['water', 'ford']) ? 'water' : beside(p, ['grass']) ? 'grass' : beside(p, ['tree']) ? 'tree' : 'open';
   for (const id of PLACE_IDS) {
     // one more than the place's Food, and two at least, so a small animal or a hunter always has a meal near (Dec 27, was the Food alone)
     const want = Math.max(2, LOCATIONS[id].food + 1);
     const tiles = tilesOf(id).filter((p) => (g[p.y][p.x] === 'ground' || g[p.y][p.x] === 'grass') && !borderWith(p.x, p.y));
+    // the spots that make the place's promise true come first (his note, Dec 28: tall grass said good food and had
+    // none near): one by the water where the place has water, two at the edge of its tall grass, then any
+    const firsts: FoodSpot[] = ['water', 'grass', 'grass'];
     for (let i = 0; i < want && tiles.length; i++) {
-      const at = tiles.splice(Math.floor(r() * tiles.length), 1)[0];
-      foods.push({ at, kind: kinds[i % 3], zone: id });
+      const sought = firsts[i];
+      const fit = sought ? tiles.filter((p) => g[p.y][p.x] === 'ground' && spotOf(p) === sought) : [];
+      const pool = fit.length ? fit : tiles;
+      const at = pool[Math.floor(r() * pool.length)];
+      tiles.splice(tiles.indexOf(at), 1);
       // food sits on open ground, so tall grass never hides it (his note, Dec 27: food was hard to make out)
       g[at.y][at.x] = 'ground';
+      foods.push({ at, kind: kinds[i % 3], zone: id, spot: spotOf(at) });
     }
   }
   // a few steps through each gap on each side, on open ground: where the arrow aims, so it leads you through

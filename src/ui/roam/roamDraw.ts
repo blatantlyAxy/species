@@ -296,7 +296,13 @@ export interface Frame {
   /** art pixels at the map's top and bottom that the chip, the place sign and the news line cover */
   insetTop?: number;
   insetBottom?: number;
+  /** a call, roar or howl going out from you (his note, Dec 28: Call a bull showed only words), k from 0 to 1 */
+  actFx?: { id: string; k: number; ok: boolean; at: { x: number; y: number }; species: string } | null;
 }
+/** How long a call's picture plays on the map: rings alone, or bulls coming to fight over a cow. */
+export const actFxMs = (id: string, ok: boolean, species: string) => (id === 'call' && ok && species === 'moose' ? 4800 : 1400);
+/** Steps that call out: they send rings over the map. */
+export const CALL_ACTS = ['call', 'roar', 'howl', 'mate', 'rut', 'court', 'spar', 'vie'];
 
 /** Draw one frame of the map into `ctx` (art size). */
 export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasElement, s: RoamState, f: Frame) {
@@ -352,6 +358,12 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     for (const [i, at] of [{ x: c.x + 1, y: c.y + 1 }, { x: c.x + 3, y: c.y + 1 }].entries())
       items.push({ y: at.y * TILE + 15, draw: () => { shade(sx(at.x) + 2, sy(at.y) + 16, 12); drawAnimal(put, 'stag', sx(at.x), sy(at.y) + (i ? bob : 0), i === 1, false, f.ms); } });
   }
+  // other animals out and about today, walking where they please
+  for (const w of s.wanderers ?? []) {
+    if (Math.abs(w.at.x * TILE - view.x - W / 2) > W || Math.abs(w.at.y * TILE - view.y - H / 2) > H) continue;
+    const moving = w.moved !== undefined && now - w.moved < 0.003;
+    items.push({ y: w.at.y * TILE + 15, draw: () => { shade(sx(w.at.x) + 2, sy(w.at.y) + 16, 12); drawAnimal(put, w.look, sx(w.at.x), sy(w.at.y), w.face < 0, moving, f.ms); } });
+  }
   // others at the water: everyone comes to the river
   for (const dk of DRINKERS) {
     if (Math.abs(dk.at.x * TILE - view.x - W / 2) > W || Math.abs(dk.at.y * TILE - view.y - H / 2) > H) continue;
@@ -374,8 +386,9 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const sc = f.scene;
   if (sc) {
     // in a choice the whole pack is there: the others flank the one that faces you, and move as it moves
-    const mates = sc.foe === 'wolf' && AMBUSHER[s.species] === 'wolf' ? packSize(s) - 1 : 0;
-    const flank = [{ x: 0.6, y: -1.1 }, { x: 0.9, y: 1.0 }];
+    // a pack is two to four (Dec 28), so up to three stand round the one that faces you
+    const flank = [{ x: 0.6, y: -1.1 }, { x: 0.9, y: 1.0 }, { x: 1.7, y: 0.1 }];
+    const mates = sc.foe === 'wolf' && AMBUSHER[s.species] === 'wolf' ? Math.min(flank.length, packSize(s) - 1) : 0;
     for (let i = 0; i < mates; i++) {
       const side = sc.foeFlip ? -1 : 1;
       const m = { x: sc.foeAt.x + flank[i].x * side, y: sc.foeAt.y + flank[i].y };
@@ -397,7 +410,39 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     const id = s.species === 'deer' ? (s.run.sex === 'female' ? 'hind' : isGrown(s) ? 'stag' : 'stag_young') : s.species;
     drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low, f.flip, !!f.moving, f.walkMs ?? f.ms);
   } });
+  // bulls answer a cow's call over the water: two walk in, clash, and the winner stays beside her
+  const fxc = f.actFx;
+  if (fxc && fxc.id === 'call' && fxc.ok && fxc.species === 'moose') {
+    const k = fxc.k, o = fxc.at;
+    const ease = (t: number) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 2;
+    const shake = k > 0.42 && k < 0.72 ? Math.sin(k * 120) * 0.18 : 0;
+    const a = k < 0.42 ? ease(k / 0.42) : 1;
+    const b1 = { x: o.x + 7 - 4.2 * a + (k >= 0.72 ? -1.6 * ease((k - 0.72) / 0.28) : 0) + shake, y: o.y - 0.4 };
+    const b2 = { x: o.x + 8.5 - 4.2 * a + 0.9 + (k >= 0.72 ? 7 * ease((k - 0.72) / 0.28) : 0) - shake, y: o.y + 0.5 };
+    const walking1 = k < 0.42 || (k >= 0.72 && k < 0.98), walking2 = k < 0.42 || k >= 0.72;
+    items.push({ y: b1.y * TILE + 15, draw: () => { shade(sx(b1.x) + 2, sy(b1.y) + 16, 12); drawAnimal(put, 'moose', sx(b1.x), sy(b1.y), true, walking1, f.ms); } });
+    items.push({ y: b2.y * TILE + 15, draw: () => { shade(sx(b2.x) + 2, sy(b2.y) + 16, 12); drawAnimal(put, 'moose', sx(b2.x), sy(b2.y), k < 0.72, walking2, f.ms + 90); } });
+    if (k > 0.45 && k < 0.72 && Math.floor(k * 40) % 2 === 0) sprite(put, ['y.y', '.y.', 'y.y'], sx((b1.x + b2.x) / 2) + 7, sy(o.y) + 2, false, 0, { y: '#fbf236' });
+  }
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
+  // the call itself: rings going out from you over the map
+  if (fxc && CALL_ACTS.includes(fxc.id) && fxc.k < 0.5) {
+    const cx0 = sx(f.at.x) + 8, cy0 = sy(f.at.y) + 4;
+    for (let i = 0; i < 3; i++) {
+      const t = fxc.k * 2 - i * 0.18;
+      if (t <= 0 || t >= 1) continue;
+      const rad = 6 + t * 54, a0 = 0.75 * (1 - t);
+      const steps = Math.ceil(rad * 4);
+      for (let j = 0; j < steps; j++) {
+        if (j % 3 === 2) continue;
+        const ang = (j / steps) * Math.PI * 2;
+        const x = Math.round(cx0 + Math.cos(ang) * rad), y = Math.round(cy0 + Math.sin(ang) * rad * 0.7);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const q = (y * W + x) * 4;
+        put(x, y, mix([d[q], d[q + 1], d[q + 2]], [250, 246, 220], a0));
+      }
+    }
+  }
   // standing in tall grass or a thicket: the blades cover your legs, as in the old games
   const under = groundAt({ x: Math.round(f.at.x), y: Math.round(f.at.y) });
   if (under === 'grass') { const x0 = sx(f.at.x), y0 = sy(f.at.y), tg = PROPS.tallgrass, from = Math.floor(tg.h * 0.45); pic(put, tg, x0 - 1, y0 + 17 - tg.h, false, from); pic(put, tg, x0 + 5, y0 + 18 - tg.h, true, from); }

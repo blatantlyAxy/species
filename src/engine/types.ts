@@ -21,7 +21,7 @@ export type CodexId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox';
  * rival_hawk and crows don't: they come only with their own events (see AMBIENT in run.ts). Since 1.12 for
  * rival_tiger, swallow and trout; 1.18 for rival_hawk and crows.
  */
-export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'rival' | 'rival_tiger' | 'swallow' | 'trout' | 'rival_hawk' | 'crows' | 'dholes';
+export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'tiger' | 'rival' | 'rival_tiger' | 'swallow' | 'trout' | 'rival_hawk' | 'crows' | 'dholes';
 export type Biome = 'meadow' | 'forest' | 'river' | 'highlands';
 /** The three shared mutations, open to every species. */
 export type SharedTraitId = 'zigzag' | 'keen_nose' | 'thick_coat';
@@ -106,6 +106,8 @@ export interface ActiveEvent {
   warned?: boolean;
   /** The threat came on a Rest turn and the animal woke too late: no running, and worse odds. Since 1.8. */
   caught?: boolean;
+  /** Free roam: how many wolves came in this hunt, as drawn on the map. Since Dec 28 2026. */
+  pack?: number;
 }
 
 export interface BirthRoll {

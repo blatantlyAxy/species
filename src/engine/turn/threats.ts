@@ -8,7 +8,7 @@ import { AMBIENT, isFlyer, turnsToSpring } from './species';
 import { chanceRoll, keep, say, spreadRoll } from './dice';
 import {
   BURROW_COST, RAZOR_BOLT, RAZOR_RIVAL, addFam, clash, die, eat, effStat, energyCost, fatPerSleep, gainSatiety,
-  hasTrait, moveExtra, sayMeal, sig, sig2, sigSay, tierOf, useTrait,
+  hasTrait, maxHpOf, moveExtra, stageOf, sayMeal, sig, sig2, sigSay, tierOf, useTrait,
 } from './animal';
 import { foodAvail, foodDef, foodYield, mealWords } from './eating';
 import { BACK_DOWN_ENERGY, BOND_NEED, denRaided, moveDen, wolfBackDown } from './family';
@@ -42,9 +42,14 @@ function threatParamsBase(run: RunState, resp: string, pred: PredatorDef, warned
   // a hare's coat suits the snow but not the green of spring (1.12)
   const coat = run.species === 'hare' ? (seasonOf(run) === 3 ? 2 : seasonOf(run) === 0 ? -1 : 0) : 0;
   // a moose kicks a lone wolf away; a pack wears it down
+  // (his note, Dec 28: kicking almost always won) a lone wolf or two still lose to a healthy bull or cow standing
+  // its ground, but a full pack, deep snow, or a moose that is young, old, hurt or hungry is in real danger
   if (resp === 'fight' && run.species === 'moose' && pred.id === 'wolf') {
-    const wolves = countPred(run.world, run.loc, 'wolf');
-    return { a: effStat(run, 'strength'), d: pred.strength - 2 + wolves, label: 'Strength' };
+    const wolves = Math.max(countPred(run.world, run.loc, 'wolf'), run.event?.pack ?? 0);
+    const stage = stageOf(run);
+    const risk = wolves + (wolves >= 3 ? 1 : 0) + (seasonOf(run) === 3 ? 2 : 0) + (stage === 'juvenile' ? 3 : stage === 'elder' ? 2 : 0)
+      + (run.hp <= maxHpOf(run) / 2 ? 2 : 0) + (run.satiety < 30 ? 1 : 0);
+    return { a: effStat(run, 'strength'), d: pred.strength - 2 + risk, label: 'Strength' };
   }
   switch (resp) {
     case 'hide': return { a: effStat(run, 'senses') + Math.floor(cover / 2) + nose + coat, d: pred.senses, label: 'Senses' };

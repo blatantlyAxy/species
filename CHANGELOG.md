@@ -1,5 +1,17 @@
 # Changelog
 
+## Free roam: his second round of play notes (dev copy, Dec 28)
+
+- **Food fits the ground (his note).** Water plants and fish grow only by the water, grass foods sit at the edges of tall grass, and nuts, leaves and bark by the trees. Each place puts a meal by its water and two at its tall grass first.
+- **A blocked goal gets a step to do meanwhile (his note).** While a goal waits for a season, the chip names the wait and the step, as in "Rut in 4 days · Explore", and the line says why the arrow points where it does. Once you're fed and know the valley, the arrow leads to cover to rest, not to more food.
+- **The goal steps and the big map close** when you take a step or press an action (his note).
+- **Season clock (his note):** the season and a pip for each of its six days sit under the minimap.
+- **Call a bull is animated (his note):** the call rings out over the water, two bulls walk in, clash, and the winner stays beside her. Roars, howls and other calls send out rings too.
+- **Moose against wolves (his note):** wolves now hunt in packs of two to four, a different pack each day. A healthy adult still kicks off one or two, but a full pack, winter snow, or a moose that is young, old, hurt or hungry is in real danger. This change is in the game's engine, so it holds on the board too.
+- **Tigers hunt moose** in the woods and at the water, now and then.
+- **Animals out and about (his note):** six other animals wander the valley each day. Never your own kind, never what hunts you, and never a hunter's prey. The first time one passes near you in a day, you learn a little about its kind (codex familiarity for deer, mice, foxes and wolves).
+- **Dormouse:** it can't curl up to hibernate before it has the Fat to last until spring (the sweep's dormice slept too thin and never woke), and while it waits for autumn the arrow leads to food to store Fat.
+
 ## Free roam: every life checked and fixed (dev copy, Dec 28)
 
 His notes (Dec 28): the tigress play, "sleep needs to show a transition from night to day", and "find bugs like these across all the species and fix them." Every animal, both sexes, was played through by a bot over four seeds each (56 lives) before and after the fixes.
