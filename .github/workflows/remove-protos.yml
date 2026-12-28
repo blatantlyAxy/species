@@ -1,0 +1,23 @@
+name: Remove engine test copies
+# One-off: deletes the three Dec 16 engine test Workers (Akshay asked Dec 28).
+# The deploy workflows for them were removed in the same commit, so nothing recreates them.
+on:
+  push:
+    branches: [proto-phaser]
+    paths: ['.github/workflows/remove-protos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_ACCOUNT_ID: c4ec4ff88720275b11386041ea9b9374
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Delete species-proto
+        run: npx --yes wrangler@4 delete --name species-proto --force
+      - name: Delete species-proto-pixi
+        run: npx --yes wrangler@4 delete --name species-proto-pixi --force
+      - name: Delete species-proto-godot
+        run: npx --yes wrangler@4 delete --name species-proto-godot --force
