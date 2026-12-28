@@ -1,5 +1,23 @@
 # Changelog
 
+## Free roam: every life checked and fixed (dev copy, Dec 28)
+
+His notes (Dec 28): the tigress play, "sleep needs to show a transition from night to day", and "find bugs like these across all the species and fix them." Every animal, both sexes, was played through by a bot over four seeds each (56 lives) before and after the fixes.
+
+- **Prey that notices you.** A tiger's or wolf's prey on the map (deer, calves, hares, voles) can see you coming. Some slip away, more often if you walk up in the open and less at night or from tall grass; the ones that stay can be caught, with a Pounce button once you're beside one. Prey are drawn as animals, with no food glow.
+- **Tigers are solitary.** No herd of tigers stands waiting. A tigress marks a territory and calls for a mate from there; away from it, the chip says Go to your territory and the arrow points there. A male follows a tigress's scent to where she is. A rival that comes for a tiger is another tiger, drawn as one. A tiger or wolf is not ambushed in tall grass or attacked asleep in the open.
+- **Wolves:** a young wolf's family waits where it was born until it leaves; once paired, its mate walks with it. A family howl no longer counts as the goal's step.
+- **Jack and male mouse:** the arrow takes him to the kind of place a female's scent comes from (open ground for a jill, thick cover for a mouse, not where he fathered a litter before), then to her scent once it comes. A failed chase can be tried again while she's near.
+- **Dormouse:** while it stores Fat for the winter, the chip says Eat to store Fat and food keeps glowing past full.
+- **Mothers with a nest:** once the young are fed for the day, or while she is away from them, the arrow leads back to them.
+- **Doe:** a herd that thinned out takes in strays, so a doe who rises to lead the herd can still settle it in the Glen.
+- **The arrow no longer flips back and forth** at the crooked edge between two places. It sent animals walking to and fro until they died of thirst; now, when the goal is a short walk away, it points straight there.
+- **Once a day:** nursing, a den's work, calling and howling can be done once a day, and the line says so. A win no longer ends with "That is done for today".
+- **Young animals** are left out of the night hunt, and the tall grass holds no hunter on the first day.
+- **Sleep fades through the night (his note).** The evening darkens to deep night, holds, then dawn comes up slowly to morning over about four seconds, with Zzz over you; the morning's news comes after. A bug that undid the night once the fade finished is fixed.
+- **The big map** is one frame, filling the width of the phone, with its key below it; the key lists only what is on the map, and You is always marked.
+- **Goal chips** say what is in the way: Find thick cover, Rest first, Goal out of reach, Follow her scent. Grown animals with nothing to do get a plain "Eat well."
+
 ## New look for every screen outside the map (dev copy, version still 2.8.0)
 
 His ask (Dec 27): "redo the settings, species selection, and other screens as well. The whole game should be polished by the end of it."

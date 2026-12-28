@@ -5,7 +5,7 @@
 import { FOOD_SPRITES, PAL, SPRITES, type SpriteId } from '../pixel/art';
 import { ROAM_ANIMALS, ROAM_BITS, ROAM_PROPS, ROAM_SHORE, type Pic, type PropName, type RoamAnimal } from './roamArt';
 import { LOCATIONS } from '../../engine/data';
-import { AMBUSHER, COLS, DRINKERS, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
+import { AMBUSHER, COLS, DRINKERS, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
 type RGB = [number, number, number];
 const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -314,9 +314,20 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const sx = (tx: number) => Math.round(tx * TILE - view.x), sy = (ty: number) => Math.round(ty * TILE - view.y);
   // foods still on the ground
   // what the engine says this stag can eat here today, drawn as that food's own sprite
+  // a hunter's prey is the animal itself, grazing, or running off once it has seen you (drawn with the rest below)
+  const prey: { x: number; y: number; look: string; flip: boolean; moving: boolean }[] = [];
+  const now = s.day + s.t;
   for (const food of REGION.foods) {
+    const key = `${food.at.x},${food.at.y}`;
+    const fl = s.fled?.find((x) => x.key === key);
+    if (fl) {
+      const age = now - fl.t;
+      if (age >= 0 && age < 0.025) { const k = age / 0.025; prey.push({ x: food.at.x + fl.dir.x * k * 5, y: food.at.y + fl.dir.y * k * 3, look: fl.look ?? 'hind', flip: fl.dir.x < 0, moving: true }); }
+      continue;
+    }
     const o = foodOn(s, food.at);
     if (!o) continue;
+    if (isPreyFood(o)) { prey.push({ x: food.at.x, y: food.at.y, look: PREY_LOOK[foodSprite(o)], flip: (food.at.x + food.at.y) % 2 === 0, moving: false }); continue; }
     const id = foodSprite(o) as keyof typeof FOOD_SPRITES;
     if (!FOOD_SPRITES[id]) continue;
     // a dark outline round the food, as the animals have, so it stands off the ground
@@ -348,8 +359,12 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   }
   if (f.wolfAt) items.push({ y: f.wolfAt.y * TILE + 15, draw: () => {
     shade(sx(f.wolfAt!.x) + 2, sy(f.wolfAt!.y) + 16, 12);
-    drawAnimal(put, AMBUSHER[s.species] === 'fox' ? 'fox' : 'wolf', sx(f.wolfAt!.x), sy(f.wolfAt!.y), (s.pos.x * TILE) < f.wolfAt!.x * TILE, !!f.wolfMoving, f.ms);
+    drawAnimal(put, AMBUSHER[s.species] === 'fox' ? 'fox' : AMBUSHER[s.species] === 'rival_tiger' ? 'tiger' : 'wolf', sx(f.wolfAt!.x), sy(f.wolfAt!.y), (s.pos.x * TILE) < f.wolfAt!.x * TILE, !!f.wolfMoving, f.ms);
     if (s.wolf?.seen) sprite(put, ['.r.', '.r.', '.r.', '...', '.r.'], sx(f.wolfAt!.x) + 6, sy(f.wolfAt!.y) - 7, false, 0, { r: '#d9534f' });
+  } });
+  for (const p of prey) items.push({ y: p.y * TILE + 15, draw: () => {
+    shade(sx(p.x) + 2, sy(p.y) + 16, 12);
+    drawAnimal(put, p.look, sx(p.x), sy(p.y), p.flip, p.moving, f.ms);
   } });
   // the rest of the pack, out hunting with the leader
   if (f.wolfAt) for (const [i, m] of (f.packAt ?? []).entries()) items.push({ y: m.y * TILE + 15, draw: () => {

@@ -747,3 +747,17 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .console:not(.playing) .account .specrow b { font-size: 12.5px; }
 .console:not(.playing) .account .specgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .console:not(.playing) .perkgrid .card.perk .small { font-size: 12px; line-height: 1.2; }
+
+/* Dec 28 (his phone screenshot): the big map in one frame, the map as large as fits, its key below it, nothing over it */
+.roamconsole .roammapsheet { inset: 0; border: none; border-image: none; background: var(--paper); padding: 10px 10px 12px; gap: 8px; }
+.roamconsole .roammapbig { flex: 1 1 0; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; container-type: size; }
+.roamconsole .roammapbig .roamminicanvas { width: min(100cqw, 100cqh * 60 / 72); height: auto; max-width: none; image-rendering: pixelated; box-shadow: 0 0 0 var(--px) var(--k); }
+.roamconsole .roammapkey { flex: none; }
+/* asleep: the letters drift up over you, and the buttons rest */
+.roamconsole .roamzzz { position: absolute; left: 50%; top: 38%; z-index: 3; pointer-events: none; color: #f4f4f4; font-weight: 800; text-shadow: 0 2px 0 #1a1c2c; }
+.roamconsole .roamzzz span { position: absolute; animation: zzz 2.4s ease-in infinite; opacity: 0; }
+.roamconsole .roamzzz span:nth-child(1) { font-size: 14px; animation-delay: 0s; }
+.roamconsole .roamzzz span:nth-child(2) { font-size: 18px; animation-delay: 0.6s; left: 10px; }
+.roamconsole .roamzzz span:nth-child(3) { font-size: 24px; animation-delay: 1.2s; left: 22px; }
+@keyframes zzz { 0% { opacity: 0; transform: translateY(0); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-46px); } }
+.roamconsole .roamacts.asleep { opacity: 0.35; pointer-events: none; }

@@ -33,6 +33,20 @@ const TROT_MS = 170;
 const HOLD_MS = WALK_MS;
 /** how long you've been away before a kept life is saved again, at most */
 const SAVE_MS = 3000;
+/** how long a night's sleep takes on screen */
+const SLEEP_MS = 3600;
+/**
+ * The light while you sleep, k going 0 to 1: the evening darkens to deep night, holds, then the dawn comes up slowly
+ * (most of the time on screen) and the morning brightens. The light's own dawn runs from 0.95 to 1 (lightAt).
+ */
+function sleepLight(k: number, from: number): number {
+  const seg = (k0: number, k1: number, t0: number, t1: number) => t0 + (t1 - t0) * ((k - k0) / (k1 - k0));
+  const dark = Math.max(from, 0.9);
+  if (k < 0.3) return seg(0, 0.3, from, dark);
+  if (k < 0.45) return seg(0.3, 0.45, dark, 0.95);
+  if (k < 0.88) return seg(0.45, 0.88, 0.95, 1);
+  return seg(0.88, 1, 1, 1.04) % 1;
+}
 
 const ICONS: Record<Meter | Act['icon'] | 'lock', { rows: string[]; color: string }> = {
   health: { rows: ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'], color: '#d9534f' },
@@ -88,6 +102,9 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   /** when you last moved, so standing still a while can bring the arrow up */
   const movedAt = useRef(performance.now());
   const paused = useRef(false);
+  /** a sleep playing out: the night passing to dawn before the morning's state is shown */
+  const sleepFx = useRef<{ start: number; fromT: number; next: RoamState } | null>(null);
+  const [sleeping, setSleeping] = useState(false);
   /** the goal sheet is open: the day waits while you read it */
   const sheetOpen = useRef(false);
   /** how much of the map's top and bottom the chip, the place sign and the news line cover, in art pixels */
@@ -98,7 +115,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 
   const tryStep = (dir: Move, now: number) => {
     const cur = sRef.current;
-    if (paused.current || clockStopped(cur) || now - lastStep.current < holdMs.current) return;
+    if (paused.current || sleepFx.current || clockStopped(cur) || now - lastStep.current < holdMs.current) return;
     lastStep.current = now;
     const next = step(cur, dir);
     const a = anim.current;
@@ -231,7 +248,10 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
       let cur = sRef.current;
       if (held.current) tryStep(held.current, now);
       cur = sRef.current;
-      const stopped = paused.current || sheetOpen.current;
+      // the night passing while you sleep: when it's done, the morning comes in
+      const fx = sleepFx.current;
+      if (fx && now - fx.start >= SLEEP_MS) { sleepFx.current = null; setSleeping(false); sRef.current = fx.next; cur = fx.next; render(); }
+      const stopped = paused.current || sheetOpen.current || !!sleepFx.current;
       let next = stopped ? cur : passTime(cur, dt);
       wolfMs += dt;
       if (wolfMs > 380 && !stopped) {
@@ -269,7 +289,8 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         const moving = !still && (sc ? sc.running : k < 1);
         const walkMs = sc ? now : (a.steps * 2 + (k >= 0.5 ? 1 : 0)) * 125;
         const wolfMoving = !still && !!w && !!a.wolfFrom && (now - a.wolfAt) < 300 && (a.wolfFrom.x !== w.at.x || a.wolfFrom.y !== w.at.y);
-        drawFrame(ctx, region, next, { at: sc ? sc.playerAt : at, flip: sc ? sc.playerFlip : a.flip, wolfAt: sc ? null : wolfAt, packAt: sc ? [] : packAt, ms: still ? 0 : now, walkMs, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving, insetTop: insets.current.top, insetBottom: insets.current.bottom });
+        const shown = sleepFx.current ? { ...next, t: sleepLight((now - sleepFx.current.start) / SLEEP_MS, sleepFx.current.fromT) } : next;
+        drawFrame(ctx, region, shown, { at: sc ? sc.playerAt : at, flip: sc ? sc.playerFlip : a.flip, wolfAt: sc ? null : wolfAt, packAt: sc ? [] : packAt, ms: still ? 0 : now, walkMs, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving, insetTop: insets.current.top, insetBottom: insets.current.bottom });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -302,6 +323,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   keysNow.current = { acts, enc, ready, ended: s.ended, goalOpen, mapOpen };
   /** an action from the button, with its sound */
   const doAct = (id: string) => {
+    if (sleepFx.current) return;
     const before = sRef.current;
     const after = act(before, id);
     if (after === before) return;
@@ -309,11 +331,15 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     else if (id === 'drink') playSfx('drips');
     else if (id === 'sleep' || id === 'rest') playSfx('rest');
     else playSfx('call');
+    // sleep (his note, Dec 28: it happened in a blink): the night deepens and the sky lightens to dawn over a few
+    // seconds while you sleep; the morning, and whatever it brings, comes once the light is back
+    if (id === 'sleep' && !still) { sleepFx.current = { start: performance.now(), fromT: before.t, next: after }; held.current = null; setSleeping(true); return; }
     set(after);
   };
   const choose1 = (i: number) => { const k = keysNow.current; if (k.enc && !k.enc.done && k.ready && k.enc.choices[i]) set(choose(sRef.current, k.enc.choices[i].id)); };
   const primary = () => {
     const k = keysNow.current;
+    if (sleepFx.current) return;
     if (k.enc) { if (k.enc.done && k.ready) set(closeEncounter(sRef.current)); return; }
     if (k.ended) { liveAgain(); return; }
     if (k.goalOpen) { setGoalOpen(false); return; }
@@ -527,12 +553,15 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           <div className="roammapsheet" role="dialog" aria-label="Map of the valley">
             <MiniMap region={region} marks={mapMarks(s)} px={4} className="roammapbig" label={`The valley. You are in ${placeName(loc)}.`} />
             <ul className="roammapkey">
-              {(['you', 'food', 'water', 'kin', 'goal', 'hunters'] as const).map((k) => <li key={k}><i style={{ background: MARK[k].c }} />{MARK[k].label}</li>)}
+              {(() => { const m = mapMarks(s); return (['you', 'food', 'water', 'kin', 'goal', 'hunters'] as const)
+                .filter((k) => k === 'you' || (k === 'goal' ? !!m.goal : (m[k] as unknown[]).length > 0))
+                .map((k) => <li key={k}><i style={{ background: MARK[k].c }} />{MARK[k].label}</li>); })()}
             </ul>
             <button className="btn primary" onClick={() => setMapOpen(false)}>Back to the map{keyHint('M')}</button>
           </div>
         )}
-        {s.line && !s.ended && !enc && !mapOpen && <div className="roamline" aria-live="polite">{s.line}</div>}
+        {sleeping && <div className="roamzzz" aria-live="polite"><span>z</span><span>z</span><span>Z</span></div>}
+        {s.line && !s.ended && !enc && !mapOpen && <div className="roamline" aria-live="polite">{sleeping ? 'You sleep through the night…' : s.line}</div>}
       </div>
       <div className="roamcontrols">
         {enc ? (
@@ -574,7 +603,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
                 <span><kbd className="roamkey">G</kbd> goal · <kbd className="roamkey">M</kbd> map · <kbd className="roamkey">Esc</kbd> pause</span>
               </div>
             )}
-            <div className="roamacts">
+            <div className={`roamacts ${sleeping ? 'asleep' : ''}`}>
               {acts[1] && (
                 <button className={`roamact small ${ACT_CLASS[acts[1].id] ?? 'love'}`} onClick={() => doAct(acts[1].id)}>
                   <span className="roamactball"><Icon kind={acts[1].icon} size={16} /></span><span className="roamactlabel">{acts[1].label}{keyHint('E')}</span>
@@ -625,7 +654,12 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     for (const m of p.marks.kin) dot(m, MARK.kin.c, r + 1);
     for (const h of p.marks.hunters) dot(h, MARK.hunters.c, r + 1);
     if (p.marks.goal) dot(p.marks.goal, MARK.goal.c, r + 2);
-    if (Math.floor(performance.now() / 400) % 2 === 0) dot(p.marks.you, MARK.you.c, r + 1);
+    // you: always shown, white in a dark ring, with a ring that pulses so the eye finds it
+    dot(p.marks.you, MARK.you.c, r + 1);
+    if (Math.floor(performance.now() / 450) % 2 === 0) {
+      const cx = p.marks.you.x * k + k / 2, cy = p.marks.you.y * k + k / 2, R = r + 4;
+      c.strokeStyle = '#f4f4f4'; c.lineWidth = Math.max(1, k / 2); c.strokeRect(cx - R, cy - R, 2 * R, 2 * R);
+    }
   });
   const el = <canvas ref={ref} className="roamminicanvas" width={COLS * p.px} height={ROWS * p.px} />;
   return p.onClick
