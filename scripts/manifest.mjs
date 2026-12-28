@@ -28,7 +28,12 @@ function fromChangelog(v) {
   if (out.length > 160) out = out.slice(0, 157).replace(/\s\S*$/, '') + '…';
   return out;
 }
-for (const r of rows) if (!r.note) r.summary = fromChangelog(r.label) || r.summary;
+// Lines that say nothing about the version itself
+const bland = (s) => /commit history|project hub|^(on|for) the test copy\.?$|^version [0-9.]+( for the test copy)?$/i.test(s.trim());
+for (const r of rows) {
+  if (!r.note) { const c = fromChangelog(r.label); if (c && !bland(c)) r.summary = c; }
+  if (bland(r.summary)) r.summary = '';
+}
 
 const num = (l) => l.split('-')[0].split('.').map(Number);
 rows.sort((a, b) => {
