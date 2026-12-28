@@ -120,6 +120,50 @@ function drawAnimal(put: Px, id: string, x: number, y: number, flip: boolean, mo
 }
 
 
+/**
+ * Your own kind react to a hunter (his note, Dec 28: "Other hares won't just stand as a predator appears. Scatter and
+ * reassemble"): while a choice with a hunter plays, those near you bolt away from it, each to open ground on the far
+ * side; once it is over they wait a moment, then walk back to where they stood.
+ */
+type Flee = { dx: number; dy: number; flip: boolean; moving: boolean };
+let scatterMem: { start: number; end: number | null; to: Map<number, { x: number; y: number }> } | null = null;
+const FLEE_MS = 1100, WAIT_MS = 700, BACK_MS = 1500;
+const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
+function kinScatter(s: RoamState, f: Frame): Map<number, Flee> {
+  const out = new Map<number, Flee>();
+  const sc = f.scene;
+  if (sc && !scatterMem) {
+    const to = new Map<number, { x: number; y: number }>();
+    for (const h of s.hinds) {
+      if (Math.hypot(h.at.x - sc.focus.x, h.at.y - sc.focus.y) > 8) continue;
+      // the open tile 3 to 4 steps away that is furthest from the hunter
+      let best: { x: number; y: number } | null = null, bd = -1;
+      for (let a = 0; a < 16; a++) for (const r of [2.2, 1.6]) {
+        const ang = (a / 16) * Math.PI * 2, tx = Math.round(h.at.x + Math.cos(ang) * r), ty = Math.round(h.at.y + Math.sin(ang) * r);
+        const gd = groundAt({ x: tx, y: ty });
+        if (!gd || ['water', 'tree', 'rock', 'cliff', 'edge'].includes(gd)) continue;
+        // away from the hunter, but still on screen, so you see them run
+        const off = Math.max(0, Math.abs(tx - sc.focus.x) - 3) + Math.max(0, Math.abs(ty - sc.focus.y) - 4);
+        const d = Math.hypot(tx - sc.foeAt.x, ty - sc.foeAt.y) - 3 * off + 0.01 * a;
+        if (d > bd) { bd = d; best = { x: tx - h.at.x, y: ty - h.at.y }; }
+      }
+      if (best) to.set(h.id, best);
+    }
+    scatterMem = { start: f.ms, end: null, to };
+  }
+  if (!scatterMem) return out;
+  if (!sc && scatterMem.end === null) scatterMem.end = f.ms;
+  const m = scatterMem;
+  for (const [id, d] of m.to) {
+    let k: number, moving: boolean, flip: boolean;
+    if (m.end === null || f.ms < m.end + WAIT_MS) { const t = Math.min(1, (f.ms - m.start) / FLEE_MS); k = 0.5 * t + 0.5 * easeOut(t); moving = t < 1; flip = d.x < 0; }
+    else { const t = Math.min(1, (f.ms - m.end - WAIT_MS) / BACK_MS); k = 1 - t; moving = t < 1; flip = d.x > 0; }
+    out.set(id, { dx: d.x * k, dy: d.y * k, flip, moving });
+  }
+  if (m.end !== null && f.ms > m.end + WAIT_MS + BACK_MS) scatterMem = null;
+  return out;
+}
+
 /** The region painted once, without anything that moves or can be eaten. */
 /** The region painted once for a season, without anything that moves or can be eaten. */
 export function paintRegion(season = 2): HTMLCanvasElement {
@@ -433,12 +477,16 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const bob = Math.floor(f.ms / 450) % 2;
   const items = scenery(put, view, f.ms / 700);
   const won = hindsWon(s);
-  for (const h of s.hinds) items.push({ y: h.at.y * TILE + 15, draw: () => {
-    shade(sx(h.at.x) + 2, sy(h.at.y) + 16, 12);
-    // your own kind: hinds for a stag, otherwise the animal itself
-    drawAnimal(put, s.species === 'deer' ? 'hind' : s.species, sx(h.at.x), sy(h.at.y) + bob, h.face < 0, false, f.ms);
-    if (h.id < won && s.run.sex === 'male') sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
-  } });
+  const flee = kinScatter(s, f);
+  for (const h of s.hinds) {
+    const o = flee.get(h.id), hx0 = h.at.x + (o?.dx ?? 0), hy0 = h.at.y + (o?.dy ?? 0);
+    items.push({ y: hy0 * TILE + 15, draw: () => {
+      shade(sx(hx0) + 2, sy(hy0) + 16, 12);
+      // your own kind: hinds for a stag, otherwise the animal itself; running from a hunter, or walking back after
+      drawAnimal(put, s.species === 'deer' ? 'hind' : s.species, sx(hx0), sy(hy0) + (o?.moving ? 0 : bob), o ? o.flip : h.face < 0, !!o?.moving, f.ms + h.id * 70);
+      if (h.id < won && s.run.sex === 'male' && !o) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
+    } });
+  }
   // a doe's autumn: the stags rut in the meadow's clearing, where the hinds gather
   if (s.species === 'deer' && s.run.sex === 'female' && seasonNow(s) === 2) {
     const c = REGION.clearing;
@@ -529,6 +577,22 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     for (let i = 0; i < 70; i++) {
       const u = hash(i, Math.floor(f.ms / 110)), v = hash(i * 3 + 1, Math.floor(f.ms / 110));
       put(Math.round(fallX0 - 5 + u * (fallX1 - fallX0 + 10)), Math.round(fallY1 - 2 + v * 9), [250, 252, 255]);
+    }
+    // ripples (his note, Dec 28): rings spreading out over the pool from where the water lands, fading as they go
+    const rcx = (fallX0 + fallX1) / 2, rcy = fallY1 + 6;
+    for (let i = 0; i < 4; i++) {
+      const ph = (f.ms / 2600 + i / 4) % 1, rx = 22 + ph * 52, ry = rx * 0.36, a = 0.85 * (1 - ph) * Math.min(1, ph * 6);
+      const n = Math.ceil(rx * 4);
+      for (let j = 0; j < n; j++) {
+        const ang = (j / n) * Math.PI * 2;
+        if (Math.sin(ang) < 0.05) continue; // the far side of a ring hides under the fall and its foam
+        const x = Math.round(rcx + Math.cos(ang) * rx), y = Math.round(rcy + Math.sin(ang) * ry);
+        for (const [yy, aa] of [[y, a], [y + 1, a * 0.45]] as const) {
+          if (x < 0 || yy < 0 || x >= W || yy >= H || groundAt({ x: Math.floor((x + view.x) / TILE), y: Math.floor((yy + view.y) / TILE) }) !== 'water') continue;
+          const q = (yy * W + x) * 4;
+          put(x, yy, mix([d[q], d[q + 1], d[q + 2]], [235, 246, 255], aa));
+        }
+      }
     }
     // spray thrown up and drifting off
     for (let i = 0; i < 26; i++) {
