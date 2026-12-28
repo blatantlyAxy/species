@@ -1,0 +1,13 @@
+{
+  // Private timeline of every Mayfly version, for Akshay only. Not linked from the game, itch or the stores.
+  // Built and deployed by .github/workflows/timeline.yml from this orphan branch. See README.md.
+  "name": "species-timeline",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  // Every request goes through worker.js first: it checks the key and picks the version's files.
+  "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
+  "workers_dev": true,
+  "preview_urls": false,
+  // SHA-256 of the access key. Only the hash is here, so this public file can't open the timeline.
+  "vars": { "KEY_HASH": "4289bae4bcc734e15733f533d6a4c84a92d81938a4c787999d9764ce6ed81255" }
+}

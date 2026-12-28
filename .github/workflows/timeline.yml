@@ -1,0 +1,53 @@
+name: Mayfly timeline
+# Builds every Mayfly version from the game's history and deploys them to the private species-timeline Worker.
+# Runs on a push to this `timeline` branch, or by hand (Actions, Mayfly timeline, Run workflow) to pick up
+# versions that have landed on dev since the last run. Test and prod are never touched.
+on:
+  push:
+    branches: [timeline]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: timeline
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      # Not a secret: it only names the Cloudflare account. The token below is the secret (the same one dev and test use).
+      CLOUDFLARE_ACCOUNT_ID: c4ec4ff88720275b11386041ea9b9374
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Check the Cloudflare token is set
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: |
+          echo "::error::The repository secret CLOUDFLARE_API_TOKEN is missing."
+          exit 1
+      - uses: actions/checkout@v4
+      - name: Check out the game with its whole history
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          path: game
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: List the versions
+        run: |
+          scripts/list-versions.sh "$PWD/game" extras.tsv origin/dev > versions.tsv
+          cut -f1 versions.tsv | tr '\n' ' '
+      - name: Build every version
+        run: scripts/build-all.sh "$PWD/game" "$PWD/site" "$PWD/logs" "$PWD/versions.tsv"
+      - name: Add the picker
+        run: cp public/_tl/* site/_tl/
+      - name: Keep the build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: timeline-build-logs
+          path: logs/
+          retention-days: 7
+      - name: Deploy to species-timeline
+        run: npx --yes wrangler@4 deploy
