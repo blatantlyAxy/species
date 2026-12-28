@@ -143,6 +143,14 @@ export interface RoamState {
   wolfMate?: boolean;
   /** other animals out and about today, walking where they please (his note, Dec 28) */
   wanderers?: Wanderer[];
+  /** curious finds already picked up, by key (his pick, Dec 28) */
+  finds?: string[];
+  /** today's optional little goals, a sliver of XP each (his pick, Dec 28) */
+  dayGoals?: DayGoal[];
+  /** what today has held, for the little goals */
+  today?: { meals: number; met: number; found: number };
+  /** the day you last stood by the Falls, so its line shows once a day */
+  fallsSeen?: number;
   /** engine steps that take a whole day, done today (nursing, a den's work, a call): once a day each */
   doneToday?: string[];
 }
@@ -263,8 +271,8 @@ export function newRoam(seed = Date.now() % 100000, species: RoamSpecies = 'deer
     seed, species, run, pos: start, face: 'left', water: 45,
     day: 1, t: 0.22, hinds, eaten: [], wolf: null, encounter: null,
     line: stag ? 'Your water is low. The river is right beside you.'
-      : species === 'deer' ? `You are a young doe in the ${placeName(run.loc)}, and your herd is all round you. Your water is low: the river runs down the west side of the valley.`
-      : `You are a young ${name} in the ${placeName(run.loc)}. Your water is low: the river runs down the west side of the valley.`,
+      : species === 'deer' ? `You are a young doe in the ${placeName(run.loc)} of the Taiga, and your herd is all round you. Your water is low: the river runs down the west side of the valley.`
+      : `You are a young ${name} in the ${placeName(run.loc)} of the Taiga. Your water is low: the river runs down the west side of the valley.`,
     ended: null, steps: 0, foundClearing: false, trail: [],
   }) as RoamState;
 }
@@ -306,6 +314,7 @@ function dawn(s: RoamState): RoamState {
   if (!run.ended && run.hp <= 0) run.ended = { type: 'death', cause: s.water <= 0 ? 'You went too long without water.' : 'Your strength gave out in the night.' };
   let next: RoamState = { ...s, run, eaten: [], fled: [], calm: [], doneToday: [], wolf: null };
   next.wanderers = spawnWanderers(next);
+  next.dayGoals = newDayGoals(next); next.today = { meals: 0, met: 0, found: 0 };
   const grew = wasYoung && stageOf(run) !== 'juvenile';
   const said = lastLine(run);
   next.line = grew
@@ -417,6 +426,108 @@ function nextToward(a: Pos, b: Pos): Pos {
 const hiddenAt = (p: Pos) => groundAt(p) === 'grass' || groundAt(p) === 'bush';
 
 /** The wolf's own move: it wanders until it spots you on open ground, then comes straight at you. */
+// ---------- curious finds and little goals (his pick, Dec 28: fill the waiting days) ----------
+export type FindKind = 'antler' | 'feather' | 'den' | 'tracks' | 'nest' | 'bone';
+const FIND_KINDS: { kind: FindKind; codex: CodexId; name: string; lore: string }[] = [
+  { kind: 'antler', codex: 'deer', name: 'a shed antler', lore: 'A stag dropped it after the rut. He grows a new pair every spring.' },
+  { kind: 'feather', codex: 'hawk', name: 'a hawk feather', lore: 'Barred and stiff. A hawk hunts small animals from the sky here.' },
+  { kind: 'den', codex: 'fox', name: 'an old fox den', lore: 'A fox raised cubs in this hollow. Foxes hunt mice and hares in the grass.' },
+  { kind: 'tracks', codex: 'wolf', name: 'fresh wolf tracks', lore: 'A pack passed by. Wolves hunt together and run their prey down.' },
+  { kind: 'nest', codex: 'mouse', name: 'an empty mouse nest', lore: 'Woven grass, still warm. A mouse can raise a litter in three weeks.' },
+  { kind: 'bone', codex: 'wolf', name: 'an old bone', lore: 'Gnawed clean. Wolves leave little of a kill.' },
+];
+export interface Find { at: Pos; kind: FindKind; key: string }
+/** The Falls (his idea, Dec 28): where the river starts. FALLS_AT is the open ground beside its plunge pool. */
+export const FALLS_AT: Pos = (() => {
+  const F = REGION.falls;
+  for (let d = 0; d < 6; d++) for (let y = F.base - 1; y <= F.base + 3; y++) {
+    const p = { x: F.x1 + 2 + d, y };
+    if (walkable(p)) return p;
+  }
+  return { x: F.x1 + 3, y: F.base + 1 };
+})();
+/** The season counted from birth, so each season (and each year) hides its own finds. */
+const seasonCount = (s: RoamState) => Math.floor((s.run.startOffset + s.run.age) / SEASON_LEN);
+let findMemo: { k: string; v: Find[] } | null = null;
+/** This season's finds: one in each place, somewhere you can stand, off the food. */
+export function findsOf(s: RoamState): Find[] {
+  const sc = seasonCount(s), k = `${s.seed}|${sc}`;
+  if (findMemo?.k === k) return findMemo.v;
+  const r = rng(s.seed * 7 + sc * 131 + 5);
+  const out: Find[] = [];
+  for (const [i, id] of Object.keys(REGION.centre).entries()) {
+    const c = REGION.centre[id];
+    for (let t = 0; t < 60; t++) {
+      const at = { x: Math.round(c.x + (r() - 0.5) * 14), y: Math.round(c.y + (r() - 0.5) * 12) };
+      if (!walkable(at) || zoneAt(at) !== id || groundAt(at) === 'grass' || FOOD_AT.has(`${at.x},${at.y}`) || groundAt(at) === 'ford') continue;
+      const kind = FIND_KINDS[(i + sc * 3 + Math.floor(r() * 6)) % FIND_KINDS.length].kind;
+      out.push({ at, kind, key: `${sc}:${at.x},${at.y}` });
+      break;
+    }
+  }
+  // the Falls always hide one more, near the pool
+  for (let t = 0; t < 40; t++) {
+    const at = { x: FALLS_AT.x + Math.floor(r() * 5) - 1, y: FALLS_AT.y + Math.floor(r() * 5) - 2 };
+    if (!walkable(at) || FOOD_AT.has(`${at.x},${at.y}`) || (at.x === FALLS_AT.x && at.y === FALLS_AT.y) || out.some((f) => near(f.at, at) < 2)) continue;
+    out.push({ at, kind: FIND_KINDS[(sc + 2) % FIND_KINDS.length].kind, key: `${sc}:${at.x},${at.y}` });
+    break;
+  }
+  findMemo = { k, v: out };
+  return out;
+}
+export const findsLeft = (s: RoamState) => findsOf(s).filter((f) => !(s.finds ?? []).includes(f.key));
+/** Walking onto or beside a find picks it up: a line about the animal, and a little for the codex. */
+function pickUpFind(s: RoamState): RoamState {
+  const f = findsLeft(s).find((x) => near(x.at, s.pos) <= 1);
+  if (!f) return s;
+  const k = FIND_KINDS.find((x) => x.kind === f.kind)!;
+  const run = structuredClone(s.run);
+  addFam(run, k.codex, 6, 'a curious find');
+  let next: RoamState = { ...s, run, finds: [...(s.finds ?? []), f.key], today: { ...todayOf(s), found: todayOf(s).found + 1 },
+    line: `You find ${k.name}. ${k.lore}` };
+  next = checkGoals(next);
+  return next;
+}
+
+export interface DayGoal { id: string; text: string; done?: boolean }
+export const LITTLE_XP = 3;
+const todayOf = (s: RoamState) => s.today ?? { meals: 0, met: 0, found: 0 };
+/** Two small things to do today, if you like. Each done one adds a sliver of XP to the life's total. */
+function newDayGoals(s: RoamState): DayGoal[] {
+  const r = rng(s.seed * 11 + s.day * 4099);
+  const next = LOCATIONS[s.run.loc]?.adj ?? [];
+  const pool: DayGoal[] = [
+    { id: 'drink_early', text: 'Drink before midday' },
+    { id: 'meals3', text: 'Eat three meals' },
+    { id: 'meet', text: 'Watch another animal pass by' },
+    { id: 'cover_sleep', text: 'Sleep in cover tonight' },
+    ...(findsLeft(s).length ? [{ id: 'find', text: 'Find something curious' }] : []),
+    ...(next.length ? [(() => { const p = next[Math.floor(r() * next.length)]; return { id: `visit:${p}`, text: `Walk to ${placeName(p)}` }; })()] : []),
+  ];
+  const a = pool.splice(Math.floor(r() * pool.length), 1)[0];
+  const b = pool.splice(Math.floor(r() * pool.length), 1)[0];
+  return [a, b].filter(Boolean);
+}
+/** Marks any of today's little goals that are now done, with their XP and a line. */
+function checkGoals(s: RoamState, slept?: 'cover'): RoamState {
+  const gs = s.dayGoals;
+  if (!gs?.length || s.ended) return s;
+  const t = todayOf(s);
+  const met = (g: DayGoal) => g.id === 'meals3' ? t.meals >= 3 : g.id === 'meet' ? t.met >= 1 : g.id === 'find' ? t.found >= 1
+    : g.id === 'cover_sleep' ? slept === 'cover' : g.id.startsWith('visit:') ? s.run.loc === g.id.slice(6) : false;
+  let run: RunState | null = null; const done: string[] = [];
+  const ng = gs.map((g) => { if (g.done || !met(g)) return g; run ??= structuredClone(s.run); run.bonusXp = (run.bonusXp ?? 0) + LITTLE_XP; done.push(g.text); return { ...g, done: true }; });
+  if (!done.length) return s;
+  return { ...s, run: run!, dayGoals: ng, line: `${s.line} Little goal done: ${done.join(', ').toLowerCase()}. +${LITTLE_XP * done.length} XP.`.trim() };
+}
+/** The drink goal is about the hour, so it is marked where you drink. */
+function drankGoal(s: RoamState): RoamState {
+  const g = s.dayGoals?.find((x) => x.id === 'drink_early' && !x.done);
+  if (!g || s.t >= 0.45) return s;
+  const run = structuredClone(s.run); run.bonusXp = (run.bonusXp ?? 0) + LITTLE_XP;
+  return { ...s, run, dayGoals: s.dayGoals!.map((x) => (x === g ? { ...x, done: true } : x)), line: `${s.line} Little goal done: ${g.text.toLowerCase()}. +${LITTLE_XP} XP.` };
+}
+
 // ---------- other animals out and about (his note, Dec 28: animals moving round the map, worth a little XP) ----------
 export interface Wanderer { look: 'hind' | 'mouse' | 'fox' | 'wolf' | 'hare' | 'moose'; at: Pos; face: 1 | -1; met?: boolean; moved?: number }
 /** Each look, the game's own animal it teaches you about (its codex entry), and its name. */
@@ -451,9 +562,10 @@ function spawnWanderers(s: RoamState): Wanderer[] {
 /** Each tick, a wanderer may take a step; one you come close to for the first time today teaches you a little. */
 function wanderTick(s: RoamState): RoamState {
   if (!s.wanderers && !s.ended) s = { ...s, wanderers: spawnWanderers(s) };
+  if (!s.dayGoals && !s.ended) s = { ...s, dayGoals: newDayGoals(s), today: { meals: 0, met: 0, found: 0 } };
   if (!s.wanderers?.length || clockStopped(s)) return s;
   const r = rng(s.seed * 3 + s.steps * 101 + Math.floor(s.t * 5000));
-  let run: RunState | null = null, line = s.line;
+  let run: RunState | null = null, line = s.line, metNow = 0;
   const ws = s.wanderers.map((w) => {
     let n = w;
     if (r() < 0.3) {
@@ -466,10 +578,12 @@ function wanderTick(s: RoamState): RoamState {
       n = { ...n, met: true };
       if (k.codex) { run ??= structuredClone(s.run); addFam(run, k.codex, 3, 'watched one pass by'); }
       line = `A ${k.name} ${k.size === 'big' ? 'walks' : 'scurries'} past and pays you no mind.${k.codex ? ` You learn a little about the ${k.name}.` : ''}`;
+      metNow++;
     }
     return n;
   });
-  return { ...s, wanderers: ws, line, ...(run ? { run } : {}) };
+  const out: RoamState = { ...s, wanderers: ws, line, ...(run ? { run } : {}), ...(metNow ? { today: { ...todayOf(s), met: todayOf(s).met + metNow } } : {}) };
+  return metNow ? checkGoals(out) : out;
 }
 
 export function wolfTick(s: RoamState): RoamState {
@@ -540,6 +654,9 @@ export function step(s: RoamState, m: Move): RoamState {
     line: entered ? `${placeName(place)}. ${placeBlurb(place)}` : lineFor(to, s), foundClearing: s.foundClearing || groundAt(to) === 'clear' };
   if (entered) checkWin(run);
   next = endFrom(next);
+  if (!next.ended && near(to, FALLS_AT) <= 4 && s.fallsSeen !== s.day) next = { ...next, fallsSeen: s.day, line: 'The Falls. The river starts here, pouring over the cliff into a deep pool.' };
+  if (!next.ended) next = pickUpFind(next);
+  if (entered && !next.ended) next = checkGoals(next);
   if (isHunterSp(s.species) && !next.ended) next = preyNotices(next);
   // the first day is for learning to walk and eat: the grass holds no hunter yet (the sweep lost newborns on day 1)
   if (groundAt(to) === 'grass' && !next.ended && !TOP_HUNTER(s.species) && next.day > 1) {
@@ -703,11 +820,12 @@ function runEngine(s: RoamState, id: string, target?: string): RoamState {
 export function act(s: RoamState, id: ActId): RoamState {
   if (clockStopped(s)) return s;
   let next: RoamState;
-  if (id === 'drink') next = { ...s, water: clamp(s.water + DRINK), t: s.t + 0.03, line: 'You drink deep. Everyone comes here to drink, so keep an eye out.' };
+  if (id === 'drink') next = drankGoal({ ...s, water: clamp(s.water + DRINK), t: s.t + 0.03, line: 'You drink deep. Everyone comes here to drink, so keep an eye out.' });
   else if (id === 'eat') {
     const meal = mealHere(s);
     if (!meal) return s;
     next = runEngine({ ...s, eaten: [...s.eaten, `${meal.at.x},${meal.at.y}`], t: s.t + 0.04 }, 'eat', meal.o.id);
+    if (next.run.satiety > s.run.satiety) next = checkGoals({ ...next, today: { ...todayOf(next), meals: todayOf(next).meals + 1 } });
   } else if (id === 'rest') next = runEngine({ ...s, t: s.t + 0.08 }, 'rest', 'nap');
   else if (id !== 'sleep') {
     next = runEngine({ ...s, t: s.t + 0.05 }, id);
@@ -715,8 +833,8 @@ export function act(s: RoamState, id: ActId): RoamState {
   }
   else {
     // sleep: a nap's rest, then the night passes and the engine's dawn comes
-    const slept = runEngine(s, 'rest', 'nap');
     const open = !inCover(s.pos);
+    const slept = runEngine(open ? s : checkGoals(s, 'cover'), 'rest', 'nap');
     next = dawn({ ...slept, t: 0.02, day: s.day + 1, water: clamp(s.water - 12) });
     if (!next.encounter && open && !TOP_HUNTER(s.species) && rng(s.seed + s.day * 101)() < 0.35) next = openThreat(next, `You wake to ${foeWords(s).many}. Sleeping in the open was a risk.`);
     else if (!next.encounter) next = { ...next, line: next.line || (open ? 'You sleep out in the open.' : 'You sleep in cover and wake at dawn.') };
@@ -941,6 +1059,9 @@ function meanwhile(s: RoamState): { at: Pos | null; note: string; step: string }
   if (food) return { at: food, step: 'Eat', note: isGrown(s) ? 'The arrow points to food. Eat well.' : 'The arrow points to food. Eat well while you wait to grow.' };
   const place = unexplored(s);
   if (place) return { at: { x: Math.round(REGION.centre[place].x), y: Math.round(REGION.centre[place].y) }, step: 'Explore', note: `The arrow points the way to ${placeName(place)}, a place you haven't seen yet.` };
+  // the valley known: curious finds fill the wait (his pick, Dec 28)
+  const fl = findsLeft(s).sort((a, b) => stepsTo(s, a.at) - stepsTo(s, b.at))[0];
+  if (fl && !isStag(s)) return { at: fl.at, step: 'Look for finds', note: `Something curious lies in ${placeName(zoneAt(fl.at))}. The arrow points to it.` };
   if (isStag(s)) return { at: CLEARING_MID, step: 'Watch the hinds', note: 'The arrow points to the hinds in the Open Meadow.' };
   // fed, watered and the valley known: rest, and let the days pass (his note, Dec 28: the arrow kept leading to food)
   return { at: coverNear(s), step: 'Rest', note: 'You are fed and you know the valley. Rest in cover, or sleep at dusk to pass the days.' };
@@ -1140,7 +1261,7 @@ export function roamSaveLabel(s: RoamState): string {
 }
 
 // ---------- the minimap (his note, Dec 27: bring it back, with food, water and mates on it) ----------
-export interface MapMarks { you: Pos; food: Pos[]; water: Pos[]; kin: Pos[]; goal: Pos | null; hunters: Pos[] }
+export interface MapMarks { you: Pos; food: Pos[]; water: Pos[]; kin: Pos[]; goal: Pos | null; hunters: Pos[]; finds: Pos[]; falls: Pos }
 /** Water you can always find: the ford, the reeds and the Glen's pool. */
 const WATER_SPOTS: Pos[] = [REGION.centre.shallow_ford, REGION.centre.reed_bank, { x: REGION.pool.x, y: REGION.pool.y + 1 }]
   .map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
@@ -1151,5 +1272,5 @@ export function mapMarks(s: RoamState): MapMarks {
   const g = goalOf(s);
   // a hunter shows only once it has seen you: then you know it's coming
   const hunters = s.wolf?.seen ? [s.wolf.at, ...(s.wolf.pack ?? [])] : [];
-  return { you: s.pos, food, water: WATER_SPOTS, kin, goal: g.tangible ? g.aim : null, hunters };
+  return { you: s.pos, food, water: WATER_SPOTS, kin, goal: g.tangible ? g.aim : null, hunters, finds: findsLeft(s).map((f) => f.at), falls: FALLS_AT };
 }

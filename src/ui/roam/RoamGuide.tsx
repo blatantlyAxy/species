@@ -9,7 +9,7 @@ const ITEMS: { icon: IconId; title: string; text: string }[] = [
   { icon: 'shield', title: 'Hunters', text: 'Tall grass hides food and danger. At dusk, wolf packs hunt deer, moose and tigers. When one finds you, time stops and you choose.' },
   { icon: 'star', title: 'Your goal', text: 'The yellow tag says what to do now. Tap it for the steps and the arrow.' },
   { icon: 'moon', title: 'Day and night', text: 'A day is about a minute, and each morning you are a day older. Sleep in cover.' },
-  { icon: 'lens', title: 'The map', text: 'Tap the little map for the valley: food, water, your kind and your goal.' },
+  { icon: 'lens', title: 'The map', text: 'Tap the little map to see the Taiga: food, water, your kind, curious finds and your goal.' },
 ];
 
 /** The lines themselves, for the title's How to play and the pause box in a life. */
@@ -27,7 +27,7 @@ export function RoamGuide(p: { onClose: () => void; closeLabel?: string }) {
   return (
     <div className="screen pad stack roamguide" data-screen="guide">
       <ScreenHead title="How to play" onBack={p.onClose} />
-      <p className="roamguidelead">Live one animal's life in the valley. Eat, drink, stay safe, and reach your goal.</p>
+      <p className="roamguidelead">Live one animal's life in the Taiga. Eat, drink, stay safe, and reach your goal.</p>
       <RoamGuideList />
     </div>
   );

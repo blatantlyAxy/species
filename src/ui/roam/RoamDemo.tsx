@@ -18,7 +18,7 @@ import { SEASONS } from '../sound/places';
 import { MEAL_SFX, THREAT_SFX, stepSfx } from '../sound/turnSounds';
 import { foodDef, SEASON_LEN } from '../../engine';
 import {
-  act, actsHere, glowsOf, goalOf, loadRoam, mapMarks, metersOf, COLS, ROWS, type MapMarks, near, placeName, routeTo, saveRoam, seasonNow, seasonDay, SEASON_NAMES, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
+  act, actsHere, glowsOf, goalOf, loadRoam, mapMarks, metersOf, COLS, ROWS, type MapMarks, near, placeName, routeTo, saveRoam, seasonNow, seasonDay, SEASON_NAMES, findsOf, findsLeft, LITTLE_XP, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
   ROAM_SPECIES, type Act, type Dir, type Pos, type Meter, type Move, type RoamSpecies, type RoamState, type Sex,
 } from './roamWorld';
 
@@ -540,6 +540,14 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
               ))}
             </ol>
             <div className="roamgoalnext">{goal.next}</div>
+            {/* today's little goals, if you like (his pick, Dec 28): a sliver of XP each */}
+            {!!s.dayGoals?.length && (
+              <div className="roamlittle">
+                <span>Today, if you like · +{LITTLE_XP} XP each</span>
+                <ul>{s.dayGoals.map((g) => <li key={g.id} className={g.done ? 'done' : ''}><i aria-hidden="true">{g.done ? '✓' : '·'}</i>{g.text}</li>)}</ul>
+                <span>Curious finds this season: {findsOf(s).length - findsLeft(s).length} of {findsOf(s).length}</span>
+              </div>
+            )}
             <div className="roamgoalbtns">
               {goal.target && <button className="btn primary" onClick={() => { setGoalOpen(false); showWay(); }}>Show me the way</button>}
               <button className="btn" onClick={() => setGoalOpen(false)}>Back to the map{keyHint('Esc')}</button>
@@ -559,7 +567,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         )}
         {!enc && !goalOpen && !mapOpen && (
           <div className="roamminibox">
-            <MiniMap region={region} marks={mapMarks(s)} px={2} className="roammini" label="Map of the valley. Tap to open it." onClick={() => setMapOpen(true)} />
+            <MiniMap region={region} marks={mapMarks(s)} px={2} className="roammini" label="Map of the Taiga. Tap to open it." onClick={() => setMapOpen(true)} />
             {/* the season clock (his note, Dec 28): the season, and a pip for each of its six days */}
             <div className={`roamseason s${seasonNow(s)}`} aria-label={`${SEASON_NAMES[seasonNow(s)]}, day ${seasonDay(s)} of ${SEASON_LEN}`}>
               <b>{SEASON_NAMES[seasonNow(s)]}</b>
@@ -568,11 +576,13 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           </div>
         )}
         {mapOpen && !enc && (
-          <div className="roammapsheet" role="dialog" aria-label="Map of the valley">
-            <MiniMap region={region} marks={mapMarks(s)} px={4} className="roammapbig" label={`The valley. You are in ${placeName(loc)}.`} />
+          <div className="roammapsheet" role="dialog" aria-label="Map of the Taiga">
+            {/* the biome's name (his pick, Dec 28) */}
+            <b className="roammaptitle">The Taiga</b>
+            <MiniMap region={region} marks={mapMarks(s)} px={4} className="roammapbig" label={`The Taiga. You are in ${placeName(loc)}.`} />
             <ul className="roammapkey">
-              {(() => { const m = mapMarks(s); return (['you', 'food', 'water', 'kin', 'goal', 'hunters'] as const)
-                .filter((k) => k === 'you' || (k === 'goal' ? !!m.goal : (m[k] as unknown[]).length > 0))
+              {(() => { const m = mapMarks(s); return (['you', 'food', 'water', 'kin', 'finds', 'falls', 'goal', 'hunters'] as const)
+                .filter((k) => k === 'you' || k === 'falls' || (k === 'goal' ? !!m.goal : (m[k] as unknown[]).length > 0))
                 .map((k) => <li key={k}><i style={{ background: MARK[k].c }} />{MARK[k].label}</li>); })()}
             </ul>
             <button className="btn primary" onClick={() => setMapOpen(false)}>Back to the map{keyHint('M')}</button>
@@ -644,6 +654,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 const MARK = {
   you: { c: '#f4f4f4', label: 'You' }, food: { c: '#ffd34e', label: 'Food' }, water: { c: '#55c8ff', label: 'Water' },
   kin: { c: '#f2a2b0', label: 'Your kind' }, goal: { c: '#ff8a3d', label: 'Goal' }, hunters: { c: '#d9534f', label: 'Hunters' },
+  finds: { c: '#c48cf2', label: 'Finds' }, falls: { c: '#3ad1b0', label: 'The Falls' },
 } as const;
 /**
  * The whole valley, small, with what matters marked on it (his note, Dec 27): food you could eat, water, your own
@@ -670,6 +681,8 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     for (const f of p.marks.food) dot(f, MARK.food.c, r);
     for (const w of p.marks.water) dot(w, MARK.water.c, r + 1);
     for (const m of p.marks.kin) dot(m, MARK.kin.c, r + 1);
+    for (const f of p.marks.finds) dot(f, MARK.finds.c, r);
+    dot(p.marks.falls, MARK.falls.c, r + 1);
     for (const h of p.marks.hunters) dot(h, MARK.hunters.c, r + 1);
     if (p.marks.goal) dot(p.marks.goal, MARK.goal.c, r + 2);
     // you: always shown, white in a dark ring, with a ring that pulses so the eye finds it

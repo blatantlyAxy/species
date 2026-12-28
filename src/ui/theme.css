@@ -772,3 +772,12 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .roamseason.s1 i.on { background: #fbf236; }
 .roamconsole .roamseason.s2 i.on { background: #df7126; }
 .roamconsole .roamseason.s3 i.on { background: #9bd4f4; }
+/* today's little goals and the season's finds, in the goal steps (his pick, Dec 28) */
+.roamconsole .roamlittle { display: flex; flex-direction: column; gap: 3px; font-size: 13px; padding: 6px 8px; box-shadow: 0 0 0 var(--px) var(--k); background: var(--paper); }
+.roamconsole .roamlittle > span:first-child { font-weight: 800; }
+.roamconsole .roamlittle > span:last-child { font-size: 12px; opacity: 0.8; }
+.roamconsole .roamlittle ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.roamconsole .roamlittle li { display: flex; gap: 6px; }
+.roamconsole .roamlittle li i { font-style: normal; width: 10px; }
+.roamconsole .roamlittle li.done { opacity: 0.6; text-decoration: line-through; }
+.roamconsole .roammaptitle { font-size: 18px; font-weight: 800; letter-spacing: 0.04em; }
