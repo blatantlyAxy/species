@@ -736,3 +736,14 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .roamearned { display: block; margin-top: 4px; color: var(--leaf-d); font-weight: 800; }
 
 .roamconsole .roamsign { top: 52px; }
+
+/* Dec 28: Settings and Account on one phone screen too */
+.console:not(.playing) .savecode summary { cursor: pointer; color: var(--ink-2); }
+.console:not(.playing) .savecode[open] summary { margin-bottom: 4px; }
+.console:not(.playing) [data-screen="settings"] .setgroup .btn.switch { padding-top: 4px; padding-bottom: 4px; }
+.console:not(.playing) .account .specrow .small { display: none; }
+.console:not(.playing) .account .specrow .pickart { width: 34px; height: 28px; }
+.console:not(.playing) .account .specrow { padding: 3px; }
+.console:not(.playing) .account .specrow b { font-size: 12.5px; }
+.console:not(.playing) .account .specgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.console:not(.playing) .perkgrid .card.perk .small { font-size: 12px; line-height: 1.2; }
