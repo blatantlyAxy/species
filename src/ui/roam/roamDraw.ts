@@ -167,44 +167,67 @@ export function paintRegion(season = 2): HTMLCanvasElement {
       else if (d < 1.35) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
     }
   }
-  // the Falls (his idea, Dec 28): a stream on the ridge, a grey cliff with the water falling down it, a plunge pool
+  // the Falls (his idea, Dec 28; redone on his note): the map's top edge is a rock face, and the river pours straight
+  // down it from the very edge into a round pool. Water: bright vertical bands, white where it is thickest, darker in
+  // the gaps; the rock: grey strata with dark seams, moss in the cracks and a shadowed foot.
   {
     const F = REGION.falls, T = TILE;
-    const STONE = hx('#7d8aa0'), STONE_D = hx('#566178'), STONE_L = hx('#b8c2d0'), LINE = hx('#1a1c2c');
-    // the stream on top, narrowing as it nears the edge
-    const sw = (F.x1 - F.x0) * T;
-    for (let y = F.streamTop * T; y < F.cliffTop * T; y++) {
-      for (let x = F.x0 * T; x < F.x0 * T + sw; x++) put(x, y, (x + Math.floor(y / 2)) % 9 ? WATER : WATER_D);
-      for (let x = F.x0 * T + sw; x < F.x0 * T + sw + 5; x++) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
-      if (y % 5 === 0) for (let i = 0; i < 3; i++) put(F.x0 * T + 4 + ((y * 3) % 16) + i, y, FOAM);
-    }
-    // the cliff: rugged grey rock with a broken top and foot, moss in its cracks, and the fall pouring down it
-    const fall0 = F.x0 * T, fall1 = (F.x1 + 1) * T, top = F.cliffTop * T, foot = F.base * T, h = foot - top;
-    const right = (F.cliffRight + 1) * T, MOSS = hx('#4e7a3a');
-    for (let x = 0; x < right; x++) {
-      const taper = Math.max(0, (x - (right - 22)) / 22);
-      const t0 = top + Math.round(2 + 2 * Math.sin(x / 6.5) + 1.5 * Math.sin(x / 2.7) + taper * 18);
-      const t1 = foot - Math.round(1 + 1.5 * Math.sin(x / 4.3 + 1));
-      for (let y = t0; y < t1; y++) {
-        const k = (y - top) / h, l = fall0 + 1 - 2 * k, r = fall0 + sw + (fall1 - fall0 - sw) * k;
-        if (x >= l && x < r) {
-          const edge = x < l + 2 || x > r - 3;
-          put(x, y, edge ? FOAM : (x * 3 + Math.floor(y / 3)) % 5 === 0 ? WATER : (x + y) % 3 === 0 ? mix(WATER, FOAM, 0.6) : FOAM);
-          continue;
-        }
-        const n = hash(x >> 2, y >> 2), n2 = hash(x, y);
-        const crack = Math.abs(((x + y * 0.6) % 13) - 6.5) < 0.6 && n > 0.35;
-        const col = y - t0 < 2 ? LINE : y - t0 < 4 ? STONE_L : t1 - y <= 1 ? LINE : crack ? (n2 < 0.3 ? MOSS : STONE_D) : n < 0.25 ? STONE_D : n > 0.8 ? STONE_L : STONE;
+    const STONE = hx('#7d8aa0'), STONE_D = hx('#566178'), STONE_L = hx('#b8c2d0'), LINE = hx('#1a1c2c'), MOSS = hx('#4e7a3a');
+    const FALL_W = hx('#e8f4ff'), FALL_B = hx('#9cc8ee'), FALL_D = hx('#5b8fc8');
+    const fall0 = F.x0 * T, fall1 = (F.x1 + 1) * T, foot = F.base * T;
+    // where the rock face ends at each column: a ragged foot, stepping down to the right
+    const footAt = (x: number) => {
+      const tx = Math.floor(x / T);
+      if (tx > F.cliffRight + 2) return -1;
+      const rows = REGION.ground.slice(0, F.base + 1).findIndex((row) => row[tx] !== 'cliff' && row[tx] !== 'water');
+      const end = (rows < 0 ? F.base : rows) * T;
+      return end - Math.round(2 + 1.5 * Math.sin(x / 4.3) + Math.sin(x / 1.7));
+    };
+    for (let x = 0; x < (F.cliffRight + 3) * T; x++) {
+      if (x >= fall0 - 2 && x < fall1 + 2) continue;
+      const t1 = footAt(x);
+      if (t1 <= 0) continue;
+      for (let y = 0; y < t1; y++) {
+        // layered rock: bands of strata that wave a little, each with a pale ledge on top and a shadow underneath,
+        // a few vertical cracks, moss on some ledges, and the whole face darker toward its foot
+        const yy = y + 4 * Math.sin(x / 13) + 2 * Math.sin(x / 5.3 + y / 9), layer = Math.floor(yy / 11), inL = yy - layer * 11;
+        const tone = hash(layer, x >> 3), n2 = hash(x, y);
+        const crackX = Math.floor(hash(layer, 77) * 40);
+        const crack = Math.abs(((x + crackX) % 31) - 15.5) < 0.6 && inL > 1 && inL < 7 && hash(layer, x >> 4) > 0.7;
+        let col = tone < 0.3 ? STONE_D : tone > 0.85 ? STONE_L : STONE;
+        if (inL < 1) col = hash(x >> 2, layer) < 0.22 ? MOSS : STONE_L;
+        else if (inL > 9.6) col = LINE;
+        else if (inL > 8.2) col = STONE_D;
+        else if (crack) col = LINE;
+        else if (n2 < 0.05) col = STONE_D;
+        if (t1 - y <= 2) col = LINE; else if (t1 - y <= 5 && col !== LINE) col = mix(col, LINE, 0.35);
+        else if (y > t1 * 0.6 && col !== LINE) col = mix(col, STONE_D, 0.25);
         put(x, y, col);
       }
     }
-    // the plunge pool, round, with spray-white edges where the fall lands
+    // the water's edges against the rock: a dark lip, then white foam
+    for (let y = 0; y < foot; y++) for (const ex of [fall0 - 2, fall0 - 1, fall1, fall1 + 1]) put(ex, y, ex === fall0 - 2 || ex === fall1 + 1 ? LINE : STONE_D);
+    // the falling sheet itself, all the way from the edge of the map
+    for (let x = fall0; x < fall1; x++) {
+      // vertical bands of water: thick white ropes, paler blue between, a few deep-blue gaps
+      const w = 0.5 + 0.5 * Math.sin((x - fall0) * 0.9) * Math.sin((x - fall0) * 0.31 + 1.3);
+      for (let y = 0; y < foot + 3; y++) {
+        const edge = x - fall0 < 2 || fall1 - x <= 2;
+        const thick = w + (y / (foot + 3)) * 0.25;
+        put(x, y, edge || thick > 0.78 ? FALL_W : thick < 0.22 ? FALL_D : FALL_B);
+      }
+    }
+    // the plunge pool: deep in the middle, churned white where the fall lands
     {
-      const pcx = ((F.x0 + F.x1 + 1) / 2) * T, pcy = (F.base + 0.9) * T;
-      for (let y = foot - 2; y < (F.base + 3) * T; y++) for (let x = 0; x < (F.x1 + 4) * T; x++) {
-        const dd = ((x - pcx) / (2.7 * T)) ** 2 + ((y - pcy) / (1.5 * T)) ** 2;
-        if (dd < 1) put(x, y, dd < 0.25 && (x + y) % 3 === 0 ? FOAM : (x + Math.floor(y / 2)) % 9 ? WATER : WATER_D);
-        else if (dd < 1.35 && REGION.ground[Math.floor(y / T)]?.[Math.floor(x / T)] !== 'water') put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
+      const pcx = ((F.x0 + F.x1 + 1) / 2) * T, pcy = (F.base + 1.1) * T;
+      for (let y = foot; y < (F.base + 4) * T; y++) for (let x = 0; x < (F.x1 + 7) * T; x++) {
+        const dd = ((x - pcx) / (3.8 * T)) ** 2 + ((y - pcy) / (2.1 * T)) ** 2;
+        const ground = REGION.ground[Math.floor(y / T)]?.[Math.floor(x / T)];
+        if (dd < 1 && ground !== 'cliff') {
+          const mid = (fall0 + fall1) / 2, half = (fall1 - fall0) / 2 + 7, u = (x - mid) / half;
+          const churn = Math.abs(u) < 1 && y < foot + 3 + 9 * (1 - u * u) + 2 * Math.sin(x / 2.3) && hash(x, y) < 0.55 + 0.4 * (1 - u * u);
+          put(x, y, churn ? FOAM : dd < 0.35 ? WATER_D : (x + Math.floor(y / 2)) % 9 ? WATER : WATER_D);
+        } else if (dd < 1.4 && ground !== 'water' && ground !== 'cliff' && ground !== 'rock') put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
       }
     }
   }
@@ -360,7 +383,10 @@ export const CALL_ACTS = ['call', 'roar', 'howl', 'mate', 'rut', 'court', 'spar'
 export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasElement, s: RoamState, f: Frame) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   // the camera keeps you in the middle, and stops at the region's edge
-  const centre = f.scene ? f.scene.focus : f.at;
+  // near the Falls the camera leans toward them, so the water, the rock and the pool fill the screen as you walk up
+  const FLC = { x: (REGION.falls.x0 + REGION.falls.x1 + 1) / 2, y: REGION.falls.base - 1 };
+  const fd = Math.hypot(f.at.x - FLC.x, f.at.y - FLC.y), lean = f.scene ? 0 : 0.6 * Math.max(0, Math.min(1, (10 - fd) / 5));
+  const centre = f.scene ? f.scene.focus : { x: f.at.x + (FLC.x - f.at.x) * lean, y: f.at.y + (FLC.y - f.at.y) * lean };
   const cx = Math.round(centre.x * TILE + 8 - W / 2), cy = Math.round(centre.y * TILE + 8 - H / 2);
   const view = { x: Math.max(0, Math.min(COLS * TILE - W, cx)), y: Math.max(0, Math.min(ROWS * TILE - H, cy)), w: W, h: H };
   ctx.imageSmoothingEnabled = false;
@@ -486,19 +512,29 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     if (k > 0.45 && k < 0.72 && Math.floor(k * 40) % 2 === 0) sprite(put, ['y.y', '.y.', 'y.y'], sx((b1.x + b2.x) / 2) + 7, sy(o.y) + 2, false, 0, { y: '#fbf236' });
   }
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
-  // the Falls: water streaking down the cliff, and spray where it lands
+  // the Falls: water streaming down from the map's edge, churning where it lands, and spray thrown up off the pool
   const FL = REGION.falls;
-  const fallX0 = sx(FL.x0) + 1, fallX1 = sx(FL.x1 + 1) - 3, fallY0 = sy(FL.cliffTop), fallY1 = sy(FL.base);
+  const fallX0 = sx(FL.x0), fallX1 = sx(FL.x1 + 1), fallY0 = sy(0), fallY1 = sy(FL.base);
   if (fallX1 > 0 && fallX0 < W && fallY1 > -20 && fallY0 < H + 20) {
-    const tick = Math.floor(f.ms / 45);
-    const sw = (FL.x1 - FL.x0) * TILE, full = (FL.x1 + 1 - FL.x0) * TILE;
-    for (let y = fallY0; y < fallY1; y++) {
-      const k = (y - fallY0) / (fallY1 - fallY0), l = sx(FL.x0) + 3 - 2 * k, r = sx(FL.x0) + sw + (full - sw) * k - 3;
-      for (let x = Math.ceil(l); x < r; x++) if (((y - tick * 3 + x * 5) % 11 + 11) % 11 < 2) put(x, y, [120, 170, 220]);
+    const tick = f.ms / 16;
+    for (let x = Math.max(0, fallX0); x < Math.min(W, fallX1); x++) {
+      const ph = Math.floor(hash(x + view.x, 9) * 40), sp = 1 + hash(x + view.x, 5) * 0.6;
+      for (let y = Math.max(0, fallY0); y < Math.min(H, fallY1 + 2); y++) {
+        const m = ((Math.floor(y - tick * sp) + ph) % 15 + 15) % 15;
+        if (m < 3) put(x, y, m === 0 ? [255, 255, 255] : [214, 236, 255]);
+        else if (m === 8 && hash(x, 1) < 0.5) put(x, y, [70, 120, 185]);
+      }
     }
-    for (let i = 0; i < 30; i++) {
-      const a = (i * 2.4 + f.ms / 300) % 6.28, rr = 3 + ((i * 7 + Math.floor(f.ms / 120)) % 14);
-      put(Math.round((fallX0 + fallX1) / 2 + Math.cos(a) * rr * 1.5), Math.round(fallY1 + 3 + Math.sin(a) * rr * 0.45), [244, 250, 255]);
+    // churning foam at the foot, boiling across the fall's width
+    for (let i = 0; i < 70; i++) {
+      const u = hash(i, Math.floor(f.ms / 110)), v = hash(i * 3 + 1, Math.floor(f.ms / 110));
+      put(Math.round(fallX0 - 5 + u * (fallX1 - fallX0 + 10)), Math.round(fallY1 - 2 + v * 9), [250, 252, 255]);
+    }
+    // spray thrown up and drifting off
+    for (let i = 0; i < 26; i++) {
+      const life = ((f.ms / 900 + i * 0.137) % 1), u = hash(i, 7);
+      const x = Math.round(fallX0 + u * (fallX1 - fallX0) + (u - 0.5) * 30 * life), y = Math.round(fallY1 + 2 - 14 * life * (1 - life) * 2.2);
+      if (life < 0.85) put(x, y, [236, 246, 255]);
     }
   }
   // the call itself: rings going out from you over the map

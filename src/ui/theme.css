@@ -781,3 +781,10 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .roamlittle li i { font-style: normal; width: 10px; }
 .roamconsole .roamlittle li.done { opacity: 0.6; text-decoration: line-through; }
 .roamconsole .roammaptitle { font-size: 18px; font-weight: 800; letter-spacing: 0.04em; }
+
+/* the goal sheet always fits the map (his note, Dec 28: on his phone "Back to the map" ran off the bottom): it scrolls
+   inside the map, and its two buttons stay pinned at its foot, one line each */
+.roamconsole .roamgoalsheet { max-height: calc(100% - 52px); overflow-y: auto; overscroll-behavior: contain; gap: 6px; }
+.roamconsole .roamgoalsheet > b { font-size: 15px; line-height: 1.3; }
+.roamconsole .roamgoalsheet .roamgoalbtns { position: sticky; bottom: -12px; margin: 0 -12px -12px; padding: 8px 12px 10px; background: var(--paper); flex-wrap: nowrap; }
+.roamconsole .roamgoalsheet .roamgoalbtns .btn { flex: 1 1 0; min-width: 0; font-size: 13.5px; padding: 8px 4px; min-height: 40px; white-space: nowrap; }

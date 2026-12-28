@@ -18,6 +18,8 @@ import { perform, checkWin } from '../../engine/turn/actions';
 import { beginTurn } from '../../engine/turn/turnStart';
 import { addFam, stageOf } from '../../engine/turn/animal';
 import { NEST_COVER } from '../../engine/turn/species';
+import { JACK_SEASONS, RIVAL_CHANCE, SIRE_NEED, SUITOR_SCENT_TURNS } from '../../engine/turn/suitors';
+import { LITTERS_NEED, MALE_MARKS, SCENT_TURNS as TIGER_SCENT_TURNS } from '../../engine/turn/family';
 import { sexOf } from '../../engine/sexes';
 import { rnd } from '../../engine/turn/dice';
 import { pathStep, seasonOf, worldStep } from '../../engine/world';
@@ -211,7 +213,51 @@ function placeIn(text: string): string | null {
  * Where this animal's own kind stand today: their usual ground, or wherever the game says a mate is now ("Go to
  * Shallow Ford: the jill there is ready to mate"), so the map and the goal agree.
  */
+/**
+ * A jack or a male mouse in his season (his note, Dec 28: "Where there's mates, nothing is happening. There is no action
+ * to perform."): the engine's scent was a dawn's dice roll, so a jack could wait by the hares all summer with nothing
+ * to do. On the map a female is simply there whenever he can court one: where he is if it is her kind of place, else
+ * at his kind's own ground, else the nearest such place. She stays until the engine's scent fades, and the next one
+ * comes straight away. The engine's own odds still decide the chase.
+ */
+export function suitorReady(s: RoamState): boolean {
+  const r = s.run;
+  // a male tiger, once both his places are marked: a tigress comes through his ground (the same wait, Dec 28)
+  if (!s.ended && s.species === 'tiger' && sexOf(r) === 'male')
+    return !r.scent && (r.territory ?? []).length >= MALE_MARKS && r.cooldown <= 0 && r.litters < LITTERS_NEED && stageOf(r) !== 'juvenile';
+  if (s.ended || sexOf(r) !== 'male' || (s.species !== 'hare' && s.species !== 'mouse')) return false;
+  if (r.scent || r.litters >= SIRE_NEED || r.cooldown > 0 || stageOf(r) === 'juvenile') return false;
+  return s.species === 'hare' ? JACK_SEASONS.includes(seasonOf(r)) : seasonOf(r) !== 3;
+}
+function herFits(s: RoamState, id: string) {
+  const L = LOCATIONS[id];
+  return !!L && !!REGION.centre[id] && (s.species === 'hare' ? L.biome === 'meadow' || L.cover <= 1 : L.cover >= NEST_COVER && !(s.run.sired ?? []).includes(id));
+}
+function ensureSuitor(s: RoamState): RoamState {
+  if (!suitorReady(s)) return s;
+  const here = zoneAt(s.pos), kin = KIN_PLACE[s.species];
+  if (s.species === 'tiger') {
+    const terr = s.run.territory ?? [];
+    const at = terr.includes(here) ? here : terr[0];
+    const run = structuredClone(s.run);
+    run.scent = { loc: at, left: TIGER_SCENT_TURNS };
+    const where = at === here ? 'Her scent is right here.' : `Her scent is in ${placeName(at)}.`;
+    return { ...s, run, hinds: [], line: `${s.line ? `${s.line} ` : ''}A tigress has come through your ground, ready to mate. ${where}`.trim() };
+  }
+  const at = herFits(s, here) ? here : kin && herFits(s, kin) ? kin
+    : Object.keys(REGION.centre).filter((id) => herFits(s, id)).sort((a, c) => pathStep(here, a).dist - pathStep(here, c).dist)[0];
+  if (!at) return s;
+  const run = structuredClone(s.run);
+  const rival = rng(s.seed * 13 + s.day * 71 + run.litters * 7)() < RIVAL_CHANCE;
+  run.scent = { loc: at, left: SUITOR_SCENT_TURNS, ...(rival ? { rival: true } : {}) };
+  const who = s.species === 'hare' ? 'A jill' : 'A female';
+  const where = at === here ? 'right here' : `in ${placeName(at)}`;
+  const extra = rival ? (s.species === 'hare' ? ' Another jack is after her too.' : ' Another male is near her too.') : '';
+  return { ...s, run, hinds: [], line: `${s.line ? `${s.line} ` : ''}${who} is ready to mate, ${where}. Go to her.${extra}`.trim() };
+}
+
 function placeKin(s: RoamState): RoamState {
+  s = ensureSuitor(s);
   if (isDoe(s)) return s.hinds.length === herdShown(s.run) ? s : { ...s, hinds: herdAround(s) };
   if (s.species === 'wolf') {
     // a young wolf's family stands round where it was born; once it leaves to find a mate, there is no one waiting
@@ -561,6 +607,7 @@ function spawnWanderers(s: RoamState): Wanderer[] {
 }
 /** Each tick, a wanderer may take a step; one you come close to for the first time today teaches you a little. */
 function wanderTick(s: RoamState): RoamState {
+  if (!clockStopped(s) && suitorReady(s)) s = placeKin(s);
   if (!s.wanderers && !s.ended) s = { ...s, wanderers: spawnWanderers(s) };
   if (!s.dayGoals && !s.ended) s = { ...s, dayGoals: newDayGoals(s), today: { meals: 0, met: 0, found: 0 } };
   if (!s.wanderers?.length || clockStopped(s)) return s;
@@ -788,19 +835,21 @@ const inCover = (p: Pos) => hiddenAt(p) || nearTree(p);
 export function actsHere(s: RoamState): Act[] {
   if (s.ended || s.encounter) return [];
   const out: Act[] = [];
-  const meal = mealHere(s);
-  if (meal) out.push({ id: 'eat', label: isPreyFood(meal.o) ? 'Pounce' : meal.o.label, icon: 'leaf' });
-  if (besideWater(s.pos)) out.push({ id: 'drink', label: 'Drink', icon: 'drop' });
-  // what this animal's goal moves by, where it can be done: with your own kind for courting, anywhere for the rest
+  // what this animal's goal moves by, where it can be done (with your own kind for courting, anywhere for the rest),
+  // first: a mate beside you must never lose her button to a drink or a flower (his note, Dec 28)
   for (const { a, here } of goalActs(s)) {
-    if (!here || out.length >= 2) continue;
+    if (!here || out.length >= 1) continue;
     out.push({ id: a.id, label: actWord(a, s.species), icon: a.id === 'hibernate' ? 'moon' : 'heart' });
   }
+  const meal = mealHere(s);
+  if (meal && out.length < 2) out.push({ id: 'eat', label: isPreyFood(meal.o) ? 'Pounce' : meal.o.label, icon: 'leaf' });
+  if (besideWater(s.pos) && out.length < 2) out.push({ id: 'drink', label: 'Drink', icon: 'drop' });
   // sleep at dusk and night, or rest when worn out, always has a place: it takes the small button if need be
   const tod = timeOf(s.t);
   const sleep: Act | null = tod === 'night' || tod === 'dusk' ? { id: 'sleep', label: 'Sleep', icon: 'moon' }
     : s.run.energy < 25 ? { id: 'rest', label: 'Rest', icon: 'zz' } : null;
   if (sleep) { if (out.length >= 2) out[1] = sleep; else out.push(sleep); }
+  // a goal step stays the big button even at dusk; sleep takes the small one
   return out.slice(0, 2);
 }
 
@@ -977,7 +1026,9 @@ function foodNear(s: RoamState): Pos | null {
 /** A step's label cut to fit the chip at the top of the map. */
 const shortLabel = (t: string) => (t.length <= 22 ? t : `${t.slice(0, 21).replace(/\s+\S*$/, '')}…`);
 /** Turn counts in the engine's words become days here: one turn is one day on the map. */
-const days = (t: string) => t.replace(/\bturns?\b/g, (w) => (w === 'turn' ? 'day' : 'days'))
+const days = (t: string) => t.replace(/\bturns?\b(?! and blow)/g, (w) => (w === 'turn' ? 'day' : 'days'))
+  // the jack's year is counted in days on the map (his note, Dec 28: the chip said "Year 10/24")
+  .replace(/\bYear (\d+)\/(\d+)/g, 'Day $1/$2')
   // the engine counts the way in places (a D-pad step is something else here)
   .replace(/\b(\d+) steps? away\b/g, (_, n) => `${n} place${n === '1' ? '' : 's'} away`);
 

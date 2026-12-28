@@ -52,9 +52,20 @@ const centreOf = (id: string): Pos => ({ x: 4 + LOCATIONS[id].x * 0.52, y: 4 + L
 const PLACE_IDS = Object.keys(LOCATIONS);
 
 /** The river's middle, in tiles, at a height in tiles: it comes in at the left edge, runs down past the ford to the reeds. */
-const riverMid = (ty: number) => 2 + (ty - 20) * 0.33 + 2.2 * Math.sin(ty / 5);
+const lowMid = (ty: number) => 2 + (ty - 20) * 0.33 + 2.2 * Math.sin(ty / 5);
+/**
+ * The Falls (his note, Dec 28): the river starts at the very top of the map, pouring over a cliff that is the map's
+ * edge, with nothing above it. FALL_MID is the fall's middle, in tiles; the river bends from its pool down to the ford.
+ */
+const FALL_MID = 10, FALL_ROWS = 7, POOL_ROWS = 3, JOIN = 21;
+const riverMid = (ty: number) => {
+  if (ty >= JOIN) return lowMid(ty);
+  const k = Math.max(0, Math.min(1, (ty - FALL_ROWS - 1) / (JOIN - FALL_ROWS - 1)));
+  return FALL_MID + (lowMid(JOIN) - FALL_MID) * (k * k * (3 - 2 * k)) + 0.5 * Math.sin(ty / 2.6) * k * (1 - k) * 4;
+};
 export const RIVER_W = 3 * TILE;
-const RIVER_TOP = 19;
+/** Where the river leaves the Falls' pool and runs on, in tiles. */
+const RIVER_TOP = FALL_ROWS + POOL_ROWS - 1;
 /** The river's left bank in art pixels at a height in art pixels; NaN above where the river starts. */
 export const riverLeft = (py: number) => (py < RIVER_TOP * TILE ? NaN : riverMid(py / TILE) * TILE - RIVER_W / 2);
 
@@ -197,23 +208,58 @@ export function makeWorld(): Region {
   const fc = centre.shallow_ford;
   for (const y of [Math.round(fc.y), Math.round(fc.y) + 1]) for (let x = 0; x < COLS; x++) if (g[y][x] === 'water' && zone[y][x] === 'shallow_ford') g[y][x] = 'ford';
 
-  // the Falls (his idea, Dec 28): the river starts where a stream on the ridge drops over a cliff into a plunge pool
-  const fx0 = Math.max(0, Math.round(riverMid(RIVER_TOP + 0.5) - 1.5)), fx1 = fx0 + 2;
-  const falls = { x0: fx0, x1: fx1, cliffTop: RIVER_TOP - 3, base: RIVER_TOP, streamTop: RIVER_TOP - 7, cliffRight: fx1 + 3 };
-  for (let y = falls.streamTop; y < falls.cliffTop; y++) for (let x = 0; x <= falls.cliffRight; x++) {
-    if (x >= fx0 && x <= fx1 - 1) g[y][x] = 'water';
-    else if (x === fx1) g[y][x] = 'bank';
-    else if (g[y][x] === 'tree' || g[y][x] === 'water') g[y][x] = 'ground';
+  // the Falls (his idea, Dec 28; redone on his note the same day): the map's top edge is a cliff, and the river pours
+  // straight down it from the edge into a round plunge pool. Nothing is above it: the Falls are where the land begins.
+  const fx0 = Math.round(FALL_MID - 2), fx1 = fx0 + 3;
+  const falls = { x0: fx0, x1: fx1, cliffTop: 0, base: FALL_ROWS, streamTop: 0, cliffRight: fx1 + 4 };
+  for (let y = 0; y < FALL_ROWS; y++) for (let x = 0; x <= falls.cliffRight + Math.max(0, 4 - y); x++) g[y][x] = x >= fx0 && x <= fx1 ? 'water' : 'cliff';
+  const pcx = FALL_MID, pcy = FALL_ROWS + 1.1;
+  for (let y = FALL_ROWS; y < FALL_ROWS + POOL_ROWS + 1; y++) for (let x = 0; x <= fx1 + 5; x++) {
+    const dd = ((x + 0.5 - pcx) / 3.8) ** 2 + ((y + 0.5 - pcy) / 2.1) ** 2;
+    if (dd < 1) g[y][x] = 'water'; else if (dd < 1.5 && g[y][x] !== 'water') g[y][x] = 'bank';
   }
-  for (let y = falls.cliffTop; y < falls.base; y++) for (let x = 0; x <= falls.cliffRight; x++) g[y][x] = x >= fx0 && x <= fx1 ? 'water' : 'cliff';
-  // the plunge pool: round, wider than the river, at the cliff's foot
-  const pcx = (fx0 + fx1 + 1) / 2, pcy = falls.base + 0.9;
-  for (let y = falls.base; y < falls.base + 3; y++) for (let x = 0; x <= fx1 + 3; x++) {
-    const dd = ((x + 0.5 - pcx) / 2.7) ** 2 + ((y + 0.5 - pcy) / 1.5) ** 2;
-    if (dd < 1) g[y][x] = 'water'; else if (dd < 1.6 && g[y][x] !== 'water') g[y][x] = 'bank';
+  // the river on from the pool to where it always ran, and nothing walkable left of it (the map's edge)
+  for (let y = FALL_ROWS + 1; y < JOIN + 2; y++) {
+    const x0 = Math.round(riverMid(y + 0.5) - 1.5);
+    for (let x = 0; x < x0; x++) if (inMap(x, y) && (y < JOIN || g[y][x] !== 'water')) g[y][x] = 'rock';
+    for (let x = x0; x < x0 + 3; x++) if (inMap(x, y)) g[y][x] = 'water';
+    if (inMap(x0 + 3, y) && g[y][x0 + 3] !== 'water') g[y][x0 + 3] = 'bank';
+    // nothing tall right on the bank, so the water reads from end to end
+    if (inMap(x0 + 4, y) && ['tree', 'rock', 'bush'].includes(g[y][x0 + 4])) g[y][x0 + 4] = 'ground';
   }
   // open ground round the pool, so you can walk up to the Falls and stand in its spray
-  for (let y = falls.base; y < falls.base + 4; y++) for (let x = fx1 + 2; x <= fx1 + 5; x++) if (inMap(x, y) && (g[y][x] === 'tree' || g[y][x] === 'rock' || g[y][x] === 'bush')) g[y][x] = 'ground';
+  for (let y = FALL_ROWS; y < FALL_ROWS + 4; y++) for (let x = fx1 + 2; x <= fx1 + 7; x++) if (inMap(x, y) && ['tree', 'rock', 'bush', 'cliff'].includes(g[y][x]) && !(y < FALL_ROWS)) g[y][x] = 'ground';
+  // no sealed pockets: open ground that trees and rock wall off gets a way in through the nearest of them, and a
+  // scrap of ground nothing can open (between the cliff, the river and the map's edge) becomes rock
+  {
+    const open = (x: number, y: number) => inMap(x, y) && !['edge', 'water', 'tree', 'rock', 'cliff'].includes(g[y][x]);
+    const soft = (x: number, y: number) => inMap(x, y) && (g[y][x] === 'tree' || g[y][x] === 'rock') && y > 0 && x > 0 && y < ROWS - 1 && x < COLS - 1;
+    const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let pass = 0; pass < 40; pass++) {
+      const seen = new Int8Array(COLS * ROWS);
+      const c0 = centre.open_meadow, q: number[] = [Math.round(c0.y) * COLS + Math.round(c0.x)];
+      seen[q[0]] = 1;
+      for (let i = 0; i < q.length; i++) { const x = q[i] % COLS, y = (q[i] / COLS) | 0; for (const [dx, dy] of N4) { const k = (y + dy) * COLS + x + dx; if (open(x + dx, y + dy) && !seen[k]) { seen[k] = 1; q.push(k); } } }
+      let lost = -1;
+      for (let k = 0; k < COLS * ROWS && lost < 0; k++) if (!seen[k] && open(k % COLS, (k / COLS) | 0)) lost = k;
+      if (lost < 0) break;
+      // walk out from the pocket through trees and rock to the nearest open ground that is reached
+      const from = new Int32Array(COLS * ROWS).fill(-2), bq = [lost];
+      from[lost] = -1;
+      let hit = -1;
+      for (let i = 0; i < bq.length && hit < 0; i++) {
+        const x = bq[i] % COLS, y = (bq[i] / COLS) | 0;
+        for (const [dx, dy] of N4) {
+          const nx = x + dx, ny = y + dy, k = ny * COLS + nx;
+          if (!inMap(nx, ny) || from[k] !== -2) continue;
+          if (open(nx, ny) && seen[k]) { from[k] = bq[i]; hit = k; break; }
+          if (open(nx, ny) || soft(nx, ny)) { from[k] = bq[i]; bq.push(k); }
+        }
+      }
+      if (hit < 0) { for (const k of bq) if (open(k % COLS, (k / COLS) | 0)) g[(k / COLS) | 0][k % COLS] = 'rock'; continue; }
+      for (let k = from[hit]; k >= 0; k = from[k]) { const x = k % COLS, y = (k / COLS) | 0; if (!open(x, y)) g[y][x] = 'ground'; }
+    }
+  }
   // food: as many spots as the engine's own Food for the place says
   const foods: Region['foods'] = [];
   const kinds: FoodKind[] = ['clover', 'berries', 'grass'];
