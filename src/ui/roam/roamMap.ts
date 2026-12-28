@@ -10,7 +10,7 @@ export const TILE = 16;
 export const COLS = 60;
 export const ROWS = 72;
 
-export type Ground = 'ground' | 'grass' | 'water' | 'ford' | 'bank' | 'tree' | 'bush' | 'clear' | 'rock' | 'path';
+export type Ground = 'ground' | 'grass' | 'water' | 'ford' | 'bank' | 'tree' | 'bush' | 'clear' | 'rock' | 'path' | 'cliff';
 export type FoodKind = 'clover' | 'berries' | 'grass';
 /** What a food spot sits beside, so the food on it fits (his note, Dec 28): water plants by water, grass foods by tall grass, nuts and leaves by trees. */
 export type FoodSpot = 'water' | 'grass' | 'tree' | 'open';
@@ -32,6 +32,8 @@ export interface Region {
   gaps: Gap[];
   /** the Glen's spring pool */
   pool: { x: number; y: number; rx: number; ry: number };
+  /** the Falls (his idea, Dec 28): where the river starts, pouring off the ridge. Tiles: the fall's columns, the cliff's rows */
+  falls: { x0: number; x1: number; cliffTop: number; base: number; streamTop: number; cliffRight: number };
 }
 
 /** A seeded random number source (mulberry32). */
@@ -195,6 +197,23 @@ export function makeWorld(): Region {
   const fc = centre.shallow_ford;
   for (const y of [Math.round(fc.y), Math.round(fc.y) + 1]) for (let x = 0; x < COLS; x++) if (g[y][x] === 'water' && zone[y][x] === 'shallow_ford') g[y][x] = 'ford';
 
+  // the Falls (his idea, Dec 28): the river starts where a stream on the ridge drops over a cliff into a plunge pool
+  const fx0 = Math.max(0, Math.round(riverMid(RIVER_TOP + 0.5) - 1.5)), fx1 = fx0 + 2;
+  const falls = { x0: fx0, x1: fx1, cliffTop: RIVER_TOP - 3, base: RIVER_TOP, streamTop: RIVER_TOP - 7, cliffRight: fx1 + 3 };
+  for (let y = falls.streamTop; y < falls.cliffTop; y++) for (let x = 0; x <= falls.cliffRight; x++) {
+    if (x >= fx0 && x <= fx1 - 1) g[y][x] = 'water';
+    else if (x === fx1) g[y][x] = 'bank';
+    else if (g[y][x] === 'tree' || g[y][x] === 'water') g[y][x] = 'ground';
+  }
+  for (let y = falls.cliffTop; y < falls.base; y++) for (let x = 0; x <= falls.cliffRight; x++) g[y][x] = x >= fx0 && x <= fx1 ? 'water' : 'cliff';
+  // the plunge pool: round, wider than the river, at the cliff's foot
+  const pcx = (fx0 + fx1 + 1) / 2, pcy = falls.base + 0.9;
+  for (let y = falls.base; y < falls.base + 3; y++) for (let x = 0; x <= fx1 + 3; x++) {
+    const dd = ((x + 0.5 - pcx) / 2.7) ** 2 + ((y + 0.5 - pcy) / 1.5) ** 2;
+    if (dd < 1) g[y][x] = 'water'; else if (dd < 1.6 && g[y][x] !== 'water') g[y][x] = 'bank';
+  }
+  // open ground round the pool, so you can walk up to the Falls and stand in its spray
+  for (let y = falls.base; y < falls.base + 4; y++) for (let x = fx1 + 2; x <= fx1 + 5; x++) if (inMap(x, y) && (g[y][x] === 'tree' || g[y][x] === 'rock' || g[y][x] === 'bush')) g[y][x] = 'ground';
   // food: as many spots as the engine's own Food for the place says
   const foods: Region['foods'] = [];
   const kinds: FoodKind[] = ['clover', 'berries', 'grass'];
@@ -231,14 +250,14 @@ export function makeWorld(): Region {
     }
     gp.into[side] = best;
   }
-  return { ground: g, zone, foods, clearing, centre, gaps, pool };
+  return { ground: g, zone, foods, clearing, centre, gaps, pool, falls };
 }
 
 export const REGION = makeWorld();
 
 export const groundAt = (p: Pos): Ground | 'edge' => (p.x < 0 || p.y < 0 || p.x >= COLS || p.y >= ROWS ? 'edge' : REGION.ground[p.y][p.x]);
 export const zoneAt = (p: Pos): string => REGION.zone[Math.max(0, Math.min(ROWS - 1, p.y))][Math.max(0, Math.min(COLS - 1, p.x))];
-export const walkable = (p: Pos) => { const t = groundAt(p); return t !== 'edge' && t !== 'water' && t !== 'tree' && t !== 'rock'; };
+export const walkable = (p: Pos) => { const t = groundAt(p); return t !== 'edge' && t !== 'water' && t !== 'tree' && t !== 'rock' && t !== 'cliff'; };
 export const near = (a: Pos, b: Pos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 /** Where the path from one place into its neighbour crosses the wall. */
 export const gapBetween = (a: string, b: string): Pos | null => REGION.gaps.find((g) => (g.a === a && g.b === b) || (g.a === b && g.b === a))?.at ?? null;

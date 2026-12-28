@@ -5,7 +5,7 @@
 import { FOOD_SPRITES, PAL, SPRITES, type SpriteId } from '../pixel/art';
 import { ROAM_ANIMALS, ROAM_BITS, ROAM_PROPS, ROAM_SHORE, type Pic, type PropName, type RoamAnimal } from './roamArt';
 import { LOCATIONS } from '../../engine/data';
-import { AMBUSHER, COLS, DRINKERS, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
+import { AMBUSHER, COLS, DRINKERS, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
 type RGB = [number, number, number];
 const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -76,6 +76,17 @@ function sprite(put: Px, rows: string[], x: number, y: number, flip = false, ski
 const picCache = new WeakMap<Pic, (RGB | null)[]>();
 /** Every palette letter drawn as the outline colour. */
 const OUTLINE_PAL: Record<string, string> = Object.fromEntries(Object.keys(PAL).map((k) => [k, '#1a1c2c']));
+/** Curious finds, tiny and pale so they read against any ground, with a dark outline drawn round them. */
+const FIND_PAL: Record<string, string> = { w: '#ece6cf', b: '#8a5a2b', k: '#3a2a20', y: '#d9b94a', o: '#7a5a2a', g: '#9aa3b2' };
+const FIND_OUT: Record<string, string> = Object.fromEntries(Object.keys(FIND_PAL).map((k) => [k, '#1a1c2c']));
+const FIND_SPRITES: Record<FindKind, string[]> = {
+  antler: ['w.....w', 'w.w.w.w', '.www.w.', '..ww...', '..w....', '..w....'],
+  feather: ['....bw', '...bw.', '..bw..', '.bw...', 'bw....', 'w.....'],
+  den: ['.bbbbb.', 'bkkkkkb', 'bkkkkkb', '.bbbbb.'],
+  tracks: ['g.g....', '.g...g.', '....g.g', 'g.g..g.', '.g.....'],
+  nest: ['.yyyyy.', 'yyoooyy', 'yyyyyyy', '.yyyyy.'],
+  bone: ['w.....w', 'wwwwwww', 'w.....w'],
+};
 const FOOD_TILE = new Set(REGION.foods.map((f) => `${f.at.x},${f.at.y}`));
 /** Draw a SpriteCook picture: x, y is its top left; rows above `fromRow` are skipped (for grass over legs). */
 function pic(put: Px, p: Pic, x: number, y: number, flip = false, fromRow = 0) {
@@ -154,6 +165,47 @@ export function paintRegion(season = 2): HTMLCanvasElement {
       const d = ((x - pcx) / (pl.rx * TILE)) ** 2 + ((y - pcy) / (pl.ry * TILE)) ** 2;
       if (d < 1) put(x, y, (x + Math.floor(y / 2)) % 9 ? WATER : WATER_D);
       else if (d < 1.35) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
+    }
+  }
+  // the Falls (his idea, Dec 28): a stream on the ridge, a grey cliff with the water falling down it, a plunge pool
+  {
+    const F = REGION.falls, T = TILE;
+    const STONE = hx('#7d8aa0'), STONE_D = hx('#566178'), STONE_L = hx('#b8c2d0'), LINE = hx('#1a1c2c');
+    // the stream on top, narrowing as it nears the edge
+    const sw = (F.x1 - F.x0) * T;
+    for (let y = F.streamTop * T; y < F.cliffTop * T; y++) {
+      for (let x = F.x0 * T; x < F.x0 * T + sw; x++) put(x, y, (x + Math.floor(y / 2)) % 9 ? WATER : WATER_D);
+      for (let x = F.x0 * T + sw; x < F.x0 * T + sw + 5; x++) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
+      if (y % 5 === 0) for (let i = 0; i < 3; i++) put(F.x0 * T + 4 + ((y * 3) % 16) + i, y, FOAM);
+    }
+    // the cliff: rugged grey rock with a broken top and foot, moss in its cracks, and the fall pouring down it
+    const fall0 = F.x0 * T, fall1 = (F.x1 + 1) * T, top = F.cliffTop * T, foot = F.base * T, h = foot - top;
+    const right = (F.cliffRight + 1) * T, MOSS = hx('#4e7a3a');
+    for (let x = 0; x < right; x++) {
+      const taper = Math.max(0, (x - (right - 22)) / 22);
+      const t0 = top + Math.round(2 + 2 * Math.sin(x / 6.5) + 1.5 * Math.sin(x / 2.7) + taper * 18);
+      const t1 = foot - Math.round(1 + 1.5 * Math.sin(x / 4.3 + 1));
+      for (let y = t0; y < t1; y++) {
+        const k = (y - top) / h, l = fall0 + 1 - 2 * k, r = fall0 + sw + (fall1 - fall0 - sw) * k;
+        if (x >= l && x < r) {
+          const edge = x < l + 2 || x > r - 3;
+          put(x, y, edge ? FOAM : (x * 3 + Math.floor(y / 3)) % 5 === 0 ? WATER : (x + y) % 3 === 0 ? mix(WATER, FOAM, 0.6) : FOAM);
+          continue;
+        }
+        const n = hash(x >> 2, y >> 2), n2 = hash(x, y);
+        const crack = Math.abs(((x + y * 0.6) % 13) - 6.5) < 0.6 && n > 0.35;
+        const col = y - t0 < 2 ? LINE : y - t0 < 4 ? STONE_L : t1 - y <= 1 ? LINE : crack ? (n2 < 0.3 ? MOSS : STONE_D) : n < 0.25 ? STONE_D : n > 0.8 ? STONE_L : STONE;
+        put(x, y, col);
+      }
+    }
+    // the plunge pool, round, with spray-white edges where the fall lands
+    {
+      const pcx = ((F.x0 + F.x1 + 1) / 2) * T, pcy = (F.base + 0.9) * T;
+      for (let y = foot - 2; y < (F.base + 3) * T; y++) for (let x = 0; x < (F.x1 + 4) * T; x++) {
+        const dd = ((x - pcx) / (2.7 * T)) ** 2 + ((y - pcy) / (1.5 * T)) ** 2;
+        if (dd < 1) put(x, y, dd < 0.25 && (x + y) % 3 === 0 ? FOAM : (x + Math.floor(y / 2)) % 9 ? WATER : WATER_D);
+        else if (dd < 1.35 && REGION.ground[Math.floor(y / T)]?.[Math.floor(x / T)] !== 'water') put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
+      }
     }
   }
   // a pale patch of bare earth under each food spot, so the eye finds it among the grass
@@ -341,6 +393,15 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) sprite(put, FOOD_SPRITES[id], fx + dx, fy + dy, false, 0, OUTLINE_PAL);
     sprite(put, FOOD_SPRITES[id], fx, fy);
   }
+  // curious finds (his pick, Dec 28), each with a dark outline and a slow glint
+  for (const fd of findsLeft(s)) {
+    if (Math.abs(fd.at.x * TILE - view.x - W / 2) > W || Math.abs(fd.at.y * TILE - view.y - H / 2) > H) continue;
+    const rows = FIND_SPRITES[fd.kind];
+    const fx = sx(fd.at.x) + 8 - Math.ceil(rows[0].length / 2), fy = sy(fd.at.y) + 11 - rows.length;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) sprite(put, rows, fx + dx, fy + dy, false, 0, FIND_OUT);
+    sprite(put, rows, fx, fy, false, 0, FIND_PAL);
+    if (Math.floor(f.ms / 900 + fd.at.x) % 3 === 0) sprite(put, ['.w.', 'www', '.w.'], fx + rows[0].length, fy - 3, false, 0, { w: '#fff6c4' });
+  }
   usePalette(seasonNow(s));
   // everything that stands up, drawn back to front
   const bob = Math.floor(f.ms / 450) % 2;
@@ -425,6 +486,21 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     if (k > 0.45 && k < 0.72 && Math.floor(k * 40) % 2 === 0) sprite(put, ['y.y', '.y.', 'y.y'], sx((b1.x + b2.x) / 2) + 7, sy(o.y) + 2, false, 0, { y: '#fbf236' });
   }
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
+  // the Falls: water streaking down the cliff, and spray where it lands
+  const FL = REGION.falls;
+  const fallX0 = sx(FL.x0) + 1, fallX1 = sx(FL.x1 + 1) - 3, fallY0 = sy(FL.cliffTop), fallY1 = sy(FL.base);
+  if (fallX1 > 0 && fallX0 < W && fallY1 > -20 && fallY0 < H + 20) {
+    const tick = Math.floor(f.ms / 45);
+    const sw = (FL.x1 - FL.x0) * TILE, full = (FL.x1 + 1 - FL.x0) * TILE;
+    for (let y = fallY0; y < fallY1; y++) {
+      const k = (y - fallY0) / (fallY1 - fallY0), l = sx(FL.x0) + 3 - 2 * k, r = sx(FL.x0) + sw + (full - sw) * k - 3;
+      for (let x = Math.ceil(l); x < r; x++) if (((y - tick * 3 + x * 5) % 11 + 11) % 11 < 2) put(x, y, [120, 170, 220]);
+    }
+    for (let i = 0; i < 30; i++) {
+      const a = (i * 2.4 + f.ms / 300) % 6.28, rr = 3 + ((i * 7 + Math.floor(f.ms / 120)) % 14);
+      put(Math.round((fallX0 + fallX1) / 2 + Math.cos(a) * rr * 1.5), Math.round(fallY1 + 3 + Math.sin(a) * rr * 0.45), [244, 250, 255]);
+    }
+  }
   // the call itself: rings going out from you over the map
   if (fxc && CALL_ACTS.includes(fxc.id) && fxc.k < 0.5) {
     const cx0 = sx(f.at.x) + 8, cy0 = sy(f.at.y) + 4;
@@ -459,6 +535,16 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     d[i] = Math.min(255, L.lift[0] + r * L.mul[0] * (255 - L.lift[0]) / 255);
     d[i + 1] = Math.min(255, L.lift[1] + g * L.mul[1] * (255 - L.lift[1]) / 255);
     d[i + 2] = Math.min(255, L.lift[2] + b * L.mul[2] * (255 - L.lift[2]) / 255);
+  }
+  // mist off the Falls, drawn over the light so it reads at night too
+  if (fallX1 > 0 && fallX0 < W && fallY1 > -20 && fallY0 < H + 20) {
+    const mcx = (fallX0 + fallX1) / 2, mcy = fallY1 + 2, drift = Math.sin(f.ms / 1400) * 3;
+    for (let y = Math.max(0, Math.floor(mcy - 14)); y < Math.min(H, mcy + 12); y++) for (let x = Math.max(0, Math.floor(mcx - 24)); x < Math.min(W, mcx + 26); x++) {
+      const dd = ((x - mcx - drift) / 24) ** 2 + ((y - mcy) / 11) ** 2;
+      if (dd >= 1 || (x + y) % 2) continue;
+      const o = (y * W + x) * 4, k = 0.28 * (1 - dd);
+      d[o] = d[o] + (232 - d[o]) * k; d[o + 1] = d[o + 1] + (240 - d[o + 1]) * k; d[o + 2] = d[o + 2] + (248 - d[o + 2]) * k;
+    }
   }
   // the rest of the map dims a little round a choice, so the two of you stand out
   if (sc && sc.dim > 0) {

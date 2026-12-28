@@ -295,6 +295,8 @@ export interface RunState {
   cohesion: boolean;
   // bookkeeping
   famGain: Partial<Record<CodexId, number>>;
+  /** Free roam: XP from the day's little goals, added after the multipliers (his call, Dec 28: a sliver). */
+  bonusXp?: number;
   famNotes: string[];
   last: string[];
   history: string[];
@@ -561,6 +563,8 @@ export interface PayoutBreakdown {
   gpGain: number;
   /** 2.2.4: Gene Points earned past the species' cap, and so lost. */
   gpLost?: number;
+  /** Free roam: XP from little goals. */
+  little?: number;
 }
 
 /** Species that are found rather than unlocked. */

@@ -1,5 +1,14 @@
 # Changelog
 
+## Free roam: curious finds, little goals, the Taiga and the Falls (dev copy, Dec 28)
+
+His picks (Dec 28): "Build curious finds and little goals. Little goals are optional but provide a sliver of exp. Let's go with Taiga." And his idea: a waterfall where the river starts.
+
+- **Curious finds:** each season every place hides one find, with one more at the Falls: a shed antler, a hawk feather, an old fox den, wolf tracks, a mouse nest or a bone. Walk onto or beside one to pick it up. You get a line about the animal and a little codex familiarity for it (deer, hawk, fox, wolf or mouse). Finds glint on the map and show on the big map in purple. Once you know the valley, a waiting goal's arrow leads to the nearest one ("Rut in 4 days · Look for finds").
+- **Little goals:** each day brings two small, optional goals, such as drink before midday, eat three meals, watch another animal pass by, sleep in cover tonight, find something curious, or walk to a named place. Each one done adds 3 XP to the life's total. They show in the goal steps, with the season's finds counted underneath.
+- **The Taiga:** the valley's biome has its name. The big map is titled The Taiga, and the guide and a new life's first line use it.
+- **The Falls (his idea):** the river now starts at a waterfall. A stream on the high ground pours over a rugged cliff into a round plunge pool, with falling water, spray, and mist that shows at night too. It's a named spot with its own line when you come near, a mark on the maps, and a curious find each season.
+
 ## Free roam: his second round of play notes (dev copy, Dec 28)
 
 - **Food fits the ground (his note).** Water plants and fish grow only by the water, grass foods sit at the edges of tall grass, and nuts, leaves and bark by the trees. Each place puts a meal by its water and two at its tall grass first.
