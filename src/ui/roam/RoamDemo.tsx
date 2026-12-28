@@ -670,7 +670,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <b className="roammaptitle">The Taiga</b>
             <MiniMap region={region} marks={mapMarks(s)} px={4} names className="roammapbig" label={`The Taiga. You are in ${placeName(loc)}.`} />
             <ul className="roammapkey">
-              {(() => { const m = mapMarks(s); return (['you', 'young', 'food', 'water', 'kin', 'finds', 'falls', 'goalplace', 'goal', 'hunters'] as const)
+              {(() => { const m = mapMarks(s); return (['you', 'young', 'water', 'kin', 'finds', 'falls', 'goalplace', 'goal', 'hunters'] as const)
                 .filter((k) => k === 'you' || k === 'falls' || (k === 'goal' ? !!m.goal : k === 'young' ? !!m.young : k === 'goalplace' ? m.places.some((x) => x.goal) : (m[k] as unknown[]).length > 0))
                 .map((k) => <li key={k}><i style={{ background: MARK[k].c }} />{MARK[k].label}</li>); })()}
             </ul>
@@ -788,7 +788,7 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
       c.lineWidth = Math.max(1, k * 0.7); c.strokeStyle = MARK.goalplace.c; c.strokeRect(cx - R, cy - R, 2 * R, 2 * R);
       diamond(pl.at, Math.max(3, Math.round(k * 1.8)), MARK.goalplace.c);
     }
-    for (const f of p.marks.food) dot(f, MARK.food.c, r);
+    // no food dots (his note, Dec 28: "Food doesn't need a marker on the map"); the arrow and the tiles show food
     for (const w of p.marks.water) dot(w, MARK.water.c, r + 1);
     for (const m of p.marks.kin) dot(m, MARK.kin.c, r + 1);
     for (const f of p.marks.finds) dot(f, MARK.finds.c, r);
