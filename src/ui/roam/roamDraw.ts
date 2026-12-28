@@ -4,8 +4,9 @@
 // Everything uses the game's own palette and sprites, so a later art pass only has to swap what is drawn here.
 import { FOOD_SPRITES, PAL, SPRITES, type SpriteId } from '../pixel/art';
 import { ROAM_ANIMALS, ROAM_BITS, ROAM_PROPS, ROAM_SHORE, type Pic, type PropName, type RoamAnimal } from './roamArt';
+import { YOUNG_PICS } from './roamYoung';
 import { LOCATIONS } from '../../engine/data';
-import { AMBUSHER, COLS, DRINKERS, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
+import { AMBUSHER, COLS, DRINKERS, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, youngOf, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
 type RGB = [number, number, number];
 const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -486,6 +487,43 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       drawAnimal(put, s.species === 'deer' ? 'hind' : s.species, sx(hx0), sy(hy0) + (o?.moving ? 0 : bob), o ? o.flip : h.face < 0, !!o?.moving, f.ms + h.id * 70);
       if (h.id < won && s.run.sex === 'male' && !o) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
     } });
+  }
+  // your young (his note, Dec 28): in their nest or den, or walking behind you once they are out
+  const yv = youngOf(s);
+  if (yv) {
+    const yp = YOUNG_PICS[yv.look], n = Math.min(4, Math.max(1, yv.count));
+    if (!yv.follow && s.nestAt) {
+      const nx = s.nestAt.at.x, ny = s.nestAt.at.y, den = yv.look === 'cub' || yv.look === 'wolfpup';
+      // the nest: a ring of woven grass; the den: a dark hollow with an earth rim
+      items.push({ y: ny * TILE + 2, draw: () => {
+        const cx = sx(nx) + 8, cy = sy(ny) + 13, rx = den ? 15 : 12, ry = den ? 6 : 5;
+        for (let y = cy - ry - 2; y <= cy + ry + 2; y++) for (let x = cx - rx - 2; x <= cx + rx + 2; x++) {
+          const dd = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+          if (den) { if (dd < 0.55) put(x, y, [38, 30, 34]); else if (dd < 1) put(x, y, (x + y) % 3 ? [111, 68, 38] : [90, 56, 34]); else if (dd < 1.3 && (x * 3 + y) % 4 === 0) put(x, y, [140, 96, 56]); }
+          else if (dd < 1 && dd > 0.45) put(x, y, (x * 5 + y * 3) % 4 === 0 ? [224, 176, 112] : (x + y) % 2 ? [176, 128, 70] : [140, 100, 52]);
+          else if (dd <= 0.45) put(x, y, [120, 86, 48]);
+        }
+      } });
+      // while they still need you today, a small heart bobs over them, so the eye finds them
+      if (!s.doneToday?.some((id) => id === 'nurse' || id === 'tend')) items.push({ y: ny * TILE + 30, draw: () => sprite(put, HEART, sx(nx) + 6, sy(ny) - 6 - (Math.floor(f.ms / 400) % 2), false, 0, { r: '#ff6fae' }) });
+      const spots = [[0, 0], [0.75, 0.2], [-0.7, 0.25], [0.1, -0.45]];
+      for (let i = 0; i < n; i++) {
+        const [ox, oy] = spots[i];
+        items.push({ y: (ny + oy) * TILE + 14, draw: () => {
+          const breathe = Math.floor(f.ms / 600 + i) % 2;
+          pic(put, yp, Math.round(sx(nx + ox) + 8 - yp.w / 2), Math.round(sy(ny + oy) + 15 - yp.h + breathe), i % 2 === 1);
+        } });
+      }
+    } else if (yv.follow) {
+      const tr = [f.at, ...s.trail];
+      for (let i = 0; i < n; i++) {
+        const at = tr[1 + i * 2] ?? { x: f.at.x - 0.8 * (i + 1), y: f.at.y + 0.3 };
+        items.push({ y: at.y * TILE + 14, draw: () => {
+          shade(sx(at.x) + 3, sy(at.y) + 16, 9);
+          pic(put, yp, Math.round(sx(at.x) + 8 - yp.w / 2), Math.round(sy(at.y) + 16 - yp.h + (Math.floor(f.ms / 300 + i) % 2)), f.flip);
+        } });
+      }
+    }
   }
   // a doe's autumn: the stags rut in the meadow's clearing, where the hinds gather
   if (s.species === 'deer' && s.run.sex === 'female' && seasonNow(s) === 2) {

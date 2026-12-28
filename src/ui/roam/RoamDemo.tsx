@@ -668,10 +668,10 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           <div className="roammapsheet" role="dialog" aria-label="Map of the Taiga">
             {/* the biome's name (his pick, Dec 28) */}
             <b className="roammaptitle">The Taiga</b>
-            <MiniMap region={region} marks={mapMarks(s)} px={4} className="roammapbig" label={`The Taiga. You are in ${placeName(loc)}.`} />
+            <MiniMap region={region} marks={mapMarks(s)} px={4} names className="roammapbig" label={`The Taiga. You are in ${placeName(loc)}.`} />
             <ul className="roammapkey">
-              {(() => { const m = mapMarks(s); return (['you', 'food', 'water', 'kin', 'finds', 'falls', 'goal', 'hunters'] as const)
-                .filter((k) => k === 'you' || k === 'falls' || (k === 'goal' ? !!m.goal : (m[k] as unknown[]).length > 0))
+              {(() => { const m = mapMarks(s); return (['you', 'young', 'food', 'water', 'kin', 'finds', 'falls', 'goalplace', 'goal', 'hunters'] as const)
+                .filter((k) => k === 'you' || k === 'falls' || (k === 'goal' ? !!m.goal : k === 'young' ? !!m.young : k === 'goalplace' ? m.places.some((x) => x.goal) : (m[k] as unknown[]).length > 0))
                 .map((k) => <li key={k}><i style={{ background: MARK[k].c }} />{MARK[k].label}</li>); })()}
             </ul>
             <button className="btn primary" onClick={() => setMapOpen(false)}>Back to the map{keyHint('M')}</button>
@@ -746,13 +746,14 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 const MARK = {
   you: { c: '#f4f4f4', label: 'You' }, food: { c: '#ffd34e', label: 'Food' }, water: { c: '#55c8ff', label: 'Water' },
   kin: { c: '#f2a2b0', label: 'Your kind' }, goal: { c: '#ff8a3d', label: 'Goal' }, hunters: { c: '#d9534f', label: 'Hunters' },
-  finds: { c: '#c48cf2', label: 'Finds' }, falls: { c: '#3ad1b0', label: 'The Falls' },
+  finds: { c: '#c48cf2', label: 'Finds' }, falls: { c: '#3ad1b0', label: 'The Falls' }, young: { c: '#ff6fae', label: 'Your young' },
+  place: { c: '#fbf6e8', label: 'Places' }, goalplace: { c: '#fff27a', label: 'Goal place' },
 } as const;
 /**
  * The whole valley, small, with what matters marked on it (his note, Dec 27): food you could eat, water, your own
  * kind, the goal while it's a place to reach, and hunters once they have seen you. You blink white.
  */
-function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; className: string; label: string; onClick?: () => void }) {
+function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; className: string; label: string; onClick?: () => void; names?: boolean }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const thumb = useMemo(() => {
     const t = document.createElement('canvas'); t.width = COLS * p.px; t.height = ROWS * p.px;
@@ -770,13 +771,41 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
       c.fillStyle = col; c.fillRect(at.x * k + k / 2 - r, at.y * k + k / 2 - r, 2 * r, 2 * r);
     };
     const r = 2; // big enough to see on the small map, not so big the food runs together on the big one
+    // each place: a small diamond at its middle; the goal's place, a big gold one that pulses (his note, Dec 28)
+    const pulse = Math.floor(performance.now() / 500) % 2 === 0;
+    const diamond = (at: { x: number; y: number }, R: number, fill: string) => {
+      const cx = at.x * k + k / 2, cy = at.y * k + k / 2;
+      for (const [rr, col] of [[R + 1, '#1a1c2c'], [R, fill]] as const) {
+        c.fillStyle = col;
+        for (let i = -rr; i <= rr; i++) { const w = rr - Math.abs(i); c.fillRect(Math.round(cx - w), Math.round(cy + i), 2 * w + 1, 1); }
+      }
+    };
+    for (const pl of p.marks.places) if (!pl.goal) diamond(pl.at, Math.max(2, k), MARK.place.c);
+    for (const pl of p.marks.places) if (pl.goal) {
+      // the goal's place: a bright ring that breathes round a big diamond, unlike any other mark on the map
+      const cx = pl.at.x * k + k / 2, cy = pl.at.y * k + k / 2, R = Math.round(k * (pulse ? 5 : 4.2));
+      c.lineWidth = Math.max(2, k); c.strokeStyle = '#1a1c2c'; c.strokeRect(cx - R - 1, cy - R - 1, 2 * R + 2, 2 * R + 2);
+      c.lineWidth = Math.max(1, k * 0.7); c.strokeStyle = MARK.goalplace.c; c.strokeRect(cx - R, cy - R, 2 * R, 2 * R);
+      diamond(pl.at, Math.max(3, Math.round(k * 1.8)), MARK.goalplace.c);
+    }
     for (const f of p.marks.food) dot(f, MARK.food.c, r);
     for (const w of p.marks.water) dot(w, MARK.water.c, r + 1);
     for (const m of p.marks.kin) dot(m, MARK.kin.c, r + 1);
     for (const f of p.marks.finds) dot(f, MARK.finds.c, r);
     dot(p.marks.falls, MARK.falls.c, r + 1);
     for (const h of p.marks.hunters) dot(h, MARK.hunters.c, r + 1);
+    if (p.marks.young) dot(p.marks.young, MARK.young.c, r + 1);
     if (p.marks.goal) dot(p.marks.goal, MARK.goal.c, r + 2);
+    // on the big map, each place's name by its marker; the goal's place in gold
+    if (p.names) {
+      c.textAlign = 'center'; c.textBaseline = 'top'; c.lineJoin = 'round';
+      for (const pl of p.marks.places) {
+        c.font = `${pl.goal ? 800 : 700} ${Math.round(k * 2.6)}px Nunito, system-ui, sans-serif`;
+        const x = pl.at.x * k + k / 2, y = pl.at.y * k + k * 2.4;
+        c.lineWidth = k * 0.9; c.strokeStyle = '#1a1c2c'; c.strokeText(pl.name, x, y);
+        c.fillStyle = pl.goal ? MARK.goalplace.c : '#fbf6e8'; c.fillText(pl.name, x, y);
+      }
+    }
     // you: always shown, white in a dark ring, with a ring that pulses so the eye finds it
     dot(p.marks.you, MARK.you.c, r + 1);
     if (Math.floor(performance.now() / 450) % 2 === 0) {
