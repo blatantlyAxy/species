@@ -1,5 +1,16 @@
 # Changelog
 
+## Free roam: pool ripples, find cards, field notes, and your kind scatter from hunters (dev copy, Dec 28)
+
+His notes from his latest play (Dec 28): ripples in the pool; better text and placement for finds, and results that go away in about three seconds, perhaps line by line; the other hares just stood there when a fox came ("Scatter and reassemble maybe?"); and his idea to keep the tidbits in a list the player can store.
+
+- **Ripples:** rings spread out over the Falls' pool from where the water lands, and fade as they go.
+- **Find cards:** a curious find now comes as its own small card: what you found, a short title, one fact, and a New note tag the first time. It goes by itself after about four seconds.
+- **Lines one at a time:** the news line shows a sentence at a time and goes about three seconds after the last. When you are low on the screen, the line and the card move up top, so they never cover you.
+- **Field notes (his idea):** every fact you learn is kept on this phone across lives: 24 from finds, 6 from the first time you meet each kind of animal, and one for the Falls. A find gives you a fact you don't have yet while any are left. Open Field notes from the goal steps or the pause menu.
+- **Your kind scatter:** when a hunter comes, your own kind nearby bolt away from it, staying in view, then wait a moment and walk back once it has gone. This works for every animal with kin on the map.
+- **A tigress keeps to her ground less tightly:** once she has called for the day, the arrow no longer pulls her home, and her finds come from her own ground first (the bot runs found her walking back and forth at her border).
+
 ## Free roam: the Falls redone, mates that wait for you, and the goal sheet fits (dev copy, Dec 28)
 
 His notes from playing the jack (Dec 28): the waterfall looked nothing like one and still had land above it; in the mating season there was nothing to do where the mates were; the chip said Year; the goal sheet ran off his phone.

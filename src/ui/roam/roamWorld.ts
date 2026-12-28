@@ -153,6 +153,10 @@ export interface RoamState {
   today?: { meals: number; met: number; found: number };
   /** the day you last stood by the Falls, so its line shows once a day */
   fallsSeen?: number;
+  /** the field notes you hold (fact ids), kept on this phone across lives; the screen loads them in */
+  known?: string[];
+  /** a note just learned, shown as a card on the map for a few seconds */
+  card?: { id: string; label: string; title: string; body: string; isNew: boolean; n: number };
   /** engine steps that take a whole day, done today (nursing, a den's work, a call): once a day each */
   doneToday?: string[];
 }
@@ -474,14 +478,62 @@ const hiddenAt = (p: Pos) => groundAt(p) === 'grass' || groundAt(p) === 'bush';
 /** The wolf's own move: it wanders until it spots you on open ground, then comes straight at you. */
 // ---------- curious finds and little goals (his pick, Dec 28: fill the waiting days) ----------
 export type FindKind = 'antler' | 'feather' | 'den' | 'tracks' | 'nest' | 'bone';
-const FIND_KINDS: { kind: FindKind; codex: CodexId; name: string; lore: string }[] = [
-  { kind: 'antler', codex: 'deer', name: 'a shed antler', lore: 'A stag dropped it after the rut. He grows a new pair every spring.' },
-  { kind: 'feather', codex: 'hawk', name: 'a hawk feather', lore: 'Barred and stiff. A hawk hunts small animals from the sky here.' },
-  { kind: 'den', codex: 'fox', name: 'an old fox den', lore: 'A fox raised cubs in this hollow. Foxes hunt mice and hares in the grass.' },
-  { kind: 'tracks', codex: 'wolf', name: 'fresh wolf tracks', lore: 'A pack passed by. Wolves hunt together and run their prey down.' },
-  { kind: 'nest', codex: 'mouse', name: 'an empty mouse nest', lore: 'Woven grass, still warm. A mouse can raise a litter in three weeks.' },
-  { kind: 'bone', codex: 'wolf', name: 'an old bone', lore: 'Gnawed clean. Wolves leave little of a kill.' },
+/**
+ * Field notes (his idea, Dec 28: "add these tidbits and factoids to a listicle that the user can store"): every fact a
+ * find, a first meeting or the Falls teaches you is a note, kept on this phone across lives. Each find kind has a few,
+ * and a find gives you one you don't have yet while any are left. Plain, true natural history, for a five year old.
+ */
+export interface Fact { id: string; about: string; title: string; body: string }
+const FIND_KINDS: { kind: FindKind; codex: CodexId; name: string; title: string; facts: string[] }[] = [
+  { kind: 'antler', codex: 'deer', name: 'a shed antler', title: 'Shed antler', facts: [
+    'A stag drops his antlers at the end of winter and grows a new pair by late summer.',
+    'Growing antlers are covered in soft, furry skin called velvet.',
+    'Antler is bone, and it grows faster than almost any other bone.',
+    'Mice and other small animals gnaw shed antlers for the minerals inside.'] },
+  { kind: 'feather', codex: 'hawk', name: 'a hawk feather', title: 'Hawk feather', facts: [
+    'A hawk sees far more sharply than a person does.',
+    'A hawk catches its prey with its feet. Its sharp claws are called talons.',
+    'A hawk changes its feathers a few at a time, so it can always fly.',
+    'Hawks ride rising warm air to soar for a long time without a wingbeat.'] },
+  { kind: 'den', codex: 'fox', name: 'an old fox den', title: 'Fox den', facts: [
+    'A fox can hear a mouse squeak from far away, even under snow.',
+    'A fox catches a mouse with a high leap, landing nose first.',
+    'Fox cubs are born blind, deep in the den, in early spring.',
+    'A fox often takes over an old burrow and digs it wider instead of making a new one.'] },
+  { kind: 'tracks', codex: 'wolf', name: 'fresh wolf tracks', title: 'Wolf tracks', facts: [
+    'A wolf pack is a family: a mother, a father and their young.',
+    'Wolves can walk and trot a very long way in a single day.',
+    'A walking wolf sets its back paws in the prints of its front paws.',
+    'Wolves howl to find each other, and to tell other packs to keep away.'] },
+  { kind: 'nest', codex: 'mouse', name: 'an empty mouse nest', title: 'Mouse nest', facts: [
+    'Baby mice are born pink and blind, and leave the nest after about three weeks.',
+    'A mouse can have babies of its own when it is only a couple of months old.',
+    'A mouse feels its way in the dark with its whiskers.',
+    'A mouse\'s front teeth never stop growing, so it gnaws to keep them short.'] },
+  { kind: 'bone', codex: 'wolf', name: 'an old bone', title: 'Old bone', facts: [
+    'A wolf can eat a huge meal at once, then go days without food.',
+    'Ravens often follow wolves, to share what is left of a kill.',
+    'A wolf\'s jaws can crack big bones to reach the marrow inside.',
+    'Little goes to waste in the wild. What wolves leave, foxes, birds and beetles finish.'] },
 ];
+const FIND_FACTS: Fact[] = FIND_KINDS.flatMap((k) => k.facts.map((body, i) => ({ id: `${k.kind}:${i}`, about: k.codex, title: k.title, body })));
+/** The first time you meet each kind of animal walking past. */
+const MEET_FACTS: Record<string, Fact> = {
+  hind: { id: 'meet:deer', about: 'deer', title: 'Deer', body: 'Deer are busiest at dawn and dusk, and see well in dim light.' },
+  mouse: { id: 'meet:mouse', about: 'mouse', title: 'Mouse', body: 'Mice come out mostly at night, and stay close to cover.' },
+  fox: { id: 'meet:fox', about: 'fox', title: 'Fox', body: 'A fox wraps its bushy tail round itself to keep warm when it sleeps.' },
+  wolf: { id: 'meet:wolf', about: 'wolf', title: 'Wolf', body: 'A wolf\'s nose is many times better than a person\'s.' },
+  hare: { id: 'meet:hare', about: 'hare', title: 'Hare', body: 'Baby hares are born furred, with open eyes, ready to run.' },
+  moose: { id: 'meet:moose', about: 'moose', title: 'Moose', body: 'Moose are strong swimmers, and dip their heads under water to eat plants.' },
+};
+const FALLS_FACT: Fact = { id: 'place:falls', about: 'falls', title: 'The Falls', body: 'A waterfall forms where a river runs over hard rock onto softer rock, which wears away faster.' };
+/** Every note there is to find, in the order the field notes list them. */
+export const ALL_FACTS: Fact[] = [FALLS_FACT, ...FIND_FACTS, ...Object.values(MEET_FACTS)];
+/** A new note to show: the card that comes up on the map, and a new entry in the field notes. */
+function learn(s: RoamState, f: Fact, label: string): RoamState {
+  const isNew = !(s.known ?? []).includes(f.id);
+  return { ...s, known: isNew ? [...(s.known ?? []), f.id] : s.known, card: { id: f.id, label, title: f.title, body: f.body, isNew, n: (s.card?.n ?? 0) + 1 } };
+}
 export interface Find { at: Pos; kind: FindKind; key: string }
 /** The Falls (his idea, Dec 28): where the river starts. FALLS_AT is the open ground beside its plunge pool. */
 export const FALLS_AT: Pos = (() => {
@@ -529,8 +581,13 @@ function pickUpFind(s: RoamState): RoamState {
   const k = FIND_KINDS.find((x) => x.kind === f.kind)!;
   const run = structuredClone(s.run);
   addFam(run, k.codex, 6, 'a curious find');
-  let next: RoamState = { ...s, run, finds: [...(s.finds ?? []), f.key], today: { ...todayOf(s), found: todayOf(s).found + 1 },
-    line: `You find ${k.name}. ${k.lore}` };
+  // one you don't know yet, while there are any; else one by the find's own place
+  const mine = FIND_FACTS.filter((x) => x.id.startsWith(`${k.kind}:`));
+  const fresh = mine.filter((x) => !(s.known ?? []).includes(x.id));
+  const h = [...f.key].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const fact = fresh.length ? fresh[h % fresh.length] : mine[h % mine.length];
+  let next: RoamState = learn({ ...s, run, finds: [...(s.finds ?? []), f.key], today: { ...todayOf(s), found: todayOf(s).found + 1 },
+    line: '' }, fact, `You find ${k.name}`);
   next = checkGoals(next);
   return next;
 }
@@ -612,7 +669,7 @@ function wanderTick(s: RoamState): RoamState {
   if (!s.dayGoals && !s.ended) s = { ...s, dayGoals: newDayGoals(s), today: { meals: 0, met: 0, found: 0 } };
   if (!s.wanderers?.length || clockStopped(s)) return s;
   const r = rng(s.seed * 3 + s.steps * 101 + Math.floor(s.t * 5000));
-  let run: RunState | null = null, line = s.line, metNow = 0;
+  let run: RunState | null = null, line = s.line, metNow = 0, firstMeet: Fact | null = null;
   const ws = s.wanderers.map((w) => {
     let n = w;
     if (r() < 0.3) {
@@ -626,10 +683,13 @@ function wanderTick(s: RoamState): RoamState {
       if (k.codex) { run ??= structuredClone(s.run); addFam(run, k.codex, 3, 'watched one pass by'); }
       line = `A ${k.name} ${k.size === 'big' ? 'walks' : 'scurries'} past and pays you no mind.${k.codex ? ` You learn a little about the ${k.name}.` : ''}`;
       metNow++;
+      const mf = MEET_FACTS[n.look];
+      if (mf && !(s.known ?? []).includes(mf.id) && !firstMeet) firstMeet = mf;
     }
     return n;
   });
-  const out: RoamState = { ...s, wanderers: ws, line, ...(run ? { run } : {}), ...(metNow ? { today: { ...todayOf(s), met: todayOf(s).met + metNow } } : {}) };
+  let out: RoamState = { ...s, wanderers: ws, line, ...(run ? { run } : {}), ...(metNow ? { today: { ...todayOf(s), met: todayOf(s).met + metNow } } : {}) };
+  if (firstMeet) out = learn(out, firstMeet, `A ${WANDER_KINDS.find((x) => x.look === Object.keys(MEET_FACTS).find((k) => MEET_FACTS[k] === firstMeet))!.name} passes by`);
   return metNow ? checkGoals(out) : out;
 }
 
@@ -701,7 +761,10 @@ export function step(s: RoamState, m: Move): RoamState {
     line: entered ? `${placeName(place)}. ${placeBlurb(place)}` : lineFor(to, s), foundClearing: s.foundClearing || groundAt(to) === 'clear' };
   if (entered) checkWin(run);
   next = endFrom(next);
-  if (!next.ended && near(to, FALLS_AT) <= 4 && s.fallsSeen !== s.day) next = { ...next, fallsSeen: s.day, line: 'The Falls. The river starts here, pouring over the cliff into a deep pool.' };
+  if (!next.ended && near(to, FALLS_AT) <= 4 && s.fallsSeen !== s.day) {
+    next = { ...next, fallsSeen: s.day, line: 'The Falls. The river starts here, pouring over the cliff into a deep pool.' };
+    if (!(next.known ?? []).includes(FALLS_FACT.id)) next = learn(next, FALLS_FACT, 'A new place');
+  }
   if (!next.ended) next = pickUpFind(next);
   if (entered && !next.ended) next = checkGoals(next);
   if (isHunterSp(s.species) && !next.ended) next = preyNotices(next);
@@ -901,6 +964,8 @@ export function foeWords(s: Pick<RoamState, 'species'>) {
     : p === 'rival_tiger' ? { one: 'another tiger', One: 'Another tiger', many: 'another tiger', Many: 'Another tiger', Name: 'Another tiger' }
     : { one: 'a wolf', One: 'A wolf', many: 'wolves', Many: 'Wolves', Name: 'Wolves' };
 }
+/** For checks in the browser: a hunter comes, as one would in the grass. */
+export const testThreat = (s: RoamState) => openThreat(s, `The grass moves. ${foeWords(s).Many} ${foeWords(s).many === 'wolves' ? 'were' : 'was'} lying low here.`);
 function openThreat(s: RoamState, text: string): RoamState {
   const run = structuredClone(s.run);
   const pred = AMBUSHER[s.species];
@@ -1058,7 +1123,11 @@ function tigerAim(s: RoamState): { at: Pos; note: string } | null {
   if (s.run.sex === 'male' && s.run.scent && has('court') && s.run.scent.loc !== s.run.loc)
     return { at: centreOf(s.run.scent.loc), note: `A tigress's scent, in ${placeName(s.run.scent.loc)}. The arrow points the way.` };
   const terr = s.run.territory ?? [];
-  if (terr.length && !terr.includes(s.run.loc) && (has('mate') || has('den') || has('court'))) {
+  // once today's call (or den work, or courting) is done, she is free to roam until tomorrow: the arrow doesn't keep
+  // pulling her home (the sweep's tigress went back and forth at her border all day after a call)
+  const doneHere = (id: string) => s.doneToday?.includes(id);
+  const want = (id: string) => has(id) && !doneHere(id);
+  if (terr.length && !terr.includes(s.run.loc) && (want('mate') || want('den') || want('court'))) {
     const home = terr.slice().sort((a, b) => pathStep(s.run.loc, a).dist - pathStep(s.run.loc, b).dist)[0];
     return { at: centreOf(home), note: `The arrow points to your territory, ${placeName(home)}. Call for a mate from there.` };
   }
@@ -1111,7 +1180,9 @@ function meanwhile(s: RoamState): { at: Pos | null; note: string; step: string }
   const place = unexplored(s);
   if (place) return { at: { x: Math.round(REGION.centre[place].x), y: Math.round(REGION.centre[place].y) }, step: 'Explore', note: `The arrow points the way to ${placeName(place)}, a place you haven't seen yet.` };
   // the valley known: curious finds fill the wait (his pick, Dec 28)
-  const fl = findsLeft(s).sort((a, b) => stepsTo(s, a.at) - stepsTo(s, b.at))[0];
+  // a tiger keeps to its own ground once it holds one, so its finds come from there first
+  const terr = s.species === 'tiger' ? s.run.territory ?? [] : [];
+  const fl = findsLeft(s).sort((a, b) => (terr.length ? (terr.includes(zoneAt(a.at)) ? 0 : 1) - (terr.includes(zoneAt(b.at)) ? 0 : 1) : 0) * 1000 + stepsTo(s, a.at) - stepsTo(s, b.at))[0];
   if (fl && !isStag(s)) return { at: fl.at, step: 'Look for finds', note: `Something curious lies in ${placeName(zoneAt(fl.at))}. The arrow points to it.` };
   if (isStag(s)) return { at: CLEARING_MID, step: 'Watch the hinds', note: 'The arrow points to the hinds in the Open Meadow.' };
   // fed, watered and the valley known: rest, and let the days pass (his note, Dec 28: the arrow kept leading to food)
@@ -1289,6 +1360,14 @@ export function glowsOf(s: RoamState): { at: Pos; kind: 'food' | 'water' | 'cove
 // ---------- the life kept on this device ----------
 /** Free roam keeps the life you're living on the phone, so leaving or reloading doesn't lose it. */
 export const ROAM_SAVE_KEY = 'mayfly_roam_life';
+/** The field notes you hold, kept on this phone across lives (fact ids from ALL_FACTS). */
+const NOTES_KEY = 'mayfly_field_notes';
+export function loadNotes(): string[] {
+  try { const v = JSON.parse(localStorage.getItem(NOTES_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+}
+export function saveNotes(ids: string[]): void {
+  try { localStorage.setItem(NOTES_KEY, JSON.stringify([...new Set([...loadNotes(), ...ids])])); } catch { /* not kept */ }
+}
 export function saveRoam(s: RoamState | null): void {
   try {
     if (!s || s.ended) localStorage.removeItem(ROAM_SAVE_KEY);
@@ -1302,8 +1381,10 @@ export function loadRoam(): RoamState | null {
     const d = JSON.parse(raw) as { v?: number; s?: RoamState };
     const s = d?.s;
     if (d.v !== 1 || !s || !(ROAM_SPECIES as readonly string[]).includes(s.species) || !s.run || !s.pos || s.ended) return null;
-    if (!walkable(s.pos)) return null;
-    return { ...s, eaten: s.eaten ?? [], trail: s.trail ?? [], hinds: s.hinds ?? [] };
+    // the map can change between builds (the Falls moved, Dec 28): a life standing where there is now rock steps aside
+    const pos = walkable(s.pos) ? s.pos : openNear(s.pos, 1)[0];
+    if (!pos) return null;
+    return { ...s, pos, eaten: s.eaten ?? [], trail: s.trail ?? [], hinds: s.hinds ?? [] };
   } catch { return null; }
 }
 /** A line for the title screen: what the kept life is, as "your doe, day 4". */

@@ -18,7 +18,7 @@ import { SEASONS } from '../sound/places';
 import { MEAL_SFX, THREAT_SFX, stepSfx } from '../sound/turnSounds';
 import { foodDef, SEASON_LEN } from '../../engine';
 import {
-  act, actsHere, glowsOf, goalOf, loadRoam, mapMarks, metersOf, COLS, ROWS, type MapMarks, near, placeName, routeTo, saveRoam, seasonNow, seasonDay, SEASON_NAMES, findsOf, findsLeft, LITTLE_XP, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
+  act, actsHere, glowsOf, goalOf, loadRoam, testThreat, loadNotes, saveNotes, ALL_FACTS, type Fact, mapMarks, metersOf, COLS, ROWS, type MapMarks, near, placeName, routeTo, saveRoam, seasonNow, seasonDay, SEASON_NAMES, findsOf, findsLeft, LITTLE_XP, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
   ROAM_SPECIES, type Act, type Dir, type Pos, type Meter, type Move, type RoamSpecies, type RoamState, type Sex,
 } from './roamWorld';
 
@@ -77,13 +77,89 @@ const FOE_SPRITE: Record<string, SpriteId> = { wolf: 'wolf', rival: 'wolf', dhol
 export interface LifeEarned { xp: number; levelUp: number; unlocks: string[] }
 type OnLifeEnd = (run: RoamState['run']) => LifeEarned;
 
+/** The news line, one sentence at a time (his note, Dec 28), gone about three seconds after the last. A new note comes as a card. */
+const LINE_STEP_MS = 650, LINE_HOLD_MS = 3000, CARD_HOLD_MS = 4200;
+const sentences = (t: string) => (t.match(/[^.!?…]+(?:[.!?…]+["”’)]?|$)/g) ?? []).map((x) => x.trim()).filter(Boolean);
+/** What the news has already shown, so a line or card is not shown again when a sheet or a choice closes. */
+const newsSeen = { line: '', lineUntil: 0, card: -1, cardUntil: 0 };
+function RoamNews(p: { text: string; card?: RoamState['card']; top: boolean }) {
+  const parts = useMemo(() => sentences(p.text || ''), [p.text]);
+  const [shown, setShown] = useState(0);
+  const [cardOn, setCardOn] = useState(false);
+  useEffect(() => {
+    const now = Date.now(), total = (parts.length - 1) * LINE_STEP_MS + LINE_HOLD_MS;
+    // the same line again after it has gone (a sheet closed over it): leave it gone
+    if (p.text === newsSeen.line && now >= newsSeen.lineUntil) { setShown(-1); return; }
+    const again = p.text === newsSeen.line, left = again ? newsSeen.lineUntil - now : total;
+    if (!again) { newsSeen.line = p.text; newsSeen.lineUntil = now + total; }
+    setShown(again ? parts.length : parts.length ? 1 : 0);
+    const ts = again ? [] : parts.slice(1).map((_, i) => setTimeout(() => setShown(i + 2), (i + 1) * LINE_STEP_MS));
+    ts.push(setTimeout(() => setShown(-1), left));
+    return () => ts.forEach(clearTimeout);
+  }, [p.text]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!p.card) return;
+    const now = Date.now();
+    if (p.card.n !== newsSeen.card) { newsSeen.card = p.card.n; newsSeen.cardUntil = now + CARD_HOLD_MS; }
+    if (now >= newsSeen.cardUntil) return;
+    setCardOn(true);
+    const t = setTimeout(() => setCardOn(false), newsSeen.cardUntil - now);
+    return () => clearTimeout(t);
+  }, [p.card?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pos = p.top ? 'top' : '';
+  if (cardOn && p.card) {
+    const c = p.card;
+    return (
+      <div className={`roamcard ${pos}`} aria-live="polite" key={c.n}>
+        <span className="roamcardlabel">{c.label}{c.isNew && <em>New note</em>}</span>
+        <b className="roamcardtitle">{c.title}</b>
+        <span className="roamcardbody">{c.body}</span>
+        {shown > 0 && parts.length > 0 && <span className="roamcardextra">{parts.join(' ')}</span>}
+      </div>
+    );
+  }
+  if (shown <= 0) return null;
+  return (
+    <div className={`roamline ${pos}`} aria-live="polite">
+      {parts.slice(0, shown).map((x, i) => <span key={`${p.text}:${i}`} className="roamlinepart">{x} </span>)}
+    </div>
+  );
+}
+
+/** Field notes: every fact you have learned, by animal, kept on this phone across lives (his idea, Dec 28). */
+function FieldNotes(p: { known: string[]; onClose: () => void }) {
+  const have = new Set(p.known);
+  const groups: { about: string; facts: Fact[] }[] = [];
+  for (const f of ALL_FACTS) { const g = groups.find((x) => x.about === f.about); if (g) g.facts.push(f); else groups.push({ about: f.about, facts: [f] }); }
+  const NAME: Record<string, string> = { falls: 'Places', deer: 'Deer', hawk: 'Hawks', fox: 'Foxes', wolf: 'Wolves', mouse: 'Mice', hare: 'Hares', moose: 'Moose' };
+  return (
+    <div className="roamnotes" role="dialog" aria-label="Field notes">
+      <b className="roamnotestitle">Field notes</b>
+      <span className="roamnotescount">{have.size} of {ALL_FACTS.length} found. Curious finds and animals you meet add to them.</span>
+      <div className="roamnoteslist">
+        {groups.map((g) => (
+          <section key={g.about}>
+            <h4>{NAME[g.about] ?? g.about}</h4>
+            <ul>
+              {g.facts.filter((f) => have.has(f.id)).map((f) => <li key={f.id}><b>{f.title}</b>{f.body}</li>)}
+              {g.facts.some((f) => !have.has(f.id)) && (() => { const n = g.facts.filter((f) => !have.has(f.id)).length; return <li className="locked">{n} more to find</li>; })()}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <button className="btn primary" onClick={p.onClose}>Back to the map</button>
+    </div>
+  );
+}
+
 function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void; start?: RoamState | null; onLifeEnd?: OnLifeEnd }) {
   // walking is free on this map, so the engine counts the way in places, not in turns of hex walking; the hex board's
   // setting comes back when you leave. Set once, before the first life is made (a ref, so a second render can't undo it).
   const travelSet = useRef(false);
   if (!travelSet.current) { travelSet.current = true; restoreTravel.was = stepTravel(); setStepTravel(false); }
   useEffect(() => () => setStepTravel(restoreTravel.was), []);
-  const sRef = useRef<RoamState>(p.start ?? newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined, p.species, p.sex));
+  const withNotes = (r: RoamState): RoamState => ({ ...r, known: [...new Set([...loadNotes(), ...(r.known ?? [])])] });
+  const sRef = useRef<RoamState>(withNotes(p.start ?? newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined, p.species, p.sex)));
   const [, render] = useReducer((n: number) => n + 1, 0);
   const set = (next: RoamState) => { if (next !== sRef.current) { sRef.current = next; render(); } };
   const s = sRef.current;
@@ -116,8 +192,11 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 
   const [goalOpen, setGoalOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  // the field notes (his idea, Dec 28): every fact you have learned, kept across lives
+  const [notesOpen, setNotesOpen] = useState(false);
+  const notesRef = useRef(false); notesRef.current = notesOpen;
   /** a step or an action closes the goal steps and the big map (his note, Dec 28: things went on behind the sheet) */
-  const closeSheets = () => { if (sheetOpen.current) { sheetOpen.current = false; setGoalOpen(false); setMapOpen(false); } };
+  const closeSheets = () => { if (sheetOpen.current) { sheetOpen.current = false; setGoalOpen(false); setMapOpen(false); setNotesOpen(false); } };
   const tryStep = (dir: Move, now: number) => {
     const cur = sRef.current;
     if (paused.current || sleepFx.current || clockStopped(cur) || now - lastStep.current < holdMs.current) return;
@@ -322,7 +401,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   }, []);
 
   const acts = actsHere(s);
-  sheetOpen.current = goalOpen || mapOpen;
+  sheetOpen.current = goalOpen || mapOpen || notesOpen;
   // what each key and gamepad button does right now, kept in a ref for the listeners
   const keysNow = useRef({ acts, enc, ready, ended: s.ended, goalOpen, mapOpen });
   keysNow.current = { acts, enc, ready, ended: s.ended, goalOpen, mapOpen };
@@ -359,7 +438,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   };
   const secondary = () => { const k = keysNow.current; if (!k.enc && !k.ended && k.acts[1]) doAct(k.acts[1].id); };
   const toggleGoal = () => { setGoalOpen((o) => { if (o) showWay(); return !o; }); };
-  const liveAgain = () => { const n = newRoam(undefined, p.species, p.sex); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; lock.current = null; set(n); saveRoam(n); };
+  const liveAgain = () => { const n = withNotes(newRoam(undefined, p.species, p.sex)); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; lock.current = null; set(n); saveRoam(n); };
 
   // ---- the keyboard (his note, Dec 27: keep it playable in a browser) ----
   // WASD or the arrows walk (two at once for a corner), Space or Enter is the big button, E the small one,
@@ -391,7 +470,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
       else if (/^[1-4]$/.test(e.key)) { e.preventDefault(); choose1(Number(e.key) - 1); }
       else if (e.key === 'g' || e.key === 'G') { e.preventDefault(); toggleGoal(); }
       else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); setMapOpen((o) => !o); }
-      else if (e.key === 'Escape') { e.preventDefault(); if (keysNow.current.goalOpen) setGoalOpen(false); else if (keysNow.current.mapOpen) setMapOpen(false); else pause(!paused.current); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (notesRef.current) setNotesOpen(false); else if (keysNow.current.goalOpen) setGoalOpen(false); else if (keysNow.current.mapOpen) setMapOpen(false); else pause(!paused.current); }
     };
     const up = (e: KeyboardEvent) => { const d = keyDir[e.key]; if (d) { keys.delete(d); held.current = combined(); } };
     const touched = (e: PointerEvent) => { if (e.pointerType === 'touch') setTouch(true); };
@@ -462,9 +541,14 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 
   (window as unknown as { __roam?: unknown }).__roam = {
     state: () => sRef.current, set: (f: (s: RoamState) => RoamState) => set(f(sRef.current)), map: () => region.toDataURL(),
-    goal: () => goalOf(sRef.current), arrow: () => arrowFor(sRef.current, performance.now()), phase: () => phase, scene: () => lastScene.current,
+    goal: () => goalOf(sRef.current), threat: () => set(testThreat(sRef.current)), finds: () => findsLeft(sRef.current), arrow: () => arrowFor(sRef.current, performance.now()), phase: () => phase, scene: () => lastScene.current,
   };
 
+  useEffect(() => { if (s.card?.isNew) saveNotes([s.card.id]); }, [s.card?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  // where you stand on the screen: when you are low on it, the news goes up top so it never covers you (his note, Dec 28)
+  const cvH = canvas.current?.height ?? 0;
+  const youPx = s.pos.y * 16 + 8, viewY = Math.max(0, Math.min(ROWS * 16 - cvH, youPx - cvH / 2));
+  const newsTop = cvH > 0 && (youPx - viewY) / cvH > 0.55;
   const tod = timeOf(s.t);
   const meters = metersOf(s);
   const goal = goalOf(s);
@@ -501,8 +585,11 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     const scale = c.height / r.height;
     let top = 0, bottom = 0;
     for (const q of ['.roamgoal', '.roamsign']) { const n = el.querySelector(q); if (n) top = Math.max(top, n.getBoundingClientRect().bottom - r.top); }
-    const line = el.querySelector('.roamline');
-    if (line) bottom = Math.max(0, r.bottom - line.getBoundingClientRect().top);
+    for (const line of el.querySelectorAll('.roamline, .roamcard')) {
+      const lr = line.getBoundingClientRect();
+      if (line.classList.contains('top')) top = Math.max(top, lr.bottom - r.top);
+      else bottom = Math.max(bottom, r.bottom - lr.top);
+    }
     insets.current = { top: Math.round(top * scale) + 2, bottom: Math.round(bottom * scale) + 2 };
   });
 
@@ -552,6 +639,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
               {goal.target && <button className="btn primary" onClick={() => { setGoalOpen(false); showWay(); }}>Show me the way</button>}
               <button className="btn" onClick={() => setGoalOpen(false)}>Back to the map{keyHint('Esc')}</button>
             </div>
+            <button className="roamnoteslink" onClick={() => { setGoalOpen(false); setNotesOpen(true); }}>Field notes · {(s.known ?? []).length} of {ALL_FACTS.length}</button>
           </div>
         )}
         {isPaused && (
@@ -560,6 +648,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             {pauseHelp ? <RoamGuideList /> : <p className="roampausenote">Your life is kept on this phone. You can carry on from the title screen.</p>}
             <button className="btn primary" onClick={() => pause(false)}>Carry on{keyHint('Esc')}</button>
             <div className="row two">
+              <button className="btn" onClick={() => { pause(false); setNotesOpen(true); }}>Field notes</button>
               <button className="btn" onClick={() => setPauseHelp((h) => !h)}>{pauseHelp ? 'Hide help' : 'How to play'}</button>
               <button className="btn" onClick={p.onExit}>Back to the title</button>
             </div>
@@ -589,7 +678,10 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           </div>
         )}
         {sleeping && <div className="roamzzz" aria-live="polite"><span>z</span><span>z</span><span>Z</span></div>}
-        {s.line && !s.ended && !enc && !mapOpen && <div className="roamline" aria-live="polite">{sleeping ? 'You sleep through the night…' : s.line}</div>}
+        {!s.ended && !enc && !mapOpen && !notesOpen && (sleeping
+          ? <div className="roamline" aria-live="polite">You sleep through the night…</div>
+          : <RoamNews text={s.line} card={s.card} top={newsTop} />)}
+        {notesOpen && <FieldNotes known={s.known ?? []} onClose={() => setNotesOpen(false)} />}
       </div>
       <div className="roamcontrols">
         {enc ? (
