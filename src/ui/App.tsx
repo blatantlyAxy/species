@@ -59,8 +59,11 @@ const TileScene = PHASER_MAP ? lazy(() => import('./phaser/TileScene')) : null;
 // 2.8.0 groundwork: the hex board demo, Phaser preview only (?hex, or the title screen's button)
 // the hex demo is a test-copy preview only: never in the live site or the store apps
 const HexDemo = PHASER_MAP && TEST_OPEN_ALL ? lazy(() => import('./phaser/HexDemo')) : null;
-// free roam (his word, Dec 29: "I want to move it to test"): the dev and test copies play it; live stays as it is
-const FREE_ROAM = STAGE === 'dev' || STAGE === 'test';
+// free roam (his words: "Launch with free roam", Dec 27; "Then if all good, let's ship", Dec 29): every copy plays it,
+// live and the store apps included
+// The hex board's own UI test (scripts/uitest.tsx) sets __HEX_BOARD__ to keep testing that board; no build sets it.
+declare const __HEX_BOARD__: boolean | undefined;
+const FREE_ROAM = !(typeof __HEX_BOARD__ !== 'undefined' && __HEX_BOARD__);
 const RoamDemo = FREE_ROAM ? lazy(() => import('./roam/RoamDemo')) : null;
 const RoamNotes = FREE_ROAM ? lazy(() => import('./roam/RoamDemo').then((m) => ({ default: m.FieldNotesScreen }))) : null;
 // his note (Dec 27, "some plays are hex, others open roam"): on the dev copy, Play is free roam, always. The life
