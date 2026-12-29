@@ -80,6 +80,7 @@ change, so the game's rules are untouched. Same gates and rules as above: no ani
 | `species_unlock` | GA, PostHog | species | a free-roam life opens an animal |
 | `life_summary` | PostHog | outcome (won, died, old), cause, days, steps, places_seen, finds, notes, litters, young, herd, rank | the life ends |
 | `summary_action` | PostHog | outcome, action (`again`, `another`, `title`) | on the end screen |
+| `life_abandon` | PostHog | species, day | a kept free-roam life is abandoned from the title |
 | `threat_met` | PostHog | predator, threat, map_hunt, choices | a hunter's choice comes up |
 | `threat_result` | PostHog | predator, action (the choice), outcome (safe, hurt, killed), hp_change | the choice is played out |
 | `goal_step` | PostHog | step | a step on the goal sheet is newly done |
