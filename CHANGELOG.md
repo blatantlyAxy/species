@@ -1,5 +1,12 @@
 # Changelog
 
+## Free roam: a season clock, and just the goal on the map (dev copy, Dec 29)
+
+His notes: "Not Goal place, just goal on the minimap." and "can we make the weather clock more of a clock? It'll be like a marker through the current season with a clear visibility of the next n seasons to come?"
+
+- **Season clock:** the box under the minimap is now a round dial of the year: four quarters, one per season, each with its own small picture (a flower, a sun, a leaf, a snowflake), spring at the top going round like a clock. A hand points at today and creeps forward through the day; the season you're in is bright with a tick for each day, the seasons ahead are paler. Under it, the season's name and when the next one comes ("Autumn in 3 days").
+- **Just the goal:** the goal's place no longer gets a ring or gold name; every place has the same small diamond, and the goal mark itself gets a breathing orange ring so it is the mark that stands out.
+
 ## Wolf packs ease off the moose (dev copy, Dec 28)
 
 His call: "Ease off maybe 20%". A wolf pack's bite now does about a fifth less harm to a moose (6 to 5 Health a strike). Packs still kill: in 16 test lives they killed 5 moose, and across 300 lives a cow's deaths to wolves went from 27 to 20.
