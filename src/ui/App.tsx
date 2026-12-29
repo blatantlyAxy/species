@@ -466,7 +466,7 @@ function Menu(p: {
   const [askAbandon, setAskAbandon] = useState(false);
   return (
     <>
-      <div className="titlecard titlehero">
+      <div className={`titlecard titlehero${p.onCredits ? ' onescreen' : ''}`}>
         {/* 3.0 screens (his ask, Dec 27): the title is a picture now: the valley (SpriteCook) with the game's own
             animals in it and the SpriteCook wordmark over the sky */}
         <img className="valley" src={valleyUrl} alt="" />
@@ -478,14 +478,27 @@ function Menu(p: {
         <h1 className="herologo"><span className="sr">Mayfly</span><img src={logoUrl} alt="" /></h1>
         <div className="titletop">
           {!p.onCredits && <button type="button" className="topchip" onClick={p.onFeedback}><Icon id="chat" size={16} />Feedback</button>}
-          <button type="button" className="topchip" aria-pressed={soundOn} onClick={p.onSoundToggle}>
-            <Icon id={soundOn ? 'soundOn' : 'soundOff'} size={16} />{soundOn ? 'Sound on' : 'Sound off'}
-          </button>
+          {p.onCredits ? (
+            // his ask, Dec 29: mute as a small button with no text, and the level as a small bar in the top right
+            <>
+              <button type="button" className="topchip iconchip" aria-pressed={soundOn} aria-label={soundOn ? 'Sound on' : 'Sound off'} title={soundOn ? 'Sound on' : 'Sound off'} onClick={p.onSoundToggle}>
+                <Icon id={soundOn ? 'soundOn' : 'soundOff'} size={16} />
+              </button>
+              <div className="toplevel" aria-label={`Level ${p.account.level}, ${p.account.lives === 1 ? '1 life lived' : `${p.account.lives} lives lived`}`}>
+                <span>Level {p.account.level}</span>
+                <div className="meter" aria-hidden="true"><div style={{ width: `${levelProgress(p.account) * 100}%` }} /></div>
+              </div>
+            </>
+          ) : (
+            <button type="button" className="topchip" aria-pressed={soundOn} onClick={p.onSoundToggle}>
+              <Icon id={soundOn ? 'soundOn' : 'soundOff'} size={16} />{soundOn ? 'Sound on' : 'Sound off'}
+            </button>
+          )}
         </div>
       </div>
-      <p className="tagline herotag">Live one life at a time. Die often. Come back stranger.</p>
-      <div className="screen pad stack menulist">
-        {(p.hasRun || p.hasEnded) && (
+      {!p.onCredits && <p className="tagline herotag">Live one life at a time. Die often. Come back stranger.</p>}
+      <div className={`screen pad stack menulist${p.onCredits ? ' onescreen' : ''}`}>
+        {(p.hasRun || p.hasEnded) && !(askAbandon && p.onCredits) && (
           <button className="btn primary big" onClick={p.onContinue}>{p.hasEnded ? 'See how your last life ended' : 'Continue your life'}</button>
         )}
         {askAbandon && p.liveLife ? (
@@ -502,11 +515,11 @@ function Menu(p: {
             {p.hasRun || p.hasEnded ? 'Start a new life' : 'Play'}
           </button>
         )}
-        <div className="levelline">
+        {!p.onCredits && <div className="levelline">
           <span className="badge">Level {p.account.level}</span>
           <div className="meter" aria-hidden="true"><div style={{ width: `${levelProgress(p.account) * 100}%` }} /></div>
           <span className="small dim">{p.account.lives === 1 ? '1 life lived' : `${p.account.lives} lives lived`}</span>
-        </div>
+        </div>}
         <div className="menugrid">
           <button className="btn tile" onClick={p.onGuide}><Icon id="book" size={32} />How to play</button>
           <button className="btn tile" onClick={p.onCodex}><Icon id="lens" size={32} />Codex</button>
