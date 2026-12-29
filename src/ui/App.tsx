@@ -20,7 +20,7 @@ import { Icon, MenuSprite, PicSprite, ScreenHead } from './Kit';
 import { ROAM_ANIMALS } from './roam/roamArt';
 import { Credits, RoamGuide } from './roam/RoamGuide';
 import { LOGO as logoUrl, VALLEY as valleyUrl } from './art/assets';
-import { LOGO_CLEAR } from './art/titleArt';
+import { LOGO_CLEAR, STAG_TITLE } from './art/titleArt';
 import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
 import { mealOf, turnSounds } from './sound/turnSounds';
@@ -476,7 +476,7 @@ function Menu(p: {
             // his ask, Dec 29: "A deer drinking at the glen, a wolf on the distant hill"
             <>
               {/* his word, Dec 29: "Just put the deer on the side of the glen as we had before" */}
-              <PicSprite pic={ROAM_ANIMALS.stag[0]} className="hero deer onbank tbob" />
+              <PicSprite pic={STAG_TITLE} className="hero deer onbank tbob" />
               <PicSprite pic={ROAM_ANIMALS.wolf[0]} className="hero wolf onhill" />
             </>
           ) : (
