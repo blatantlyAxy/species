@@ -15,6 +15,7 @@ import { BORN_MS, CALL_ACTS, actFxMs, drawFrame, paintRegion, type Scene } from 
 import { RoamGuideList } from './RoamGuide';
 import { ACT_CLASS, ICONS, Icon, METER_NAME, PixelDisc, moveOfAngle } from './roamHud';
 import { RoamPractice } from './RoamPractice';
+import { trackRoamAct, trackRoamChange, trackRoamEndAction, trackRoamLeave, trackRoamResume, trackRoamStart } from './roamEvents';
 import { SeasonClock } from './SeasonClock';
 import { celebrateBuzz } from '../native';
 import { playSfx, setBackdrop } from '../sound/audio';
@@ -163,7 +164,7 @@ export function FieldNotesScreen(p: { onBack: () => void }) {
   );
 }
 
-function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void; start?: RoamState | null; onLifeEnd?: OnLifeEnd}) {
+function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void; start?: RoamState | null; onLifeEnd?: OnLifeEnd; lives?: number; practiced?: boolean }) {
   // walking is free on this map, so the engine counts the way in places, not in turns of hex walking; the hex board's
   // setting comes back when you leave. Set once, before the first life is made (a ref, so a second render can't undo it).
   const travelSet = useRef(false);
@@ -172,9 +173,12 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   const withNotes = (r: RoamState): RoamState => ({ ...r, known: [...new Set([...loadNotes(), ...(r.known ?? [])])] });
   const sRef = useRef<RoamState>(withNotes(p.start ?? newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined, p.species, p.sex)));
   const [, render] = useReducer((n: number) => n + 1, 0);
-  const set = (next: RoamState) => { if (next !== sRef.current) { sRef.current = next; render(); } };
+  const set = (next: RoamState) => { if (next !== sRef.current) { trackRoamChange(sRef.current, next); sRef.current = next; render(); } };
   const s = sRef.current;
   const still = reducedMotion();
+  // the life's first event (his rule, Dec 29: "build it observable"): a new life, or a kept one picked up again
+  const livesHere = useRef(0);
+  useEffect(() => { if (p.start) trackRoamResume(sRef.current); else trackRoamStart(sRef.current, p.lives ?? 0, !!p.practiced); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
@@ -377,6 +381,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
       let cur = sRef.current;
       if (held.current) tryStep(held.current, now);
       cur = sRef.current;
+      const was = cur;
       // the night passing while you sleep: when it's done, the morning comes in
       const fx = sleepFx.current;
       if (fx && now - fx.start >= SLEEP_MS) { sleepFx.current = null; setSleeping(false); sRef.current = fx.next; cur = fx.next; render(); }
@@ -390,6 +395,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         anim.current.wolfFrom = before ? { ...before } : null; anim.current.packFrom = beforePack.map((m) => ({ ...m })); anim.current.wolfAt = now;
       }
       sRef.current = next;
+      if (next !== was) trackRoamChange(was, next);
       // the life is kept on the phone every few seconds, and the moment it ends
       saveMs += dt;
       if (saveMs > SAVE_MS || next.ended !== cur.ended) { saveMs = 0; saveRoam(next); }
@@ -455,6 +461,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     if (sleepFx.current) return;
     const before = sRef.current;
     const after = act(before, id);
+    trackRoamAct(before, after, id);
     if (after === before) return;
     closeSheets();
     // a call goes out over the map, and a cow's call brings the bulls (his note, Dec 28: it showed only words)
@@ -483,7 +490,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   };
   const secondary = () => { const k = keysNow.current; if (!k.enc && !k.ended && k.acts[1]) doAct(k.acts[1].id); };
   const toggleGoal = () => { setGoalOpen((o) => { if (o) showWay(); return !o; }); };
-  const liveAgain = () => { const n = withNotes(newRoam(undefined, p.species, p.sex)); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; lock.current = null; set(n); saveRoam(n); };
+  const liveAgain = () => { trackRoamEndAction(sRef.current, 'again'); livesHere.current++; const n = withNotes(newRoam(undefined, p.species, p.sex)); trackRoamStart(n, (p.lives ?? 0) + livesHere.current, false); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; lock.current = null; set(n); saveRoam(n); };
 
   // ---- the keyboard (his note, Dec 27: keep it playable in a browser) ----
   // WASD or the arrows walk (two at once for a corner), Space or Enter is the big button, E the small one,
@@ -521,7 +528,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     const touched = (e: PointerEvent) => { if (e.pointerType === 'touch') setTouch(true); };
     // leaving the tab with a key held down must not leave the animal walking; the life is kept as you go
     const away = () => { keys.clear(); held.current = null; saveRoam(sRef.current); };
-    const hidden = () => { if (document.visibilityState === 'hidden') away(); };
+    const hidden = () => { if (document.visibilityState === 'hidden') { trackRoamLeave(sRef.current); away(); } };
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('pointerdown', touched);
     window.addEventListener('blur', away); document.addEventListener('visibilitychange', hidden);
     return () => {
@@ -776,8 +783,8 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <div className="roamhead"><b>{s.ended === 'won' ? 'You reached your goal.' : s.ended === 'died' ? 'Your life ends.' : 'You grew old.'}</b> {s.line}
               {earned && earned.xp > 0 && <span className="roamearned">+{earned.xp} XP{earned.levelUp ? `, and you reached level ${earned.levelUp}` : ''}.{earned.unlocks.length ? ` New animal: ${earned.unlocks.join(', ')}.` : ''}</span>}</div>
             <button className="btn primary" onClick={liveAgain}>Live again{keyHint('Space')}</button>
-            <button className="btn" onClick={p.onPick}>Live as another animal</button>
-            <button className="btn" onClick={p.onExit}>Back to the title</button>
+            <button className="btn" onClick={() => { trackRoamEndAction(s, 'another'); p.onPick(); }}>Live as another animal</button>
+            <button className="btn" onClick={() => { trackRoamEndAction(s, 'title'); p.onExit(); }}>Back to the title</button>
           </div>
         ) : (
           <>
@@ -982,8 +989,9 @@ export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLi
       : want && (ROAM_SPECIES as readonly string[]).includes(want) && (TEST_OPEN_ALL || canPick(p.account, want)) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male', n: 0 } : null);
   // the practice clearing (his note, Dec 29): once per account, before its first free-roam life, skippable
   const [practice, setPractice] = useState(!!p.tour && !kept);
+  const [practiced, setPracticed] = useState(false);
   if (!life) return <Picker account={p.account} onBoard={p.onBoard} onPick={(species, sex) => setLife({ species, sex, n: Date.now() })} onExit={p.onExit} />;
-  if (practice) return <RoamPractice species={life.species} sex={life.sex} onExit={p.onExit} onDone={() => { setPractice(false); p.onTourDone?.(); }} />;
+  if (practice) return <RoamPractice species={life.species} sex={life.sex} lives={p.account?.lives ?? 0} onExit={p.onExit} onDone={() => { setPractice(false); setPracticed(true); p.onTourDone?.(); }} />;
   return <RoamGame key={`${life.species}-${life.sex}-${life.n}`} species={life.species} sex={life.sex} start={life.n === 0 ? kept : null}
-    onExit={p.onExit} onLifeEnd={p.onLifeEnd} onPick={() => { saveRoam(null); setLife(null); }} />;
+    onExit={p.onExit} onLifeEnd={p.onLifeEnd} onPick={() => { saveRoam(null); setLife(null); }} lives={p.account?.lives ?? 0} practiced={practiced} />;
 }

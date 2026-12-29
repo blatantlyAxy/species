@@ -74,7 +74,8 @@ function roamKept(): { kind: string; day: number } | null {
     const d = JSON.parse(localStorage.getItem(ROAM_SAVE_KEY) ?? 'null') as { s?: { species?: SpeciesId; day?: number; ended?: unknown; run?: { sex?: Sex } } } | null;
     const k = d?.s;
     if (!k || k.ended || !k.species || !k.run) return null;
-    return { kind: sexNoun(k.species, k.run.sex), day: k.day ?? 1 };
+    // the animal's own name for the abandon question (his live play, Dec 29: it read "Your jill is still alive")
+    return { kind: SPECIES[k.species]?.name.toLowerCase() ?? sexNoun(k.species, k.run.sex), day: k.day ?? 1 };
   } catch { return null; }
 }
 /** Takes free roam's own words out of the address when you leave it, so a reload goes back to the title. */
@@ -331,6 +332,8 @@ export function App() {
               // a free-roam life counts on the account like any other: XP, level, mastery, wins and what it unlocks
               const res = finishRun(account, r);
               trackLifeEnd(r);
+              // what the free-roam life opened, as the board's lives count it (his rule, Dec 29: "build it observable")
+              for (const n of res.report.newSpecies ?? []) track('species_unlock', { species: n.id, mode: 'roam' });
               setAccount(res.account);
               return { xp: res.report.payout.xp, levelUp: res.report.levelAfter > res.report.levelBefore ? res.report.levelAfter : 0, unlocks: (res.report.newSpecies ?? []).map((n) => SPECIES[n.id].name) };
             }} />

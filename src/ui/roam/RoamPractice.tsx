@@ -10,6 +10,7 @@ import { playSfx, setBackdrop } from '../sound/audio';
 import { drawPractice, lightAt, paintPractice } from './roamDraw';
 import { ACT_CLASS, ICONS, Icon, METER_NAME, PixelDisc, moveOfAngle } from './roamHud';
 import { SeasonClock } from './SeasonClock';
+import { trackPractice } from './roamEvents';
 import { PH, PW, P_DRINK, P_FIND, P_FOOD, P_FOX_FROM, P_START, pByWater, pGround, pInCover, pWalkable } from './practiceMap';
 import { ALL_FACTS, MOVE, goalOf, loadNotes, newRoam, saveNotes, type Act, type Meter, type Move, type Pos, type RoamSpecies, type Sex } from './roamWorld';
 
@@ -34,7 +35,7 @@ const lookOf = (sp: RoamSpecies, sex: Sex) => (sp === 'deer' ? (sex === 'male' ?
 
 interface Enc { phase: 'pick' | 'done'; title: string; text: string }
 
-export function RoamPractice(p: { species: RoamSpecies; sex: Sex; onDone: () => void; onExit: () => void }) {
+export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number; onDone: () => void; onExit: () => void }) {
   const still = reducedMotion();
   const [touch, setTouch] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
   const [i, setI] = useState(0);
@@ -63,7 +64,18 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; onDone: () => 
   const fact = ALL_FACTS.find((f) => f.id === FIND_ID);
   const showMeters = i >= at('eat'), showClock = i >= at('sun'), showGoal = i >= at('goal');
 
-  const next = () => { setGoalOpen(false); setI((n) => Math.min(STEPS.length - 1, n + 1)); };
+  // each step reached, and how the last was left: done by doing it, or by Next (his rule, Dec 29: "build it observable")
+  const began = useRef(performance.now());
+  const how = useRef<'did' | 'next'>('did');
+  const next = (by: 'did' | 'next' = 'did') => { how.current = by; setGoalOpen(false); setI((n) => Math.min(STEPS.length - 1, n + 1)); };
+  const who = { species: p.species, sex: p.sex, life_number: (p.lives ?? 0) + 1, first_life: (p.lives ?? 0) === 0 };
+  useEffect(() => { trackPractice('practice_start', who); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (i > 0) trackPractice('practice_step', { ...who, step, index: i + 1, left_by: how.current, seconds: Math.round((performance.now() - began.current) / 1000) }); }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
+  const seconds = () => Math.round((performance.now() - began.current) / 1000);
+  const finish = () => { trackPractice('practice_done', { ...who, seconds: seconds(), fox: foxHow.current ?? undefined }); p.onDone(); };
+  const skip = () => { trackPractice('practice_skip', { ...who, step, index: i + 1, seconds: seconds() }); p.onDone(); };
+  const leave = () => { trackPractice('practice_exit', { ...who, step, index: i + 1, seconds: seconds() }); p.onExit(); };
+  const foxHow = useRef<string | null>(null);
   // the quiet of a still glade under the practice
   useEffect(() => { setBackdrop({ kind: 'place', biome: LOCATIONS.sheltered_glen.biome, place: 'sheltered_glen', season: 'spring', winter: false }); }, []);
   // each step's start: the sun runs only on its own step; the fox comes on its own
@@ -208,6 +220,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; onDone: () => 
   // the fox, met: hiding works in cover; running works, but it tires you
   const choose = (id: 'hide' | 'run') => {
     const cover = pInCover(anim.current.to);
+    foxHow.current = id === 'run' ? 'run' : cover ? 'hid' : 'seen';
     if (id === 'run') { setMeters((m) => ({ ...m, energy: Math.max(10, m.energy - 15) })); setEnc({ phase: 'done', title: 'Safe.', text: 'You dart away. Running works, but it costs energy.' }); }
     else if (cover) setEnc({ phase: 'done', title: 'Safe.', text: 'You keep still in the cover. The fox sniffs, and walks on.' });
     else setEnc({ phase: 'done', title: 'Seen.', text: 'There is no cover here, so the fox sees you. This one is only playing. Next time, hide in the tall grass.' });
@@ -238,7 +251,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; onDone: () => 
 
   (window as unknown as { __practice?: unknown }).__practice = {
     step: () => STEPS[iRef.current], pos: () => anim.current.to, set: (q: Pos) => { anim.current.from = { ...q }; anim.current.to = { ...q }; setPos(q); },
-    t: () => tRef.current, setT: (t: number) => { tRef.current = t; }, fox: () => fox.current?.at ?? null, next, act: (id: string) => doActRef.current(id), choose: (id: 'hide' | 'run') => chooseRef.current(id),
+    t: () => tRef.current, setT: (t: number) => { tRef.current = t; }, fox: () => fox.current?.at ?? null, next: () => next('next'), act: (id: string) => doActRef.current(id), choose: (id: 'hide' | 'run') => chooseRef.current(id),
   };
 
   const young = `a young ${(SPECIES[p.species]?.name ?? p.species).toLowerCase()}`;
@@ -253,13 +266,14 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; onDone: () => 
     ready: { title: "You're ready", text: `That is everything you need. Your real life starts now, as ${young} in the Taiga.` },
   };
   const card = TEXT[step];
-  const low = i >= at('goal');
+  // the sun step's card sits low, so the sun clock it is about stays in view (his live play, Dec 29)
+  const low = i >= at('goal') || step === 'sun';
   const tod = tRef.current;
 
   return (
     <div className={`roam roampractice ${touch ? 'touch' : 'keys'}`} data-screen="roam-practice" data-step={step}>
       <div className="roambar">
-        <button className="barbtn" aria-label="Back to the title" onClick={p.onExit}>‹</button>
+        <button className="barbtn" aria-label="Back to the title" onClick={leave}>‹</button>
         {showMeters && (
           <div className="roammeters">
             {(['health', 'food', 'water', 'energy'] as Meter[]).map((m) => (
@@ -321,8 +335,8 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; onDone: () => 
             <span>{card.text}</span>
             <div className="roamtourbtns">
               {step === 'ready'
-                ? <button className="btn primary" onClick={p.onDone}>Start my life</button>
-                : <><button className="btn primary" onClick={next}>Next</button><button className="linkbtn" onClick={p.onDone}>Skip practice</button></>}
+                ? <button className="btn primary" onClick={finish}>Start my life</button>
+                : <><button className="btn primary" onClick={() => next('next')}>Next</button><button className="linkbtn" onClick={skip}>Skip practice</button></>}
             </div>
           </div>
         )}

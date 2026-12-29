@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.4: free roam you can see in PostHog (Dec 29, test copy)
+
+His question, "Is the game fully observable?", and his rule: "build it observable". Free roam sent almost nothing past page views and a life's end. Now each life sends what happens in it, with the board game's event names where they fit, so one funnel covers both: the life's start (with its birth luck), each goal step, every hunter met and how it went (the choice and the outcome), first visits to places, curious finds and notes, young born, teaching the young, the home and marking ground, today's little goals, the buttons used, each new day, where players leave mid-life, what a life opened, how it ended and why, and what the player did on the end screen. The practice clearing sends each step reached and how the one before was left, a skip, an exit, and its end with how the fox went. Every event carries the stage (dev, test or live) and free roam's mode, and where the life stands (day, time, season, place, the four bars). Nothing personal: no animal names, nothing typed. ANALYTICS.md and the privacy page list it all.
+
+Two fixes from the live play of 2.10.3: on the practice's "Day and night" step the card now sits under the map, so the sun clock it is about stays in view; and the title's question about a kept life names the animal ("Your hare is still alive") rather than "Your jill".
+
 ## 2.10.3: a practice clearing before your first free-roam life (Dec 29, test copy)
 
 His note on 2.10.2's tour: "There are too many elements to focus on the tutorial. A sample of all elements would be nice. A controlled environment for the walkthrough." Then, on the mockups: "Build it". The six cards over the real valley are gone. Before an account's first free-roam life, new or from the board days, on whichever animal they pick, the player starts in a small, quiet clearing with one of each thing: a pond, a patch of tall grass, one food spot, one curious find (the mouse's gnawed cone, a real Field note), a bush and a slow fox that only plays. The screen's parts come in one step at a time:
