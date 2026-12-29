@@ -62,6 +62,45 @@ All carry `species` and `turn` unless noted. Meters are `hp`, `food`, `energy`, 
 | `life_summary` | outcome, turns, place, meters, litters, rank, herd, rests, gorges, places_seen, traits | a life ends, in more detail than `life_end` |
 | `summary_action` | outcome, action (`again`, `menu`, `details`, `left`), seconds, life_number, first_life (no turn) | on the end screen: Live again, Main menu, opening Experience, or the page hidden or closed there (by beacon); each action once per end screen (2.6.14) |
 
+## Free roam (2.10.4)
+
+His rule (Dec 29): "build it observable". Free roam sends the board's event names where they fit, so one funnel
+covers both, plus its own. Every free-roam event carries `mode: roam`. The detailed ones also carry where the life
+stands: `species`, `sex`, `day`, `time` (morning, day, dusk, night), `season` (0 spring to 3 winter), `place`, and the
+meters `health`, `food`, `water`, `energy` (0 to 100); PostHog keeps the same fields on every event and error while a
+free-roam life runs. Sent from `src/ui/roam/roamEvents.ts`, worked out by comparing the life before and after each
+change, so the game's rules are untouched. Same gates and rules as above: no animal names, nothing typed.
+
+| Event | Where | Fields | When |
+|---|---|---|---|
+| `life_start` | GA, PostHog | species, sex, life_number, first_life, place, birth_luck (lucky, average, unlucky), season, practiced | a free-roam life begins |
+| `life_resume` | GA, PostHog | species, day | a kept life is picked up with Continue |
+| `life_end` | GA, PostHog | as above (outcome, cause) | the life ends |
+| `life_leave` | GA, PostHog | species, day, place, screen `roam`, threat, hp | the page is hidden or closed mid-life (beacon) |
+| `species_unlock` | GA, PostHog | species | a free-roam life opens an animal |
+| `life_summary` | PostHog | outcome (won, died, old), cause, days, steps, places_seen, finds, notes, litters, young, herd, rank | the life ends |
+| `summary_action` | PostHog | outcome, action (`again`, `another`, `title`) | on the end screen |
+| `life_abandon` | PostHog | species, day | a kept free-roam life is abandoned from the title |
+| `threat_met` | PostHog | predator, threat, map_hunt, choices | a hunter's choice comes up |
+| `threat_result` | PostHog | predator, action (the choice), outcome (safe, hurt, killed), hp_change | the choice is played out |
+| `goal_step` | PostHog | step | a step on the goal sheet is newly done |
+| `place_first_visit` | PostHog | place, from, steps | first time in a place this life |
+| `curious_find` | PostHog | find (its kind), note, new_note | a curious find is picked up |
+| `note_learned` | PostHog | note | a field note learned another way (meeting an animal, the Falls) |
+| `young` | PostHog | kind, count, moment `born`, follow | the first young of a brood appear |
+| `care_done` | PostHog | care (`teach_young`, `improve_home`, `mark_ground`), count, ground, finished | a lesson, a load home, a scent post |
+| `little_goal` | PostHog | goal | one of today's little goals is done |
+| `roam_act` | PostHog | act (eat, drink, sleep, call and the rest), ok, food_change, water_change | the big or small button |
+| `roam_day` | PostHog | steps, meals, finds, places_seen | a new day starts |
+| `practice_start` | PostHog | species, sex, life_number, first_life | the practice clearing opens |
+| `practice_step` | PostHog | step, index (2 to 8), left_by (`did`, `next`), seconds | a practice step is reached; left_by says how the one before was left |
+| `practice_skip` | PostHog | step, index, seconds | Skip practice |
+| `practice_done` | PostHog | seconds, fox (hid, seen, run) | Start my life |
+| `practice_exit` | PostHog | step, index, seconds | back to the title from the practice |
+
+The first-session funnel in PostHog: `$pageview`, `practice_start`, `practice_done`, `life_start`, `goal_step`,
+`life_end`.
+
 ## Errors (PostHog only)
 
 PostHog error tracking sends `$exception` events with the error type, message and stack trace, plus the game state
