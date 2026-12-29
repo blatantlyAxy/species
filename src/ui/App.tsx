@@ -18,7 +18,7 @@ import { EndingArt, MeterIcon, SpeciesSprite } from './pixel/Art';
 import { PixelHeading, PixelText } from './pixel/PixelText';
 import { Icon, MenuSprite, PicSprite, ScreenHead } from './Kit';
 import { ROAM_ANIMALS } from './roam/roamArt';
-import { RoamGuide } from './roam/RoamGuide';
+import { Credits, RoamGuide } from './roam/RoamGuide';
 import { LOGO as logoUrl, VALLEY as valleyUrl } from './art/assets';
 import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
@@ -92,7 +92,7 @@ const boardRingsSaved = (): 1 | 2 => { try { return localStorage.getItem(BOARD_R
 const tilesFor = (species: string) => !HexBoard && !!TileScene && species === 'deer';
 
 type Screen =
-  | 'feedback' | 'guide' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
+  | 'feedback' | 'guide' | 'credits' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
 
 /** 2.2.0: short species words for signature cards ("Mouse only", "your second life as a mouse"). */
 const SHORT_NAME: Record<SpeciesId, string> = {
@@ -359,6 +359,7 @@ export function App() {
           liveLife={kept ? { kind: kept.kind } : undefined}
           onContinue={() => setRoamDemo('resume')} onStart={() => { try { localStorage.removeItem(ROAM_SAVE_KEY); } catch { /* fine */ } setRoamDemo('new'); }}
           onNotes={() => setNotesOpen(true)}
+          onCredits={() => setScreen('credits')}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onFeedback={openFeedback}
           onSoundToggle={toggleAllSound}
@@ -435,8 +436,9 @@ export function App() {
       {screen === 'guide' && (RoamDemo
         ? <RoamGuide onClose={() => setScreen(guideFrom)} closeLabel="Back" />
         : <Guide found={account.hiddenFound} onClose={() => setScreen(guideFrom)} closeLabel={guideFrom === 'play' ? 'Back to my life' : 'Back'} />)}
+      {screen === 'credits' && <Credits onClose={() => setScreen('menu')} />}
       {screen === 'feedback' && <Feedback context={fbContext} onClose={() => setScreen(fbFrom)} />}
-      {screen !== 'feedback' && !(screen === 'play' && run) && <VersionFooter onFeedback={openFeedback} />}
+      {screen !== 'feedback' && !(screen === 'play' && run) && <VersionFooter onFeedback={RoamDemo && screen === 'menu' ? undefined : openFeedback} />}
       <ScrollHelper quiet={screen === 'play'} />
     </div>
   );
@@ -455,6 +457,8 @@ function Menu(p: {
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
   onHexDemo?: () => void;
   onNotes?: () => void;
+  /** free roam: Credits and Send feedback in their own row under Field notes (his pick, Dec 29) */
+  onCredits?: () => void;
   onFeedback: () => void; onOpenAll?: () => void; onSignatures?: (open: boolean) => void; liveLife?: { kind: string; name?: string };
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
@@ -473,7 +477,7 @@ function Menu(p: {
         </span>
         <h1 className="herologo"><span className="sr">Mayfly</span><img src={logoUrl} alt="" /></h1>
         <div className="titletop">
-          <button type="button" className="topchip" onClick={p.onFeedback}><Icon id="chat" size={16} />Feedback</button>
+          {!p.onCredits && <button type="button" className="topchip" onClick={p.onFeedback}><Icon id="chat" size={16} />Feedback</button>}
           <button type="button" className="topchip" aria-pressed={soundOn} onClick={p.onSoundToggle}>
             <Icon id={soundOn ? 'soundOn' : 'soundOff'} size={16} />{soundOn ? 'Sound on' : 'Sound off'}
           </button>
@@ -510,6 +514,13 @@ function Menu(p: {
           <button className="btn tile" onClick={p.onSettings}><Icon id="gear" size={32} />Settings</button>
         </div>
         {p.onNotes && <button className="btn notesbtn" data-action="field-notes" onClick={p.onNotes}><Icon id="leaf" size={20} />Field notes</button>}
+        {/* his pick, Dec 29: Credits and Send feedback side by side in their own row; Feedback shows only here */}
+        {p.onCredits && (
+          <div className="row two titlesmall">
+            <button className="btn" data-action="credits" onClick={p.onCredits}><Icon id="book" size={16} />Credits</button>
+            <button className="btn" data-action="feedback" onClick={p.onFeedback}><Icon id="chat" size={16} />Send feedback</button>
+          </div>
+        )}
         {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !p.account.unlocked[id]) && (
           <button className="btn testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
         )}
@@ -518,9 +529,14 @@ function Menu(p: {
           : <button className="btn testonly" data-action="open-signatures" onClick={() => p.onSignatures!(true)}>Test copy only: open all signatures</button>)}
         {TEST_OPEN_ALL && p.onHexDemo && <button className="btn testonly" data-action="hex-demo" onClick={p.onHexDemo}>Preview only: try the hex map</button>}
         <p className="small dim credit" data-credit="tierzoo">
-          Built on the foundation laid by{' '}
-          <a href="https://www.tierzoo.com" target="_blank" rel="noopener noreferrer">TierZoo</a>.
-          <br />An independent fan-made game, not affiliated with TierZoo.
+          {RoamDemo ? (
+            // his words, Dec 29
+            <>Indie game inspired by{' '}<a href="https://www.tierzoo.com" target="_blank" rel="noopener noreferrer">TierZoo</a>. Not affiliated with them, yet!</>
+          ) : (
+            <>Built on the foundation laid by{' '}
+            <a href="https://www.tierzoo.com" target="_blank" rel="noopener noreferrer">TierZoo</a>.
+            <br />An independent fan-made game, not affiliated with TierZoo.</>
+          )}
           <br /><a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" data-link="privacy">Privacy policy</a>
         </p>
       </div>

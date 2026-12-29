@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased on dev: Credits and Send feedback on the title (Dec 29)
+
+His pick from three mockups: "Build the first one". And his words for the credit: "Indie game inspired by TierZoo. Not affiliated with them, yet!"
+
+- **Own row:** Credits and Send feedback sit side by side under Field notes, the same size at every phone width, one line each.
+- **Feedback once:** the Feedback chip at the top and the footer link are gone from the free-roam title.
+- **Credits screen:** the TierZoo credit in his words, and who made it.
+- **The title's credit line** now reads "Indie game inspired by TierZoo. Not affiliated with them, yet!", with TierZoo still linked.
+
 ## Unreleased on dev: who runs from whom (Dec 29)
 
 His ask: "Make a top-down list of what runs from what and then embed it into the game. Right now I can just stand beside a wolf as a tiger and there are no runs. When the prey or a smaller animal has a clear visibility of me they should escape visibly. Else, I must be able to creep up and kill them."

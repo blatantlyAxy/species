@@ -32,3 +32,19 @@ export function RoamGuide(p: { onClose: () => void; closeLabel?: string }) {
     </div>
   );
 }
+
+/** Credits, from the title screen (his pick, Dec 29: Credits and Send feedback in their own row under Field notes). */
+const CREDITS: { title: string; text: string }[] = [
+  { title: 'TierZoo', text: 'Indie game inspired by TierZoo. Not affiliated with them, yet! TierZoo is the YouTube series that explains evolution as if animals were players choosing builds in a game. Find it at tierzoo.com.' },
+  { title: 'Made by', text: 'Mayfly.' },
+];
+export function Credits(p: { onClose: () => void }) {
+  return (
+    <div className="screen pad stack roamguide" data-screen="credits">
+      <ScreenHead title="Credits" onBack={p.onClose} />
+      <dl className="roamguidelist">
+        {CREDITS.map((it) => <div key={it.title}><dt>{it.title}</dt><dd>{it.text}</dd></div>)}
+      </dl>
+    </div>
+  );
+}
