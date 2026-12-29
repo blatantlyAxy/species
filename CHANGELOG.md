@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased on dev: the title on one screen (Dec 29)
+
+His ask: "let's remove the tagline from the title screen. show level as a smaller bar above the game name in top right. Mute as a small button where it is without any text. I want to fit everything in a single screen at least in the title screen."
+
+- **No tagline** on the free-roam title.
+- **Level:** a small label and bar at the top right of the picture; the level row under Play is gone.
+- **Mute:** an icon-only button at the top left, where Sound was.
+- **One screen:** the picture grows or shrinks to fit the phone, so nothing scrolls, from an iPhone SE in Safari with its bars up to a Pro Max. On a short picture the deer and wolf step out of the logo's way, and on the very shortest the logo sits small between the corner buttons. While Abandon it? is asked, Keep it stands in for Continue.
+
 ## Unreleased on dev: Credits and Send feedback on the title (Dec 29)
 
 His pick from three mockups: "Build the first one". And his words for the credit: "Indie game inspired by TierZoo. Not affiliated with them, yet!"

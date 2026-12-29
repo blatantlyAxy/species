@@ -862,3 +862,39 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .menulist .titlesmall { display: flex; gap: 10px; align-items: stretch; flex-wrap: nowrap; }
 .menulist .titlesmall > .btn { flex: 1 1 0; min-width: 0; height: 46px; min-height: 46px; padding: 6px 8px; font-size: clamp(13px, 3.8vw, 15px);
   display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+
+/* the title on one screen (his ask, Dec 29: "I want to fit everything in a single screen at least in the title
+   screen"): no tagline, the level a small bar top right, mute an icon; the picture gives up sky to fit the phone */
+/* at least the screen's height, so the picture grows to fill a tall phone; a rare long question (Abandon it?) may scroll */
+.console:not(.playing):has(.titlehero.onescreen) { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; gap: 8px; padding-top: max(10px, env(safe-area-inset-top, 0px)); padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+.console:not(.playing) .titlehero.onescreen { flex: 1 1 auto; min-height: 130px; aspect-ratio: auto; container-type: size; }
+/* the logo sits in the sky under the corner buttons and shrinks on a short screen, so it never meets them */
+.console:not(.playing) .titlehero.onescreen .herologo { top: max(46px, calc(100cqh - 100cqw * 104 / 126 + 13cqw)); width: min(84cqw, 135cqh); }
+.console:not(.playing) .titlehero.onescreen .titletop { display: flex; justify-content: space-between; align-items: flex-start; }
+.console:not(.playing) .titlehero .iconchip { min-width: 38px; min-height: 34px; padding: 2px 8px; justify-content: center; }
+.console:not(.playing) .titlehero .toplevel { display: grid; gap: 3px; justify-items: end; padding: 4px 8px 6px; min-width: 96px;
+  border: calc(var(--px) * 2) solid transparent; border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; font-size: 12px; font-weight: 800; line-height: 1; }
+.console:not(.playing) .titlehero .toplevel .meter { width: 100%; height: 7px; margin: 0; }
+.console:not(.playing) .menulist.onescreen { flex: none; gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+.console:not(.playing) .menulist.onescreen .btn.big { min-height: 54px; }
+.console:not(.playing) .menulist.onescreen .btn.tile { min-height: 64px; padding: 6px 2px 4px; gap: 4px; }
+.console:not(.playing) .menulist.onescreen .notesbtn { min-height: 46px; }
+.console:not(.playing) .menulist.onescreen .credit { margin: 0; line-height: 1.3; font-size: 13px; }
+.console:not(.playing):has(.titlehero.onescreen) > .footer { flex: none; }
+@media (max-height: 620px) {
+  .console:not(.playing) .menulist.onescreen { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+  .console:not(.playing) .titlehero.onescreen { min-height: 88px; }
+  .console:not(.playing) .menulist.onescreen .btn.big { min-height: 46px; font-size: 19px; }
+  .console:not(.playing) .menulist.onescreen .btn.tile { min-height: 52px; }
+  .console:not(.playing):has(.titlehero.onescreen) > .footer { padding-block: 4px; }
+  .console:not(.playing) .menulist.onescreen .notesbtn, .menulist.onescreen .titlesmall > .btn { min-height: 40px; height: 40px; }
+}
+/* a short title picture keeps the hare and the river, and leaves out the deer and the wolf that the logo would cover */
+@container (max-height: 260px) { .console:not(.playing) .titlehero.onescreen .herocast .hero.deer, .console:not(.playing) .titlehero.onescreen .herocast .hero.wolf { display: none; } }
+
+.console:not(.playing) .menulist.onescreen .abandonask p { margin: 0 0 6px; }
+.console:not(.playing) .menulist.onescreen .abandonask .row > .btn { min-height: 46px; }
+/* asking whether to abandon a life: Keep it stands in for Continue, and the picture gives up its room */
+.console:not(.playing):has(.menulist.onescreen .abandonask) .titlehero.onescreen { min-height: 54px; }
+/* a very short picture (the smallest phones, with a life kept): the logo sits small between the corner buttons */
+@container (max-height: 140px) { .console:not(.playing) .titlehero.onescreen .herologo { top: 8px; left: 45%; width: min(38cqw, 150px); } }
