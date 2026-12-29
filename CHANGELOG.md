@@ -1,5 +1,12 @@
 # Changelog
 
+## Free roam: dens where you stand; pups and cubs walk with you (dev copy, Dec 29)
+
+His notes from a wolf life: the den was made a bit away from him, the goal waited at the spot where he chose Make a den, he had to walk back to the den to guard, and "the pups came out of the den, but nowhere to be found on the map".
+
+- **The den or nest is your own spot:** a den, a hollow or a nest is made right where you stand, so the goal, the arrow and Guard, Nurse or Feed all point to that one place. For the she-wolf, the tigress, the hare and the mouse.
+- **Out of the den, the young come with you:** pups and cubs walk behind you through their hunting lessons, as the moose calf already did.
+
 ## Free roam: a birth is celebrated; field notes on the title screen (dev copy, Dec 29)
 
 His notes: "The birth of a young should be more of a celebrated event on the map." and, of field notes, "Add to title screen".
