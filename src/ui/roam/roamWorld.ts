@@ -275,8 +275,12 @@ export function youngOf(s: Pick<RoamState, 'species' | 'run' | 'ended'>): YoungV
   if (r.nest && LOCATIONS[r.nest.loc] && (s.species === 'hare' || s.species === 'mouse'))
     return { look: s.species === 'hare' ? 'leveret' : 'mousepup', count: r.nest.pups, loc: r.nest.loc, follow: false, word: s.species === 'hare' ? 'leverets' : 'pups' };
   const b = r.breed;
-  if (b && (b.stage === 'den' || b.stage === 'teach') && (b.young ?? 0) > 0 && b.loc && LOCATIONS[b.loc] && (s.species === 'tiger' || s.species === 'wolf'))
-    return { look: s.species === 'tiger' ? 'cub' : 'wolfpup', count: b.young!, loc: b.loc, follow: b.stage === 'teach', word: s.species === 'tiger' ? 'cubs' : 'pups' };
+  // out of the den the young walk with you (his note, Dec 29: the pups came out of the den but were nowhere on the
+  // map): the engine keeps no den place once they leave it, so they are wherever you are
+  if (b && b.stage === 'teach' && (b.young ?? 0) > 0 && (s.species === 'tiger' || s.species === 'wolf'))
+    return { look: s.species === 'tiger' ? 'cub' : 'wolfpup', count: b.young!, loc: r.loc, follow: true, word: s.species === 'tiger' ? 'cubs' : 'pups' };
+  if (b && b.stage === 'den' && (b.young ?? 0) > 0 && b.loc && LOCATIONS[b.loc] && (s.species === 'tiger' || s.species === 'wolf'))
+    return { look: s.species === 'tiger' ? 'cub' : 'wolfpup', count: b.young!, loc: b.loc, follow: false, word: s.species === 'tiger' ? 'cubs' : 'pups' };
   if (s.species === 'moose' && r.calf?.stage === 'with') return { look: 'calf', count: r.calf.count, loc: r.loc, follow: true, word: r.calf.count > 1 ? 'calves' : 'calf' };
   return null;
 }
@@ -286,6 +290,9 @@ function ensureNest(s: RoamState): RoamState {
   if (!y || y.follow) return s.nestAt ? { ...s, nestAt: undefined } : s;
   if (s.nestAt?.loc === y.loc) return s;
   const here = zoneAt(s.pos) === y.loc;
+  // the young are born where you are (his note, Dec 29: the den was made a bit away from him, the goal waited at the
+  // spot where he chose Make a den, and he had to walk back to the den to guard): the nest or den is your own tile
+  if (here) return { ...s, nestAt: { loc: y.loc, at: { ...s.pos } } };
   // a clear patch of ground, a step or two from you, with nothing tall right beside it, so the young are easy to see
   const from = here ? s.pos : { x: Math.round(REGION.centre[y.loc].x), y: Math.round(REGION.centre[y.loc].y) };
   // the clover in flower that the map draws on open ground in the Clover Field (roamDraw's own tile hash)
