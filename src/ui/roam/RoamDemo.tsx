@@ -21,10 +21,12 @@ import { MEAL_SFX, THREAT_SFX, stepSfx } from '../sound/turnSounds';
 import { foodDef, SEASON_LEN } from '../../engine';
 import {
   act, actsHere, glowsOf, goalOf, loadRoam, testThreat, loadNotes, saveNotes, ALL_FACTS, type Fact, mapMarks, metersOf, COLS, ROWS, type MapMarks, near, placeName, routeTo, saveRoam, seasonNow, seasonDay, SEASON_NAMES, findsOf, findsLeft, LITTLE_XP, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
-  ROAM_SPECIES, youngOf, type Act, type Dir, type Pos, type Meter, type Move, type RoamSpecies, type RoamState, type Sex,
+  ROAM_SPECIES, youngOf, careLines, birthLuck, type Act, type Dir, type Pos, type Meter, type Move, type RoamSpecies, type RoamState, type Sex,
 } from './roamWorld';
 
 const VIEW_W = 128;
+/** how long the birth luck card stays up as a life starts */
+const LUCK_MS = 6500;
 /**
  * How long one tile takes (his note, Dec 27: it felt like gliding). A light push or a key walks a tile in WALK_MS,
  * a full push trots in TROT_MS. Each step eases out and lands before the next begins, so the animal steps tile by
@@ -212,6 +214,19 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     const t = setTimeout(() => setBirth(null), BORN_MS);
     return () => clearTimeout(t);
   }, [birth?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  // birth luck (his ask, Dec 29: "Bring it back"): a card as a new life starts, once per life, kept off a resumed one
+  const [luck, setLuck] = useState<ReturnType<typeof birthLuck> | null>(null);
+  useEffect(() => {
+    const cur = sRef.current;
+    if (cur.luckShown || cur.ended) return;
+    if (cur.day === 1 && cur.steps === 0) setLuck(birthLuck(cur));
+    set({ ...cur, luckShown: true });
+  }, [s.run.birth.seed, s.luckShown]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!luck) return;
+    const t = setTimeout(() => setLuck(null), LUCK_MS);
+    return () => clearTimeout(t);
+  }, [luck]);
   const [sleeping, setSleeping] = useState(false);
   /** the goal sheet is open: the day waits while you read it */
   const sheetOpen = useRef(false);
@@ -659,6 +674,13 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
               ))}
             </ol>
             <div className="roamgoalnext">{goal.next}</div>
+            {/* the waiting days (his picks, Dec 29): teach the young, make the home better, mark your ground */}
+            {careLines(s).length > 0 && (
+              <div className="roamlittle roamcare">
+                <span>While you wait · +{LITTLE_XP} XP each</span>
+                <ul>{careLines(s).map((c) => <li key={c.text} className={c.done ? 'done' : ''}><i aria-hidden="true">{c.done ? '✓' : '•'}</i>{c.text}</li>)}</ul>
+              </div>
+            )}
             {/* today's little goals, if you like (his pick, Dec 28): a sliver of XP each */}
             {!!s.dayGoals?.length && (
               <div className="roamlittle">
@@ -667,6 +689,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
                 <span>Curious finds this season: {findsOf(s).length - findsLeft(s).length} of {findsOf(s).length}</span>
               </div>
             )}
+            <div className="roamborn"><b>Your birth:</b> {birthLuck(s).text}</div>
             <div className="roamgoalbtns">
               {goal.target && <button className="btn primary" onClick={() => { setGoalOpen(false); showWay(); }}>Show me the way</button>}
               <button className="btn" onClick={() => setGoalOpen(false)}>Back to the map{keyHint('Esc')}</button>
@@ -709,11 +732,17 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <b className="roammaptitle">The Taiga</b>
             <MiniMap region={region} marks={mapMarks(s)} px={4} names className="roammapbig" label={`The Taiga. You are in ${placeName(loc)}.`} />
             <ul className="roammapkey">
-              {(() => { const m = mapMarks(s); return (['you', 'young', 'water', 'kin', 'finds', 'falls', 'goal', 'hunters'] as const)
+              {(() => { const m = mapMarks(s); return (['you', 'young', 'water', 'kin', 'finds', 'posts', 'falls', 'goal', 'hunters'] as const)
                 .filter((k) => k === 'you' || k === 'falls' || (k === 'goal' ? !!m.goal : k === 'young' ? !!m.young : (m[k] as unknown[]).length > 0))
                 .map((k) => <li key={k}><i style={{ background: MARK[k].c }} />{MARK[k].label}</li>); })()}
             </ul>
             <button className="btn primary" onClick={() => setMapOpen(false)}>Back to the map{keyHint('M')}</button>
+          </div>
+        )}
+        {luck && !birth && !enc && (
+          <div className={`roamluck ${luck.luck}`} aria-live="polite">
+            <b>{luck.title}</b>
+            <span>{luck.text}</span>
           </div>
         )}
         {birth && !enc && (
@@ -792,7 +821,7 @@ const MARK = {
   you: { c: '#f4f4f4', label: 'You' }, food: { c: '#ffd34e', label: 'Food' }, water: { c: '#55c8ff', label: 'Water' },
   kin: { c: '#f2a2b0', label: 'Your kind' }, goal: { c: '#ff8a3d', label: 'Goal' }, hunters: { c: '#d9534f', label: 'Hunters' },
   finds: { c: '#c48cf2', label: 'Finds' }, falls: { c: '#3ad1b0', label: 'The Falls' }, young: { c: '#ff6fae', label: 'Your young' },
-  place: { c: '#fbf6e8', label: 'Places' },
+  place: { c: '#fbf6e8', label: 'Places' }, posts: { c: '#ffe08a', label: 'Scent posts' },
 } as const;
 /**
  * The whole valley, small, with what matters marked on it (his note, Dec 27): food you could eat, water, your own
@@ -835,6 +864,7 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     dot(p.marks.falls, MARK.falls.c, r + 1);
     for (const h of p.marks.hunters) dot(h, MARK.hunters.c, r + 1);
     if (p.marks.young) dot(p.marks.young, MARK.young.c, r + 1);
+    for (const q of p.marks.posts ?? []) dot(q, MARK.posts.c, r);
     if (p.marks.goal) {
       // the goal: a big orange mark with a ring that breathes, so it is the first thing the eye finds after you
       dot(p.marks.goal, MARK.goal.c, r + 2);
