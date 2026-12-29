@@ -6,9 +6,10 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Icon as KitIcon, MenuSprite } from '../Kit';
 import type { IconId } from '../Kit';
 import { reducedMotion } from '../motion';
-import { setStepTravel, sexLabel, stepTravel } from '../../engine';
-import { LOCATIONS, PREDATORS, SPECIES } from '../../engine/data';
-import type { PredatorId } from '../../engine/types';
+import { setStepTravel, sexLabel, splitsBySex, stepTravel } from '../../engine';
+import { TEST_OPEN_ALL } from '../stage';
+import { FIRST_SPECIES, LOCATIONS, MASTERY_STEPS, PREDATORS, SPECIES, SPECIES_ORDER } from '../../engine/data';
+import type { PredatorId, SpeciesId } from '../../engine/types';
 import type { SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
 import { BORN_MS, CALL_ACTS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
@@ -931,45 +932,94 @@ function moveOfAngle(a: number): Move {
   return ways[(Math.round(a / (Math.PI / 4)) + 8) % 8];
 }
 
+/** What the picker needs from the account: which animals are open, and how far along each lock is. */
+export interface PickAccount {
+  lives: number;
+  unlocked: Record<SpeciesId, boolean>;
+  codex: Record<string, number>;
+  wins: Record<SpeciesId, number>;
+  mastery: Record<SpeciesId, number>;
+}
+/** How far along each lock is (0 to 100), as the board game's species screen shows it. */
+function lockPct(a: PickAccount, id: SpeciesId): number | null {
+  switch (id) {
+    case 'wolf': return a.codex.wolf ?? 0;
+    case 'hare': return Math.min(1, a.wins.mouse) * 100;
+    case 'moose': return Math.min(100, (a.mastery.deer / MASTERY_STEPS[2]) * 100);
+    case 'tiger': return Math.min(1, a.wins.wolf) * 100;
+    case 'hawk': return a.codex.hawk ?? 0;
+    default: return null;
+  }
+}
+const isRoamSp = (id: SpeciesId): id is RoamSpecies => (ROAM_SPECIES as readonly string[]).includes(id);
+/** Can this animal be picked now: open on the account, and on a first life only the first animal (his call: "Mouse only for now"). */
+export function canPick(a: PickAccount | undefined, id: SpeciesId): boolean {
+  if (!a) return isRoamSp(id);
+  if (!a.unlocked[id]) return false;
+  return a.lives > 0 || id === FIRST_SPECIES || SPECIES_ORDER.every((x) => a.unlocked[x]);
+}
+
 /**
  * Free roam's own start: pick an animal, then that same button becomes the female or male picker (his rule, Dec 17:
  * plain Female and Male unless the animal has a real name, as Doe and Stag, always with the symbols), as the
- * main game's picker shows them.
+ * main game's picker shows them. The account's unlocks hold here as on the board (his note, Dec 29, on live 2.10.0:
+ * "every species other than mayfly is unlocked by default now"): a first life is a mouse, the others open as they are
+ * earned, hidden ones stay hidden until found, and the hawk and the mayfly, once open, live on the board.
  */
-function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onExit: () => void }) {
-  const [open, setOpen] = useState<RoamSpecies | null>(null);
+function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onBoard?: (sp: SpeciesId, sex?: Sex) => void; onExit: () => void; account?: PickAccount }) {
+  const [open, setOpen] = useState<SpeciesId | null>(null);
+  const a = p.account;
+  const ids = SPECIES_ORDER.filter((id) => isRoamSp(id) || (a && p.onBoard));
+  const go = (id: SpeciesId, sex?: Sex) => (isRoamSp(id) ? p.onPick(id, sex ?? 'female') : p.onBoard?.(id, sex));
+  const tap = (id: SpeciesId) => {
+    if (!canPick(a, id)) return;
+    if (isRoamSp(id) || splitsBySex(id)) setOpen(id);
+    else go(id);
+  };
   return (
     <div className="roam roampick" data-screen="roam-pick">
       <div className="roambar"><button className="barbtn" aria-label="Back to the title screen" onClick={p.onExit}>‹</button><b>Who will you be?</b></div>
       <div className="roampicklist">
-        {ROAM_SPECIES.map((sp) => (
-          <div key={sp} className={`roampickrow ${open === sp ? 'open' : ''}`}>
-            {open === sp ? (
-              <div className="roamsexes" role="group" aria-label={`${SPECIES[sp].name}: female or male`}>
-                <button className="btn" onClick={() => p.onPick(sp, 'female')}>{sexLabel(sp, 'female')}</button>
-                <button className="btn" onClick={() => p.onPick(sp, 'male')}>{sexLabel(sp, 'male')}</button>
-              </div>
-            ) : (
-              <button className="btn roampickbtn" data-sp={sp} onClick={() => setOpen(sp)}>
-                <span className="pickart"><MenuSprite id={sp as SpriteId} px={2} /></span> <span>{SPECIES[sp].name}</span>
-              </button>
-            )}
-          </div>
-        ))}
+        {ids.map((sp) => {
+          const ok = canPick(a, sp), d = SPECIES[sp];
+          const hidden = !!a && d.group === 'hidden' && !a.unlocked[sp];
+          const pct = a && !a.unlocked[sp] ? lockPct(a, sp) : null;
+          const why = ok ? null : hidden ? 'Hidden. Live an unusual life to find it.'
+            : a && a.unlocked[sp] ? 'Opens after your first life.' : d.unlockText;
+          return (
+            <div key={sp} className={`roampickrow ${open === sp ? 'open' : ''} ${ok ? '' : 'locked'}`}>
+              {open === sp ? (
+                <div className="roamsexes" role="group" aria-label={`${d.name}: female or male`}>
+                  <button className="btn" onClick={() => go(sp, 'female')}>{sexLabel(sp, 'female')}</button>
+                  <button className="btn" onClick={() => go(sp, 'male')}>{sexLabel(sp, 'male')}</button>
+                </div>
+              ) : (
+                <button className="btn roampickbtn" data-sp={sp} disabled={!ok} aria-disabled={!ok} onClick={() => tap(sp)}>
+                  <span className="pickart"><MenuSprite id={sp as SpriteId} px={2} locked={!ok} /></span>
+                  <span className="roampickname">
+                    <span>{hidden ? '???' : d.name}</span>
+                    {why && <small>{why}</small>}
+                    {pct !== null && <span className="meter"><span style={{ width: `${pct}%` }} /></span>}
+                  </span>
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLifeEnd?: OnLifeEnd }) {
+export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLifeEnd?: OnLifeEnd; account?: PickAccount; onBoard?: (sp: SpeciesId, sex?: Sex) => void }) {
   const q = new URLSearchParams(location.search);
   const want = q.get('sp') as RoamSpecies | null;
   // Continue on the title carries on the life kept on this phone
   const [kept] = useState(() => (p.resume ? loadRoam() : null));
   const [life, setLife] = useState<{ species: RoamSpecies; sex: Sex; n: number } | null>(
     kept ? { species: kept.species, sex: kept.run.sex ?? 'female', n: 0 }
-      : want && (ROAM_SPECIES as readonly string[]).includes(want) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male', n: 0 } : null);
-  if (!life) return <Picker onPick={(species, sex) => setLife({ species, sex, n: Date.now() })} onExit={p.onExit} />;
+      : want && (ROAM_SPECIES as readonly string[]).includes(want) && (TEST_OPEN_ALL || canPick(p.account, want)) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male', n: 0 } : null);
+  if (!life) return <Picker account={p.account} onBoard={p.onBoard} onPick={(species, sex) => setLife({ species, sex, n: Date.now() })} onExit={p.onExit} />;
   return <RoamGame key={`${life.species}-${life.sex}-${life.n}`} species={life.species} sex={life.sex} start={life.n === 0 ? kept : null}
     onExit={p.onExit} onLifeEnd={p.onLifeEnd} onPick={() => { saveRoam(null); setLife(null); }} />;
 }
