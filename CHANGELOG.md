@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased on dev: the title stag's eye (Dec 29)
+
+His note: "why does the deer on the title not have an eye?" The title's stag now has a dark eye, as the hare and wolf have (a title-only copy of the stag; the game's own art is untouched). He also stands further left on the glen's bank, so the logo never covers his antlers on a short screen, and the wolf stands on the hill itself rather than the skyline.
+
 ## Unreleased on dev: the stag on the bank of the glen (Dec 29)
 
 His word: "Just put the deer on the side of the glen as we had before if making it drink is too difficult." The title picture's deer is the standing stag again, on the bank beside the river; the wolf on the hill, the logo, the Credits heart and the even TierZoo line stay.
