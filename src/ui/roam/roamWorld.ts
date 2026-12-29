@@ -346,7 +346,10 @@ function placeKin(s: RoamState): RoamState {
   const courtHere = /mate|jill|female|court|chase/i.test(said) && !placeIn(said) && getActions(s.run).some((a) => (a.id === 'court' || a.id === 'breed') && !a.disabled);
   const where = s.run.scent?.loc ?? (courtHere ? s.run.loc : ((/mate|jill|buck|female|male|bull|cow|partner|scent|pair/i.test(said) && placeIn(said)) || KIN_PLACE[s.species]!));
   if (s.hinds.length && zoneAt(s.hinds[0].home) === where) return s;
-  const spots = openNear(REGION.centre[where], KIN_COUNT[s.species] ?? 3, [s.pos]);
+  // a mate who is ready here comes to you, not to the middle of the place (the hunt, Dec 29: like the den made away
+  // from him, a mate could stand at the far side of the place he was already in)
+  const nearYou = courtHere && zoneAt(s.pos) === where;
+  const spots = openNear(nearYou ? s.pos : REGION.centre[where], KIN_COUNT[s.species] ?? 3, [s.pos]);
   return { ...s, hinds: spots.map((at, id) => ({ id, at, home: at, face: id === 1 ? -1 : 1 })) };
 }
 
@@ -1028,6 +1031,35 @@ export function foeWords(s: Pick<RoamState, 'species'>) {
 }
 /** For checks in the browser: a hunter comes, as one would in the grass. */
 export const testThreat = (s: RoamState) => openThreat(s, `The grass moves. ${foeWords(s).Many} ${foeWords(s).many === 'wolves' ? 'were' : 'was'} lying low here.`);
+/** Any tile within r of p (a square) that passes the test. */
+const anyNear = (p: Pos, r: number, ok: (q: Pos) => boolean) => {
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (ok({ x: p.x + dx, y: p.y + dy })) return true;
+  return false;
+};
+const treesNear = (p: Pos, r: number) => anyNear(p, r, (q) => groundAt(q) === 'tree');
+const shelterNear = (p: Pos, r: number) => anyNear(p, r, (q) => groundAt(q) === 'grass' || groundAt(q) === 'bush' || groundAt(q) === 'tree');
+/**
+ * Whether a way out of a hunter makes sense where you stand: hiding wants cover under you (a hare's form is any flat
+ * ground), a mouse bolts for cover only with cover close by, a dormouse scurries up a tree only with one close, a
+ * moose swims only with the water beside her, and a deer calls a warning only to other deer near enough to hear.
+ */
+function escapeFits(s: RoamState, id: string): boolean {
+  const p = s.pos;
+  switch (id) {
+    case 'hide':
+      if (s.species === 'hare') return true;
+      if (s.species === 'dormouse') return treesNear(p, 1);
+      return inCover(p) || shelterNear(p, 1);
+    case 'bolt':
+      if (s.species === 'mouse') return shelterNear(p, 4);
+      if (s.species === 'dormouse') return treesNear(p, 3);
+      return true;
+    case 'swim': return anyNear(p, 2, (q) => groundAt(q) === 'water' || groundAt(q) === 'ford');
+    case 'warn': return isDoe(s) ? s.run.herd > 1 : s.hinds.some((h) => near(h.at, p) <= 8) || (s.wanderers ?? []).some((w) => w.look === 'hind' && near(w.at, p) <= 8);
+    default: return true;
+  }
+}
+
 function openThreat(s: RoamState, text: string): RoamState {
   const run = structuredClone(s.run);
   const pred = AMBUSHER[s.species];
@@ -1035,6 +1067,15 @@ function openThreat(s: RoamState, text: string): RoamState {
   if (run.event.pred === 'wolf') run.event.pack = packSize(s);
   // keep eating is a choice only when you were eating: standing on food
   let acts = getActions(run).filter((a) => !a.disabled && (a.id !== 'risky' || !!foodOn(s, s.pos)));
+  // only the ways out that fit where you stand (his note, Dec 29: context awareness for the escape options too)
+  const offered = acts;
+  const fit = acts.filter((a) => escapeFits(s, a.id));
+  // caught in the open with no cover or tree to make for, a small animal just runs
+  if (!fit.length) acts = acts.filter((a) => a.id === 'bolt' || a.id === 'fight').map((a) => (a.id === 'bolt' ? { ...a, label: 'Run for it' } : a));
+  else acts = fit;
+  if (!acts.length) acts = offered;
+  // a moose with no trees about has nothing to crash through: she just runs
+  acts = acts.map((a) => (a.id === 'bolt' && s.species === 'moose' && !treesNear(s.pos, 3) ? { ...a, label: 'Run for it' } : a));
   // his rule: four buttons at most; the risky keep-eating choice goes first, then the herd warning
   for (const drop of ['risky', 'warn']) if (acts.length > 4) acts = acts.filter((a) => a.id !== drop);
   const choices = acts.slice(0, 4).map((a) => ({ id: a.id, label: a.label, hint: a.hint ?? '' }));
@@ -1195,6 +1236,13 @@ function tigerAim(s: RoamState): { at: Pos; note: string } | null {
   }
   return null;
 }
+/** Where a young male tiger can mark: the nearest place that is neither his mother's ground nor marked already. */
+function ownGround(s: RoamState): { at: Pos; note: string } | null {
+  const terr = s.run.territory ?? [];
+  const best = Object.keys(REGION.centre).filter((id) => id !== s.run.birth.loc && !terr.includes(id) && LOCATIONS[id])
+    .sort((a, b) => pathStep(s.run.loc, a).dist - pathStep(s.run.loc, b).dist)[0];
+  return best ? { at: centreOf(best), note: `This is your mother's ground. A young male marks his own: the arrow points the way to ${placeName(best)}.` } : null;
+}
 /** The middle of where your own kind stand, if this animal has a mating ground. */
 function kinMid(s: RoamState): Pos | null {
   const k = s.hinds.filter((h) => h.id >= hindsWon(s));
@@ -1352,7 +1400,7 @@ function goalNow(s: RoamState): GoalView {
   let tangible = false;
   if (won) { target = null; chip = 'Goal won'; }
   else if (lock) {
-    if (/matur|young|juvenile/.test(b)) {
+    if (/matur|young|juvenile/.test(b) && !/mother's ground/.test(b)) {
       const m = meanwhile(s); target = m.at; aimNote = m.note;
       const left = Number(/(\d+) turns? away/.exec(blocker!)?.[1] ?? 0);
       // the eat goal says so on the chip (his note, Dec 27): eat and grow, or plainly eat when Food is low
@@ -1366,6 +1414,9 @@ function goalNow(s: RoamState): GoalView {
     }
     else if (/cover|den\b|nest|thick|shelter/.test(b)) { const c = coverPlace(s); target = c.at; aimNote = c.note; chip = 'Find thick cover'; }
     else if (/\benergy\b|\brest\b/.test(b)) { target = coverNear(s); aimNote = 'The arrow points to cover, to rest and stay safe.'; chip = 'Rest first'; }
+    // a young male tiger on his mother's ground (the hunt, Dec 29: the chip fell back to "Eat and grow" there, and
+    // the arrow pointed to water across the map while he walked through on his way to mark): a place of his own
+    else if (/mother's ground/.test(b) && ownGround(s)) { const t = ownGround(s)!; target = t.at; tangible = true; aimNote = t.note; chip = 'Find your own ground'; }
     else if (/away from your territory|go to your territory/.test(b) && tigerAim(s)) { const t = tigerAim(s)!; target = t.at; tangible = true; aimNote = t.note; chip = 'Go to your territory'; }
     else if (/will not reach the goal/.test(b)) { const m = meanwhile(s); target = m.at; aimNote = m.note; chip = 'Goal out of reach'; }
     else if (isDoe(s) && /trust/.test(b)) {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.9.0: free roam on the test copy, after a full bug hunt (Dec 29)
+
+His word: "I want to move it to test. Let's do one more comprehensive bug hunt." Free roam now plays on the test copy as it does on dev; live stays as it is.
+
+- **The arrow keeps up:** it held on to an old target up to 3 tiles off; it now follows the goal as soon as it moves.
+- **A ready mate comes to you:** a mate the game says is ready here stood in the middle of the place, however far from you; now beside you.
+- **A young male tiger on his mother's ground:** the goal fell back to "Eat and grow" and pointed to water across the map; it now says "Find your own ground" and points to the nearest place he can mark.
+- **Escapes that fit where you are (his note):** hiding needs cover under you (a hare's form is any flat ground), a mouse bolts for cover only with cover close by, a dormouse scurries up a tree only with one close, a moose swims only beside the water, a stag barks a warning only to deer near enough to hear; caught in the open, a small animal just runs. Four buttons at most, as before.
+- **Buttons that match (his note):** Abandon it and Keep it share their row evenly on one line; the four title tiles keep their names on one line.
+- **The goal sheet (his note, the dormouse):** a step with a long note puts the note on its own line under it, and every row lines up the same way.
+- **Checked:** saves and resumes keep a nest, a den or young that follow, with no second celebration; 14 browser lives with no page errors; touch lives at phone size; PostHog shows no errors on dev.
+
 ## Free roam: dens where you stand; pups and cubs walk with you (dev copy, Dec 29)
 
 His notes from a wolf life: the den was made a bit away from him, the goal waited at the spot where he chose Make a den, he had to walk back to the den to guard, and "the pups came out of the den, but nowhere to be found on the map".

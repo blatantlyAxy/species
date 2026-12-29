@@ -252,7 +252,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     if (g.tangible && g.aim) {
       const l = lock.current;
       // a new or moved goal takes a new lock; a lock holds until you reach it
-      if (!l || near(l.aim, g.aim) > 3) lock.current = { aim: g.aim };
+      if (!l || near(l.aim, g.aim) > 1) lock.current = { aim: g.aim };
       if (near(st.pos, lock.current!.aim) <= 1) return null;
       return routeTo(st, lock.current!.aim).at;
     }
@@ -652,8 +652,8 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <b>{goal.goal}</b>
             <ol>
               {goal.steps.map((st) => (
-                <li key={st.label} className={st.state}>
-                  <span className="mark" aria-hidden="true">{st.state === 'done' ? '✓' : st.state === 'now' ? '▸' : st.state === 'locked' ? '🔒' : '·'}</span>
+                <li key={st.label} className={`${st.state}${st.note && (st.note.length > 18 || st.label.length + st.note.length > 34) ? ' longnote' : ''}`}>
+                  <span className="mark" aria-hidden="true">{st.state === 'done' ? '✓' : st.state === 'now' ? '▸' : st.state === 'locked' ? '🔒' : '•'}</span>
                   <span className="steptext">{st.label}{st.why && <span className="why">{st.why}</span>}</span>
                   {st.note && <span className="note">{st.note}</span>}</li>
               ))}
@@ -663,7 +663,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             {!!s.dayGoals?.length && (
               <div className="roamlittle">
                 <span>Today, if you like · +{LITTLE_XP} XP each</span>
-                <ul>{s.dayGoals.map((g) => <li key={g.id} className={g.done ? 'done' : ''}><i aria-hidden="true">{g.done ? '✓' : '·'}</i>{g.text}</li>)}</ul>
+                <ul>{s.dayGoals.map((g) => <li key={g.id} className={g.done ? 'done' : ''}><i aria-hidden="true">{g.done ? '✓' : '•'}</i>{g.text}</li>)}</ul>
                 <span>Curious finds this season: {findsOf(s).length - findsLeft(s).length} of {findsOf(s).length}</span>
               </div>
             )}

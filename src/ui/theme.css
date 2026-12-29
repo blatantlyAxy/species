@@ -830,3 +830,19 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 /* field notes from the title screen (his ask, Dec 29) */
 .roamconsole .roamnotesscreen { position: relative; flex: 1; min-height: min(100dvh, 900px); }
 .menulist .notesbtn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* buttons in one group match (his note, Dec 29: "a mismatch in button sizes on same screen"): a pair shares the row
+   equally and never wraps; the four title tiles keep their names on one line */
+.console:not(.playing) .abandonask .row { display: flex; gap: 10px; align-items: stretch; flex-wrap: nowrap; }
+.console:not(.playing) .abandonask .row > .btn { flex: 1 1 0; min-width: 0; white-space: nowrap; font-size: 17px; min-height: 52px; justify-content: center; text-align: center; padding-left: 8px; padding-right: 8px; }
+.console:not(.playing) .menugrid .btn.tile { white-space: nowrap; font-size: clamp(11px, 3.05vw, 14px); letter-spacing: -0.2px; }
+.console:not(.playing) .row.two > .btn { flex: 1 1 0; min-width: 0; }
+
+/* the goal sheet's steps (his note, Dec 29: the dormouse sheet "looks off"): every row is laid out alike, a mark,
+   then the step, its small note to the right when it fits and on its own line under the step when it doesn't */
+.roamconsole .roamgoalsheet li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 6px; align-items: baseline; }
+.roamconsole .roamgoalsheet .mark { width: auto; font-size: 13px; text-align: center; line-height: 1; }
+.roamconsole .roamgoalsheet .steptext { min-width: 0; }
+.roamconsole .roamgoalsheet .note { white-space: normal; margin-left: 0; padding-left: 8px; text-align: right; max-width: 46vw; }
+.roamconsole .roamgoalsheet li.longnote { grid-template-columns: 18px minmax(0, 1fr); }
+.roamconsole .roamgoalsheet li.longnote .note { grid-column: 2; padding-left: 0; text-align: left; max-width: none; margin-top: 1px; }
