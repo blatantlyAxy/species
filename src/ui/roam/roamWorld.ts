@@ -1020,7 +1020,7 @@ function lineFor(p: Pos, s: RoamState): string {
   const g = groundAt(p);
   if (g === 'grass') return 'Tall grass: food grows at its edges, but something could be lying in it.';
   if (g === 'ford') return 'Stones under the water. You can cross here.';
-  if (g === 'clear' && isStag(s)) { const roar = engineAct(s, 'roar'); return !roar ? '' : roar.disabled ? `The hinds' ground. ${roar.disabled}.` : 'The hinds watch you. Roar to gather them.'; }
+  if (g === 'clear' && isStag(s)) { const roar = engineAct(s, 'roar'); return !roar ? '' : roar.disabled ? days(`The hinds' ground. ${roar.disabled}.`) : 'The hinds watch you. Roar to gather them.'; }
   if (g === 'bush') return 'A thicket. Safe cover for the night.';
   return s.line;
 }
@@ -1403,10 +1403,10 @@ function openThreat(s: RoamState, text: string): RoamState {
   acts = acts.map((a) => (a.id === 'bolt' && s.species === 'moose' && !treesNear(s.pos, 3) ? { ...a, label: 'Run for it' } : a));
   // his rule: four buttons at most; the risky keep-eating choice goes first, then the herd warning
   for (const drop of ['risky', 'warn']) if (acts.length > 4) acts = acts.filter((a) => a.id !== drop);
-  const choices = acts.slice(0, 4).map((a) => ({ id: a.id, label: a.label, hint: a.hint ?? '' }));
+  const choices = acts.slice(0, 4).map((a) => ({ id: a.id, label: days(a.label), hint: days(a.hint ?? '') }));
   // nothing to choose (the life just ended, say): no choice comes up
   if (!choices.length) return s;
-  return { ...s, run, wolf: null, encounter: { title: `${run.event.name}!`, text: run.event.text || text, pred: run.event.pred ?? pred, choices } };
+  return { ...s, run, wolf: null, encounter: { title: `${run.event.name}!`, text: days(run.event.text || text), pred: run.event.pred ?? pred, choices } };
 }
 
 export function choose(s: RoamState, id: string): RoamState {
@@ -1520,7 +1520,10 @@ function foodNear(s: RoamState): Pos | null {
 /** A step's label cut to fit the chip at the top of the map. */
 const shortLabel = (t: string) => (t.length <= 22 ? t : `${t.slice(0, 21).replace(/\s+\S*$/, '')}…`);
 /** Turn counts in the engine's words become days here: one turn is one day on the map. */
-const days = (t: string) => t.replace(/\bturns?\b(?! and blow)/g, (w) => (w === 'turn' ? 'day' : 'days'))
+const days = (t: string) => t.replace(/\bthis turn\b/g, 'for now')
+  .replace(/\b(\d+|a|one|two|three|four|five|six|seven|eight|nine|ten) (turns?) away\b/gi, (_, n, w) => `${n} ${w === 'turn' ? 'day' : 'days'} away`)
+  // only the counted turn: "the jill turns and boxes you", "turn aside", "the rival turns away" and "turn on the crows" stay
+  .replace(/\bturns?\b(?! (?:and blow|and box|aside\b|away\b|on\b))/g, (w) => (w === 'turn' ? 'day' : 'days'))
   // the jack's year is counted in days on the map (his note, Dec 28: the chip said "Year 10/24")
   .replace(/\bYear (\d+)\/(\d+)/g, 'Day $1/$2')
   // the engine counts the way in places (a D-pad step is something else here)
