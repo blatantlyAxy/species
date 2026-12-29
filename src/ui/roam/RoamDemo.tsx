@@ -11,16 +11,17 @@ import { LOCATIONS, PREDATORS, SPECIES } from '../../engine/data';
 import type { PredatorId } from '../../engine/types';
 import type { SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
-import { CALL_ACTS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
+import { BORN_MS, CALL_ACTS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
 import { RoamGuideList } from './RoamGuide';
 import { SeasonClock } from './SeasonClock';
+import { celebrateBuzz } from '../native';
 import { playSfx, setBackdrop } from '../sound/audio';
 import { SEASONS } from '../sound/places';
 import { MEAL_SFX, THREAT_SFX, stepSfx } from '../sound/turnSounds';
 import { foodDef, SEASON_LEN } from '../../engine';
 import {
   act, actsHere, glowsOf, goalOf, loadRoam, testThreat, loadNotes, saveNotes, ALL_FACTS, type Fact, mapMarks, metersOf, COLS, ROWS, type MapMarks, near, placeName, routeTo, saveRoam, seasonNow, seasonDay, SEASON_NAMES, findsOf, findsLeft, LITTLE_XP, choose, clockStopped, closeEncounter, newRoam, passTime, step, timeOf, wolfTick,
-  ROAM_SPECIES, type Act, type Dir, type Pos, type Meter, type Move, type RoamSpecies, type RoamState, type Sex,
+  ROAM_SPECIES, youngOf, type Act, type Dir, type Pos, type Meter, type Move, type RoamSpecies, type RoamState, type Sex,
 } from './roamWorld';
 
 const VIEW_W = 128;
@@ -128,7 +129,7 @@ function RoamNews(p: { text: string; card?: RoamState['card']; top: boolean }) {
 }
 
 /** Field notes: every fact you have learned, by animal, kept on this phone across lives (his idea, Dec 28). */
-function FieldNotes(p: { known: string[]; onClose: () => void }) {
+function FieldNotes(p: { known: string[]; onClose: () => void; closeLabel?: string }) {
   const have = new Set(p.known);
   const groups: { about: string; facts: Fact[] }[] = [];
   for (const f of ALL_FACTS) { const g = groups.find((x) => x.about === f.about); if (g) g.facts.push(f); else groups.push({ about: f.about, facts: [f] }); }
@@ -148,7 +149,16 @@ function FieldNotes(p: { known: string[]; onClose: () => void }) {
           </section>
         ))}
       </div>
-      <button className="btn primary" onClick={p.onClose}>Back to the map</button>
+      <button className="btn primary" onClick={p.onClose}>{p.closeLabel ?? 'Back to the map'}</button>
+    </div>
+  );
+}
+
+/** Field notes from the title screen (his ask, Dec 29: "Add to title screen"), outside any life. */
+export function FieldNotesScreen(p: { onBack: () => void }) {
+  return (
+    <div className="roamnotesscreen" data-screen="notes">
+      <FieldNotes known={loadNotes()} onClose={p.onBack} closeLabel="Back to the title" />
     </div>
   );
 }
@@ -182,6 +192,26 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   /** a sleep playing out: the night passing to dawn before the morning's state is shown */
   const actFx = useRef<{ id: string; ok: boolean; start: number; at: { x: number; y: number }; ms: number } | null>(null);
   const sleepFx = useRef<{ start: number; fromT: number; next: RoamState } | null>(null);
+  /** young just born (his note, Dec 29: "The birth of a young should be more of a celebrated event on the map") */
+  const bornFx = useRef<{ start: number; at: { x: number; y: number } } | null>(null);
+  const youngSeen = useRef(youngOf(sRef.current)?.count ?? 0);
+  const [birth, setBirth] = useState<{ n: number; count: number; word: string } | null>(null);
+  // a birth: the first young of a brood shows up (a new nest, den or calf), not a continued life's young
+  const yv = youngOf(s);
+  useEffect(() => {
+    const c = yv?.count ?? 0;
+    if (c > 0 && youngSeen.current === 0 && yv) {
+      bornFx.current = { start: performance.now(), at: s.nestAt && !yv.follow ? s.nestAt.at : s.pos };
+      playSfx('born'); celebrateBuzz();
+      setBirth((b) => ({ n: (b?.n ?? 0) + 1, count: c, word: yv.word }));
+    }
+    youngSeen.current = c;
+  }, [yv?.count, yv?.look]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!birth) return;
+    const t = setTimeout(() => setBirth(null), BORN_MS);
+    return () => clearTimeout(t);
+  }, [birth?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sleeping, setSleeping] = useState(false);
   /** the goal sheet is open: the day waits while you read it */
   const sheetOpen = useRef(false);
@@ -377,6 +407,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         const wolfMoving = !still && !!w && !!a.wolfFrom && (now - a.wolfAt) < 300 && (a.wolfFrom.x !== w.at.x || a.wolfFrom.y !== w.at.y);
         const shown = sleepFx.current ? { ...next, t: sleepLight((now - sleepFx.current.start) / SLEEP_MS, sleepFx.current.fromT) } : next;
         drawFrame(ctx, region, shown, { at: sc ? sc.playerAt : at, flip: sc ? sc.playerFlip : a.flip, wolfAt: sc ? null : wolfAt, packAt: sc ? [] : packAt, ms: still ? 0 : now, walkMs, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving, insetTop: insets.current.top, insetBottom: insets.current.bottom,
+          born: bornFx.current && now - bornFx.current.start < BORN_MS ? { ms: still ? BORN_MS - 1 : now - bornFx.current.start, at: bornFx.current.at } : null,
           actFx: actFx.current && now - actFx.current.start < actFx.current.ms ? { id: actFx.current.id, ok: actFx.current.ok, at: actFx.current.at, species: next.species, k: (now - actFx.current.start) / actFx.current.ms } : null });
       }
       raf = requestAnimationFrame(loop);
@@ -683,6 +714,12 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
                 .map((k) => <li key={k}><i style={{ background: MARK[k].c }} />{MARK[k].label}</li>); })()}
             </ul>
             <button className="btn primary" onClick={() => setMapOpen(false)}>Back to the map{keyHint('M')}</button>
+          </div>
+        )}
+        {birth && !enc && (
+          <div className="roambirth" key={birth.n} aria-live="polite">
+            <b>New life!</b>
+            <span>{birth.count === 1 ? `Your ${birth.word.replace(/s$/, '')} is born` : `${birth.count} ${birth.word} are born`}</span>
           </div>
         )}
         {sleeping && <div className="roamzzz" aria-live="polite"><span>z</span><span>z</span><span>Z</span></div>}
