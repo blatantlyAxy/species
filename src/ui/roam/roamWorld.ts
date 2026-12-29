@@ -585,7 +585,7 @@ const hiddenAt = (p: Pos) => groundAt(p) === 'grass' || groundAt(p) === 'bush';
 // ---------- who sees you (his ask, Dec 29: "When the prey or a smaller animal has a clear visibility of me they should
 // escape visibly. Else, I must be able to creep up and kill them.") ----------
 /** How far an animal sees in this light, in steps. */
-export const sightRange = (s: Pick<RoamState, 't'>) => { const tod = timeOf(s.t); return tod === 'night' ? 2 : tod === 'dusk' ? 4 : 6; };
+export const sightRange = (s: Pick<RoamState, 't'>) => { const tod = timeOf(s.t); return tod === 'night' ? 2 : tod === 'dusk' ? 3 : 5; };
 const SIGHT_BLOCKS = new Set(['tree', 'rock', 'cliff', 'bush']);
 /**
  * Can an animal at `from`, facing `face`, see you? Not when you are down in tall grass or a thicket, not from behind
@@ -603,6 +603,15 @@ export function canSee(s: Pick<RoamState, 'pos' | 't'>, from: Pos, face: 1 | -1)
 }
 /** Which way a grazing animal faces: it lifts its head and turns now and then, so watch your moment. */
 export const preyFace = (s: Pick<RoamState, 'day' | 't'>, at: Pos): 1 | -1 => ((at.x + at.y + Math.floor((s.day + s.t) * 8)) % 2 === 0 ? -1 : 1);
+/**
+ * A grazing animal keeps its head down to eat, and lifts it every few seconds to look round. Only then can it see you:
+ * walk up while it eats, and stand still when it looks up (a 5-year-old reads it as a game of statues).
+ */
+const WATCH_CYCLE = 20; // looks round 20 times a day, about every 4 seconds
+export function preyWatching(s: Pick<RoamState, 'day' | 't'>, at: Pos): boolean {
+  const phase = ((s.day + s.t) * WATCH_CYCLE + ((at.x * 7 + at.y * 13) % 10) / 10) % 1;
+  return phase < 0.35;
+}
 export const youBeast = (s: Pick<RoamState, 'species'>): Beast => beastOf(s.species) ?? 'deer';
 /** Food from a catch, by what you caught. */
 const CATCH_FOOD: Partial<Record<Beast, number>> = { deer: 35, wolf: 28, moose: 40, fox: 18, hare: 12, mouse: 4, dormouse: 3 };
@@ -1059,13 +1068,13 @@ function preyNotices(s: RoamState): RoamState {
     const b = beastOf(look) ?? 'deer';
     const name = look === 'hare' ? 'hare' : look === 'mouse' ? 'vole' : 'deer';
     // it runs only if it can see you: from the open, in front of it, with nothing between you
-    if (reaction(b, me) === 'run' && canSee(s, f.at, preyFace(s, f.at))) {
+    if (reaction(b, me) === 'run' && preyWatching(s, f.at) && canSee(s, f.at, preyFace(s, f.at))) {
       const dx = Math.sign(f.at.x - s.pos.x) || 1, dy = Math.sign(f.at.y - s.pos.y);
       fled = [...fled, { key, t: s.day + s.t, dir: { x: dx, y: dy }, look }];
-      line = `The ${name} sees you and runs. Keep low in tall grass, or come at it from behind.`;
+      line = `The ${name} looks up, sees you and runs. Move while it eats, stand still when it looks up, or keep low in tall grass.`;
     } else if (!calm.includes(key) && near(f.at, s.pos) <= 3) {
       calm = [...calm, key];
-      line = `A ${name} hasn't seen you. Creep up beside it and pounce.`;
+      line = `A ${name} hasn't seen you. Creep up while it eats, stand still when it looks up, then pounce.`;
     }
   }
   return fled === s.fled && calm === s.calm ? s : { ...s, fled, calm, line };
