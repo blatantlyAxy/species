@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.10.3: a practice clearing before your first free-roam life (Dec 29, test copy)
+
+His note on 2.10.2's tour: "There are too many elements to focus on the tutorial. A sample of all elements would be nice. A controlled environment for the walkthrough." Then, on the mockups: "Build it". The six cards over the real valley are gone. Before an account's first free-roam life, new or from the board days, on whichever animal they pick, the player starts in a small, quiet clearing with one of each thing: a pond, a patch of tall grass, one food spot, one curious find (the mouse's gnawed cone, a real Field note), a bush and a slow fox that only plays. The screen's parts come in one step at a time:
+
+1. **Walk:** only the stick.
+2. **Eat:** the bars and the action button.
+3. **Drink:** at the pond.
+4. **Curious finds:** walk over it.
+5. **Day and night:** the sun clock; a practice day goes by fast, and you sleep when it's dark.
+6. **A hunter:** the fox comes; Hide works in the grass or by the bush, Run off costs energy.
+7. **Your goal:** the goal box (your real goal) and the little map, of the clearing.
+8. **You're ready:** "Start my life" begins the real life.
+
+The first six move on by themselves when you do them. Every step has Next and "Skip practice"; it shows once per account, skipping counts, and Continue on a kept life never opens it.
+
+His note, "The next text on the button is not center aligned": the practice card's buttons now centre their label on the button's light face, and every free-roam button that is only a label (Back to the map, Live again and the like) centres it too. Choices with a hint under them stay left-aligned rows.
+
 ## 2.10.2: a short tour on your first free-roam life (Dec 29, test copy)
 
 His words: "build the tutorial", and "make it so every player who's playing free roam for the first time gets the fix." Every player's first free-roam life, new or from the board days, on whichever animal they pick, gets six small cards under the goal: walk, eat, drink, day and night, your goal, and hunters. The first three move on by themselves when you do them; every card has Next and "Skip the tour". It shows once per account, and Skip counts as seen.

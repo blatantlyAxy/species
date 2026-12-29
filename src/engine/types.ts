@@ -384,6 +384,8 @@ export interface TutorialState {
   tourSeen: boolean;
   /** The free-roam tour (2.10.2, his ask: every player's first free-roam life) has been seen or skipped. */
   roamTourSeen?: boolean;
+  /** the practice clearing before the first free-roam life (his note, Dec 29), seen or skipped */
+  roamPracticeSeen?: boolean;
 }
 
 export interface Settings {

@@ -5,6 +5,7 @@
 import { FOOD_SPRITES, PAL, SPRITES, type SpriteId } from '../pixel/art';
 import { ROAM_ANIMALS, ROAM_BITS, ROAM_PROPS, ROAM_SHORE, type Pic, type PropName, type RoamAnimal } from './roamArt';
 import { YOUNG_PICS } from './roamYoung';
+import { PH, PRACTICE_GROUND, PW, P_DRINK, P_FIND, P_FOOD, P_POND, pGround } from './practiceMap';
 import { LOCATIONS } from '../../engine/data';
 import { AMBUSHER, COLS, DAY_MS, DRINKERS, preyFace, preyWatching, sightRange, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, youngOf, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
@@ -897,3 +898,139 @@ function zoomCanvas(w: number, h: number) {
 }
 
 export type { Pos };
+
+// ---- the practice clearing (his note, Dec 29: "A controlled environment for the walkthrough") ----
+// One small, still clearing, drawn with the same art and light as the valley, so it looks like the game it teaches.
+
+/** What the practice draws this frame. */
+export interface PracticeFrame {
+  at: Pos; flip: boolean; moving: boolean; walkMs: number; ms: number; t: number;
+  /** the animal, as the valley draws it */
+  look: string;
+  /** the food on its spot, by its food sprite, while it is still there */
+  food: string | null;
+  /** the soft corners round the food and the pond */
+  glowFood: boolean; glowWater: boolean;
+  /** the curious find, while it lies there */
+  find: FindKind | null;
+  fox: { at: Pos; flip: boolean; moving: boolean } | null;
+  marker: boolean;
+}
+
+export function paintPractice(): HTMLCanvasElement {
+  usePalette(1);
+  const W = PW * TILE, H = PH * TILE;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(W, H);
+  const put: Px = (x, y, col) => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const o = (y * W + x) * 4; img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
+  };
+  const r = rnd(11);
+  const base = BASE.glen;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(x, y, base);
+  for (let i = 0; i < W * H / 40; i++) { const x = Math.floor(r() * W), y = Math.floor(r() * H); put(x, y, r() < 0.6 ? mix(base, G2, 0.55) : GL); }
+  // the pond, with its pale bank
+  const pcx = P_POND.x * TILE, pcy = P_POND.y * TILE;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const d = ((x - pcx) / (P_POND.rx * TILE)) ** 2 + ((y - pcy) / (P_POND.ry * TILE)) ** 2;
+    if (d < 1) put(x, y, (x + Math.floor(y / 2)) % 9 ? WATER : WATER_D);
+    else if (d < 1.4) put(x, y, (x * 7 + y * 3) % 11 ? BANK : mix(BANK, G2, 0.3));
+  }
+  // bare earth under the food spot
+  {
+    const cx = P_FOOD.x * TILE + 8, cy = P_FOOD.y * TILE + 11;
+    for (let y = cy - 5; y <= cy + 5; y++) for (let x = cx - 8; x <= cx + 8; x++) {
+      const dd = ((x - cx) / 8) ** 2 + ((y - cy) / 5) ** 2;
+      if (dd < 1 && (dd < 0.7 || (x + y) % 2)) put(x, y, mix(G1, hx('#f4e2b4'), 0.5));
+    }
+  }
+  for (let ty = 0; ty < PH; ty++) for (let tx = 0; tx < PW; tx++) {
+    if (PRACTICE_GROUND[ty][tx] !== 'ground' || (tx === P_FOOD.x && ty === P_FOOD.y) || (tx === P_FIND.x && ty === P_FIND.y)) continue;
+    // just a few tufts: no flowers, so nothing reads as food but the food (the clearing is meant to be calm)
+    const h = hash(tx + 3, ty + 5);
+    if (h > 0.16) continue;
+    pic(put, ROAM_BITS.tuft, tx * TILE + 2 + Math.floor(h * 60), ty * TILE + 4 + Math.floor(hash(tx + 9, ty) * 6));
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+export function drawPractice(ctx: CanvasRenderingContext2D, region: HTMLCanvasElement, f: PracticeFrame) {
+  usePalette(1);
+  const W = ctx.canvas.width, H = ctx.canvas.height, MH = PH * TILE;
+  // the camera stays still, on the clearing's lower part: the woods at the top sit under the step's card, and all
+  // the rest is on screen at once. A screen taller than the clearing shows it whole, with woods round it
+  const oy = MH <= H ? Math.round((MH - H) / 2) : MH - H;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = `rgb(${PINE_D.join(',')})`; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(region, 0, -oy);
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+  const put: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; };
+  const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] *= 0.7; d[o + 1] *= 0.7; d[o + 2] *= 0.72; } };
+  const sx = (tx: number) => Math.round(tx * TILE), sy = (ty: number) => Math.round(ty * TILE - oy);
+  if (f.food && f.food in FOOD_SPRITES) {
+    const rows = FOOD_SPRITES[f.food as keyof typeof FOOD_SPRITES], fx = sx(P_FOOD.x) + 4, fy = sy(P_FOOD.y) + 5;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) sprite(put, rows, fx + dx, fy + dy, false, 0, OUTLINE_PAL);
+    sprite(put, rows, fx, fy);
+  }
+  if (f.find) {
+    const rows = FIND_SPRITES[f.find];
+    const fx = sx(P_FIND.x) + 8 - Math.ceil(rows[0].length / 2), fy = sy(P_FIND.y) + 11 - rows.length;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) sprite(put, rows, fx + dx, fy + dy, false, 0, FIND_OUT);
+    sprite(put, rows, fx, fy, false, 0, FIND_PAL);
+    if (Math.floor(f.ms / 600) % 2 === 0) sprite(put, ['.w.', 'www', '.w.'], fx + rows[0].length, fy - 3, false, 0, { w: '#fff6c4' });
+  }
+  // everything that stands up, back to front
+  const items: { y: number; draw: () => void }[] = [];
+  const wind = f.ms / 700;
+  for (let ty = 0; ty < PH; ty++) for (let tx = 0; tx < PW; tx++) {
+    const g = PRACTICE_GROUND[ty][tx], x0 = sx(tx), y0 = sy(ty);
+    if (y0 < -40 || y0 > H + 16) continue;
+    if (g === 'grass') {
+      const sway = Math.sin(wind + tx * 0.8 + ty * 0.5) > 0.6 ? 1 : 0, tg = PROPS.tallgrass;
+      items.push({ y: ty * TILE + 8, draw: () => { pic(put, tg, x0 - 2 + sway, y0 + 9 - tg.h, (tx + ty) % 2 === 0); pic(put, tg, x0 + 5, y0 + 16 - tg.h, (tx + ty) % 2 === 1); } });
+    } else if (g === 'tree') items.push({ y: ty * TILE + 15, draw: () => stand(put, PROPS[hash(tx, ty) < 0.35 ? 'pine' : 'oak'], x0, y0, 0, hash(tx, ty) < 0.5) });
+    else if (g === 'bush') items.push({ y: ty * TILE + 12, draw: () => stand(put, PROPS.bush, x0, y0, -2) });
+  }
+  const bob = Math.floor(f.ms / 450) % 2;
+  if (f.fox) { const fx = f.fox; items.push({ y: fx.at.y * TILE + 15, draw: () => { shade(sx(fx.at.x) + 2, sy(fx.at.y) + 16, 12); drawAnimal(put, 'fox', sx(fx.at.x), sy(fx.at.y), fx.flip, fx.moving, f.ms); } }); }
+  items.push({ y: f.at.y * TILE + 15.5, draw: () => { shade(sx(f.at.x) + 2, sy(f.at.y) + 16, 12); drawAnimal(put, f.look, sx(f.at.x), sy(f.at.y) + (f.moving ? 0 : bob), f.flip, f.moving, f.walkMs); } });
+  items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
+  // tall grass over your legs, as in the valley
+  if (pGround({ x: Math.round(f.at.x), y: Math.round(f.at.y) }) === 'grass') {
+    const x0 = sx(f.at.x), y0 = sy(f.at.y), tg = PROPS.tallgrass, from = Math.floor(tg.h * 0.45);
+    pic(put, tg, x0 - 1, y0 + 17 - tg.h, false, from); pic(put, tg, x0 + 5, y0 + 18 - tg.h, true, from);
+  }
+  // the time of day, as one colour over everything
+  const L = lightAt(f.t);
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i], g = d[i + 1], b = d[i + 2];
+    if (L.night > 0) {
+      const gr = 0.3 * r + 0.59 * g + 0.11 * b, k = 0.55 * L.night;
+      r = r + (gr - r) * k; g = g + (gr - g) * k; b = b + (gr - b) * k;
+      r *= 1 - 0.38 * L.night; g *= 1 - 0.26 * L.night; b = b + 38 * L.night;
+    }
+    d[i] = Math.min(255, L.lift[0] + r * L.mul[0] * (255 - L.lift[0]) / 255);
+    d[i + 1] = Math.min(255, L.lift[1] + g * L.mul[1] * (255 - L.lift[1]) / 255);
+    d[i + 2] = Math.min(255, L.lift[2] + b * L.mul[2] * (255 - L.lift[2]) / 255);
+  }
+  // the soft corners round what you can use
+  const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(f.ms / 320));
+  const corners = (at: Pos, col: RGB, star: boolean) => {
+    const x0 = sx(at.x), y0 = sy(at.y);
+    const blend: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] += (c[0] - d[o]) * pulse; d[o + 1] += (c[1] - d[o + 1]) * pulse; d[o + 2] += (c[2] - d[o + 2]) * pulse; };
+    for (const [cx2, cy2, dx, dy] of [[0, 2, 1, -1], [15, 2, -1, -1], [0, 17, 1, 1], [15, 17, -1, 1]]) for (let i = 0; i < 3; i++) { blend(x0 + cx2 + dx * i, y0 + cy2, col); blend(x0 + cx2, y0 + cy2 - dy * i, col); }
+    if (star) {
+      const size = 1 + Math.round(1.5 + 1.5 * Math.sin(f.ms / 260 + at.x)), tx = x0 + 8, ty = y0 + 1;
+      const dot = (x: number, y: number) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = 255; d[o + 1] = 246; d[o + 2] = 196; };
+      dot(tx, ty); for (let i = 1; i <= size; i++) { dot(tx + i, ty); dot(tx - i, ty); dot(tx, ty + i); dot(tx, ty - i); }
+    }
+  };
+  if (f.glowFood && f.food) corners(P_FOOD, [255, 211, 78], true);
+  if (f.glowWater) corners(P_DRINK, [159, 224, 255], false);
+  if (f.marker) sprite(put, ARROW, sx(f.at.x) + 5, sy(f.at.y) - 9 - (Math.floor(f.ms / 300) % 2), false, 0, { k: '#1a1c2c', y: '#f4f4f4' });
+  ctx.putImageData(img, 0, 0);
+}

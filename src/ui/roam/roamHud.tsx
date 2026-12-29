@@ -1,0 +1,46 @@
+// Free roam's heads-up pieces, shared by a life and the practice clearing: the meter and button icons, the stick's
+// drawn disc, and the eight ways from a push of the stick.
+import { Icon as KitIcon } from '../Kit';
+import type { IconId } from '../Kit';
+import type { Act, Meter, Move } from './roamWorld';
+
+export const ICONS: Record<Meter | Act['icon'] | 'lock', { rows: string[]; color: string }> = {
+  health: { rows: ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'], color: '#d9534f' },
+  food: { rows: ['..x..', '.xxx.', 'xxxxx', '.xxx.', '..x..'], color: '#4e9a48' },
+  water: { rows: ['..x..', '.xxx.', 'xxxxx', 'xxxxx', '.xxx.'], color: '#55a8e0' },
+  energy: { rows: ['..xx.', '.xx..', 'xxxx.', '..xx.', '.xx..'], color: '#ffd34e' },
+  drop: { rows: ['..x..', '.xxx.', 'xxxxx', 'xxxxx', '.xxx.'], color: '#f4f4f4' },
+  leaf: { rows: ['..x..', '.xxx.', 'xxxxx', '.xxx.', '..x..'], color: '#f4f4f4' },
+  heart: { rows: ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'], color: '#f4f4f4' },
+  moon: { rows: ['.xxx.', 'xx...', 'xx...', 'xx...', '.xxx.'], color: '#f4f4f4' },
+  zz: { rows: ['xxxx.', '..x..', '.x...', 'xxxx.', '.....'], color: '#f4f4f4' },
+  lock: { rows: ['.xxx.', '.x.x.', 'xxxxx', 'xx.xx', 'xxxxx'], color: '#ffd34e' },
+};
+/** 3.0 screens (Dec 27): the HUD uses the game's SpriteCook icon set; the drawn ICONS above stay as the key list. */
+const KIT_ICON: Record<keyof typeof ICONS, IconId> = {
+  health: 'heart', food: 'acorn', water: 'drop', energy: 'bolt', drop: 'drop', leaf: 'leaf', heart: 'love', moon: 'moon', zz: 'moon', lock: 'lock',
+};
+export function Icon(p: { kind: keyof typeof ICONS; size?: number }) {
+  return <KitIcon id={KIT_ICON[p.kind]} size={(p.size ?? 12) >= 24 ? 32 : 16} className="roamicon" />;
+}
+export const METER_NAME: Record<Meter, string> = { health: 'Health', food: 'Food', water: 'Water', energy: 'Energy' };
+export const ACT_CLASS: Record<Act['id'], string> = { drink: 'water', eat: 'food', roar: 'love', spar: 'love', sleep: 'night', rest: 'night' };
+
+/** A round disc drawn in pixels with a dark outline, for the stick: it matches the game's 16-colour art. */
+export function PixelDisc(p: { className: string; size: number; fill: string; ring: string; hi: string }) {
+  const n = p.size, r = n / 2, cells: JSX.Element[] = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const d = Math.hypot(x + 0.5 - r, y + 0.5 - r);
+    if (d > r) continue;
+    const c = d > r - 1.2 ? p.ring : (x + y < n * 0.7 && d > r - 2.6 ? p.hi : p.fill);
+    cells.push(<rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={c} />);
+  }
+  return <svg className={p.className} viewBox={`0 0 ${n} ${n}`} shapeRendering="crispEdges" aria-hidden="true">{cells}</svg>;
+}
+
+/** The eight ways, from an angle. */
+export function moveOfAngle(a: number): Move {
+  const ways: Move[] = ['right', 'downright', 'down', 'downleft', 'left', 'upleft', 'up', 'upright'];
+  return ways[(Math.round(a / (Math.PI / 4)) + 8) % 8];
+}
+
