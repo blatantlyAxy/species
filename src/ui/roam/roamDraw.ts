@@ -78,15 +78,34 @@ const picCache = new WeakMap<Pic, (RGB | null)[]>();
 /** Every palette letter drawn as the outline colour. */
 const OUTLINE_PAL: Record<string, string> = Object.fromEntries(Object.keys(PAL).map((k) => [k, '#1a1c2c']));
 /** Curious finds, tiny and pale so they read against any ground, with a dark outline drawn round them. */
-const FIND_PAL: Record<string, string> = { w: '#ece6cf', b: '#8a5a2b', k: '#3a2a20', y: '#d9b94a', o: '#7a5a2a', g: '#9aa3b2' };
+const FIND_PAL: Record<string, string> = { w: '#ece6cf', b: '#8a5a2b', k: '#3a2a20', y: '#d9b94a', o: '#7a5a2a', g: '#9aa3b2', r: '#c8642a', d: '#4a4e5a', t: '#c9a26a', l: '#e9d7a8', n: '#4f8a34' };
 const FIND_OUT: Record<string, string> = Object.fromEntries(Object.keys(FIND_PAL).map((k) => [k, '#1a1c2c']));
+/** One picture for each find (his pick, Dec 29: "Different finds"), each kept clear of its neighbours' shapes. */
 const FIND_SPRITES: Record<FindKind, string[]> = {
-  antler: ['w.....w', 'w.w.w.w', '.www.w.', '..ww...', '..w....', '..w....'],
+  antler: ['....w....w.', '....w...w..', '...wwwwww..', '..ww.......', '.ww........', 'bb.........'],
+  rubtree: ['.nnnnn.', 'nnnnnnn', '.nnnnn.', '...bb..', '...bl..', '...bl..', '...bb..', '..bbbb.'],
+  hoof: ['.t..t....', 'tt..tt...', 'tt..tt...', '.........', '.........', '....t..t.', '...tt..tt', '...tt..tt'],
+  bed: ['.ttttttt.', 'ttooooott', '.ttttttt.'],
+  perch: ['g...g', 'gg.g.', '.gg..', '..g..', '..g..', '.bgb.'],
+  wingmarks: ['gg.....gg', '.gg...gg.', '..gg.gg..', '...ggg...'],
   feather: ['....bw', '...bw.', '..bw..', '.bw...', 'bw....', 'w.....'],
+  pellet: ['.ggg.', 'gwggg', 'ggwgg', '.ggg.'],
+  dig: ['.....t.t', '.bbb...t', 'bkkkb.t.', '.bbb..t.'],
+  foxtracks: ['tt.......', 'tt.......', '...tt....', '...tt....', '......tt.', '......tt.'],
   den: ['.bbbbb.', 'bkkkkkb', 'bkkkkkb', '.bbbbb.'],
-  tracks: ['g.g....', '.g...g.', '....g.g', 'g.g..g.', '.g.....'],
-  nest: ['.yyyyy.', 'yyoooyy', 'yyyyyyy', '.yyyyy.'],
+  stash: ['....w..', '...w...', '..bbb..', '.bbbbb.', 'bbbbbbb'],
+  stick: ['bb......', '.bkb....', '...bkb..', '.....bb.'],
+  wolffur: ['..g.g', '.ggg.', 'gggw.', '.gw..'],
+  wolftracks: ['g.g......', '.........', 'ggg......', 'ggg..g.g.', '.........', '.....ggg.', '.....ggg.'],
+  scratch: ['t..t..t.', 't..t..t.', '.t..t..t', '.t..t..t'],
   bone: ['w.....w', 'wwwwwww', 'w.....w'],
+  raven: ['....dd', '...dd.', '..dd..', '.dd...', 'dd....', 'k.....'],
+  crackbone: ['w....ww....w', 'wwwww..wwwww', 'w..........w'],
+  ribs: ['w.w.w.w', 'w.w.w.w', 'wwwwwww'],
+  nest: ['.yyy.', 'yyyyy', 'yykyy', '.yyy.'],
+  seeds: ['...y...', '..yby..', '.ybyby.', 'ybybyby'],
+  mousehole: ['n.....n', '.ooooo.', 'ookkkoo', 'ookkkoo'],
+  cone: ['.bkbkb..', 'bkbkbkll', 'bkbkbkll', '.bkbkb..'],
 };
 const FOOD_TILE = new Set(REGION.foods.map((f) => `${f.at.x},${f.at.y}`));
 /** Draw a SpriteCook picture: x, y is its top left; rows above `fromRow` are skipped (for grass over legs). */
