@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.10.1: unlocks hold in free roam, and the hawk and mayfly are back (Dec 29)
+
+His note on live 2.10.0: "every species other than mayfly is unlocked by default now." Free roam's animal picker had every free-roam animal open from the first life, the dormouse included, and had no way to play the hawk or the mayfly. Now it follows the account's unlocks as 2.9.0 did:
+
+- **A first life is a mouse**, as before; the deer opens after it.
+- **The others open as they are earned**, each showing what opens it and how far along it is.
+- **Hidden animals stay hidden** ("???") until found.
+- **The hawk and the mayfly, once open, play on the board**, as they did in 2.9.0; Continue on the title carries on such a life.
+- **A link with an animal in it** can't start a locked animal on live.
+
 ## 2.10.0: free roam on the live game (Dec 29)
 
 His word: "Let's move it all to test. Do a small playtest with one species. Then if all good, let's ship." Free roam is now the game on live and in the store builds, as on test, and live builds with the same board as test. Since 2.9.0: birth luck back, who runs from whom, Credits and Send feedback, the one-screen title, Perks folded and field notes by species, the waiting days (teach the young, improve the home, mark your ground), the title's animals, and a find for every field note.
