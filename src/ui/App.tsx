@@ -20,7 +20,7 @@ import { Icon, MenuSprite, PicSprite, ScreenHead } from './Kit';
 import { ROAM_ANIMALS } from './roam/roamArt';
 import { Credits, RoamGuide } from './roam/RoamGuide';
 import { LOGO as logoUrl, VALLEY as valleyUrl } from './art/assets';
-import { DEER_DRINKING } from './art/titleArt';
+import { DEER_DRINKING, LOGO_CLEAR } from './art/titleArt';
 import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
 import { mealOf, turnSounds } from './sound/turnSounds';
@@ -486,7 +486,7 @@ function Menu(p: {
           )}
           <PicSprite pic={ROAM_ANIMALS.hare[0]} className="hero mouse tbob c" flip />
         </span>
-        <h1 className="herologo"><span className="sr">Mayfly</span><img src={logoUrl} alt="" /></h1>
+        <h1 className="herologo"><span className="sr">Mayfly</span><img src={p.onCredits ? LOGO_CLEAR : logoUrl} alt="" /></h1>
         <div className="titletop">
           {!p.onCredits && <button type="button" className="topchip" onClick={p.onFeedback}><Icon id="chat" size={16} />Feedback</button>}
           {p.onCredits ? (
@@ -541,7 +541,7 @@ function Menu(p: {
         {/* his pick, Dec 29: Credits and Send feedback side by side in their own row; Feedback shows only here */}
         {p.onCredits && (
           <div className="row two titlesmall">
-            <button className="btn" data-action="credits" onClick={p.onCredits}><Icon id="book" size={16} />Credits</button>
+            <button className="btn" data-action="credits" onClick={p.onCredits}><Icon id="heart" size={16} />Credits</button>
             <button className="btn" data-action="feedback" onClick={p.onFeedback}><Icon id="chat" size={16} />Send feedback</button>
           </div>
         )}
@@ -555,7 +555,7 @@ function Menu(p: {
         <p className="small dim credit" data-credit="tierzoo">
           {RoamDemo ? (
             // his words, Dec 29
-            <>Indie game inspired by{' '}<a href="https://www.tierzoo.com" target="_blank" rel="noopener noreferrer">TierZoo</a>. Not affiliated with them, yet!</>
+            <>Indie game inspired by{' '}<a href="https://www.tierzoo.com" target="_blank" rel="noopener noreferrer">TierZoo</a>. Not affiliated with them,{'\u00a0'}yet!</>
           ) : (
             <>Built on the foundation laid by{' '}
             <a href="https://www.tierzoo.com" target="_blank" rel="noopener noreferrer">TierZoo</a>.

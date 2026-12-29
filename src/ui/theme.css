@@ -891,7 +891,7 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
   .console:not(.playing) .menulist.onescreen .notesbtn, .menulist.onescreen .titlesmall > .btn { min-height: 40px; height: 40px; }
 }
 /* a short title picture keeps the hare and the river, and leaves out the deer and the wolf that the logo would cover */
-@container (max-height: 260px) { .console:not(.playing) .titlehero.onescreen .herocast .hero.wolf { display: none; } }
+@container (max-height: 190px) { .console:not(.playing) .titlehero.onescreen .herocast .hero.wolf { display: none; } }
 @container (max-height: 175px) { .console:not(.playing) .titlehero.onescreen .herocast .hero.deer { display: none; } }
 
 .console:not(.playing) .menulist.onescreen .abandonask p { margin: 0 0 6px; }
@@ -899,13 +899,13 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 /* asking whether to abandon a life: Keep it stands in for Continue, and the picture gives up its room */
 .console:not(.playing):has(.menulist.onescreen .abandonask) .titlehero.onescreen { min-height: 54px; }
 /* a very short picture (the smallest phones, with a life kept): the logo sits small between the corner buttons */
-@container (max-height: 140px) { .console:not(.playing) .titlehero.onescreen .herologo { top: 8px; left: 45%; width: min(38cqw, 150px); } }
+@container (max-height: 140px) { .console:not(.playing) .titlehero.onescreen .herologo { top: 4px; left: 45%; width: min(34cqw, 140px); } }
 /* the title picture (his ask, Dec 29): a doe drinking on the near bank of the glen's river, and a small wolf on the
    distant hill to the left. The valley is 126 by 70 pixels, drawn the hero's width: one pixel is 0.794cqw. */
-.console:not(.playing) .titlehero.onescreen .herocast .hero.deer.drinking { left: 39cqw; bottom: 13.5cqw; width: 14cqw; height: 14cqw; }
-.console:not(.playing) .titlehero.onescreen .herocast .hero.wolf.onhill { left: 10cqw; bottom: 41cqw; width: 7cqw; height: 7cqw; }
+.console:not(.playing) .titlehero.onescreen .herocast .hero.deer.drinking { left: 36cqw; bottom: 13cqw; width: 17cqw; height: 13.8cqw; }
+.console:not(.playing) .titlehero.onescreen .herocast .hero.wolf.onhill { left: 15cqw; bottom: 41cqw; width: 7cqw; height: 7cqw; }
 /* the logo keeps to the sky, clear of the hill and the doe */
-.console:not(.playing) .titlehero.onescreen .herologo { top: max(46px, calc(100cqh - 55.6cqw - 20cqw)); width: clamp(46cqw, calc((100cqh - 50cqw - 50px) * 3.2), 84cqw); }
+.console:not(.playing) .titlehero.onescreen .herologo { top: max(40px, calc(100cqh - 55.6cqw - 26cqw)); width: clamp(46cqw, calc((100cqh - 50cqw - 44px) * 2.5), 84cqw); }
 
 /* field notes as the Account screen's species tiles (his ask, Dec 29): three to a row, the animal, its name and how
    many notes are found; a tap opens that animal's notes */
@@ -927,3 +927,6 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .console:not(.playing) .perkfold[open] > summary::after { content: '▴'; }
 .console:not(.playing) .perkfold > summary .small { margin-left: auto; }
 .console:not(.playing) .perkfold > .perkgrid { margin-top: 4px; }
+
+/* the credit line breaks evenly, so no word sits alone on the last line (his note, Dec 29) */
+.console:not(.playing) .menulist.onescreen .credit { text-wrap: balance; }
