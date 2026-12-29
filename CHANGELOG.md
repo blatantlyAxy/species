@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased on dev: things to do while you wait, and birth luck back (Dec 29)
+
+His picks for the waiting days: "Let's build one two and three after the current version is on test." And for birth luck: "Bring it back".
+
+- **Teach the young:** beside your young, or as they follow you, give a lesson a day, 3 in all (leverets learn to freeze, pups to track, a calf to wade). Each lesson makes it likelier that a hunter's raid on them fails. +3 XP.
+- **Make the home better:** pick up grass, moss or sticks a little way from your nest or den, carry it back and line it. 3 loads show as tufts round the nest, and each one helps the young too. +3 XP.
+- **Mark your ground:** 3 scent posts stand round the place you keep. Mark all 3, and for 3 days the grass there hides fewer hunters and the night hunter often passes by. Tigers keep their own Mark here instead. +3 XP.
+- **Birth luck:** a card as each life starts says how you were born ("A strong litter in spring, by the Clover Field") and whether hunters live close by; the goal sheet keeps the line. Near a quiet birthplace the grass hides fewer hunters, at the edge of a hunter's range more.
+
 ## 2.9.0: free roam on the test copy, after a full bug hunt (Dec 29)
 
 His word: "I want to move it to test. Let's do one more comprehensive bug hunt." Free roam now plays on the test copy as it does on dev; live stays as it is.

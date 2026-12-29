@@ -131,6 +131,8 @@ export interface RoamState {
   ended: null | 'won' | 'died' | 'old';
   steps: number;
   foundClearing: boolean;
+  /** the birth luck card has been shown for this life (his ask, Dec 29: "Bring it back") */
+  luckShown?: boolean;
   /** the stag's last few tiles, newest first: the hinds he has won walk in them behind him */
   trail: Pos[];
   /** the day a hunter last came out at dusk: once a night */
@@ -161,7 +163,14 @@ export interface RoamState {
   card?: { id: string; label: string; title: string; body: string; isNew: boolean; n: number };
   /** engine steps that take a whole day, done today (nursing, a den's work, a call): once a day each */
   doneToday?: string[];
+  /** the waiting days (his picks, Dec 29): lessons given to the young, the day of the last one */
+  lessons?: { n: number; day: number };
+  /** the nest or den made better: how many loads of grass, moss or sticks it has, and the load you carry now */
+  home?: { level: number; carrying?: Load };
+  /** your ground scent-marked: three posts round the place you keep, and the day the marks wear off */
+  ground?: { loc: string; posts: Pos[]; done: boolean[]; until?: number };
 }
+export type Load = 'grass' | 'moss' | 'sticks';
 
 /** Other animals at the water, there for the look: everyone comes to the river. */
 export interface Drinker { sp: 'hare' | 'moose'; at: Pos; face: 1 | -1 }
@@ -287,7 +296,7 @@ export function youngOf(s: Pick<RoamState, 'species' | 'run' | 'ended'>): YoungV
 /** The nest or den's own spot: beside you if you are in its place when the young come, else in the middle of the place. */
 function ensureNest(s: RoamState): RoamState {
   const y = youngOf(s);
-  if (!y || y.follow) return s.nestAt ? { ...s, nestAt: undefined } : s;
+  if (!y || y.follow) return s.nestAt || s.home ? { ...s, nestAt: undefined, home: undefined } : s;
   if (s.nestAt?.loc === y.loc) return s;
   const here = zoneAt(s.pos) === y.loc;
   // the young are born where you are (his note, Dec 29: the den was made a bit away from him, the goal waited at the
@@ -318,6 +327,9 @@ const besideYoung = (s: RoamState) => !s.nestAt || near(s.nestAt.at, s.pos) <= 2
 function placeKin(s: RoamState): RoamState {
   s = ensureSuitor(s);
   s = ensureNest(s);
+  s = ensureGround(s);
+  // a new brood starts its lessons over
+  if (s.lessons && !youngOf(s)) s = { ...s, lessons: undefined };
   if (isDoe(s)) return s.hinds.length === herdShown(s.run) ? s : { ...s, hinds: herdAround(s) };
   if (s.species === 'wolf') {
     // a young wolf's family stands round where it was born; once it leaves to find a mate, there is no one waiting
@@ -395,6 +407,35 @@ export const seasonNow = (s: RoamState) => seasonOf(s.run);
 export const seasonDay = (s: RoamState) => ((s.run.startOffset + s.run.age) % SEASON_LEN) + 1;
 export const SEASON_NAMES = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
 export const isGrown = (s: RoamState) => stageOf(s.run) !== 'juvenile';
+
+/*
+ * Birth luck (his ask, Dec 29: "Bring it back"). The engine still rolls it for every life: where and when you are born,
+ * a strong or weak litter (more or less Health and Food to start) and who lives near your birthplace. Free roam shows
+ * it as a card when the life starts and a line on the goal sheet, and the neighbours now count on the map: near a
+ * quiet birthplace the grass hides fewer hunters, at the edge of a hunter's range it hides more.
+ */
+const LITTER_SPECIES = new Set(['hare', 'mouse', 'dormouse', 'wolf', 'tiger']);
+const YOUNG_NOUN: Record<string, string> = { deer: 'fawn', moose: 'calf' };
+/** the place the life began: a stag starts by the ford, whatever the roll said */
+export const bornAt = (s: Pick<RoamState, 'run'>) => s.run.visited?.[0] ?? s.run.birth.loc;
+export function birthLuck(s: Pick<RoamState, 'run' | 'species'>): { title: string; text: string; luck: 'lucky' | 'average' | 'unlucky' } {
+  const b = s.run.birth;
+  const season = SEASON_NAMES[Math.floor(s.run.startOffset / SEASON_LEN) % 4].toLowerCase();
+  const noun = LITTER_SPECIES.has(s.species) ? 'litter' : YOUNG_NOUN[s.species] ?? 'start';
+  const strength = b.litter === 'strong' ? 'A strong' : b.litter === 'weak' ? 'A weak' : 'An ordinary';
+  const where = placeName(bornAt(s));
+  const near = b.neighbours === 'quiet' ? ' Few hunters come near it.'
+    : b.neighbours === 'predator' ? ` ${foeWords(s as RoamState).One} hunts close by, so mind the grass there.` : '';
+  const start = b.litter === 'strong' ? ' You start with more Health and Food.' : b.litter === 'weak' ? ' You start with less Health and Food.' : '';
+  return {
+    luck: b.luck,
+    title: b.luck === 'lucky' ? 'A lucky birth' : b.luck === 'unlucky' ? 'A hard start' : 'You are born',
+    text: `${strength} ${noun} in ${season}, by the ${where}.${start}${near}`,
+  };
+}
+/** how much the grass of your birthplace hides a hunter, by who lives near it */
+const birthGrass = (s: RoamState, at: Pos) => zoneAt(at) !== bornAt(s) ? 1
+  : s.run.birth.neighbours === 'predator' ? 1.8 : s.run.birth.neighbours === 'quiet' ? 0.5 : 1;
 /** How many of your own kind walk with you: a stag's won hinds, or a doe's whole herd. Other animals' kin stay at their ground. */
 export const hindsWon = (s: RoamState) => (isStag(s) ? s.run.hinds ?? 0 : isDoe(s) || (s.species === 'wolf' && s.wolfMate) ? s.hinds.length : 0);
 /** A wolf that has found its mate (and on to the den and the pups). */
@@ -441,6 +482,7 @@ function dawn(s: RoamState): RoamState {
   // a hunter at the ford this morning: the engine's own threat, as a choice
   next = placeKin(next);
   if (!run.ended && run.event?.kind === 'threat' && run.event.pred) next = openThreat(next, run.event.text);
+  next = keepYoung(s, next);
   return endFrom(next);
 }
 
@@ -481,7 +523,10 @@ export function passTime(s: RoamState, ms: number): RoamState {
   const tod = timeOf(next.t);
   // a hunter comes out once each night: a wolf pack for the deer, the moose and the tiger, a fox for the small ones
   // the young are kept out of the night hunt (the review's runs lost young moose and stags on their first days)
-  if (!next.wolf && !next.encounter && !next.ended && next.huntDay !== next.day && next.day > 2 && isGrown(next) && (tod === 'dusk' || tod === 'night')) {
+  if (!next.wolf && !next.encounter && !next.ended && next.huntDay !== next.day && next.day > 2 && isGrown(next) && (tod === 'dusk' || tod === 'night')
+    && !(groundHolds(next) && rng(next.seed * 13 + next.day * 211)() < 0.6 && (next = { ...next, huntDay: next.day }))
+    // a quiet birthplace: the night hunter often passes it by
+    && !(birthGrass(next, next.pos) < 1 && rng(next.seed * 17 + next.day * 307)() < 0.5 && (next = { ...next, huntDay: next.day }))) {
     const at = wolfDen(next);
     if (at) next = { ...next, huntDay: next.day, wolf: { at, seen: false, pack: packAround(at, packSize(next) - 1) } };
   }
@@ -830,7 +875,7 @@ export function step(s: RoamState, m: Move): RoamState {
   // the first day is for learning to walk and eat: the grass holds no hunter yet (the sweep lost newborns on day 1)
   if (groundAt(to) === 'grass' && !next.ended && !TOP_HUNTER(s.species) && next.day > 1) {
     const tod = timeOf(s.t);
-    const chance = tod === 'night' ? 0.1 : tod === 'dusk' ? 0.07 : 0.03;
+    const chance = (tod === 'night' ? 0.1 : tod === 'dusk' ? 0.07 : 0.03) * (groundHolds(next) ? 0.4 : 1) * birthGrass(next, to);
     if (rng(s.seed + next.steps * 7919)() < chance) next = openThreat(next, `The grass moves. ${foeWords(s).Many} ${foeWords(s).many === 'wolves' ? 'were' : 'was'} lying low here.`);
   }
   return next;
@@ -972,6 +1017,7 @@ export function actsHere(s: RoamState): Act[] {
   const meal = mealHere(s);
   if (meal && out.length < 2) out.push({ id: 'eat', label: isPreyFood(meal.o) ? 'Pounce' : meal.o.label, icon: 'leaf' });
   if (besideWater(s.pos) && out.length < 2) out.push({ id: 'drink', label: 'Drink', icon: 'drop' });
+  for (const c of careActs(s)) if (out.length < 2) out.push(c);
   // sleep at dusk and night, or rest when worn out, always has a place: it takes the small button if need be
   const tod = timeOf(s.t);
   const sleep: Act | null = tod === 'night' || tod === 'dusk' ? { id: 'sleep', label: 'Sleep', icon: 'moon' }
@@ -997,7 +1043,9 @@ function runEngine(s: RoamState, id: string, target?: string): RoamState {
 export function act(s: RoamState, id: ActId): RoamState {
   if (clockStopped(s)) return s;
   let next: RoamState;
-  if (id === 'drink') next = drankGoal({ ...s, water: clamp(s.water + DRINK), t: s.t + 0.03, line: 'You drink deep. Everyone comes here to drink, so keep an eye out.' });
+  const cared = careAct(s, id);
+  if (cared) next = cared;
+  else if (id === 'drink') next = drankGoal({ ...s, water: clamp(s.water + DRINK), t: s.t + 0.03, line: 'You drink deep. Everyone comes here to drink, so keep an eye out.' });
   else if (id === 'eat') {
     const meal = mealHere(s);
     if (!meal) return s;
@@ -1031,6 +1079,138 @@ export function foeWords(s: Pick<RoamState, 'species'>) {
 }
 /** For checks in the browser: a hunter comes, as one would in the grass. */
 export const testThreat = (s: RoamState) => openThreat(s, `The grass moves. ${foeWords(s).Many} ${foeWords(s).many === 'wolves' ? 'were' : 'was'} lying low here.`);
+// ---------- the waiting days (his picks, Dec 29: teach the young, improve the home, mark your ground) ----------
+/** How many lessons, loads for the home and posts there are. */
+export const CARE_MAX = 3;
+const TEACH: Record<RoamSpecies, string> = {
+  hare: 'Teach them to freeze', mouse: 'Teach them to hide', tiger: 'Teach them to stalk', wolf: 'Teach them to track',
+  moose: 'Teach your calf to wade', deer: 'Teach them to listen', dormouse: 'Teach them to climb',
+};
+const TAUGHT: Record<RoamSpecies, string> = {
+  hare: 'You thump the ground, and the leverets press flat and still. They learn to freeze at a shadow.',
+  mouse: 'You squeak a warning, and the pups dive under the leaves. They learn to hide.',
+  tiger: 'You creep low through the grass, and the cubs creep after you, tails twitching. They learn to stalk.',
+  wolf: 'You put your nose to a fresh trail, and the pups follow it with you. They learn to track.',
+  moose: 'You wade into the shallows, and your calf follows, splashing. It learns to wade.',
+  deer: 'You stand still with ears up, and the young do the same. They learn to listen.',
+  dormouse: 'You climb a low branch, and the young scramble after you. They learn to climb.',
+};
+/** The place you keep: your young's, a tiger's territory, else where you are. */
+const homeLoc = (s: RoamState) => s.nestAt?.loc ?? (s.run.territory?.[0]) ?? s.run.loc;
+/** Your marked ground keeps hunters away while its marks last, as long as you are on it. */
+export const groundHolds = (s: Pick<RoamState, 'ground' | 'day' | 'pos'>) => !!s.ground?.until && s.ground.until >= s.day && zoneAt(s.pos) === s.ground.loc;
+/** Three posts round the place you keep, spread out: rocks, trunks and stumps to leave your scent on. */
+function ensureGround(s: RoamState): RoamState {
+  // a tiger already marks her ground with the engine's own Mark here, place by place, and a young male must find his
+  // own; scent posts on top would be a second, clashing way to do the same thing
+  if (s.species === 'tiger') return s.ground ? { ...s, ground: undefined } : s;
+  if (!isGrown(s) || s.ended) return s;
+  const loc = homeLoc(s);
+  const g = s.ground;
+  const worn = g?.until !== undefined && g.until < s.day;
+  if (g && g.loc === loc && !worn) return s;
+  const c = REGION.centre[loc];
+  if (!c) return s;
+  const posts: Pos[] = [];
+  const r = rng(s.seed * 17 + s.day * 31 + loc.length);
+  const a0 = r() * Math.PI * 2;
+  for (let i = 0; i < CARE_MAX; i++) {
+    const a = a0 + (i * Math.PI * 2) / CARE_MAX;
+    for (let d = 8; d >= 3; d--) {
+      const p = { x: Math.round(c.x + Math.cos(a) * d), y: Math.round(c.y + Math.sin(a) * d) };
+      const gr = groundAt(p);
+      if (zoneAt(p) === loc && walkable(p) && gr !== 'ford' && gr !== 'bank' && !posts.some((q) => near(q, p) < 3)) { posts.push(p); break; }
+    }
+  }
+  if (posts.length < CARE_MAX) for (const p of openNear(c, CARE_MAX - posts.length, posts)) posts.push(p);
+  return { ...s, ground: { loc, posts, done: posts.map(() => false) } };
+}
+/** What you could pick up for the home from the tile you stand on or beside: grass, moss off a bush, or sticks under a tree. */
+function loadHere(p: Pos): Load | null {
+  const g = groundAt(p);
+  if (g === 'grass') return 'grass';
+  if (g === 'bush') return 'moss';
+  if (Object.values(DIR).some((d) => groundAt({ x: p.x + d.x, y: p.y + d.y }) === 'tree')) return 'sticks';
+  if (Object.values(DIR).some((d) => groundAt({ x: p.x + d.x, y: p.y + d.y }) === 'bush')) return 'moss';
+  return null;
+}
+const LOAD_WORD: Record<Load, string> = { grass: 'grass', moss: 'moss', sticks: 'sticks' };
+/** The steps for the waiting days that fit where you stand, each only where it makes sense (his rule: context only). */
+function careActs(s: RoamState): Act[] {
+  if (s.ended || s.encounter || !isGrown(s)) return [];
+  const out: Act[] = [];
+  const y = youngOf(s);
+  const l = s.lessons ?? { n: 0, day: -1 };
+  if (y && (y.follow || besideYoung(s)) && l.n < CARE_MAX && l.day !== s.day) out.push({ id: 'teach', label: TEACH[s.species], icon: 'heart' });
+  const h = s.home ?? { level: 0 };
+  if (y && !y.follow && s.nestAt && h.level < CARE_MAX) {
+    const den = y.look === 'cub' || y.look === 'wolfpup';
+    if (h.carrying && besideYoung(s)) out.push({ id: 'line', label: den ? 'Line the den' : 'Line the nest', icon: 'leaf' });
+    else if (!h.carrying && zoneAt(s.pos) === s.nestAt.loc && near(s.pos, s.nestAt.at) >= 2) {
+      const ld = loadHere(s.pos);
+      if (ld) out.push({ id: 'gather', label: ld === 'grass' ? 'Pick up grass' : ld === 'moss' ? 'Gather moss' : 'Pick up sticks', icon: 'leaf' });
+    }
+  }
+  const g = s.ground;
+  if (g && !g.until) {
+    const i = g.posts.findIndex((p, k) => !g.done[k] && near(p, s.pos) <= 1);
+    if (i >= 0) out.push({ id: 'scent', label: 'Scent-mark', icon: 'heart' });
+  }
+  return out;
+}
+/** Do one of the waiting days' steps. */
+function careAct(s: RoamState, id: string): RoamState | null {
+  const xp = (r: RunState) => { r.bonusXp = (r.bonusXp ?? 0) + LITTLE_XP; };
+  if (id === 'teach') {
+    const y = youngOf(s); if (!y) return null;
+    const run = structuredClone(s.run); xp(run); run.energy = Math.max(0, run.energy - 2);
+    const n = (s.lessons?.n ?? 0) + 1;
+    return { ...s, run, t: s.t + 0.05, lessons: { n, day: s.day },
+      line: `${TAUGHT[s.species]} Lesson ${n} of ${CARE_MAX}: they are quicker to stay safe now. +${LITTLE_XP} XP.` };
+  }
+  if (id === 'gather') {
+    const ld = loadHere(s.pos); if (!ld) return null;
+    const y = youngOf(s);
+    return { ...s, t: s.t + 0.02, home: { level: s.home?.level ?? 0, carrying: ld },
+      line: `You pick up some ${LOAD_WORD[ld]}. Carry it back to your ${y?.word ?? 'young'}.` };
+  }
+  if (id === 'line') {
+    const c = s.home?.carrying; if (!c) return null;
+    const y = youngOf(s), den = y?.look === 'cub' || y?.look === 'wolfpup';
+    const level = (s.home?.level ?? 0) + 1;
+    const run = structuredClone(s.run); xp(run);
+    return { ...s, run, t: s.t + 0.04, home: { level },
+      line: `You work the ${LOAD_WORD[c]} into the ${den ? 'den' : 'nest'}. It is warmer and better hidden now (${level} of ${CARE_MAX}). +${LITTLE_XP} XP.` };
+  }
+  if (id === 'scent') {
+    const g = s.ground; if (!g) return null;
+    const i = g.posts.findIndex((p, k) => !g.done[k] && near(p, s.pos) <= 1); if (i < 0) return null;
+    const done = g.done.map((d, k) => d || k === i);
+    const all = done.every(Boolean);
+    const run = all ? structuredClone(s.run) : s.run; if (all) xp(run);
+    return { ...s, run, t: s.t + 0.03, ground: { ...g, done, until: all ? s.day + CARE_MAX : undefined },
+      line: all ? `You leave your scent on the last post. ${placeName(g.loc)} smells of you now: hunters and rivals keep away for ${CARE_MAX} days. +${LITTLE_XP} XP.`
+        : `You leave your scent on the post (${done.filter(Boolean).length} of ${CARE_MAX}). Find the others round ${placeName(g.loc)}.` };
+  }
+  return null;
+}
+/** Lessons and a better home keep the young safer: a loss the hunt or hunger caused may not happen. */
+function keepYoung(prev: RoamState, next: RoamState): RoamState {
+  const keep = Math.min(0.6, 0.12 * (prev.lessons?.n ?? 0) + 0.15 * (prev.home?.level ?? 0));
+  if (keep <= 0 || next.run.ended) return next;
+  const a = prev.run, b = next.run;
+  const lost = (a.nest && b.litters === a.litters && (!b.nest || b.nest.pups < a.nest.pups))
+    || (a.breed?.young && b.breed && b.breed.stage === a.breed.stage && (b.breed.young ?? 0) < a.breed.young)
+    || (a.calf?.stage === 'with' && (!b.calf || b.calf.count < a.calf.count) && !b.ended);
+  if (!lost || rng(prev.seed * 7 + prev.day * 53 + prev.steps)() >= keep) return next;
+  const run = structuredClone(b);
+  if (a.nest) run.nest = { ...(b.nest ?? a.nest), pups: a.nest.pups };
+  if (a.breed?.young && run.breed) run.breed = { ...run.breed, young: a.breed.young };
+  if (a.calf?.stage === 'with') run.calf = { ...(b.calf ?? a.calf), count: a.calf.count };
+  const y = youngOf(prev);
+  return { ...next, run, nestAt: prev.nestAt, home: prev.home, line: `${next.line} But your ${y?.word ?? 'young'} were ready: they kept still and safe. None was lost.`.trim() };
+}
+
 /** Any tile within r of p (a square) that passes the test. */
 const anyNear = (p: Pos, r: number, ok: (q: Pos) => boolean) => {
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (ok({ x: p.x + dx, y: p.y + dy })) return true;
@@ -1098,7 +1278,8 @@ export function choose(s: RoamState, id: string): RoamState {
   run.event = null;
   if (!run.ended) checkWin(run);
   const outcome: 'safe' | 'hurt' | 'killed' = run.ended?.type === 'death' ? 'killed' : run.hp < hp0 ? 'hurt' : 'safe';
-  return { ...s, run, t: s.t + 0.04, encounter: { ...e, done: { choice: id, outcome, text: lastLine(run) || (outcome === 'safe' ? 'You get away.' : 'They catch you.') } } };
+  const kept = keepYoung(s, { ...s, run, line: lastLine(run) });
+  return { ...s, run: kept.run, t: s.t + 0.04, encounter: { ...e, done: { choice: id, outcome, text: (kept.line || lastLine(run)) || (outcome === 'safe' ? 'You get away.' : 'They catch you.') } } };
 }
 
 /** Back to the map once the result has played. */
@@ -1287,6 +1468,15 @@ function meanwhile(s: RoamState): { at: Pos | null; note: string; step: string }
   if (s.water < 60) return { at: waterNear(s), step: 'Drink', note: 'The arrow points to water. Drink while it is light.' };
   const food = s.run.satiety < 85 ? foodNear(s) : null;
   if (food) return { at: food, step: 'Eat', note: isGrown(s) ? 'The arrow points to food. Eat well.' : 'The arrow points to food. Eat well while you wait to grow.' };
+  // the waiting days (his picks, Dec 29): the young to teach and their home to make better, then your ground to mark
+  const y = youngOf(s);
+  if (y && s.home?.carrying && s.nestAt) return { at: s.nestAt.at, step: y.look === 'cub' || y.look === 'wolfpup' ? 'Line the den' : 'Line the nest', note: `Carry the ${LOAD_WORD[s.home.carrying]} back to your ${y.word}. The arrow points the way.` };
+  if (y && (s.lessons?.n ?? 0) < CARE_MAX && s.lessons?.day !== s.day)
+    return { at: y.follow ? null : s.nestAt?.at ?? null, step: 'Teach the young', note: y.follow ? `Your ${y.word} can learn something today. Teach them, right where you are.` : `Your ${y.word} can learn something today. Walk up to them to teach them.` };
+  if (y && !y.follow && s.nestAt && (s.home?.level ?? 0) < CARE_MAX)
+    return { at: s.nestAt.at, step: 'Make the home better', note: `Pick up grass, moss or sticks near your ${y.word}, and carry it to them. A better home keeps them safer.` };
+  const post = s.ground && !s.ground.until ? s.ground.posts.filter((_, k) => !s.ground!.done[k]).sort((a, b) => stepsTo(s, a) - stepsTo(s, b))[0] : null;
+  if (post) return { at: post, step: 'Mark your ground', note: `Leave your scent on the posts round ${placeName(s.ground!.loc)}. Marked ground keeps hunters and rivals away for a few days.` };
   const place = unexplored(s);
   if (place) return { at: { x: Math.round(REGION.centre[place].x), y: Math.round(REGION.centre[place].y) }, step: 'Explore', note: `The arrow points the way to ${placeName(place)}, a place you haven't seen yet.` };
   // the valley known: curious finds fill the wait (his pick, Dec 28)
@@ -1520,6 +1710,8 @@ export function roamSaveLabel(s: RoamState): string {
 // ---------- the minimap (his note, Dec 27: bring it back, with food, water and mates on it) ----------
 export interface MapMarks {
   you: Pos; food: Pos[]; water: Pos[]; kin: Pos[]; goal: Pos | null; hunters: Pos[]; finds: Pos[]; falls: Pos;
+  /** your ground's scent posts still to mark */
+  posts: Pos[];
   /** each place, by its middle (his note, Dec 28: markers for places, the goal's own place standing out) */
   places: { id: string; at: Pos; name: string; goal: boolean; here: boolean }[];
   /** your young in their nest or den */
@@ -1541,5 +1733,23 @@ export function mapMarks(s: RoamState): MapMarks {
   const places = Object.keys(REGION.centre).map((id) => ({ id, at: { x: Math.round(REGION.centre[id].x), y: Math.round(REGION.centre[id].y) }, name: placeName(id), goal: id === goalPlace && id !== here, here: id === here }));
   const y = youngOf(s);
   return { you: s.pos, food, water: WATER_SPOTS, kin, goal: g.tangible ? g.aim : null, hunters, finds: findsLeft(s).map((f) => f.at), falls: FALLS_AT,
-    places, young: y && !y.follow && s.nestAt ? s.nestAt.at : null };
+    places, young: y && !y.follow && s.nestAt ? s.nestAt.at : null,
+    posts: s.ground && !s.ground.until && isGrown(s) ? s.ground.posts.filter((_, k) => !s.ground!.done[k]) : [] };
+}
+/** The waiting days on the goal sheet (his picks, Dec 29): what each can still give, in plain words. */
+export function careLines(s: RoamState): { text: string; done: boolean }[] {
+  if (!isGrown(s) || s.ended) return [];
+  const out: { text: string; done: boolean }[] = [];
+  const y = youngOf(s);
+  if (y) {
+    const n = s.lessons?.n ?? 0;
+    out.push({ text: n >= CARE_MAX ? `Your ${y.word} know all ${CARE_MAX} lessons` : s.lessons?.day === s.day ? `Lesson ${n} of ${CARE_MAX} given today; another tomorrow` : `Teach your ${y.word}: ${n} of ${CARE_MAX} lessons`, done: n >= CARE_MAX || s.lessons?.day === s.day });
+    if (!y.follow && s.nestAt) {
+      const lv = s.home?.level ?? 0;
+      out.push({ text: lv >= CARE_MAX ? 'Your home is as snug as it gets' : s.home?.carrying ? `Carry the ${LOAD_WORD[s.home.carrying]} home (${lv} of ${CARE_MAX} loads)` : `Make the home better: ${lv} of ${CARE_MAX} loads of grass, moss or sticks`, done: lv >= CARE_MAX });
+    }
+  }
+  const g = s.ground;
+  if (g) out.push({ text: g.until ? `${placeName(g.loc)} is marked: hunters keep away until day ${g.until}` : `Mark your ground round ${placeName(g.loc)}: ${g.done.filter(Boolean).length} of ${CARE_MAX} posts`, done: !!g.until });
+  return out;
 }

@@ -516,6 +516,14 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
           else if (dd < 1 && dd > 0.45) put(x, y, (x * 5 + y * 3) % 4 === 0 ? [224, 176, 112] : (x + y) % 2 ? [176, 128, 70] : [140, 100, 52]);
           else if (dd <= 0.45) put(x, y, [120, 86, 48]);
         }
+        // the home made better (his pick, Dec 29): each load of grass, moss or sticks shows round the rim
+        const lv = Math.min(3, s.home?.level ?? 0);
+        const TUFT: [number, number, number][] = [[118, 168, 62], [86, 140, 70], [150, 108, 60]];
+        for (let i = 0; i < lv * 4; i++) {
+          const a = (i / (lv * 4)) * Math.PI * 2 + 0.3, tx = Math.round(cx + Math.cos(a) * (rx + 1)), ty = Math.round(cy + Math.sin(a) * (ry + 1));
+          const c = TUFT[i % 3];
+          put(tx, ty, c); put(tx + 1, ty, c); put(tx, ty - 1, c);
+        }
       } });
       // while they still need you today, a small heart bobs over them, so the eye finds them
       if (!s.doneToday?.some((id) => id === 'nurse' || id === 'tend')) items.push({ y: ny * TILE + 30, draw: () => sprite(put, HEART, sx(nx) + 6, sy(ny) - 6 - (Math.floor(f.ms / 400) % 2), false, 0, { r: '#ff6fae' }) });
@@ -541,6 +549,34 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
         } });
       }
     }
+  }
+  // your ground's scent posts (his pick, Dec 29): a stump to mark, glowing softly until you have; a dark scent mark after
+  if (s.ground && isGrown(s)) {
+    const g = s.ground;
+    g.posts.forEach((p, k) => {
+      if (Math.abs(p.x * TILE - view.x - W / 2) > W || Math.abs(p.y * TILE - view.y - H / 2) > H) return;
+      items.push({ y: p.y * TILE + 12, draw: () => {
+        const x0 = sx(p.x) + 4, y0 = sy(p.y) + 6;
+        if (!g.done[k] && !g.until) {
+          const pulse = Math.floor(f.ms / 500) % 2;
+          for (let a = 0; a < 28; a++) { const t = (a / 28) * Math.PI * 2; if ((a + pulse) % 2) put(Math.round(x0 + 4 + Math.cos(t) * (8 + pulse)), Math.round(y0 + 9 + Math.sin(t) * (3 + pulse * 0.5)), [255, 236, 140]); }
+        }
+        // the stump: a short cut trunk with a lighter top
+        for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 8; xx++) {
+          const edge = xx === 0 || xx === 7 || yy === 7;
+          if (yy < 2) put(x0 + xx, y0 + yy + 2, edge || yy === 0 ? [26, 28, 44] : [214, 176, 120]);
+          else put(x0 + xx, y0 + yy + 2, edge ? [26, 28, 44] : xx % 3 === 1 ? [110, 70, 40] : [138, 92, 52]);
+        }
+        if (g.done[k] || g.until) for (const [dx, dy] of [[9, 8], [10, 9], [9, 9], [11, 8], [10, 7]]) put(x0 + dx, y0 + dy, [70, 52, 70]);
+      } });
+    });
+  }
+  if (s.home?.carrying) {
+    const col: [number, number, number] = s.home.carrying === 'grass' ? [118, 168, 62] : s.home.carrying === 'moss' ? [86, 140, 70] : [150, 108, 60];
+    items.push({ y: f.at.y * TILE + 17, draw: () => {
+      const x0 = sx(f.at.x) + (f.flip ? 0 : 11), y0 = sy(f.at.y) + 7;
+      for (const [dx, dy] of [[0, 0], [1, 0], [2, 0], [3, 1], [1, -1], [2, 1], [0, 1]]) put(x0 + dx, y0 + dy, col);
+    } });
   }
   // a birth, celebrated (his note, Dec 29): a ring of warm light spreads from the nest, then hearts and sparkles
   // drift up over the young while they appear one by one
