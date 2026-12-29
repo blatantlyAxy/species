@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.2: a short tour on your first free-roam life (Dec 29, test copy)
+
+His words: "build the tutorial", and "make it so every player who's playing free roam for the first time gets the fix." Every player's first free-roam life, new or from the board days, on whichever animal they pick, gets six small cards under the goal: walk, eat, drink, day and night, your goal, and hunters. The first three move on by themselves when you do them; every card has Next and "Skip the tour". It shows once per account, and Skip counts as seen.
+
 ## 2.10.1: unlocks hold in free roam, and the hawk and mayfly are back (Dec 29)
 
 His note on live 2.10.0: "every species other than mayfly is unlocked by default now." Free roam's animal picker had every free-roam animal open from the first life, the dormouse included, and had no way to play the hawk or the mayfly. Now it follows the account's unlocks as 2.9.0 did:

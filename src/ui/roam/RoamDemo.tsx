@@ -28,6 +28,15 @@ import {
 const VIEW_W = 128;
 /** how long the birth luck card stays up as a life starts */
 const LUCK_MS = 6500;
+/** The free-roam tour (his ask, Dec 29): one thing a card, in plain words. The first three are done by doing them. */
+const TOUR: { id: string; title: string; text: string | ((touch: boolean) => string) }[] = [
+  { id: 'walk', title: 'Walk', text: (touch) => (touch ? 'Drag the round stick at the bottom to walk anywhere in the valley.' : 'Walk anywhere in the valley with the arrow keys, or W A S D.') },
+  { id: 'eat', title: 'Eat', text: 'Yellow corners mark food. Walk up to it, and a button shows what you can do there. Tap it to eat.' },
+  { id: 'drink', title: 'Drink', text: 'Watch the blue bar at the top: that is your water. Walk to the river and drink.' },
+  { id: 'sun', title: 'Day and night', text: 'The sun moves while you walk, and the light fades into night. Sleep somewhere safe when it gets dark.' },
+  { id: 'goal', title: 'Your goal', text: 'Your goal is the yellow box at the top. Tap it to see the steps. The arrow and the little map show the way.' },
+  { id: 'hide', title: 'Hunters', text: 'Tall grass hides food, and hunters too. When one finds you, you pick how to get away. Grass and bushes keep you out of sight.' },
+];
 /**
  * How long one tile takes (his note, Dec 27: it felt like gliding). A light push or a key walks a tile in WALK_MS,
  * a full push trots in TROT_MS. Each step eases out and lands before the next begins, so the animal steps tile by
@@ -184,7 +193,7 @@ export function FieldNotesScreen(p: { onBack: () => void }) {
   );
 }
 
-function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void; start?: RoamState | null; onLifeEnd?: OnLifeEnd }) {
+function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void; start?: RoamState | null; onLifeEnd?: OnLifeEnd; tour?: boolean; onTourDone?: () => void }) {
   // walking is free on this map, so the engine counts the way in places, not in turns of hex walking; the hex board's
   // setting comes back when you leave. Set once, before the first life is made (a ref, so a second render can't undo it).
   const travelSet = useRef(false);
@@ -246,6 +255,25 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     const t = setTimeout(() => setLuck(null), LUCK_MS);
     return () => clearTimeout(t);
   }, [luck]);
+  // the first free-roam life's tour (his ask, Dec 29): a few short cards, each done by doing it or by Next, skippable
+  const [tour, setTour] = useState<{ i: number; from: { steps: number; meals: number; water: number } } | null>(() => (p.tour ? { i: 0, from: { steps: 0, meals: 0, water: 0 } } : null));
+  const tourFrom = () => ({ steps: sRef.current.steps, meals: sRef.current.today?.meals ?? 0, water: sRef.current.water });
+  const tourNext = () => setTour((cur) => {
+    if (!cur) return null;
+    if (cur.i + 1 >= TOUR.length) { p.onTourDone?.(); return null; }
+    return { i: cur.i + 1, from: tourFrom() };
+  });
+  const tourSkip = () => { setTour(null); p.onTourDone?.(); };
+  useEffect(() => { if (tour) setTour({ i: 0, from: tourFrom() }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // a step you do moves the tour on by itself
+  useEffect(() => {
+    if (!tour) return;
+    const st = TOUR[tour.i];
+    const did = st.id === 'walk' ? s.steps >= tour.from.steps + 3
+      : st.id === 'eat' ? (s.today?.meals ?? 0) > tour.from.meals
+      : st.id === 'drink' ? s.water >= tour.from.water + 10 : false;
+    if (did) tourNext();
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const [sleeping, setSleeping] = useState(false);
   /** the goal sheet is open: the day waits while you read it */
   const sheetOpen = useRef(false);
@@ -771,9 +799,22 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           </div>
         )}
         {sleeping && <div className="roamzzz" aria-live="polite"><span>z</span><span>z</span><span>Z</span></div>}
+        {tour && !luck && !birth && !enc && !mapOpen && !notesOpen && !goalOpen && !s.ended && (() => {
+          const st = TOUR[tour.i];
+          return (
+            <div className="roamtour" role="dialog" aria-label="How to play" aria-live="polite" data-tour={st.id}>
+              <div className="roamtourhead"><b>{st.title}</b><small>{tour.i + 1} of {TOUR.length}</small></div>
+              <span>{typeof st.text === 'string' ? st.text : st.text(touch)}</span>
+              <div className="roamtourbtns">
+                <button className="btn primary" onClick={tourNext}>{tour.i + 1 >= TOUR.length ? 'Done' : 'Next'}</button>
+                <button className="linkbtn" onClick={tourSkip}>Skip the tour</button>
+              </div>
+            </div>
+          );
+        })()}
         {!s.ended && !enc && !mapOpen && !notesOpen && (sleeping
           ? <div className="roamline" aria-live="polite">You sleep through the night…</div>
-          : <RoamNews text={s.line} card={s.card} top={newsTop} />)}
+          : <RoamNews text={s.line} card={s.card} top={newsTop && !tour} />)}
         {notesOpen && <FieldNotes known={s.known ?? []} onClose={() => setNotesOpen(false)} />}
       </div>
       <div className="roamcontrols">
@@ -1011,7 +1052,7 @@ function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onBoard?: (sp:
   );
 }
 
-export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLifeEnd?: OnLifeEnd; account?: PickAccount; onBoard?: (sp: SpeciesId, sex?: Sex) => void }) {
+export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLifeEnd?: OnLifeEnd; account?: PickAccount; onBoard?: (sp: SpeciesId, sex?: Sex) => void; tour?: boolean; onTourDone?: () => void }) {
   const q = new URLSearchParams(location.search);
   const want = q.get('sp') as RoamSpecies | null;
   // Continue on the title carries on the life kept on this phone
@@ -1021,5 +1062,7 @@ export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLi
       : want && (ROAM_SPECIES as readonly string[]).includes(want) && (TEST_OPEN_ALL || canPick(p.account, want)) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male', n: 0 } : null);
   if (!life) return <Picker account={p.account} onBoard={p.onBoard} onPick={(species, sex) => setLife({ species, sex, n: Date.now() })} onExit={p.onExit} />;
   return <RoamGame key={`${life.species}-${life.sex}-${life.n}`} species={life.species} sex={life.sex} start={life.n === 0 ? kept : null}
-    onExit={p.onExit} onLifeEnd={p.onLifeEnd} onPick={() => { saveRoam(null); setLife(null); }} />;
+    onExit={p.onExit} onLifeEnd={p.onLifeEnd} onPick={() => { saveRoam(null); setLife(null); }}
+    // a resumed life that began before the tour existed gets it too, once
+    tour={p.tour} onTourDone={p.onTourDone} />;
 }
