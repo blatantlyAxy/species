@@ -324,7 +324,7 @@ export function App() {
         <Suspense fallback={<div className="screen pad dim">Loading the map…</div>}>
           <RoamDemo resume={roamDemo === 'resume'} onExit={() => { dropRoamParams(); setRoamDemo(false); }}
             account={account}
-            tour={!account.tutorial.roamTourSeen && !tourSwitchedOff()} onTourDone={() => setTutorial((t) => ({ ...t, roamTourSeen: true }))}
+            tour={!account.tutorial.roamPracticeSeen && !tourSwitchedOff()} onTourDone={() => setTutorial((t) => ({ ...t, roamPracticeSeen: true }))}
             // the hawk and the mayfly live on the board: once open, picking one starts its life there
             onBoard={(id, s) => { dropRoamParams(); setRoamDemo(false); choose(id, s); }}
             onLifeEnd={(r) => {
