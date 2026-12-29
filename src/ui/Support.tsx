@@ -55,11 +55,11 @@ export function buildCrashReport(err: unknown): string {
   return lines.join('\n');
 }
 
-export function VersionFooter(p: { onFeedback: () => void }) {
+export function VersionFooter(p: { onFeedback?: () => void }) {
   return (
     <div className="footer small dim">
       <span>Mayfly v{VERSION} &middot; build {BUILD_DATE}{STAGE_TAG}</span>
-      <button className="linkbtn" onClick={p.onFeedback}>Send feedback</button>
+      {p.onFeedback && <button className="linkbtn" onClick={p.onFeedback}>Send feedback</button>}
     </div>
   );
 }

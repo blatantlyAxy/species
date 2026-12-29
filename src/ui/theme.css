@@ -857,3 +857,8 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .roamluck span { font-size: 13px; font-weight: 700; line-height: 1.35; }
 @media (prefers-reduced-motion: reduce) { .roamconsole .roamluck { animation: none; } }
 .roamconsole .roamborn { font-size: 12.5px; line-height: 1.35; opacity: 0.85; margin: 8px 0 2px; }
+
+/* Credits and Send feedback in their own row under Field notes (his pick, Dec 29): the same size, one line each */
+.menulist .titlesmall { display: flex; gap: 10px; align-items: stretch; flex-wrap: nowrap; }
+.menulist .titlesmall > .btn { flex: 1 1 0; min-width: 0; height: 46px; min-height: 46px; padding: 6px 8px; font-size: clamp(13px, 3.8vw, 15px);
+  display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
