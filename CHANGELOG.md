@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.5: two small things seen while recording the Reddit clips (Dec 29, dev copy)
+
+- On a tall phone the practice clearing no longer leaves a plain dark strip under its trees: the woods carry on past the clearing's edge, above and below.
+- Free roam no longer says "turns". The hinds' ground told a young stag "You need to mature, 5 turns away"; it now says days, as the rest of free roam does. The same goes for the words on a threat's choices ("3 more days of deep sleep", "keep watch for now"). The sweep also caught lines where "turn" is a verb and had been changed by mistake: "The jill turns and boxes you", "You turn on the crows", "turn aside" and "the last rival turns away" now read as written.
+
 ## 2.10.4: free roam you can see in PostHog (Dec 29, test copy)
 
 His question, "Is the game fully observable?", and his rule: "build it observable". Free roam sent almost nothing past page views and a life's end. Now each life sends what happens in it, with the board game's event names where they fit, so one funnel covers both: the life's start (with its birth luck), each goal step, every hunter met and how it went (the choice and the outcome), first visits to places, curious finds and notes, young born, teaching the young, the home and marking ground, today's little goals, the buttons used, each new day, where players leave mid-life, what a life opened, how it ended and why, and what the player did on the end screen. The practice clearing sends each step reached and how the one before was left, a skip, an exit, and its end with how the fox went. Every event carries the stage (dev, test or live) and free roam's mode, and where the life stands (day, time, season, place, the four bars). Nothing personal: no animal names, nothing typed. ANALYTICS.md and the privacy page list it all.

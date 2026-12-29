@@ -966,6 +966,9 @@ export function drawPractice(ctx: CanvasRenderingContext2D, region: HTMLCanvasEl
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = `rgb(${PINE_D.join(',')})`; ctx.fillRect(0, 0, W, H);
   ctx.drawImage(region, 0, -oy);
+  // past the clearing's edge the woods' floor goes on (the top rows hold only grass under their trees)
+  for (let y = -oy - 4 * TILE; y > -4 * TILE; y -= 4 * TILE) ctx.drawImage(region, 0, 0, region.width, 4 * TILE, 0, y, region.width, 4 * TILE);
+  for (let y = MH - oy; y < H; y += 4 * TILE) ctx.drawImage(region, 0, 0, region.width, 4 * TILE, 0, y, region.width, 4 * TILE);
   const img = ctx.getImageData(0, 0, W, H);
   const d = img.data;
   const put: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; };
@@ -986,8 +989,9 @@ export function drawPractice(ctx: CanvasRenderingContext2D, region: HTMLCanvasEl
   // everything that stands up, back to front
   const items: { y: number; draw: () => void }[] = [];
   const wind = f.ms / 700;
-  for (let ty = 0; ty < PH; ty++) for (let tx = 0; tx < PW; tx++) {
-    const g = PRACTICE_GROUND[ty][tx], x0 = sx(tx), y0 = sy(ty);
+  // a screen taller than the clearing shows more of the woods round it, not a flat strip (seen on a tall phone)
+  for (let ty = Math.floor(oy / TILE) - 2; ty < Math.ceil((oy + H) / TILE) + 2; ty++) for (let tx = 0; tx < PW; tx++) {
+    const g = ty < 0 || ty >= PH ? 'tree' : PRACTICE_GROUND[ty][tx], x0 = sx(tx), y0 = sy(ty);
     if (y0 < -40 || y0 > H + 16) continue;
     if (g === 'grass') {
       const sway = Math.sin(wind + tx * 0.8 + ty * 0.5) > 0.6 ? 1 : 0, tg = PROPS.tallgrass;
