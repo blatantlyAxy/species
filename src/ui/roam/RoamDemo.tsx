@@ -4,7 +4,6 @@
 // hunter's choice plays right on the map.
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Icon as KitIcon, MenuSprite } from '../Kit';
-import type { IconId } from '../Kit';
 import { reducedMotion } from '../motion';
 import { setStepTravel, sexLabel, splitsBySex, stepTravel } from '../../engine';
 import { TEST_OPEN_ALL } from '../stage';
@@ -14,6 +13,8 @@ import type { SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
 import { BORN_MS, CALL_ACTS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
 import { RoamGuideList } from './RoamGuide';
+import { ACT_CLASS, ICONS, Icon, METER_NAME, PixelDisc, moveOfAngle } from './roamHud';
+import { RoamPractice } from './RoamPractice';
 import { SeasonClock } from './SeasonClock';
 import { celebrateBuzz } from '../native';
 import { playSfx, setBackdrop } from '../sound/audio';
@@ -52,28 +53,6 @@ function sleepLight(k: number, from: number): number {
   if (k < 0.88) return seg(0.45, 0.88, 0.95, 1);
   return seg(0.88, 1, 1, 1.04) % 1;
 }
-
-const ICONS: Record<Meter | Act['icon'] | 'lock', { rows: string[]; color: string }> = {
-  health: { rows: ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'], color: '#d9534f' },
-  food: { rows: ['..x..', '.xxx.', 'xxxxx', '.xxx.', '..x..'], color: '#4e9a48' },
-  water: { rows: ['..x..', '.xxx.', 'xxxxx', 'xxxxx', '.xxx.'], color: '#55a8e0' },
-  energy: { rows: ['..xx.', '.xx..', 'xxxx.', '..xx.', '.xx..'], color: '#ffd34e' },
-  drop: { rows: ['..x..', '.xxx.', 'xxxxx', 'xxxxx', '.xxx.'], color: '#f4f4f4' },
-  leaf: { rows: ['..x..', '.xxx.', 'xxxxx', '.xxx.', '..x..'], color: '#f4f4f4' },
-  heart: { rows: ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'], color: '#f4f4f4' },
-  moon: { rows: ['.xxx.', 'xx...', 'xx...', 'xx...', '.xxx.'], color: '#f4f4f4' },
-  zz: { rows: ['xxxx.', '..x..', '.x...', 'xxxx.', '.....'], color: '#f4f4f4' },
-  lock: { rows: ['.xxx.', '.x.x.', 'xxxxx', 'xx.xx', 'xxxxx'], color: '#ffd34e' },
-};
-/** 3.0 screens (Dec 27): the HUD uses the game's SpriteCook icon set; the drawn ICONS above stay as the key list. */
-const KIT_ICON: Record<keyof typeof ICONS, IconId> = {
-  health: 'heart', food: 'acorn', water: 'drop', energy: 'bolt', drop: 'drop', leaf: 'leaf', heart: 'love', moon: 'moon', zz: 'moon', lock: 'lock',
-};
-function Icon(p: { kind: keyof typeof ICONS; size?: number }) {
-  return <KitIcon id={KIT_ICON[p.kind]} size={(p.size ?? 12) >= 24 ? 32 : 16} className="roamicon" />;
-}
-const METER_NAME: Record<Meter, string> = { health: 'Health', food: 'Food', water: 'Water', energy: 'Energy' };
-const ACT_CLASS: Record<Act['id'], string> = { drink: 'water', eat: 'food', roar: 'love', spar: 'love', sleep: 'night', rest: 'night' };
 
 /** The engine's hunters, drawn as the game's own sprites. */
 const FOE_SPRITE: Record<string, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_tiger: 'tiger', tiger: 'tiger', crows: 'crow' };
@@ -184,7 +163,7 @@ export function FieldNotesScreen(p: { onBack: () => void }) {
   );
 }
 
-function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void; start?: RoamState | null; onLifeEnd?: OnLifeEnd }) {
+function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPick: () => void; start?: RoamState | null; onLifeEnd?: OnLifeEnd}) {
   // walking is free on this map, so the engine counts the way in places, not in turns of hex walking; the hex board's
   // setting comes back when you leave. Set once, before the first life is made (a ref, so a second render can't undo it).
   const travelSet = useRef(false);
@@ -914,24 +893,6 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     : <div className={p.className} role="img" aria-label={p.label}>{el}</div>;
 }
 
-/** A round disc drawn in pixels with a dark outline, for the stick: it matches the game's 16-colour art. */
-function PixelDisc(p: { className: string; size: number; fill: string; ring: string; hi: string }) {
-  const n = p.size, r = n / 2, cells: JSX.Element[] = [];
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const d = Math.hypot(x + 0.5 - r, y + 0.5 - r);
-    if (d > r) continue;
-    const c = d > r - 1.2 ? p.ring : (x + y < n * 0.7 && d > r - 2.6 ? p.hi : p.fill);
-    cells.push(<rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={c} />);
-  }
-  return <svg className={p.className} viewBox={`0 0 ${n} ${n}`} shapeRendering="crispEdges" aria-hidden="true">{cells}</svg>;
-}
-
-/** The eight ways, from an angle. */
-function moveOfAngle(a: number): Move {
-  const ways: Move[] = ['right', 'downright', 'down', 'downleft', 'left', 'upleft', 'up', 'upright'];
-  return ways[(Math.round(a / (Math.PI / 4)) + 8) % 8];
-}
-
 /** What the picker needs from the account: which animals are open, and how far along each lock is. */
 export interface PickAccount {
   lives: number;
@@ -1011,7 +972,7 @@ function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onBoard?: (sp:
   );
 }
 
-export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLifeEnd?: OnLifeEnd; account?: PickAccount; onBoard?: (sp: SpeciesId, sex?: Sex) => void }) {
+export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLifeEnd?: OnLifeEnd; account?: PickAccount; onBoard?: (sp: SpeciesId, sex?: Sex) => void; tour?: boolean; onTourDone?: () => void }) {
   const q = new URLSearchParams(location.search);
   const want = q.get('sp') as RoamSpecies | null;
   // Continue on the title carries on the life kept on this phone
@@ -1019,7 +980,10 @@ export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLi
   const [life, setLife] = useState<{ species: RoamSpecies; sex: Sex; n: number } | null>(
     kept ? { species: kept.species, sex: kept.run.sex ?? 'female', n: 0 }
       : want && (ROAM_SPECIES as readonly string[]).includes(want) && (TEST_OPEN_ALL || canPick(p.account, want)) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male', n: 0 } : null);
+  // the practice clearing (his note, Dec 29): once per account, before its first free-roam life, skippable
+  const [practice, setPractice] = useState(!!p.tour && !kept);
   if (!life) return <Picker account={p.account} onBoard={p.onBoard} onPick={(species, sex) => setLife({ species, sex, n: Date.now() })} onExit={p.onExit} />;
+  if (practice) return <RoamPractice species={life.species} sex={life.sex} onExit={p.onExit} onDone={() => { setPractice(false); p.onTourDone?.(); }} />;
   return <RoamGame key={`${life.species}-${life.sex}-${life.n}`} species={life.species} sex={life.sex} start={life.n === 0 ? kept : null}
     onExit={p.onExit} onLifeEnd={p.onLifeEnd} onPick={() => { saveRoam(null); setLife(null); }} />;
 }

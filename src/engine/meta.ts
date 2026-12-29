@@ -63,7 +63,7 @@ export const TIP_IDS: TipId[] = ['first_turn', 'meter_low', 'predator', 'flashca
 
 export function createTutorial(): TutorialState {
   return {
-    introSeen: false, tipsOff: false, coached: false, eventsSeen: {}, unlockHints: false, tourSeen: false,
+    introSeen: false, tipsOff: false, coached: false, eventsSeen: {}, unlockHints: false, tourSeen: false, roamTourSeen: false, roamPracticeSeen: false,
     tipsSeen: Object.fromEntries(TIP_IDS.map((t) => [t, false])) as Record<TipId, boolean>,
   };
 }
@@ -148,6 +148,9 @@ export function normalizeAccount(raw: any): Account {
       unlockHints: saved?.unlockHints === true,
       // a player who has already lived a life knows the Play screen; Settings can still show the tour
       tourSeen: typeof saved?.tourSeen === 'boolean' ? saved.tourSeen : lives > 0,
+      // every player's first free-roam life gets its tour, board veterans included (his ask, Dec 29)
+      roamTourSeen: saved?.roamTourSeen === true,
+      roamPracticeSeen: saved?.roamPracticeSeen === true,
     },
   };
 }

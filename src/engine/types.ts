@@ -382,6 +382,10 @@ export interface TutorialState {
   unlockHints: boolean;
   /** The first-play tour of the Play screen (1.16) has been seen or skipped. */
   tourSeen: boolean;
+  /** The free-roam tour (2.10.2, his ask: every player's first free-roam life) has been seen or skipped. */
+  roamTourSeen?: boolean;
+  /** the practice clearing before the first free-roam life (his note, Dec 29), seen or skipped */
+  roamPracticeSeen?: boolean;
 }
 
 export interface Settings {

@@ -604,6 +604,9 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .btn .hint { color: #566178; opacity: 1; font-size: 13px; }
 .roamconsole .btn:disabled { border-image-source: var(--f-btnOff); color: #7d8aa0; opacity: 1; }
 .roamconsole .roamchoices.wait .btn { opacity: 0.55; }
+/* his note, Dec 29 ("the next text on the button is not center aligned"): a button that is only its label reads
+   centred; a choice with a hint under it stays a left-aligned list row, and so does an animal in the picker */
+.roamconsole .btn:not(.roampickbtn):not(:has(.hint)) { text-align: center; justify-content: center; }
 .roamconsole .roamhead {
   border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
   color: var(--k); font-size: 16px; padding: 4px 8px;
@@ -937,3 +940,24 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .roampickname small { font-size: 13px; font-weight: 500; line-height: 1.25; opacity: 0.85; }
 .roamconsole .roampickname .meter { display: block; height: 6px; background: rgba(0,0,0,0.15); margin-top: 3px; }
 .roamconsole .roampickname .meter span { display: block; height: 100%; background: #5a8a3a; }
+
+/* the free-roam tour (Dec 29): a small card under the goal, one thing at a time, with Next and Skip */
+.roamconsole .roamtour { position: absolute; left: 10px; right: 10px; top: 62px; z-index: 5; display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+  padding: 7px 11px 8px; background: #fff6c8; color: var(--k); box-shadow: 0 0 0 calc(var(--px) * 2) var(--k), 0 0 0 calc(var(--px) * 4) #e0b040; }
+.roamconsole .roamtourhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.roamconsole .roamtourhead b { font-size: 17px; font-weight: 900; }
+.roamconsole .roamtourhead small { font-size: 11.5px; font-weight: 800; opacity: 0.7; white-space: nowrap; }
+.roamconsole .roamtour > span { font-size: 13.5px; font-weight: 700; line-height: 1.32; }
+.roamconsole .roamtourbtns { display: flex; align-items: center; gap: 14px; margin-top: 3px; }
+/* his note, Dec 29: "the next text on the button is not center aligned". The button art has a dark lip along its
+   bottom, so the label is centred on the light face above it, both ways */
+.roamconsole .roamtourbtns .btn { min-height: 36px; height: 36px; padding: 0 18px calc(var(--px) * 2); font-size: 14.5px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1; }
+.roamconsole .roamtourbtns .linkbtn { font-size: 13px; font-weight: 700; color: var(--k); text-decoration: underline; background: none; border: 0; padding: 6px 0; }
+/* the practice clearing (his note, Dec 29): its card sits at the top of the map, then under it once the goal and the
+   little map come in at the top; a small tag says this is practice */
+.roamconsole .roamtour.roampcard { top: 10px; }
+.roamconsole .roamtour.roampcard.bottom { top: auto; bottom: 10px; }
+.roamconsole .roamptag { position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%); z-index: 6; padding: 1px 10px 2px; background: #6fcf6f; color: var(--k);
+  font-size: 11.5px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; box-shadow: 0 0 0 calc(var(--px) * 2) var(--k); pointer-events: none; }
+.roamconsole .roamtour.roampcard.bottom .roamptag { bottom: auto; top: -13px; }
