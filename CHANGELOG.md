@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased on dev: a find for every field note, and marking the right ground (Dec 29)
+
+His pick, "Different finds": every field note now comes from its own find in the world, with its own name and picture, so Field notes never lists "Shed antler" three times. Deer: shed antler, rubbed sapling, hoof prints, deer bed. Hawk: perch, wing marks, feather, pellet. Fox: dig marks, tracks, den, hidden food. Wolf: chewed stick, fur, tracks, scratch marks, old bone, raven feather, cracked bone, old ribs. Mouse: nest, seed store, hole, gnawed cone. Each note's fact is about the thing found; notes already kept stay kept. A find whose note you hold turns into one you don't.
+
+His note from a wolf life, "Mark your ground round open meadow?": each animal now marks its own kind's place (a wolf the Deep Pines, a deer the Open Meadow, a hare the Clover Field, a mouse the Birch Edge, a moose the Reed Bank, a dormouse the Deep Pines), or its young's home when it has young, rather than wherever it happens to be. Place names in free roam's lines now take "the" ("Mark your ground in the Deep Pines: 1 of 3 posts").
+
 ## Unreleased on dev: the title stag's eye (Dec 29)
 
 His note: "why does the deer on the title not have an eye?" The title's stag now has a dark eye, as the hare and wolf have (a title-only copy of the stag; the game's own art is untouched). He also stands further left on the glen's bank, so the logo never covers his antlers on a short screen, and the wolf stands on the hill itself rather than the skyline.

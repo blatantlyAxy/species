@@ -673,7 +673,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         </div>
       </div>
       <div className="roamview" ref={box}>
-        <canvas ref={canvas} className="roammap" aria-label={`The map around you, at ${placeName(loc)}`} />
+        <canvas ref={canvas} className="roammap" aria-label={`The map around you, in the ${placeName(loc)}`} />
         {sign && !goalOpen && !enc && <div className="roamsign" key={sign} aria-live="polite">{sign}</div>}
         {!enc && (
           <button className="roamgoal" aria-expanded={goalOpen} aria-label={`Goal: ${goal.chip}. Tap for the steps.`} onClick={toggleGoal}>
@@ -748,7 +748,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           <div className="roammapsheet" role="dialog" aria-label="Map of the Taiga">
             {/* the biome's name (his pick, Dec 28) */}
             <b className="roammaptitle">The Taiga</b>
-            <MiniMap region={region} marks={mapMarks(s)} px={4} names className="roammapbig" label={`The Taiga. You are in ${placeName(loc)}.`} />
+            <MiniMap region={region} marks={mapMarks(s)} px={4} names className="roammapbig" label={`The Taiga. You are in the ${placeName(loc)}.`} />
             <ul className="roammapkey">
               {(() => { const m = mapMarks(s); return (['you', 'young', 'water', 'kin', 'finds', 'posts', 'falls', 'goal', 'hunters'] as const)
                 .filter((k) => k === 'you' || k === 'falls' || (k === 'goal' ? !!m.goal : k === 'young' ? !!m.young : (m[k] as unknown[]).length > 0))

@@ -259,7 +259,7 @@ function ensureSuitor(s: RoamState): RoamState {
     const at = terr.includes(here) ? here : terr[0];
     const run = structuredClone(s.run);
     run.scent = { loc: at, left: TIGER_SCENT_TURNS };
-    const where = at === here ? 'Her scent is right here.' : `Her scent is in ${placeName(at)}.`;
+    const where = at === here ? 'Her scent is right here.' : `Her scent is in the ${placeName(at)}.`;
     return { ...s, run, hinds: [], line: `${s.line ? `${s.line} ` : ''}A tigress has come through your ground, ready to mate. ${where}`.trim() };
   }
   const at = herFits(s, here) ? here : kin && herFits(s, kin) ? kin
@@ -269,7 +269,7 @@ function ensureSuitor(s: RoamState): RoamState {
   const rival = rng(s.seed * 13 + s.day * 71 + run.litters * 7)() < RIVAL_CHANCE;
   run.scent = { loc: at, left: SUITOR_SCENT_TURNS, ...(rival ? { rival: true } : {}) };
   const who = s.species === 'hare' ? 'A jill' : 'A female';
-  const where = at === here ? 'right here' : `in ${placeName(at)}`;
+  const where = at === here ? 'right here' : `in the ${placeName(at)}`;
   const extra = rival ? (s.species === 'hare' ? ' Another jack is after her too.' : ' Another male is near her too.') : '';
   return { ...s, run, hinds: [], line: `${s.line ? `${s.line} ` : ''}${who} is ready to mate, ${where}. Go to her.${extra}`.trim() };
 }
@@ -619,46 +619,45 @@ const BEAST_NAME: Record<Beast, string> = { tiger: 'tiger', wolf: 'wolf', moose:
 
 /** The wolf's own move: it wanders until it spots you on open ground, then comes straight at you. */
 // ---------- curious finds and little goals (his pick, Dec 28: fill the waiting days) ----------
-export type FindKind = 'antler' | 'feather' | 'den' | 'tracks' | 'nest' | 'bone';
+/**
+ * Each curious find is its own thing in the world with its own note (his pick, Dec 29: "Different finds"), so the
+ * field notes never list the same find twice. Ids keep their old form, so notes already kept on a phone stay kept.
+ */
+export type FindKind = 'antler' | 'rubtree' | 'hoof' | 'bed' | 'perch' | 'wingmarks' | 'feather' | 'pellet' | 'dig' | 'foxtracks' | 'den' | 'stash' | 'stick' | 'wolffur' | 'wolftracks' | 'scratch' | 'bone' | 'raven' | 'crackbone' | 'ribs' | 'nest' | 'seeds' | 'mousehole' | 'cone';
 /**
  * Field notes (his idea, Dec 28: "add these tidbits and factoids to a listicle that the user can store"): every fact a
- * find, a first meeting or the Falls teaches you is a note, kept on this phone across lives. Each find kind has a few,
- * and a find gives you one you don't have yet while any are left. Plain, true natural history, for a five year old.
+ * find, a first meeting or the Falls teaches you is a note, kept on this phone across lives. Plain, true natural
+ * history, for a five year old, each fact about the very thing you found.
  */
 export interface Fact { id: string; about: string; title: string; body: string }
-const FIND_KINDS: { kind: FindKind; codex: CodexId; name: string; title: string; facts: string[] }[] = [
-  { kind: 'antler', codex: 'deer', name: 'a shed antler', title: 'Shed antler', facts: [
-    'A stag drops his antlers at the end of winter and grows a new pair by late summer.',
-    'Growing antlers are covered in soft, furry skin called velvet.',
-    'Antler is bone, and it grows faster than almost any other bone.',
-    'Mice and other small animals gnaw shed antlers for the minerals inside.'] },
-  { kind: 'feather', codex: 'hawk', name: 'a hawk feather', title: 'Hawk feather', facts: [
-    'A hawk sees far more sharply than a person does.',
-    'A hawk catches its prey with its feet. Its sharp claws are called talons.',
-    'A hawk changes its feathers a few at a time, so it can always fly.',
-    'Hawks ride rising warm air to soar for a long time without a wingbeat.'] },
-  { kind: 'den', codex: 'fox', name: 'an old fox den', title: 'Fox den', facts: [
-    'A fox can hear a mouse squeak from far away, even under snow.',
-    'A fox catches a mouse with a high leap, landing nose first.',
-    'Fox cubs are born blind, deep in the den, in early spring.',
-    'A fox often takes over an old burrow and digs it wider instead of making a new one.'] },
-  { kind: 'tracks', codex: 'wolf', name: 'fresh wolf tracks', title: 'Wolf tracks', facts: [
-    'A wolf pack is a family: a mother, a father and their young.',
-    'Wolves can walk and trot a very long way in a single day.',
-    'A walking wolf sets its back paws in the prints of its front paws.',
-    'Wolves howl to find each other, and to tell other packs to keep away.'] },
-  { kind: 'nest', codex: 'mouse', name: 'an empty mouse nest', title: 'Mouse nest', facts: [
-    'Baby mice are born pink and blind, and leave the nest after about three weeks.',
-    'A mouse can have babies of its own when it is only a couple of months old.',
-    'A mouse feels its way in the dark with its whiskers.',
-    'A mouse\'s front teeth never stop growing, so it gnaws to keep them short.'] },
-  { kind: 'bone', codex: 'wolf', name: 'an old bone', title: 'Old bone', facts: [
-    'A wolf can eat a huge meal at once, then go days without food.',
-    'Ravens often follow wolves, to share what is left of a kill.',
-    'A wolf\'s jaws can crack big bones to reach the marrow inside.',
-    'Little goes to waste in the wild. What wolves leave, foxes, birds and beetles finish.'] },
+interface FindDef { id: string; codex: CodexId; kind: FindKind; name: string; title: string; body: string }
+const FIND_DEFS: FindDef[] = [
+  { id: 'antler:0', codex: 'deer', kind: 'antler', name: 'a shed antler', title: 'Shed antler', body: 'A stag drops his antlers at the end of winter and grows a new pair by late summer.' },
+  { id: 'antler:1', codex: 'deer', kind: 'rubtree', name: 'a rubbed sapling', title: 'Rubbed sapling', body: 'A stag rubs his new antlers on young trees to scrape off the soft, furry skin called velvet.' },
+  { id: 'antler:2', codex: 'deer', kind: 'hoof', name: 'deer hoof prints', title: 'Hoof prints', body: 'A deer walks on the tips of two toes, so each print looks like a split heart.' },
+  { id: 'antler:3', codex: 'deer', kind: 'bed', name: 'a deer bed', title: 'Deer bed', body: 'Deer rest in a patch of flattened grass called a bed, and often come back to the same spot.' },
+  { id: 'feather:0', codex: 'hawk', kind: 'perch', name: 'a hawk\'s perch', title: 'Hawk perch', body: 'A hawk watches from a high perch. It sees far more sharply than a person does.' },
+  { id: 'feather:1', codex: 'hawk', kind: 'wingmarks', name: 'wing marks in the dust', title: 'Wing marks', body: 'Where a hawk swooped, its wings brushed the ground. It grabs prey with its feet, whose sharp claws are called talons.' },
+  { id: 'feather:2', codex: 'hawk', kind: 'feather', name: 'a hawk feather', title: 'Hawk feather', body: 'A hawk changes its feathers a few at a time, so it can always fly.' },
+  { id: 'feather:3', codex: 'hawk', kind: 'pellet', name: 'a hawk pellet', title: 'Hawk pellet', body: 'A hawk coughs up the fur and bones it can\'t eat as a little ball called a pellet.' },
+  { id: 'den:0', codex: 'fox', kind: 'dig', name: 'fresh dig marks', title: 'Dig marks', body: 'A fox can hear a mouse moving under the ground or snow, then digs or pounces right on it.' },
+  { id: 'den:1', codex: 'fox', kind: 'foxtracks', name: 'fox tracks', title: 'Fox tracks', body: 'A fox sets its paws in one neat, straight line, as if walking a tightrope.' },
+  { id: 'den:2', codex: 'fox', kind: 'den', name: 'an old fox den', title: 'Fox den', body: 'Fox cubs are born blind, deep in the den, in early spring.' },
+  { id: 'den:3', codex: 'fox', kind: 'stash', name: 'a fox\'s hidden food', title: 'Fox stash', body: 'A fox buries spare food in little holes, and digs it up when it is hungry.' },
+  { id: 'tracks:0', codex: 'wolf', kind: 'stick', name: 'a chewed stick', title: 'Chewed stick', body: 'Wolf pups play with sticks and bones. A wolf pack is a family: a mother, a father and their young.' },
+  { id: 'tracks:1', codex: 'wolf', kind: 'wolffur', name: 'a tuft of wolf fur', title: 'Wolf fur', body: 'A wolf\'s thick winter coat keeps it warm even far below freezing.' },
+  { id: 'tracks:2', codex: 'wolf', kind: 'wolftracks', name: 'fresh wolf tracks', title: 'Wolf tracks', body: 'A walking wolf sets its back paws in the prints of its front paws.' },
+  { id: 'tracks:3', codex: 'wolf', kind: 'scratch', name: 'scratch marks', title: 'Scratch marks', body: 'Wolves scratch the ground and howl to tell other packs to keep away.' },
+  { id: 'bone:0', codex: 'wolf', kind: 'bone', name: 'an old bone', title: 'Old bone', body: 'A wolf can eat a huge meal at once, then go days without food.' },
+  { id: 'bone:1', codex: 'wolf', kind: 'raven', name: 'a raven feather', title: 'Raven feather', body: 'Ravens often follow wolves, to share what is left of a kill.' },
+  { id: 'bone:2', codex: 'wolf', kind: 'crackbone', name: 'a cracked bone', title: 'Cracked bone', body: 'A wolf\'s jaws can crack big bones to reach the marrow inside.' },
+  { id: 'bone:3', codex: 'wolf', kind: 'ribs', name: 'old ribs', title: 'Old ribs', body: 'Little goes to waste in the wild. What wolves leave, foxes, birds and beetles finish.' },
+  { id: 'nest:0', codex: 'mouse', kind: 'nest', name: 'an empty mouse nest', title: 'Mouse nest', body: 'Baby mice are born pink and blind, and leave the nest after about three weeks.' },
+  { id: 'nest:1', codex: 'mouse', kind: 'seeds', name: 'a mouse\'s seed store', title: 'Seed store', body: 'A mouse hides seeds in a little store, to eat when food is hard to find.' },
+  { id: 'nest:2', codex: 'mouse', kind: 'mousehole', name: 'a mouse hole', title: 'Mouse hole', body: 'A mouse runs along little tunnels in the grass, feeling its way with its whiskers.' },
+  { id: 'nest:3', codex: 'mouse', kind: 'cone', name: 'a gnawed pine cone', title: 'Gnawed cone', body: 'A mouse\'s front teeth never stop growing, so it gnaws nuts and cones to keep them short.' },
 ];
-const FIND_FACTS: Fact[] = FIND_KINDS.flatMap((k) => k.facts.map((body, i) => ({ id: `${k.kind}:${i}`, about: k.codex, title: k.title, body })));
+const FIND_FACTS: Fact[] = FIND_DEFS.map((d) => ({ id: d.id, about: d.codex, title: d.title, body: d.body }));
 /** The first time you meet each kind of animal walking past. */
 const MEET_FACTS: Record<string, Fact> = {
   hind: { id: 'meet:deer', about: 'deer', title: 'Deer', body: 'Deer are busiest at dawn and dusk, and see well in dim light.' },
@@ -695,13 +694,21 @@ export function findsOf(s: RoamState): Find[] {
   if (findMemo?.k === k) return findMemo.v;
   const r = rng(s.seed * 7 + sc * 131 + 5);
   const out: Find[] = [];
+  // a different find in each place this season
+  const used = new Set<FindKind>();
+  const pickDef = (n: number): FindKind => {
+    for (let j = 0; j < FIND_DEFS.length; j++) {
+      const d = FIND_DEFS[(n + j) % FIND_DEFS.length];
+      if (!used.has(d.kind)) { used.add(d.kind); return d.kind; }
+    }
+    return FIND_DEFS[n % FIND_DEFS.length].kind;
+  };
   for (const [i, id] of Object.keys(REGION.centre).entries()) {
     const c = REGION.centre[id];
     for (let t = 0; t < 60; t++) {
       const at = { x: Math.round(c.x + (r() - 0.5) * 14), y: Math.round(c.y + (r() - 0.5) * 12) };
       if (!walkable(at) || zoneAt(at) !== id || groundAt(at) === 'grass' || FOOD_AT.has(`${at.x},${at.y}`) || groundAt(at) === 'ford') continue;
-      const kind = FIND_KINDS[(i + sc * 3 + Math.floor(r() * 6)) % FIND_KINDS.length].kind;
-      out.push({ at, kind, key: `${sc}:${at.x},${at.y}` });
+      out.push({ at, kind: pickDef(i * 5 + sc * 7 + Math.floor(r() * FIND_DEFS.length)), key: `${sc}:${at.x},${at.y}` });
       break;
     }
   }
@@ -709,25 +716,40 @@ export function findsOf(s: RoamState): Find[] {
   for (let t = 0; t < 40; t++) {
     const at = { x: FALLS_AT.x + Math.floor(r() * 5) - 1, y: FALLS_AT.y + Math.floor(r() * 5) - 2 };
     if (!walkable(at) || FOOD_AT.has(`${at.x},${at.y}`) || (at.x === FALLS_AT.x && at.y === FALLS_AT.y) || out.some((f) => near(f.at, at) < 2)) continue;
-    out.push({ at, kind: FIND_KINDS[(sc + 2) % FIND_KINDS.length].kind, key: `${sc}:${at.x},${at.y}` });
+    out.push({ at, kind: pickDef(sc * 11 + 3), key: `${sc}:${at.x},${at.y}` });
     break;
   }
   findMemo = { k, v: out };
   return out;
 }
-export const findsLeft = (s: RoamState) => findsOf(s).filter((f) => !(s.finds ?? []).includes(f.key));
+/**
+ * The finds still lying out this season. A find whose note you already hold turns into one you don't, the same kind of
+ * animal's first, so each find teaches something new while any are left. The swap depends only on notes no other
+ * find this season teaches, so what lies on the map stays put as you walk.
+ */
+export function findsLeft(s: RoamState): Find[] {
+  const known = new Set(s.known ?? []);
+  const left = findsOf(s).filter((f) => !(s.finds ?? []).includes(f.key));
+  const claimed = new Set<FindKind>(left.filter((f) => !known.has(defOf(f.kind).id)).map((f) => f.kind));
+  return left.map((f) => {
+    const d = defOf(f.kind);
+    if (!known.has(d.id)) return f;
+    const fresh = FIND_DEFS.filter((x) => !known.has(x.id) && !claimed.has(x.kind));
+    const swap = fresh.find((x) => x.codex === d.codex) ?? fresh[0];
+    if (!swap) return f;
+    claimed.add(swap.kind);
+    return { ...f, kind: swap.kind };
+  });
+}
+const defOf = (k: FindKind) => FIND_DEFS.find((d) => d.kind === k)!;
 /** Walking onto or beside a find picks it up: a line about the animal, and a little for the codex. */
 function pickUpFind(s: RoamState): RoamState {
   const f = findsLeft(s).find((x) => near(x.at, s.pos) <= 1);
   if (!f) return s;
-  const k = FIND_KINDS.find((x) => x.kind === f.kind)!;
+  const k = defOf(f.kind);
   const run = structuredClone(s.run);
   addFam(run, k.codex, 6, 'a curious find');
-  // one you don't know yet, while there are any; else one by the find's own place
-  const mine = FIND_FACTS.filter((x) => x.id.startsWith(`${k.kind}:`));
-  const fresh = mine.filter((x) => !(s.known ?? []).includes(x.id));
-  const h = [...f.key].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const fact = fresh.length ? fresh[h % fresh.length] : mine[h % mine.length];
+  const fact = FIND_FACTS.find((x) => x.id === k.id)!;
   let next: RoamState = learn({ ...s, run, finds: [...(s.finds ?? []), f.key], today: { ...todayOf(s), found: todayOf(s).found + 1 },
     line: '' }, fact, `You find ${k.name}`);
   next = checkGoals(next);
@@ -747,7 +769,7 @@ function newDayGoals(s: RoamState): DayGoal[] {
     { id: 'meet', text: 'Watch another animal pass by' },
     { id: 'cover_sleep', text: 'Sleep in cover tonight' },
     ...(findsLeft(s).length ? [{ id: 'find', text: 'Find something curious' }] : []),
-    ...(next.length ? [(() => { const p = next[Math.floor(r() * next.length)]; return { id: `visit:${p}`, text: `Walk to ${placeName(p)}` }; })()] : []),
+    ...(next.length ? [(() => { const p = next[Math.floor(r() * next.length)]; return { id: `visit:${p}`, text: `Walk to the ${placeName(p)}` }; })()] : []),
   ];
   const a = pool.splice(Math.floor(r() * pool.length), 1)[0];
   const b = pool.splice(Math.floor(r() * pool.length), 1)[0];
@@ -1211,8 +1233,15 @@ const TAUGHT: Record<RoamSpecies, string> = {
   deer: 'You stand still with ears up, and the young do the same. They learn to listen.',
   dormouse: 'You climb a low branch, and the young scramble after you. They learn to climb.',
 };
-/** The place you keep: your young's, a tiger's territory, else where you are. */
-const homeLoc = (s: RoamState) => s.nestAt?.loc ?? (s.run.territory?.[0]) ?? s.run.loc;
+/**
+ * The ground each animal marks when it has no young to keep (his note, Dec 29, from a wolf life: "Mark your ground
+ * round open meadow?"): where its kind belong, a wolf in the woods of the Deep Pines rather than the deer's meadow.
+ */
+const GROUND_PLACE: Record<RoamSpecies, string | null> = {
+  deer: 'open_meadow', hare: 'clover_field', mouse: 'birch_edge', dormouse: 'deep_pines', moose: 'reed_bank', wolf: 'deep_pines', tiger: null,
+};
+/** The place you keep: your young's, a tiger's territory, else your kind's own ground. */
+const homeLoc = (s: RoamState) => s.nestAt?.loc ?? (s.run.territory?.[0]) ?? GROUND_PLACE[s.species] ?? s.run.loc;
 /** Your marked ground keeps hunters away while its marks last, as long as you are on it. */
 export const groundHolds = (s: Pick<RoamState, 'ground' | 'day' | 'pos'>) => !!s.ground?.until && s.ground.until >= s.day && zoneAt(s.pos) === s.ground.loc;
 /** Three posts round the place you keep, spread out: rocks, trunks and stumps to leave your scent on. */
@@ -1305,8 +1334,8 @@ function careAct(s: RoamState, id: string): RoamState | null {
     const all = done.every(Boolean);
     const run = all ? structuredClone(s.run) : s.run; if (all) xp(run);
     return { ...s, run, t: s.t + 0.03, ground: { ...g, done, until: all ? s.day + CARE_MAX : undefined },
-      line: all ? `You leave your scent on the last post. ${placeName(g.loc)} smells of you now: hunters and rivals keep away for ${CARE_MAX} days. +${LITTLE_XP} XP.`
-        : `You leave your scent on the post (${done.filter(Boolean).length} of ${CARE_MAX}). Find the others round ${placeName(g.loc)}.` };
+      line: all ? `You leave your scent on the last post. the ${placeName(g.loc)} smells of you now: hunters and rivals keep away for ${CARE_MAX} days. +${LITTLE_XP} XP.`
+        : `You leave your scent on the post (${done.filter(Boolean).length} of ${CARE_MAX}). Find the others in the ${placeName(g.loc)}.` };
   }
   return null;
 }
@@ -1521,7 +1550,7 @@ function tigerAim(s: RoamState): { at: Pos; note: string } | null {
   const acts = getActions(s.run);
   const has = (id: string) => acts.some((a) => a.id === id && (!a.disabled || /go to your territory/i.test(a.disabled)));
   if (s.run.sex === 'male' && s.run.scent && has('court') && s.run.scent.loc !== s.run.loc)
-    return { at: centreOf(s.run.scent.loc), note: `A tigress's scent, in ${placeName(s.run.scent.loc)}. The arrow points the way.` };
+    return { at: centreOf(s.run.scent.loc), note: `A tigress's scent, in the ${placeName(s.run.scent.loc)}. The arrow points the way.` };
   const terr = s.run.territory ?? [];
   // once today's call (or den work, or courting) is done, she is free to roam until tomorrow: the arrow doesn't keep
   // pulling her home (the sweep's tigress went back and forth at her border all day after a call)
@@ -1529,7 +1558,7 @@ function tigerAim(s: RoamState): { at: Pos; note: string } | null {
   const want = (id: string) => has(id) && !doneHere(id);
   if (terr.length && !terr.includes(s.run.loc) && (want('mate') || want('den') || want('court'))) {
     const home = terr.slice().sort((a, b) => pathStep(s.run.loc, a).dist - pathStep(s.run.loc, b).dist)[0];
-    return { at: centreOf(home), note: `The arrow points to your territory, ${placeName(home)}. Call for a mate from there.` };
+    return { at: centreOf(home), note: `The arrow points to your territory, the ${placeName(home)}. Call for a mate from there.` };
   }
   return null;
 }
@@ -1538,7 +1567,7 @@ function ownGround(s: RoamState): { at: Pos; note: string } | null {
   const terr = s.run.territory ?? [];
   const best = Object.keys(REGION.centre).filter((id) => id !== s.run.birth.loc && !terr.includes(id) && LOCATIONS[id])
     .sort((a, b) => pathStep(s.run.loc, a).dist - pathStep(s.run.loc, b).dist)[0];
-  return best ? { at: centreOf(best), note: `This is your mother's ground. A young male marks his own: the arrow points the way to ${placeName(best)}.` } : null;
+  return best ? { at: centreOf(best), note: `This is your mother's ground. A young male marks his own: the arrow points the way to the ${placeName(best)}.` } : null;
 }
 /** The middle of where your own kind stand, if this animal has a mating ground. */
 function kinMid(s: RoamState): Pos | null {
@@ -1553,7 +1582,7 @@ function coverPlace(s: RoamState): { at: Pos | null; note: string } {
   if (LOCATIONS[s.run.loc].cover >= 3) return { at: coverNear(s), note: 'There is thick cover here. The arrow points to a sheltered spot.' };
   let best = '', bd = 99;
   for (const id of Object.keys(REGION.centre)) if (LOCATIONS[id].cover >= 3) { const d = pathStep(s.run.loc, id).dist; if (d < bd) { bd = d; best = id; } }
-  return { at: centreOf(best), note: `There's no thick cover here. The arrow points the way to ${placeName(best)}.` };
+  return { at: centreOf(best), note: `There's no thick cover here. The arrow points the way to the ${placeName(best)}.` };
 }
 /** The nearest place this animal hasn't been to yet, by the engine's paths. */
 function unexplored(s: RoamState): string | null {
@@ -1592,14 +1621,14 @@ function meanwhile(s: RoamState): { at: Pos | null; note: string; step: string }
   if (y && !y.follow && s.nestAt && (s.home?.level ?? 0) < CARE_MAX)
     return { at: s.nestAt.at, step: 'Make the home better', note: `Pick up grass, moss or sticks near your ${y.word}, and carry it to them. A better home keeps them safer.` };
   const post = s.ground && !s.ground.until ? s.ground.posts.filter((_, k) => !s.ground!.done[k]).sort((a, b) => stepsTo(s, a) - stepsTo(s, b))[0] : null;
-  if (post) return { at: post, step: 'Mark your ground', note: `Leave your scent on the posts round ${placeName(s.ground!.loc)}. Marked ground keeps hunters and rivals away for a few days.` };
+  if (post) return { at: post, step: 'Mark your ground', note: `Leave your scent on the ${CARE_MAX} posts in the ${placeName(s.ground!.loc)}. Marked ground keeps hunters and rivals away for a few days.` };
   const place = unexplored(s);
-  if (place) return { at: { x: Math.round(REGION.centre[place].x), y: Math.round(REGION.centre[place].y) }, step: 'Explore', note: `The arrow points the way to ${placeName(place)}, a place you haven't seen yet.` };
+  if (place) return { at: { x: Math.round(REGION.centre[place].x), y: Math.round(REGION.centre[place].y) }, step: 'Explore', note: `The arrow points the way to the ${placeName(place)}, a place you haven't seen yet.` };
   // the valley known: curious finds fill the wait (his pick, Dec 28)
   // a tiger keeps to its own ground once it holds one, so its finds come from there first
   const terr = s.species === 'tiger' ? s.run.territory ?? [] : [];
   const fl = findsLeft(s).sort((a, b) => (terr.length ? (terr.includes(zoneAt(a.at)) ? 0 : 1) - (terr.includes(zoneAt(b.at)) ? 0 : 1) : 0) * 1000 + stepsTo(s, a.at) - stepsTo(s, b.at))[0];
-  if (fl && !isStag(s)) return { at: fl.at, step: 'Look for finds', note: `Something curious lies in ${placeName(zoneAt(fl.at))}. The arrow points to it.` };
+  if (fl && !isStag(s)) return { at: fl.at, step: 'Look for finds', note: `Something curious lies in the ${placeName(zoneAt(fl.at))}. The arrow points to it.` };
   if (isStag(s)) return { at: CLEARING_MID, step: 'Watch the hinds', note: 'The arrow points to the hinds in the Open Meadow.' };
   // fed, watered and the valley known: rest, and let the days pass (his note, Dec 28: the arrow kept leading to food)
   return { at: coverNear(s), step: 'Rest', note: 'You are fed and you know the valley. Rest in cover, or sleep at dusk to pass the days.' };
@@ -1660,20 +1689,20 @@ function nestAim(s: RoamState): { at: Pos; note: string } | null {
     if (near(at, s.pos) > 6 || zoneAt(s.pos) !== y.loc) return { at, note };
     return c.at && zoneAt(c.at) === y.loc ? { at: c.at, note } : null;
   }
-  if (canFeed && near(at, s.pos) > 2) return { at, note: `Your ${word} are waiting in ${placeName(y.loc)}. Walk up to them to ${todo === 'bring them food' ? 'bring them food' : `${todo} them`}.` };
+  if (canFeed && near(at, s.pos) > 2) return { at, note: `Your ${word} are waiting in the ${placeName(y.loc)}. Walk up to them to ${todo === 'bring them food' ? 'bring them food' : `${todo} them`}.` };
   return null;
 }
 function suitorAim(s: RoamState): { at: Pos; note: string; tangible: boolean; chip?: string } | null {
   const r = s.run;
   if (!isGrown(s) || sexOf(r) !== 'male' || (s.species !== 'hare' && s.species !== 'mouse') || r.litters >= 2) return null;
-  if (r.scent && r.scent.loc !== r.loc) return { at: centreOf(r.scent.loc), tangible: true, chip: 'Follow her scent', note: `Her scent comes from ${placeName(r.scent.loc)}. The arrow points the way.` };
+  if (r.scent && r.scent.loc !== r.loc) return { at: centreOf(r.scent.loc), tangible: true, chip: 'Follow her scent', note: `Her scent comes from the ${placeName(r.scent.loc)}. The arrow points the way.` };
   if (r.scent) return null; // she is here: the goal's own action shows
   const hare = s.species === 'hare';
   const fits = (id: string) => (hare ? LOCATIONS[id].biome === 'meadow' || LOCATIONS[id].cover <= 1 : LOCATIONS[id].cover >= NEST_COVER && !(r.sired ?? []).includes(id));
   if (fits(r.loc)) return null;
   const best = Object.keys(REGION.centre).filter(fits).sort((a, c) => pathStep(r.loc, a).dist - pathStep(r.loc, c).dist)[0];
   if (!best) return null;
-  return { at: centreOf(best), tangible: true, note: `Her scent comes from ${hare ? 'open ground' : 'thick cover'}. The arrow points the way to ${placeName(best)}.` };
+  return { at: centreOf(best), tangible: true, note: `Her scent comes from ${hare ? 'open ground' : 'thick cover'}. The arrow points the way to the ${placeName(best)}.` };
 }
 
 export function goalOf(s: RoamState): GoalView {
@@ -1716,7 +1745,7 @@ function goalNow(s: RoamState): GoalView {
     else if (/\bfood\b/.test(b)) { target = foodNear(s); chip = 'Eat first'; }
     else if (/not at the den|not at the nest|not with the|they are at|the den is at|away from the den|away from the nest|go back to/.test(b) && s.nestAt && youngOf(s) && !youngOf(s)!.follow) {
       // away from the young: the way back to them, not to any cover (the sweep's she-wolf stayed in the Glen for weeks)
-      target = s.nestAt.at; tangible = true; chip = `Back to your ${youngOf(s)!.word}`; aimNote = `Your ${youngOf(s)!.word} are in ${placeName(s.nestAt.loc)}. The arrow points the way back.`;
+      target = s.nestAt.at; tangible = true; chip = `Back to your ${youngOf(s)!.word}`; aimNote = `Your ${youngOf(s)!.word} are in the ${placeName(s.nestAt.loc)}. The arrow points the way back.`;
     }
     else if (/cover|den\b|nest|thick|shelter/.test(b)) { const c = coverPlace(s); target = c.at; aimNote = c.note; chip = 'Find thick cover'; }
     else if (/\benergy\b|\brest\b/.test(b)) { target = coverNear(s); aimNote = 'The arrow points to cover, to rest and stay safe.'; chip = 'Rest first'; }
@@ -1746,9 +1775,9 @@ function goalNow(s: RoamState): GoalView {
     const named = placeIn(g.next ?? '');
     if (ready) { target = null; aimNote = `You can ${actWord(ready.a, s.species).toLowerCase()} right here.`; }
     else if (needKin && kin) { target = kin; tangible = true; aimNote = `The arrow points to your own kind, in the ${placeName(zoneAt(kin))}.`; }
-    else if (named && named !== s.run.loc && !(/mate|jill|female|bull|scent|pair/i.test(g.next ?? '') && kin)) { target = centreOf(named); tangible = true; aimNote = `The arrow points the way to ${placeName(named)}.`; }
+    else if (named && named !== s.run.loc && !(/mate|jill|female|bull|scent|pair/i.test(g.next ?? '') && kin)) { target = centreOf(named); tangible = true; aimNote = `The arrow points the way to the ${placeName(named)}.`; }
     else if (/den|cover|hibernate|nest|shelter/.test(label)) { const c = coverPlace(s); target = c.at; aimNote = c.note; }
-    else if (/territor|mark|leave/.test(label)) { const p = unexplored(s) ?? LOCATIONS[s.run.loc].adj[0]; target = centreOf(p); tangible = true; aimNote = `The arrow points the way to ${placeName(p)}.`; }
+    else if (/territor|mark|leave/.test(label)) { const p = unexplored(s) ?? LOCATIONS[s.run.loc].adj[0]; target = centreOf(p); tangible = true; aimNote = `The arrow points the way to the ${placeName(p)}.`; }
     else if (/mate|litter|bull|rival|rut|jill|female|bond|pair/.test(label) && kin && acts.some((x) => !x.a.disabled && KIN_ACTS.includes(x.a.id))) { target = kin; tangible = true; aimNote = `The arrow points to your own kind, in the ${placeName(zoneAt(kin))}.`; }
     else if (/wait for the (autumn|spring|summer|winter)/i.test(g.next ?? '')) { const w = seasonStep(s, g.next ?? '', rut, chip); target = w.at; chip = w.chip; aimNote = w.note; }
     else { const m = meanwhile(s); target = m.at; aimNote = m.note; }
@@ -1866,6 +1895,6 @@ export function careLines(s: RoamState): { text: string; done: boolean }[] {
     }
   }
   const g = s.ground;
-  if (g) out.push({ text: g.until ? `${placeName(g.loc)} is marked: hunters keep away until day ${g.until}` : `Mark your ground round ${placeName(g.loc)}: ${g.done.filter(Boolean).length} of ${CARE_MAX} posts`, done: !!g.until });
+  if (g) out.push({ text: g.until ? `The ${placeName(g.loc)} is marked: hunters keep away until day ${g.until}` : `Mark your ground in the ${placeName(g.loc)}: ${g.done.filter(Boolean).length} of ${CARE_MAX} posts`, done: !!g.until });
   return out;
 }
