@@ -136,22 +136,40 @@ function FieldNotes(p: { known: string[]; onClose: () => void; closeLabel?: stri
   const groups: { about: string; facts: Fact[] }[] = [];
   for (const f of ALL_FACTS) { const g = groups.find((x) => x.about === f.about); if (g) g.facts.push(f); else groups.push({ about: f.about, facts: [f] }); }
   const NAME: Record<string, string> = { falls: 'Places', deer: 'Deer', hawk: 'Hawks', fox: 'Foxes', wolf: 'Wolves', mouse: 'Mice', hare: 'Hares', moose: 'Moose' };
+  /** each animal drawn as on the Account screen; places get the leaf */
+  const ART: Record<string, SpriteId> = { deer: 'deer', hawk: 'hawk', fox: 'fox', wolf: 'wolf', mouse: 'mouse', hare: 'hare', moose: 'moose' };
+  // his ask, Dec 29: each species shown as on the Account screen, and only tapping one opens its notes
+  const [open, setOpen] = useState<string | null>(null);
+  const g = open ? groups.find((x) => x.about === open) : null;
   return (
     <div className="roamnotes" role="dialog" aria-label="Field notes">
-      <b className="roamnotestitle">Field notes</b>
-      <span className="roamnotescount">{have.size} of {ALL_FACTS.length} found. Curious finds and animals you meet add to them.</span>
-      <div className="roamnoteslist">
-        {groups.map((g) => (
-          <section key={g.about}>
-            <h4>{NAME[g.about] ?? g.about}</h4>
-            <ul>
-              {g.facts.filter((f) => have.has(f.id)).map((f) => <li key={f.id}><b>{f.title}</b>{f.body}</li>)}
-              {g.facts.some((f) => !have.has(f.id)) && (() => { const n = g.facts.filter((f) => !have.has(f.id)).length; return <li className="locked">{n} more to find</li>; })()}
-            </ul>
-          </section>
-        ))}
-      </div>
-      <button className="btn primary" onClick={p.onClose}>{p.closeLabel ?? 'Back to the map'}</button>
+      <b className="roamnotestitle">{g ? `Field notes: ${NAME[g.about] ?? g.about}` : 'Field notes'}</b>
+      {g ? (
+        <div className="roamnoteslist">
+          <ul>
+            {g.facts.filter((f) => have.has(f.id)).map((f) => <li key={f.id}><b>{f.title}</b>{f.body}</li>)}
+            {g.facts.some((f) => !have.has(f.id)) && (() => { const n = g.facts.filter((f) => !have.has(f.id)).length; return <li className="locked">{n} more to find</li>; })()}
+          </ul>
+        </div>
+      ) : (
+        <>
+          <span className="roamnotescount">{have.size} of {ALL_FACTS.length} found. Curious finds and animals you meet add to them.</span>
+          <div className="roamnoteslist roamnotesrows">
+            {groups.map((x) => {
+              const n = x.facts.filter((f) => have.has(f.id)).length;
+              return (
+                <button key={x.about} type="button" className={`roamnotesrow${n === 0 ? ' none' : ''}`} data-about={x.about} onClick={() => setOpen(x.about)}>
+                  <span className="pickart">{ART[x.about] ? <MenuSprite id={ART[x.about]} px={2} locked={n === 0} /> : <KitIcon id="leaf" size={24} />}</span>
+                  <span><b>{NAME[x.about] ?? x.about}</b><span className="small">{n} of {x.facts.length}</span></span>
+                  <i aria-hidden="true">›</i>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {g ? <button className="btn primary" onClick={() => setOpen(null)}>Back to all notes</button>
+        : <button className="btn primary" onClick={p.onClose}>{p.closeLabel ?? 'Back to the map'}</button>}
     </div>
   );
 }

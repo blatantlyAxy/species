@@ -20,6 +20,7 @@ import { Icon, MenuSprite, PicSprite, ScreenHead } from './Kit';
 import { ROAM_ANIMALS } from './roam/roamArt';
 import { Credits, RoamGuide } from './roam/RoamGuide';
 import { LOGO as logoUrl, VALLEY as valleyUrl } from './art/assets';
+import { DEER_DRINKING } from './art/titleArt';
 import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
 import { mealOf, turnSounds } from './sound/turnSounds';
@@ -471,8 +472,18 @@ function Menu(p: {
             animals in it and the SpriteCook wordmark over the sky */}
         <img className="valley" src={valleyUrl} alt="" />
         <span className="herocast" aria-hidden="true">
-          <PicSprite pic={ROAM_ANIMALS.stag[0]} className="hero deer tbob" />
-          <PicSprite pic={ROAM_ANIMALS.wolf[0]} className="hero wolf tbob b" flip />
+          {p.onCredits ? (
+            // his ask, Dec 29: "A deer drinking at the glen, a wolf on the distant hill"
+            <>
+              <PicSprite pic={DEER_DRINKING} className="hero deer drinking" />
+              <PicSprite pic={ROAM_ANIMALS.wolf[0]} className="hero wolf onhill" />
+            </>
+          ) : (
+            <>
+              <PicSprite pic={ROAM_ANIMALS.stag[0]} className="hero deer tbob" />
+              <PicSprite pic={ROAM_ANIMALS.wolf[0]} className="hero wolf tbob b" flip />
+            </>
+          )}
           <PicSprite pic={ROAM_ANIMALS.hare[0]} className="hero mouse tbob c" flip />
         </span>
         <h1 className="herologo"><span className="sr">Mayfly</span><img src={logoUrl} alt="" /></h1>
@@ -485,8 +496,8 @@ function Menu(p: {
                 <Icon id={soundOn ? 'soundOn' : 'soundOff'} size={16} />
               </button>
               <div className="toplevel" aria-label={`Level ${p.account.level}, ${p.account.lives === 1 ? '1 life lived' : `${p.account.lives} lives lived`}`}>
+                {/* his word, Dec 29: "don't show the level bar at all on title screen. No use for it there." */}
                 <span>Level {p.account.level}</span>
-                <div className="meter" aria-hidden="true"><div style={{ width: `${levelProgress(p.account) * 100}%` }} /></div>
               </div>
             </>
           ) : (
@@ -3067,7 +3078,9 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
         <div className="meter" aria-hidden="true"><div style={{ width: `${levelProgress(a) * 100}%` }} /></div>
         <span className="small dim">{a.xp} of {xpForLevel(a.level + 1)} XP</span>
       </div>
-      <h3><Icon id="star" size={16} />Perks</h3>
+      {/* his ask, Dec 29: Perks fold open and shut, so the species are close at hand */}
+      <details className="perkfold">
+      <summary><h3><Icon id="star" size={16} />Perks</h3><span className="small dim">{PERKS.filter((x) => a.level >= x.level).length} of {PERKS.length} unlocked</span></summary>
       <div className="perkgrid">
       {PERKS.map((perk) => {
         const got = a.level >= perk.level;
@@ -3080,6 +3093,7 @@ function AccountScreen(p: { account: Account; onBack: () => void }) {
         );
       })}
       </div>
+      </details>
       <h3><Icon id="paw" size={16} />Species</h3>
       <div className="specgrid">
         {(Object.keys(SPECIES) as SpeciesId[]).map((id) => (
