@@ -865,15 +865,16 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 
 /* the title on one screen (his ask, Dec 29: "I want to fit everything in a single screen at least in the title
    screen"): no tagline, the level a small bar top right, mute an icon; the picture gives up sky to fit the phone */
-/* at least the screen's height, so the picture grows to fill a tall phone; a rare long question (Abandon it?) may scroll */
-.console:not(.playing):has(.titlehero.onescreen) { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; gap: 8px; padding-top: max(10px, env(safe-area-inset-top, 0px)); padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+/* the screen's height exactly, so the picture grows to fill a tall phone (a definite height also lets the picture
+   measure itself for the logo); anything taller than a phone, which the checks don't find, scrolls inside it */
+.console:not(.playing):has(.titlehero.onescreen) { height: 100vh; height: 100dvh; overflow-y: auto; box-sizing: border-box; gap: 8px; padding-top: max(10px, env(safe-area-inset-top, 0px)); padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
 .console:not(.playing) .titlehero.onescreen { flex: 1 1 auto; min-height: 130px; aspect-ratio: auto; container-type: size; }
 /* the logo sits in the sky under the corner buttons and shrinks on a short screen, so it never meets them */
 .console:not(.playing) .titlehero.onescreen .herologo { top: max(46px, calc(100cqh - 100cqw * 104 / 126 + 13cqw)); width: min(84cqw, 135cqh); }
 .console:not(.playing) .titlehero.onescreen .titletop { display: flex; justify-content: space-between; align-items: flex-start; }
 .console:not(.playing) .titlehero .iconchip { min-width: 38px; min-height: 34px; padding: 2px 8px; justify-content: center; }
-.console:not(.playing) .titlehero .toplevel { display: grid; gap: 3px; justify-items: end; padding: 4px 8px 6px; min-width: 96px;
-  border: calc(var(--px) * 2) solid transparent; border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; font-size: 12px; font-weight: 800; line-height: 1; }
+.console:not(.playing) .titlehero .toplevel { display: grid; gap: 3px; justify-items: end; padding: 0 10px; min-height: 34px; align-content: center; min-width: 0;
+  border: calc(var(--px) * 2) solid transparent; border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; font-size: 14px; font-weight: 800; line-height: 1; }
 .console:not(.playing) .titlehero .toplevel .meter { width: 100%; height: 7px; margin: 0; }
 .console:not(.playing) .menulist.onescreen { flex: none; gap: 8px; padding-top: 10px; padding-bottom: 10px; }
 .console:not(.playing) .menulist.onescreen .btn.big { min-height: 54px; }
@@ -890,7 +891,8 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
   .console:not(.playing) .menulist.onescreen .notesbtn, .menulist.onescreen .titlesmall > .btn { min-height: 40px; height: 40px; }
 }
 /* a short title picture keeps the hare and the river, and leaves out the deer and the wolf that the logo would cover */
-@container (max-height: 260px) { .console:not(.playing) .titlehero.onescreen .herocast .hero.deer, .console:not(.playing) .titlehero.onescreen .herocast .hero.wolf { display: none; } }
+@container (max-height: 260px) { .console:not(.playing) .titlehero.onescreen .herocast .hero.wolf { display: none; } }
+@container (max-height: 175px) { .console:not(.playing) .titlehero.onescreen .herocast .hero.deer { display: none; } }
 
 .console:not(.playing) .menulist.onescreen .abandonask p { margin: 0 0 6px; }
 .console:not(.playing) .menulist.onescreen .abandonask .row > .btn { min-height: 46px; }
@@ -898,3 +900,30 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .console:not(.playing):has(.menulist.onescreen .abandonask) .titlehero.onescreen { min-height: 54px; }
 /* a very short picture (the smallest phones, with a life kept): the logo sits small between the corner buttons */
 @container (max-height: 140px) { .console:not(.playing) .titlehero.onescreen .herologo { top: 8px; left: 45%; width: min(38cqw, 150px); } }
+/* the title picture (his ask, Dec 29): a doe drinking on the near bank of the glen's river, and a small wolf on the
+   distant hill to the left. The valley is 126 by 70 pixels, drawn the hero's width: one pixel is 0.794cqw. */
+.console:not(.playing) .titlehero.onescreen .herocast .hero.deer.drinking { left: 39cqw; bottom: 13.5cqw; width: 14cqw; height: 14cqw; }
+.console:not(.playing) .titlehero.onescreen .herocast .hero.wolf.onhill { left: 10cqw; bottom: 41cqw; width: 7cqw; height: 7cqw; }
+/* the logo keeps to the sky, clear of the hill and the doe */
+.console:not(.playing) .titlehero.onescreen .herologo { top: max(46px, calc(100cqh - 55.6cqw - 20cqw)); width: clamp(46cqw, calc((100cqh - 50cqw - 50px) * 3.2), 84cqw); }
+
+/* field notes as the Account screen's species tiles (his ask, Dec 29): three to a row, the animal, its name and how
+   many notes are found; a tap opens that animal's notes */
+.roamconsole .roamnotesrows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-content: start; }
+.roamconsole .roamnotesrow { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 4px 3px 5px; min-width: 0; text-align: center;
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch; background: none; color: var(--k); font: inherit; cursor: pointer; }
+.roamconsole .roamnotesrow .pickart { width: 34px; height: 28px; display: flex; align-items: center; justify-content: center; padding: 6px 10px; box-sizing: content-box;
+  background: #8ac7da; box-shadow: 0 0 0 var(--px) var(--k), inset 0 calc(var(--px) * -5) 0 #5fa84a; }
+.roamconsole .roamnotesrow.none .pickart { background: #7d8aa0; box-shadow: 0 0 0 var(--px) var(--k); }
+.roamconsole .roamnotesrow > span:nth-child(2) { display: grid; gap: 1px; min-width: 0; }
+.roamconsole .roamnotesrow > span:nth-child(2) b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roamconsole .roamnotesrow > span:nth-child(2) .small { font-size: 11.5px; color: #566178; }
+.roamconsole .roamnotesrow > i { display: none; }
+/* Perks fold open and shut on the Account screen (his ask, Dec 29) */
+.console:not(.playing) .perkfold > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; padding: 6px 0; min-height: 44px; }
+.console:not(.playing) .perkfold > summary::-webkit-details-marker { display: none; }
+.console:not(.playing) .perkfold > summary h3 { margin: 0; }
+.console:not(.playing) .perkfold > summary::after { content: '▾'; font-size: 18px; color: var(--ink-2); margin-left: auto; }
+.console:not(.playing) .perkfold[open] > summary::after { content: '▴'; }
+.console:not(.playing) .perkfold > summary .small { margin-left: auto; }
+.console:not(.playing) .perkfold > .perkgrid { margin-top: 4px; }

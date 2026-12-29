@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased on dev: title picture, Perks and field notes (Dec 29)
+
+His notes: "No I meant don't show the level bar at all on title screen. No use for it there." "In the banner : A deer drinking at the glen, a wolf on the distant hill." "Perks collapsible on account screen." "Field notes - each species shown as they are in account screen, and only clicking them takes you to their respective notes."
+
+- **Title:** just "Level 2" (or whatever your level is) at the top right, no bar.
+- **Title picture:** a doe drinks at the river in the glen, and a small wolf stands on the distant hill. On shorter phones the wolf, then the doe, step out of the logo's way.
+- **Account:** Perks fold open and shut, shut to start, with how many are unlocked.
+- **Field notes:** each animal (and Places) is a tile, as on the Account screen, with how many of its notes you have found. A tap opens that animal's notes; Back to all notes returns to the tiles.
+
 ## Unreleased on dev: the title on one screen (Dec 29)
 
 His ask: "let's remove the tagline from the title screen. show level as a smaller bar above the game name in top right. Mute as a small button where it is without any text. I want to fit everything in a single screen at least in the title screen."
