@@ -902,7 +902,7 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 @container (max-height: 140px) { .console:not(.playing) .titlehero.onescreen .herologo { top: 4px; left: 45%; width: min(34cqw, 140px); } }
 /* the title picture (his ask, Dec 29): a doe drinking on the near bank of the glen's river, and a small wolf on the
    distant hill to the left. The valley is 126 by 70 pixels, drawn the hero's width: one pixel is 0.794cqw. */
-.console:not(.playing) .titlehero.onescreen .herocast .hero.deer.drinking { left: 36cqw; bottom: 13cqw; width: 17cqw; height: 13.8cqw; }
+.console:not(.playing) .titlehero.onescreen .herocast .hero.deer.onbank { left: 22cqw; bottom: 16cqw; width: 17cqw; height: 17cqw; }
 .console:not(.playing) .titlehero.onescreen .herocast .hero.wolf.onhill { left: 15cqw; bottom: 41cqw; width: 7cqw; height: 7cqw; }
 /* the logo keeps to the sky, clear of the hill and the doe */
 .console:not(.playing) .titlehero.onescreen .herologo { top: max(40px, calc(100cqh - 55.6cqw - 26cqw)); width: clamp(46cqw, calc((100cqh - 50cqw - 44px) * 2.5), 84cqw); }

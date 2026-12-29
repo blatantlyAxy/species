@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased on dev: the stag on the bank of the glen (Dec 29)
+
+His word: "Just put the deer on the side of the glen as we had before if making it drink is too difficult." The title picture's deer is the standing stag again, on the bank beside the river; the wolf on the hill, the logo, the Credits heart and the even TierZoo line stay.
+
 ## Unreleased on dev: the title picture, fixed from his phone (Dec 29)
 
 From his screenshot ("You tell me what's wrong"):
