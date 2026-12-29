@@ -418,11 +418,24 @@ export interface Frame {
   insetBottom?: number;
   /** a call, roar or howl going out from you (his note, Dec 28: Call a bull showed only words), k from 0 to 1 */
   actFx?: { id: string; k: number; ok: boolean; at: { x: number; y: number }; species: string } | null;
+  /** young just born (his note, Dec 29: a birth should be celebrated on the map): ms since, and where */
+  born?: { ms: number; at: { x: number; y: number } } | null;
 }
+/** How long a birth's picture plays: a ring of light, the young appearing one by one, hearts and sparkles rising. */
+export const BORN_MS = 4200;
+const SPARK = ['..w..', '..w..', 'wwyww', '..w..', '..w..'];
 /** How long a call's picture plays on the map: rings alone, or bulls coming to fight over a cow. */
 export const actFxMs = (id: string, ok: boolean, species: string) => (id === 'call' && ok && species === 'moose' ? 4800 : 1400);
 /** Steps that call out: they send rings over the map. */
 export const CALL_ACTS = ['call', 'roar', 'howl', 'mate', 'rut', 'court', 'spar', 'vie'];
+
+/** While a birth plays, each young appears in turn with a little hop: null before its turn, else how high it is. */
+function bornHop(born: Frame['born'], i: number): number | null {
+  if (!born || born.ms >= BORN_MS) return 0;
+  const k = (born.ms - (500 + i * 380)) / 420;
+  if (k < 0) return null;
+  return k >= 1 ? 0 : Math.round(Math.sin(k * Math.PI) * 6);
+}
 
 /** Draw one frame of the map into `ctx` (art size). */
 export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasElement, s: RoamState, f: Frame) {
@@ -509,21 +522,52 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       const spots = [[0, 0], [0.75, 0.2], [-0.7, 0.25], [0.1, -0.45]];
       for (let i = 0; i < n; i++) {
         const [ox, oy] = spots[i];
+        const hop = bornHop(f.born, i);
+        if (hop === null) continue;
         items.push({ y: (ny + oy) * TILE + 14, draw: () => {
           const breathe = Math.floor(f.ms / 600 + i) % 2;
-          pic(put, yp, Math.round(sx(nx + ox) + 8 - yp.w / 2), Math.round(sy(ny + oy) + 15 - yp.h + breathe), i % 2 === 1);
+          pic(put, yp, Math.round(sx(nx + ox) + 8 - yp.w / 2), Math.round(sy(ny + oy) + 15 - yp.h + breathe - hop), i % 2 === 1);
         } });
       }
     } else if (yv.follow) {
       const tr = [f.at, ...s.trail];
       for (let i = 0; i < n; i++) {
         const at = tr[1 + i * 2] ?? { x: f.at.x - 0.8 * (i + 1), y: f.at.y + 0.3 };
+        const hop = bornHop(f.born, i);
+        if (hop === null) continue;
         items.push({ y: at.y * TILE + 14, draw: () => {
           shade(sx(at.x) + 3, sy(at.y) + 16, 9);
-          pic(put, yp, Math.round(sx(at.x) + 8 - yp.w / 2), Math.round(sy(at.y) + 16 - yp.h + (Math.floor(f.ms / 300 + i) % 2)), f.flip);
+          pic(put, yp, Math.round(sx(at.x) + 8 - yp.w / 2), Math.round(sy(at.y) + 16 - yp.h + (Math.floor(f.ms / 300 + i) % 2) - hop), f.flip);
         } });
       }
     }
+  }
+  // a birth, celebrated (his note, Dec 29): a ring of warm light spreads from the nest, then hearts and sparkles
+  // drift up over the young while they appear one by one
+  if (f.born && f.born.ms < BORN_MS) {
+    // round the nest or den once it is placed; round you when the young walk with you
+    const b = f.born, yb = youngOf(s), bat = yb && !yb.follow && s.nestAt ? s.nestAt.at : yb?.follow ? f.at : b.at;
+    const cx = sx(bat.x) + 8, cy = sy(bat.y) + 12;
+    items.push({ y: 1e9, draw: () => {
+      for (const [delay, life, col] of [[0, 1100, [255, 236, 140]], [380, 1100, [255, 180, 210]]] as const) {
+        const k = (b.ms - delay) / life;
+        if (k <= 0 || k >= 1) continue;
+        const rx = 6 + k * 30, ry = rx * 0.45;
+        for (let a = 0; a < 64; a++) {
+          if ((a + Math.floor(k * 8)) % 2) continue;
+          const t = (a / 64) * Math.PI * 2;
+          put(Math.round(cx + Math.cos(t) * rx), Math.round(cy + Math.sin(t) * ry), col as unknown as [number, number, number]);
+        }
+      }
+      for (let j = 0; j < 16; j++) {
+        const start = 250 + j * 190, life = 1500, k = (b.ms - start) / life;
+        if (k <= 0 || k >= 1) continue;
+        const h = ((j * 2654435761) >>> 0) / 4294967296;
+        const x = Math.round(cx - 20 + h * 40 + Math.sin(k * 6 + j) * 3), y = Math.round(cy - 6 - k * 40);
+        if (j % 3 === 0) sprite(put, SPARK, x - 2, y - 2, false, 0, { w: '#ffffff', y: '#fff27a' });
+        else sprite(put, HEART, x - 2, y - 2, false, 0, { r: j % 2 ? '#ff6fae' : '#ff8fc2' });
+      }
+    } });
   }
   // a doe's autumn: the stags rut in the meadow's clearing, where the hinds gather
   if (s.species === 'deer' && s.run.sex === 'female' && seasonNow(s) === 2) {
