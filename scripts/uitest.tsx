@@ -9,6 +9,8 @@ g.IS_REACT_ACT_ENVIRONMENT = true;
 g.__reduceMotion = true;
 // The first-play tour (1.16) would cover the Play screen of every fresh account, so it is off except in its own block.
 g.__MAYFLY_TOUR_OFF__ = true;
+// the hex board's flows: every build plays free roam since 2.10.0, so this test asks for the board (src/ui/App.tsx)
+g.__HEX_BOARD__ = true;
 dom.window.matchMedia = ((q: string) => ({
   matches: g.__reduceMotion === true && q.includes('reduced-motion'), media: q,
   addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},

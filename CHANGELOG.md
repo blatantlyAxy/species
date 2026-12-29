@@ -1,20 +1,24 @@
 # Changelog
 
-## Unreleased on dev: a find for every field note, and marking the right ground (Dec 29)
+## 2.10.0: free roam on the live game (Dec 29)
+
+His word: "Let's move it all to test. Do a small playtest with one species. Then if all good, let's ship." Free roam is now the game on live and in the store builds, as on test, and live builds with the same board as test. Since 2.9.0: birth luck back, who runs from whom, Credits and Send feedback, the one-screen title, Perks folded and field notes by species, the waiting days (teach the young, improve the home, mark your ground), the title's animals, and a find for every field note.
+
+### a find for every field note, and marking the right ground (Dec 29)
 
 His pick, "Different finds": every field note now comes from its own find in the world, with its own name and picture, so Field notes never lists "Shed antler" three times. Deer: shed antler, rubbed sapling, hoof prints, deer bed. Hawk: perch, wing marks, feather, pellet. Fox: dig marks, tracks, den, hidden food. Wolf: chewed stick, fur, tracks, scratch marks, old bone, raven feather, cracked bone, old ribs. Mouse: nest, seed store, hole, gnawed cone. Each note's fact is about the thing found; notes already kept stay kept. A find whose note you hold turns into one you don't.
 
 His note from a wolf life, "Mark your ground round open meadow?": each animal now marks its own kind's place (a wolf the Deep Pines, a deer the Open Meadow, a hare the Clover Field, a mouse the Birch Edge, a moose the Reed Bank, a dormouse the Deep Pines), or its young's home when it has young, rather than wherever it happens to be. Place names in free roam's lines now take "the" ("Mark your ground in the Deep Pines: 1 of 3 posts").
 
-## Unreleased on dev: the title stag's eye (Dec 29)
+### the title stag's eye (Dec 29)
 
 His note: "why does the deer on the title not have an eye?" The title's stag now has a dark eye, as the hare and wolf have (a title-only copy of the stag; the game's own art is untouched). He also stands further left on the glen's bank, so the logo never covers his antlers on a short screen, and the wolf stands on the hill itself rather than the skyline.
 
-## Unreleased on dev: the stag on the bank of the glen (Dec 29)
+### the stag on the bank of the glen (Dec 29)
 
 His word: "Just put the deer on the side of the glen as we had before if making it drink is too difficult." The title picture's deer is the standing stag again, on the bank beside the river; the wolf on the hill, the logo, the Credits heart and the even TierZoo line stay.
 
-## Unreleased on dev: the title picture, fixed from his phone (Dec 29)
+### the title picture, fixed from his phone (Dec 29)
 
 From his screenshot ("You tell me what's wrong"):
 
@@ -24,7 +28,7 @@ From his screenshot ("You tell me what's wrong"):
 - **Credits** has its own heart icon, not How to play's book.
 - **The TierZoo line** breaks evenly, so "yet!" never sits alone.
 
-## Unreleased on dev: title picture, Perks and field notes (Dec 29)
+### title picture, Perks and field notes (Dec 29)
 
 His notes: "No I meant don't show the level bar at all on title screen. No use for it there." "In the banner : A deer drinking at the glen, a wolf on the distant hill." "Perks collapsible on account screen." "Field notes - each species shown as they are in account screen, and only clicking them takes you to their respective notes."
 
@@ -33,7 +37,7 @@ His notes: "No I meant don't show the level bar at all on title screen. No use f
 - **Account:** Perks fold open and shut, shut to start, with how many are unlocked.
 - **Field notes:** each animal (and Places) is a tile, as on the Account screen, with how many of its notes you have found. A tap opens that animal's notes; Back to all notes returns to the tiles.
 
-## Unreleased on dev: the title on one screen (Dec 29)
+### the title on one screen (Dec 29)
 
 His ask: "let's remove the tagline from the title screen. show level as a smaller bar above the game name in top right. Mute as a small button where it is without any text. I want to fit everything in a single screen at least in the title screen."
 
@@ -42,7 +46,7 @@ His ask: "let's remove the tagline from the title screen. show level as a smalle
 - **Mute:** an icon-only button at the top left, where Sound was.
 - **One screen:** the picture grows or shrinks to fit the phone, so nothing scrolls, from an iPhone SE in Safari with its bars up to a Pro Max. On a short picture the deer and wolf step out of the logo's way, and on the very shortest the logo sits small between the corner buttons. While Abandon it? is asked, Keep it stands in for Continue.
 
-## Unreleased on dev: Credits and Send feedback on the title (Dec 29)
+### Credits and Send feedback on the title (Dec 29)
 
 His pick from three mockups: "Build the first one". And his words for the credit: "Indie game inspired by TierZoo. Not affiliated with them, yet!"
 
@@ -51,7 +55,7 @@ His pick from three mockups: "Build the first one". And his words for the credit
 - **Credits screen:** the TierZoo credit in his words, and who made it.
 - **The title's credit line** now reads "Indie game inspired by TierZoo. Not affiliated with them, yet!", with TierZoo still linked.
 
-## Unreleased on dev: who runs from whom (Dec 29)
+### who runs from whom (Dec 29)
 
 His ask: "Make a top-down list of what runs from what and then embed it into the game. Right now I can just stand beside a wolf as a tiger and there are no runs. When the prey or a smaller animal has a clear visibility of me they should escape visibly. Else, I must be able to creep up and kill them."
 
@@ -60,7 +64,7 @@ His ask: "Make a top-down list of what runs from what and then embed it into the
 - **Unseen, you can take it:** creep up through tall grass, or from behind (grazing animals turn their heads now and then), and Pounce. A tiger can now take a wolf or a fox that never saw it, a wolf a fox. Food by its size.
 - **Grazing prey looks up:** it keeps its head down to eat and looks round every few seconds, with a small mark over it while it looks. Move while it eats and stand still when it looks up. It no longer notices you by a coin toss.
 
-## Unreleased on dev: things to do while you wait, and birth luck back (Dec 29)
+### things to do while you wait, and birth luck back (Dec 29)
 
 His picks for the waiting days: "Let's build one two and three after the current version is on test." And for birth luck: "Bring it back".
 
