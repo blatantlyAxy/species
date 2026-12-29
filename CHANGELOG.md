@@ -1,5 +1,281 @@
 # Changelog
 
+## 2.10.0: free roam on the live game (Dec 29)
+
+His word: "Let's move it all to test. Do a small playtest with one species. Then if all good, let's ship." Free roam is now the game on live and in the store builds, as on test, and live builds with the same board as test. Since 2.9.0: birth luck back, who runs from whom, Credits and Send feedback, the one-screen title, Perks folded and field notes by species, the waiting days (teach the young, improve the home, mark your ground), the title's animals, and a find for every field note.
+
+### a find for every field note, and marking the right ground (Dec 29)
+
+His pick, "Different finds": every field note now comes from its own find in the world, with its own name and picture, so Field notes never lists "Shed antler" three times. Deer: shed antler, rubbed sapling, hoof prints, deer bed. Hawk: perch, wing marks, feather, pellet. Fox: dig marks, tracks, den, hidden food. Wolf: chewed stick, fur, tracks, scratch marks, old bone, raven feather, cracked bone, old ribs. Mouse: nest, seed store, hole, gnawed cone. Each note's fact is about the thing found; notes already kept stay kept. A find whose note you hold turns into one you don't.
+
+His note from a wolf life, "Mark your ground round open meadow?": each animal now marks its own kind's place (a wolf the Deep Pines, a deer the Open Meadow, a hare the Clover Field, a mouse the Birch Edge, a moose the Reed Bank, a dormouse the Deep Pines), or its young's home when it has young, rather than wherever it happens to be. Place names in free roam's lines now take "the" ("Mark your ground in the Deep Pines: 1 of 3 posts").
+
+### the title stag's eye (Dec 29)
+
+His note: "why does the deer on the title not have an eye?" The title's stag now has a dark eye, as the hare and wolf have (a title-only copy of the stag; the game's own art is untouched). He also stands further left on the glen's bank, so the logo never covers his antlers on a short screen, and the wolf stands on the hill itself rather than the skyline.
+
+### the stag on the bank of the glen (Dec 29)
+
+His word: "Just put the deer on the side of the glen as we had before if making it drink is too difficult." The title picture's deer is the standing stag again, on the bank beside the river; the wolf on the hill, the logo, the Credits heart and the even TierZoo line stay.
+
+### the title picture, fixed from his phone (Dec 29)
+
+From his screenshot ("You tell me what's wrong"):
+
+- **The wolf** stands on the far hill on every phone, the in-app browser included; it had stepped aside on any picture under 260px tall.
+- **The doe** is drawn again: slim legs, a long neck down to the water and a small head with its ear up, so she reads as a deer drinking.
+- **The logo:** the mayfly flies above the Y now, and the L and the Y are drawn whole (a copy of the wordmark for the free-roam title; the splash keeps the old one).
+- **Credits** has its own heart icon, not How to play's book.
+- **The TierZoo line** breaks evenly, so "yet!" never sits alone.
+
+### title picture, Perks and field notes (Dec 29)
+
+His notes: "No I meant don't show the level bar at all on title screen. No use for it there." "In the banner : A deer drinking at the glen, a wolf on the distant hill." "Perks collapsible on account screen." "Field notes - each species shown as they are in account screen, and only clicking them takes you to their respective notes."
+
+- **Title:** just "Level 2" (or whatever your level is) at the top right, no bar.
+- **Title picture:** a doe drinks at the river in the glen, and a small wolf stands on the distant hill. On shorter phones the wolf, then the doe, step out of the logo's way.
+- **Account:** Perks fold open and shut, shut to start, with how many are unlocked.
+- **Field notes:** each animal (and Places) is a tile, as on the Account screen, with how many of its notes you have found. A tap opens that animal's notes; Back to all notes returns to the tiles.
+
+### the title on one screen (Dec 29)
+
+His ask: "let's remove the tagline from the title screen. show level as a smaller bar above the game name in top right. Mute as a small button where it is without any text. I want to fit everything in a single screen at least in the title screen."
+
+- **No tagline** on the free-roam title.
+- **Level:** a small label and bar at the top right of the picture; the level row under Play is gone.
+- **Mute:** an icon-only button at the top left, where Sound was.
+- **One screen:** the picture grows or shrinks to fit the phone, so nothing scrolls, from an iPhone SE in Safari with its bars up to a Pro Max. On a short picture the deer and wolf step out of the logo's way, and on the very shortest the logo sits small between the corner buttons. While Abandon it? is asked, Keep it stands in for Continue.
+
+### Credits and Send feedback on the title (Dec 29)
+
+His pick from three mockups: "Build the first one". And his words for the credit: "Indie game inspired by TierZoo. Not affiliated with them, yet!"
+
+- **Own row:** Credits and Send feedback sit side by side under Field notes, the same size at every phone width, one line each.
+- **Feedback once:** the Feedback chip at the top and the footer link are gone from the free-roam title.
+- **Credits screen:** the TierZoo credit in his words, and who made it.
+- **The title's credit line** now reads "Indie game inspired by TierZoo. Not affiliated with them, yet!", with TierZoo still linked.
+
+### who runs from whom (Dec 29)
+
+His ask: "Make a top-down list of what runs from what and then embed it into the game. Right now I can just stand beside a wolf as a tiger and there are no runs. When the prey or a smaller animal has a clear visibility of me they should escape visibly. Else, I must be able to creep up and kill them."
+
+- **One food chain table** (src/ui/roam/foodChain.ts), read by every animal on the map: grazing prey, animals passing by and the ones drinking at the river. Tiger at the top; then moose; wolf and deer; fox and hawk; hare; mouse and dormouse.
+- **Seen, they run:** an animal that runs from you bolts, visibly, as soon as it can see you: you are out of tall grass or a thicket, in front of it, with no tree, rock or bush between you, and close enough for the light (6 steps by day, 4 at dusk, 2 at night). A small animal steps out of a big grazer's way. A grown moose faces down a wolf and can't be taken by one.
+- **Unseen, you can take it:** creep up through tall grass, or from behind (grazing animals turn their heads now and then), and Pounce. A tiger can now take a wolf or a fox that never saw it, a wolf a fox. Food by its size.
+- **Grazing prey looks up:** it keeps its head down to eat and looks round every few seconds, with a small mark over it while it looks. Move while it eats and stand still when it looks up. It no longer notices you by a coin toss.
+
+### things to do while you wait, and birth luck back (Dec 29)
+
+His picks for the waiting days: "Let's build one two and three after the current version is on test." And for birth luck: "Bring it back".
+
+- **Teach the young:** beside your young, or as they follow you, give a lesson a day, 3 in all (leverets learn to freeze, pups to track, a calf to wade). Each lesson makes it likelier that a hunter's raid on them fails. +3 XP.
+- **Make the home better:** pick up grass, moss or sticks a little way from your nest or den, carry it back and line it. 3 loads show as tufts round the nest, and each one helps the young too. +3 XP.
+- **Mark your ground:** 3 scent posts stand round the place you keep. Mark all 3, and for 3 days the grass there hides fewer hunters and the night hunter often passes by. Tigers keep their own Mark here instead. +3 XP.
+- **Birth luck:** a card as each life starts says how you were born ("A strong litter in spring, by the Clover Field") and whether hunters live close by; the goal sheet keeps the line. Near a quiet birthplace the grass hides fewer hunters, at the edge of a hunter's range more.
+
+## 2.9.0: free roam on the test copy, after a full bug hunt (Dec 29)
+
+His word: "I want to move it to test. Let's do one more comprehensive bug hunt." Free roam now plays on the test copy as it does on dev; live stays as it is.
+
+- **The arrow keeps up:** it held on to an old target up to 3 tiles off; it now follows the goal as soon as it moves.
+- **A ready mate comes to you:** a mate the game says is ready here stood in the middle of the place, however far from you; now beside you.
+- **A young male tiger on his mother's ground:** the goal fell back to "Eat and grow" and pointed to water across the map; it now says "Find your own ground" and points to the nearest place he can mark.
+- **Escapes that fit where you are (his note):** hiding needs cover under you (a hare's form is any flat ground), a mouse bolts for cover only with cover close by, a dormouse scurries up a tree only with one close, a moose swims only beside the water, a stag barks a warning only to deer near enough to hear; caught in the open, a small animal just runs. Four buttons at most, as before.
+- **Buttons that match (his note):** Abandon it and Keep it share their row evenly on one line; the four title tiles keep their names on one line.
+- **The goal sheet (his note, the dormouse):** a step with a long note puts the note on its own line under it, and every row lines up the same way.
+- **Checked:** saves and resumes keep a nest, a den or young that follow, with no second celebration; 14 browser lives with no page errors; touch lives at phone size; PostHog shows no errors on dev.
+
+## Free roam: dens where you stand; pups and cubs walk with you (dev copy, Dec 29)
+
+His notes from a wolf life: the den was made a bit away from him, the goal waited at the spot where he chose Make a den, he had to walk back to the den to guard, and "the pups came out of the den, but nowhere to be found on the map".
+
+- **The den or nest is your own spot:** a den, a hollow or a nest is made right where you stand, so the goal, the arrow and Guard, Nurse or Feed all point to that one place. For the she-wolf, the tigress, the hare and the mouse.
+- **Out of the den, the young come with you:** pups and cubs walk behind you through their hunting lessons, as the moose calf already did.
+
+## Free roam: a birth is celebrated; field notes on the title screen (dev copy, Dec 29)
+
+His notes: "The birth of a young should be more of a celebrated event on the map." and, of field notes, "Add to title screen".
+
+- **A birth, celebrated:** when your young are born, a "New life!" banner pops in ("3 leverets are born"), a chime plays and the phone buzzes; on the map a ring of warm light spreads from the nest or den, hearts and sparkles drift up, and the young appear one at a time with a small hop. For every animal that raises young: leverets, mouse pups, cubs, wolf pups and the moose calf.
+- **Field notes from the title:** a Field notes button under the title screen's tiles opens your notes outside a life.
+
+## Free roam: a season clock, and just the goal on the map (dev copy, Dec 29)
+
+His notes: "Not Goal place, just goal on the minimap." and "can we make the weather clock more of a clock? It'll be like a marker through the current season with a clear visibility of the next n seasons to come?"
+
+- **Season clock:** the box under the minimap is now a round dial of the year: four quarters, one per season, each with its own small picture (a flower, a sun, a leaf, a snowflake), spring at the top going round like a clock. A hand points at today and creeps forward through the day; the season you're in is bright with a tick for each day, the seasons ahead are paler. Under it, the season's name and when the next one comes ("Autumn in 3 days").
+- **Just the goal:** the goal's place no longer gets a ring or gold name; every place has the same small diamond, and the goal mark itself gets a breathing orange ring so it is the mark that stands out.
+
+## Wolf packs ease off the moose (dev copy, Dec 28)
+
+His call: "Ease off maybe 20%". A wolf pack's bite now does about a fifth less harm to a moose (6 to 5 Health a strike). Packs still kill: in 16 test lives they killed 5 moose, and across 300 lives a cow's deaths to wolves went from 27 to 20.
+
+## Free roam: no food dots on the maps (dev copy, Dec 28)
+
+His note: "Food doesn't need a marker on the map". The small and big maps no longer dot every food spot, and the key drops Food. Places, the goal ring, water, your kind, your young, finds and the Falls stay.
+
+## Free roam: your young on the map, and places on the map (dev copy, Dec 28)
+
+His notes (Dec 28): "I can't see the leverets anywhere, and the goal of feeding them remains cryptic unless I do. Also - the minimap needs markers for places, especially the ones that are goal linked."
+
+- **Your young, drawn:** a hare's leverets and a mouse's pups lie in a woven grass nest; a tigress's cubs and a wolf's pups lie in a dark den; once they come out, a tigress's cubs walk behind her, and a cow moose's calf walks at her side. Each is a small hand-drawn sprite in its species' own colours. The nest is set a few steps from you on clear ground, below you rather than under the map.
+- **Feeding means going to them:** Feed, Nurse, Guard and Bring food work beside the young, a heart bobs over them while they still need you today, and the arrow leads to them, or back to them when you've wandered off (the bot runs found a she-wolf that stayed in another place for weeks; fixed).
+- **Places on the maps:** each place has a small marker on both maps, and the place your goal points to has a bright ring. The big map names every place, the goal's place in gold.
+- **No trap buttons:** with two steps open, the goal's own step comes first (the male wolf's Mate had been hidden behind Howl), and a wolf's Howl goes once the bond is built.
+
+## Free roam: pool ripples, find cards, field notes, and your kind scatter from hunters (dev copy, Dec 28)
+
+His notes from his latest play (Dec 28): ripples in the pool; better text and placement for finds, and results that go away in about three seconds, perhaps line by line; the other hares just stood there when a fox came ("Scatter and reassemble maybe?"); and his idea to keep the tidbits in a list the player can store.
+
+- **Ripples:** rings spread out over the Falls' pool from where the water lands, and fade as they go.
+- **Find cards:** a curious find now comes as its own small card: what you found, a short title, one fact, and a New note tag the first time. It goes by itself after about four seconds.
+- **Lines one at a time:** the news line shows a sentence at a time and goes about three seconds after the last. When you are low on the screen, the line and the card move up top, so they never cover you.
+- **Field notes (his idea):** every fact you learn is kept on this phone across lives: 24 from finds, 6 from the first time you meet each kind of animal, and one for the Falls. A find gives you a fact you don't have yet while any are left. Open Field notes from the goal steps or the pause menu.
+- **Your kind scatter:** when a hunter comes, your own kind nearby bolt away from it, staying in view, then wait a moment and walk back once it has gone. This works for every animal with kin on the map.
+- **A tigress keeps to her ground less tightly:** once she has called for the day, the arrow no longer pulls her home, and her finds come from her own ground first (the bot runs found her walking back and forth at her border).
+
+## Free roam: the Falls redone, mates that wait for you, and the goal sheet fits (dev copy, Dec 28)
+
+His notes from playing the jack (Dec 28): the waterfall looked nothing like one and still had land above it; in the mating season there was nothing to do where the mates were; the chip said Year; the goal sheet ran off his phone.
+
+- **The Falls:** the river now starts at the very top of the map. Water pours straight down from the edge in bright white bands between layered grey rock, churns into foam in a wide round pool, and throws up spray and mist. Nothing is above it. The camera leans toward the Falls as you walk up, so the whole fall fills the screen.
+- **A jill waits for the jack:** in spring and summer, once he's grown and rested, a jill is on the map whenever he can court one: where he stands if it's open ground, else in the Clover Field. He walks up to the hares and gets a big Chase button. The same goes for the male mouse and, once both his places are marked, the male tiger's tigress. The engine's own odds still decide the chase.
+- **The goal button comes first:** a mate beside you now always gets the big button, ahead of drinking or eating.
+- **Day, not Year:** the jack's chip reads "Litters 0/2 · Day 10/24".
+- **The goal sheet fits:** it scrolls inside the map, with Show me the way and Back to the map pinned at its foot.
+- **No sealed pockets:** a pass after the map is grown opens any patch of ground that trees and rock wall off.
+
+## Free roam: curious finds, little goals, the Taiga and the Falls (dev copy, Dec 28)
+
+His picks (Dec 28): "Build curious finds and little goals. Little goals are optional but provide a sliver of exp. Let's go with Taiga." And his idea: a waterfall where the river starts.
+
+- **Curious finds:** each season every place hides one find, with one more at the Falls: a shed antler, a hawk feather, an old fox den, wolf tracks, a mouse nest or a bone. Walk onto or beside one to pick it up. You get a line about the animal and a little codex familiarity for it (deer, hawk, fox, wolf or mouse). Finds glint on the map and show on the big map in purple. Once you know the valley, a waiting goal's arrow leads to the nearest one ("Rut in 4 days · Look for finds").
+- **Little goals:** each day brings two small, optional goals, such as drink before midday, eat three meals, watch another animal pass by, sleep in cover tonight, find something curious, or walk to a named place. Each one done adds 3 XP to the life's total. They show in the goal steps, with the season's finds counted underneath.
+- **The Taiga:** the valley's biome has its name. The big map is titled The Taiga, and the guide and a new life's first line use it.
+- **The Falls (his idea):** the river now starts at a waterfall. A stream on the high ground pours over a rugged cliff into a round plunge pool, with falling water, spray, and mist that shows at night too. It's a named spot with its own line when you come near, a mark on the maps, and a curious find each season.
+
+## Free roam: his second round of play notes (dev copy, Dec 28)
+
+- **Food fits the ground (his note).** Water plants and fish grow only by the water, grass foods sit at the edges of tall grass, and nuts, leaves and bark by the trees. Each place puts a meal by its water and two at its tall grass first.
+- **A blocked goal gets a step to do meanwhile (his note).** While a goal waits for a season, the chip names the wait and the step, as in "Rut in 4 days · Explore", and the line says why the arrow points where it does. Once you're fed and know the valley, the arrow leads to cover to rest, not to more food.
+- **The goal steps and the big map close** when you take a step or press an action (his note).
+- **Season clock (his note):** the season and a pip for each of its six days sit under the minimap.
+- **Call a bull is animated (his note):** the call rings out over the water, two bulls walk in, clash, and the winner stays beside her. Roars, howls and other calls send out rings too.
+- **Moose against wolves (his note):** wolves now hunt in packs of two to four, a different pack each day. A healthy adult still kicks off one or two, but a full pack, winter snow, or a moose that is young, old, hurt or hungry is in real danger. This change is in the game's engine, so it holds on the board too.
+- **Tigers hunt moose** in the woods and at the water, now and then.
+- **Animals out and about (his note):** six other animals wander the valley each day. Never your own kind, never what hunts you, and never a hunter's prey. The first time one passes near you in a day, you learn a little about its kind (codex familiarity for deer, mice, foxes and wolves).
+- **Dormouse:** it can't curl up to hibernate before it has the Fat to last until spring (the sweep's dormice slept too thin and never woke), and while it waits for autumn the arrow leads to food to store Fat.
+
+## Free roam: every life checked and fixed (dev copy, Dec 28)
+
+His notes (Dec 28): the tigress play, "sleep needs to show a transition from night to day", and "find bugs like these across all the species and fix them." Every animal, both sexes, was played through by a bot over four seeds each (56 lives) before and after the fixes.
+
+- **Prey that notices you.** A tiger's or wolf's prey on the map (deer, calves, hares, voles) can see you coming. Some slip away, more often if you walk up in the open and less at night or from tall grass; the ones that stay can be caught, with a Pounce button once you're beside one. Prey are drawn as animals, with no food glow.
+- **Tigers are solitary.** No herd of tigers stands waiting. A tigress marks a territory and calls for a mate from there; away from it, the chip says Go to your territory and the arrow points there. A male follows a tigress's scent to where she is. A rival that comes for a tiger is another tiger, drawn as one. A tiger or wolf is not ambushed in tall grass or attacked asleep in the open.
+- **Wolves:** a young wolf's family waits where it was born until it leaves; once paired, its mate walks with it. A family howl no longer counts as the goal's step.
+- **Jack and male mouse:** the arrow takes him to the kind of place a female's scent comes from (open ground for a jill, thick cover for a mouse, not where he fathered a litter before), then to her scent once it comes. A failed chase can be tried again while she's near.
+- **Dormouse:** while it stores Fat for the winter, the chip says Eat to store Fat and food keeps glowing past full.
+- **Mothers with a nest:** once the young are fed for the day, or while she is away from them, the arrow leads back to them.
+- **Doe:** a herd that thinned out takes in strays, so a doe who rises to lead the herd can still settle it in the Glen.
+- **The arrow no longer flips back and forth** at the crooked edge between two places. It sent animals walking to and fro until they died of thirst; now, when the goal is a short walk away, it points straight there.
+- **Once a day:** nursing, a den's work, calling and howling can be done once a day, and the line says so. A win no longer ends with "That is done for today".
+- **Young animals** are left out of the night hunt, and the tall grass holds no hunter on the first day.
+- **Sleep fades through the night (his note).** The evening darkens to deep night, holds, then dawn comes up slowly to morning over about four seconds, with Zzz over you; the morning's news comes after. A bug that undid the night once the fade finished is fixed.
+- **The big map** is one frame, filling the width of the phone, with its key below it; the key lists only what is on the map, and You is always marked.
+- **Goal chips** say what is in the way: Find thick cover, Rest first, Goal out of reach, Follow her scent. Grown animals with nothing to do get a plain "Eat well."
+
+## New look for every screen outside the map (dev copy, version still 2.8.0)
+
+His ask (Dec 27): "redo the settings, species selection, and other screens as well. The whole game should be polished by the end of it."
+
+- **One look, the map's own.** Every screen outside the map now uses the same 16 colours as the animals and the free-roam map, with the same dark outline and flat fills: paper panels over a pixel meadow, chunky pixel buttons that press down when tapped, green for the way forward, red only for erasing or abandoning. The frames are tiny pixel grids drawn in code (`src/ui/uikit.ts`, `src/ui/theme.css`), so they stay sharp at any size. The play screen and the free-roam map keep their own styles for now.
+- **One readable pixel font.** Pixelify Sans (open font licence, bundled with the game) for all screen text; the game's own pixel letters stay for titles and the logo.
+- **Every screen opens with a green title bar and a Back button at its top left**, in the same place on every screen.
+- **Title screen:** one big green Play button (it was Begin), then How to play, Codex, Account and Settings as four picture buttons, and the level as a meter. With a life still going, Continue your life comes first and the second button reads Start a new life.
+- **Settings:** each switch is a row with its explanation inside it and a little sliding switch on the right, in groups for Sound, Motion, Play and Privacy.
+- **Species:** each card shows the animal standing on a patch of sky and grass, then its name and Gene Points; locked ones are greyed with a lock. The female/male pick still opens in the tapped card, as two big buttons with ♀ and ♂.
+- **Birth:** the newborn stands in its season's colours above the birth luck rows; the name box and Into the wild are bigger.
+- **Build, intro, codex, account, how to play, feedback, the end of a life and the find screens** use the same panels, rows, tags and meters. The intro, codex and account show the game's pixel animals in place of emoji.
+- **Privacy and terms pages** use the same colours (paper on the meadow), kept in the phone's own font for easy reading.
+- **New art made with SpriteCook (his note: "a comprehensive update rather than simple cosmetics"):** the title screen is now a picture, a river valley with the free-roam stag, wolf and hare in it and a new MAYFLY wordmark over the sky. The same wordmark now shows on the opening splash (his ask), over the deer and wolf face-off, with the splash's timing unchanged.
+- **New icons:** one SpriteCook icon set for the whole game (play, how to play, codex, account, settings, sound on and off, feedback, back, lock, the Health heart, Food acorn and Energy lightning, and icons for eating, sleeping, mating, safety, hiding and winning, ready for the free-roam buttons). The meters on the play screen use them too.
+- **The menus use the free-roam animals** (stag, wolf, hare, moose, dormouse) wherever free roam has them.
+- **The play screen** (the board) now sits in the same paper frame, with paper bars, sheets, cards and the tour's speech bubble.
+- **Free roam in the same look:** the map sits in the paper frame; the meters, goal chip and place sign are paper tags with the SpriteCook icons; news shows in a text box at the foot of the map like the old games; the goal steps, pause, encounter choices and the end of a life use the paper sheets and pixel buttons; the A button has a paper face so its icon always shows; Who will you be? uses the free-roam animals on the meadow. Styles only: free roam's rules and controls are unchanged.
+
+## Free roam slice (dev copy only, ?roam)
+- A first playable slice of free roam: a stag in one autumn region, out to win three hinds. Walk with the D-pad or the arrow keys; one action button shows only when there is something to do (Drink at the river, Eat clover, Court a hind, Sleep at dusk). Tall grass hides wolves; at dusk a wolf comes out and runs you down on open ground; either flips the map to the game's scene for Bolt, Hide or Fight.
+- The day runs in real time while you roam and stops while a choice is on screen. The light changes as one gentle tint, Emerald style: cool morning, warm dusk, clear blue night, always readable.
+- The goal stays in view (his note): a chip at the top says the step you're on (Find the hinds, then Hinds 1/3), a gold arrow at the screen's edge points to the goal when it's off screen, and tapping the chip opens the steps with what's done, what's next and the days left.
+- The goal arrow is small and blinks toward the target (his note), with a sprite for each of the eight directions and a ninth that marks the target once it's on screen; it changes sprite only while it's off, so turns blend. The marker over you is white now, so it never reads as the goal arrow.
+- Locked goals (his note): a young stag starts with small antlers, and the hinds only take a grown stag. Antlers grow overnight if you sleep with Food at 40 or more. While the next step is locked, the arrow points to what unlocks it (food, then cover to sleep in, or cover to rest when you're too tired), the chip says what to do ("Eat to grow", "Sleep to grow", "Rest first") with a lock, and the steps sheet shows the locked step and why.
+- Free roam now runs on the game's own engine (Dec 27): a real stag life with his real meters, foods, threats and odds, growing up and the autumn rut. Each choice on the map (eat, roar, spar, rest, sleep, a hunter's choice) runs the engine's own action, and each dawn runs the rest of an engine turn (the world moves, a day's upkeep, the day's event, a day older). Water stays a free-roam meter for now; going a day without water costs Health.
+- The goal chip and steps come from the engine's goal sheet, so they read the same as in the game. Locked steps show the engine's reason (for example, maturing in 5 days); the arrow points to food or cover while you wait.
+- The stag is born late in summer and grows up as the autumn rut opens; the map's colours follow the engine's season (summer green, autumn gold, winter snow). Foods on the map are the ones the engine lets this stag eat here today, drawn as their own sprites. Hunter choices keep to four buttons.
+- One map (Dec 27): the game's eight places are stitched into one valley, laid out as the engine's map has them. Each place has its own look (open meadow and clover with tall grass, birch and pine woods, the river at the Shallow Ford and the Reed Bank, rock on the Windy Ridge, a spring pool in the Sheltered Glen). Trees or rock wall each place off, with a gap and a dirt path wherever the game has a path, so the Glen is reached through the Deep Pines as in the game.
+- Walking into a place makes it the engine's place: its foods, hunters and events, and the place's name drops in as a sign at the top. The goal arrow follows the paths, pointing to the gap into the next place on the way, and the steps sheet says which place that is. Hinds you have won walk behind you, and bringing three of them into the Glen as the rut ends or in winter wins the life on the engine's own rule. A hare and a moose drink at the river.
+- Fixes from his first play (Dec 27): the map no longer squashes flat after a life ends (it was sized while the map was turned over for a choice). While the goal waits (growing up, or the season), the arrow points to something worth doing now (water when it's low, food until he's well fed, then a place he hasn't seen yet) and only to cover once dusk comes. Whatever the goal, a parched or starving animal is pointed to water or food first. With three hinds won, the arrow and the chip both lead to the Glen.
+- An ambush now gets a beat: the D-pad lets go, the alarm shows what happened, the map holds a moment before it turns over, and the choices stay dimmed and take no tap until the pack has arrived. The result shows after its animation, with its button a moment later. The scene matches the place you were in.
+- The D-pad walks eight ways (his note): it's one touch surface that follows your thumb's angle, so you can slide round it without lifting, and the corners walk on the diagonal. Two arrow keys held together do the same. Walking into a wall at an angle slides along it.
+- More animals (Dec 27): free roam opens on a picker of the animals that walk (stag, mouse, hare, moose, wolf, tiger, dormouse). Tap one and the same button becomes the Female or Male choice. Each life runs on the engine as that animal: its own start place and season, foods (hunts for the wolf and tiger), goal and goal actions (Court, Nest, Call a bull, Fight, Leave home, Howl, Mark here, Hibernate). Your own kind stand at their ground, or wherever the game says a mate is, and the courting actions work beside them. Each animal's own hunter lies in the grass (a fox for the small ones, wolves for the big ones, a strange wolf for a wolf), and the choice scene shows that animal and that hunter. The hawk and the mayfly wait, since they fly.
+- Controls (his notes, Dec 27): an Xbox-style thumbstick on the left replaces the arrows. It walks any of eight ways, a light push walks and a full push trots, and it's drawn in the game's pixel style. The action button on the right is the A button. On a computer the stick gives way to key hints: WASD or the arrows to walk (two at once for a corner), Space or Enter for the A button, E for the small one, 1 to 4 for a choice, G or Tab for the goal, Esc to pause. Every button shows its key. A gamepad works too (stick or cross, A, B, X, Y, Back, Start).
+- Choices play right on the map (his note, Dec 27): no flip. The hunter walks in, the camera eases in on the two of you, and the rest of the map dims. The alarm shows first, then the choices, dimmed for a moment so a tap already on its way can't count. The result plays on the map (a hunter giving up and leaving, or a lunge and a hit with a flash and a small shake), and its words and button come after.
+- The goal arrow (his call, Dec 27): it locks on only for goals you can see and reach, like your own kind to court, a rival or a named place like the Glen, and holds that spot until you reach it. For needs like eating and growing up it stays away. Food nearby, the nearest drink when Water is low, and cover at dusk glow softly instead, and the chip shows progress ("Growing up: day 2 of 6"). The arrow still shows if you ask for it (Show me the way on the goal sheet) or stand still for a while.
+- Balance for the small animals and the tiger (Dec 27, on dev, his to adjust): Water drains 38 a day (was 46) and a drink gives 60 (was 50); each place has one more food spot than its Food, two at least (was its Food); food glows from 16 steps away (was 12). The numbers sit at the top of roamWorld.ts (WATER_PER_DAY, DRINK, GLOW_REACH) and in roamMap.ts. A careful player following the glow kept every animal fed through 16 days in my runs.
+- Your move in a choice (his note, Dec 27: he picked Bolt and the fox bolted): your animal plays what you pick. Bolt runs you off with the hunter giving chase, Hide or Warn crouches you low while it sniffs round, Fight lunges you at it, and Keep eating holds you still. Then the hunter gives up and leaves, or catches you with a flash and a shake. Checked for all seven animals and every choice each one gets.
+- Food stands out (his note, Dec 27): each food spot sits on a pale patch of bare earth with no grass over it, the food has a dark outline, and while you could eat, it glows with a twinkling star, bright at night too. Nothing else is scattered on a food spot. While you're growing up the chip says "Eat and grow: day 2 of 6", or "Eat: your Food is low".
+- The doe (his question, Dec 27: why only the stag?): the deer picker now offers ♀ Doe and ♂ Stag, and every animal's picker uses its real names where it has them, as the main game does (Tigress, Jill and Jack, Cow and Bull). A doe's herd walks with her, up to five herd-mates shown, fewer as the game loses them. Her goal is the game's own: win the herd's trust (each day with them, each warning, each place walked toward the Glen), challenge the does above her with the Challenge button, then, as leader, take the herd to the Sheltered Glen before winter ends. In autumn the stags rut in the meadow's clearing. Five test lives: three won, two lost to wolves.
+- Fixed: a choice could open with no buttons the moment a life ended in tall grass, and the "full antlers" morning line showed for every animal.
+- His first casual play (Dec 27), every note fixed:
+  - Play is free roam on the dev copy, always. Before, Play opened the hex board and only a small dev button opened free roam, so it depended on which one you pressed (and a reload after leaving went back into free roam). The life you're living is kept on the phone, so Continue on the title carries it on.
+  - The letters are Nunito, a round, open font that reads easily on a phone, in the menus, the help and the game. The pixel look stays in the frames, icons and wordmark.
+  - The Chew or Graze button no longer sits there all the time. It was the game's "eat the same again" action, which the map never meant to offer, and pressing it did nothing. Sleep and Rest now always get a button when it's time.
+  - Water counts: under a quarter you're thirsty and tire faster; at nothing you lose Health until you drink (about two days to the end). Before, it only cost a little Health at dawn when it was at nothing.
+  - The goal arrow keeps clear of the goal tag, the place sign and the news box.
+  - Walking steps tile by tile: about a quarter of a second a tile at a walk, quicker at a full push, each step easing onto its tile, with the feet in time.
+  - Wolves hunt the deer, the moose and the tiger as a pack of three, once a night, all drawn on the map and in the choice.
+  - A minimap in the corner: food you could eat, water, your own kind, the goal and hunters that have seen you. Tap it (or M) for the big map and its key. The day waits while it's open.
+  - Screens fit one phone screen: How to play (now about free roam), Codex, Settings (only what applies to free roam) and the title. Account is a little over.
+- Found in the review and fixed: a held key kept walking after switching tabs; the day ran on while the goal steps were open; the arrow and food glow pointed across the river; "Keep eating" was offered when you weren't eating; a wolf came back right after every choice at dusk; "A strange wolf were lying low"; a choice with a second key in a corner took an extra step; the hex board's setting could be lost after a visit; Tab was taken over.
+- Free roam now has sound (each place and season, footsteps, meals, drinking, hunters, results, the end of a life), a pause box with How to play, and each life counts on your account (XP, level, mastery, wins), shown at the end.
+- Dec 28: Settings and Account fit one phone screen too (the save code folds away under "Show the code"; Account shows each animal as a small tile). A stag's choices no longer mention a herd he doesn't have: "Bound away" and "Bark a warning to the deer near you". A doe keeps "Bolt with the herd".
+- Only on the dev copy: not on test, live or the store apps.
+- New art (Dec 27, SpriteCook): every animal on the map (young stag, grown stag, hind, wolf, hare, moose) is a new 16 px sprite in the game's own colours with its dark outline, with a four-frame walk while it moves. Trees (oak, birch, pine), bushes, boulders, crags, tall grass, reeds, cattails, ford stones and clover come in summer, autumn and winter sets, and the ground carries small flowers, leaves, mushrooms, pebbles or snow by place and season.
+
+## Store apps (on the dev copy, version still 2.8.0)
+
+Getting the iPhone and Android apps ready for the App Store and Google Play.
+
+- **The apps build the board.** `npm run build:app` makes the live build with the Phaser board switched on and sets the apps' version to the game's (2.8.0, build 2080000). `npm run app:sync` uses it. The hex demo button is test-copy only, and the live check now fails if it slips in.
+- **Clear of the clock and the home bar.** In the iPhone app the page runs under the status bar, the camera and the home bar; the game now keeps clear of them. A normal browser tab doesn't move.
+- **Android's back button closes the open menu, sheet or card first**, and otherwise sends the app to the background instead of closing it.
+- **New app icon and launch screen.** The phone apps used the old 1.5.0 yellow icon. They now use the deer-under-the-sun icon the website has (`npm run icons` writes the sources in assets/, `npm run app:icons` makes every size), with an Android adaptive version and the icon on the dark launch screen.
+- **Privacy policy and terms of use for the stores.** The privacy policy names Akshay Rathore as the maker (publishing as Mayfly), says the apps now count plays and report errors like the website, how long counts are kept (Google Analytics 2 months, PostHog up to 2 years), that the game isn't directed at children under 13, and what rights players have. A new terms of use page (/terms) comes from the 2.5.0 draft, without cloud saves, which aren't built yet. Both dates are set to the store release day when it ships.
+- **Bug fix: the turn counter no longer reads past the end of a life.** A life that ran its full length showed "Turn 25/24" behind the end card; it now stops at the last turn. The hare's goal line had the same slip ("Turns lived: 26/24" after its year); it now stops at 24/24 like the short goal. Both found by an automated phone-size playthrough.
+- **Far mountains fill the sky on tall phones.** On a tall screen the scene was mostly empty sky with the animals in a strip at the bottom. Two paler ridges of far land now rise behind the hills, taller the taller the screen, with snow on the peaks in winter and a far line of pines in the forest. The sun moves up above them. The ground, the animals and the weather are drawn as before.
+- **The change numbers on the bars no longer cover a value.** The little +7 or -14 that shows when a bar moves floated up over the bar above it, where it hid that bar's number on the second row. It now shows just left of its own value, on a small dark chip.
+- **Species cards line up on narrow phones.** On a phone 360 wide or less, the Gene Points chip sat beside the name for short names and under it for long ones, touching the text below. It now always sits under the name there, with a little room.
+- **The top bar fits the smallest phones.** On a phone 320 wide the turn count was cut off ("Turn 19/3") and the goal chip was clipped. There the Status button now shows only its dot, green or red with a !, and the turn, season, weather and goal fit.
+- **An opening splash.** The game used to open on a blank dark screen for a moment (about 2.5 seconds on a mid-range phone). It now opens on a full-screen face-off: a deer walks in from the left and a wolf from the right on the spring meadow, MAYFLY fades in above them, the wolf crouches, both lunge with a white flash, and it fades into the title. About 3.4 seconds; a tap skips it; with reduced motion it shows the face-off still for a moment. Its first frame (`public/splash-0.png`, made by `npm run splash`) shows before the game's code has loaded, and the big script now sits at the end of the page so the browser paints the splash first. Akshay's idea (Dec 26).
+- **Play counts get past ad blockers.** Blockers such as uBlock and Brave hide posthog.com, so some players never showed up (on Dec 26 itch counted 3 new players and PostHog saw 1). The game now sends to PostHog through its own address (`/m/` on the Worker), which passes everything on unchanged. On itch and in the apps it uses the Worker of the same copy. The privacy policy says so, and the offline cache skips these calls.
+- **Play counts and error reports work in the apps**, with the Settings switch as on the site. Every event says which one it came from: `platform` is `ios`, `android` or `web`.
+
+## 2.8.0 (on the dev and test copies)
+
+The first Phaser version of the map: each place is a board of spots you walk around. Dev and test build it; live does not yet.
+
+- **One place, one board.** You walk two spots a turn (the herd three), see the place next door near an edge, and tap it twice to cross. No Travel button; hawks tap a place to fly, two places off from World.
+- **Tiles you can read.** Colour shows danger, clumps show food, leaves show cover, a heart marks a mate. Spots you can reach this turn have a bright ring. Rain, snow, mist and cold show over the board.
+- **The scene on the back.** The board flips to the scene for hunters, mates, young, growing up and results, and every flip plays its animation before any card. Crossing into a new place plays first.
+- **Four buttons at most.** One eat button with your last food first, a carcass on its menu, Nurse asks one turn or until weaned, Keep eating is a double tap on a food in the scene.
+- **Herds walk to the edge.** Following or leading the herd walks toward the next place before crossing; goal lines say about how many turns the Glen is.
+- **Cleaner board.** You stand alone on it; the herd or pack shows on the scene. A menu no longer zooms the board out.
+- Tour, guide and tips teach the board; Settings notes are shorter.
+
+## 2.6.18 (on the dev copy)
+
+- **The first life is the mouse again, for everyone** (his call: "Let's scratch that idea altogether. Mouse only for now."). 2.6.17's random first lives and its `first_arm` tag are taken out; the game plays as 2.6.16 did. The version moves on to 2.6.18 so test never steps backwards.
+
 ## 2.6.16 (on the dev copy)
 
 - **The folded Experience line reads cleanly on a phone.** It now shows "Experience +110 XP" on one line, with "Level 2 reached" in smaller type under it on a level-up, and Details at the right. Before, on a narrow phone the ▲, the XP and the level note each wrapped into their own column (his screenshot, iPhone, Dec 21).

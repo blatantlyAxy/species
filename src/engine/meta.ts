@@ -186,9 +186,10 @@ export function computePayout(run: RunState, newDiscoveries: number): PayoutBrea
   const discoveries = 10 * newDiscoveries;
   const endingMult = end.type === 'win' ? 2 : end.type === 'old_age' ? 1.2 : 1;
   const difficulty = def.difficulty;
-  const xp = Math.round((survival + goal + feats + discoveries) * endingMult * difficulty);
+  const little = Math.max(0, Math.round(run.bonusXp ?? 0));
+  const xp = Math.round((survival + goal + feats + discoveries) * endingMult * difficulty) + little;
   const gpGain = 2 + (end.type === 'win' ? 3 : 0);
-  return { survival, goal, feats, discoveries, endingMult, difficulty, xp, gpGain };
+  return { survival, goal, feats, discoveries, endingMult, difficulty, xp, gpGain, ...(little ? { little } : {}) };
 }
 
 /** Apply a finished run to the account and build the debrief. */

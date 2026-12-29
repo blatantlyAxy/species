@@ -1,3 +1,5 @@
+import { ICON_SHEET as iconSheet } from '../art/assets';
+import { ICON_SLOTS } from '../art/icons';
 import type { ReactElement } from 'react';
 import { PAL, SPRITES, type SpriteId } from './art';
 import type { FoodState } from '../../engine';
@@ -61,16 +63,16 @@ const ICON_COL: Record<string, string> = { r: '#ff6b74', B: '#8a5a30', t: '#e0b0
 
 /** A tiny pixel icon for Health (a heart), Food (an acorn that empties as the animal starves) or Energy (a bolt). Decorative. */
 export function MeterIcon(p: { kind: 'hp' | 'food' | 'en'; food?: FoodState }) {
+  // 3.0 screens (Dec 27): the meters use the SpriteCook icon set (heart, acorn, lightning); a hungry acorn fades and a
+  // starving one goes grey, as the drawn acorn did. data-icon keeps naming the state.
   const key = p.kind === 'food' && p.food === 'starving' ? 'food_empty' : p.kind === 'food' && p.food === 'hungry' ? 'food_half' : p.kind;
-  const map = ICONS[key].join('');
-  const cells: ReactElement[] = [];
-  for (let i = 0; i < 49 && i < map.length; i++) {
-    const col = ICON_COL[map[i]];
-    if (col) cells.push(<rect key={i} x={i % 7} y={Math.floor(i / 7)} width={1} height={1} fill={col} />);
-  }
+  const id = p.kind === 'hp' ? 'heart' : p.kind === 'food' ? 'acorn' : 'bolt';
+  const n = Object.keys(ICON_SLOTS).length;
   return (
-    <svg className="metericon" viewBox="-0.5 -0.5 8 8" width={12} height={12} shapeRendering="crispEdges" aria-hidden="true"
-      data-icon={key}>{cells}</svg>
+    <span className={`metericon pxicon ${key}`} aria-hidden="true" data-icon={key} style={{
+      width: 16, height: 16, backgroundImage: `url(${iconSheet})`, backgroundSize: `${n * 16}px 16px`,
+      backgroundPosition: `-${ICON_SLOTS[id] * 16}px 0`,
+    }} />
   );
 }
 

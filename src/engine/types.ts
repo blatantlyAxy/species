@@ -21,7 +21,7 @@ export type CodexId = 'mouse' | 'deer' | 'wolf' | 'hawk' | 'fox';
  * rival_hawk and crows don't: they come only with their own events (see AMBIENT in run.ts). Since 1.12 for
  * rival_tiger, swallow and trout; 1.18 for rival_hawk and crows.
  */
-export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'rival' | 'rival_tiger' | 'swallow' | 'trout' | 'rival_hawk' | 'crows' | 'dholes';
+export type PredatorId = 'hawk' | 'fox' | 'wolf' | 'tiger' | 'rival' | 'rival_tiger' | 'swallow' | 'trout' | 'rival_hawk' | 'crows' | 'dholes';
 export type Biome = 'meadow' | 'forest' | 'river' | 'highlands';
 /** The three shared mutations, open to every species. */
 export type SharedTraitId = 'zigzag' | 'keen_nose' | 'thick_coat';
@@ -106,6 +106,8 @@ export interface ActiveEvent {
   warned?: boolean;
   /** The threat came on a Rest turn and the animal woke too late: no running, and worse odds. Since 1.8. */
   caught?: boolean;
+  /** Free roam: how many wolves came in this hunt, as drawn on the map. Since Dec 28 2026. */
+  pack?: number;
 }
 
 export interface BirthRoll {
@@ -175,7 +177,11 @@ export interface TurnReport {
   /** Every roll made this turn, in order, for the player's log. Missing on reports saved before 1.9. */
   rolls?: RollNote[];
   /** Young born, weaned or laid this turn, for the card that shows them (1.14). */
-  young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid'; species?: SpeciesId; den?: boolean; sired?: boolean };
+/** 2.8.0: you grew up this turn (the last turn of your youth ended). */
+  grew?: true;
+  /** 2.8.0: your action took you into another place this turn. */
+  crossed?: true;
+    young?: { kind: YoungKind; count: number; place: string; moment: 'born' | 'weaned' | 'laid'; species?: SpeciesId; den?: boolean; sired?: boolean };
   /** 2.1.0: a step toward or away from the goal this turn (a rank won or lost, a herd-mate lost), for the main screen. */
   goal?: { line: string; good: boolean }[];
   /** 2.1.0: the goal's stages as a checklist, shown with a goal moment; `fresh` marks a stage this turn completed. */
@@ -233,6 +239,9 @@ export interface BreedState {
 
 export interface RunState {
   species: SpeciesId;
+  /** 2.8.0 groundwork (Phaser preview, step travel on): where you stand in the place's area of hexes, from its
+   * middle hex. Missing means the middle. */
+  pos?: { q: number; r: number };
   /** 2.6.0: tiger and wolf only. Missing on runs saved before 2.6.0, which play as male. */
   sex?: Sex;
   /** 2.6.0: tiger and wolf family life. */
@@ -286,6 +295,8 @@ export interface RunState {
   cohesion: boolean;
   // bookkeeping
   famGain: Partial<Record<CodexId, number>>;
+  /** Free roam: XP from the day's little goals, added after the multipliers (his call, Dec 28: a sliver). */
+  bonusXp?: number;
   famNotes: string[];
   last: string[];
   history: string[];
@@ -309,6 +320,8 @@ export interface RunState {
   quietStreak?: number;
   /** Which turn rules the run was made under: 2 = six-turn seasons (1.8). Missing on runs saved before 1.8. */
   rules?: number;
+  /** 2.8.0: the first life's guided start, while the tour runs: no hunter, hazard or weather spell comes. */
+  guided?: boolean;
   /** Meals eaten well past full this life (see GORGE_OVER). Enough of them reveal the dormouse. Since 1.11. */
   gorges?: number;
   /** Tiger: the places marked as its territory, in the order marked. Since 1.12. */
@@ -453,7 +466,8 @@ export interface FoodOption {
 
 /** One rest length on the Rest menu (2.1.0). */
 export interface RestOption {
-  id: 'nap' | 'rest' | 'deep';
+  /** one and all: 2.8.0's board, where Nurse asks one turn or until weaned (his four-button pick, Dec 22) */
+  id: 'nap' | 'rest' | 'deep' | 'one' | 'all';
   label: string;
   turns: number;
   hint: string;
@@ -549,6 +563,8 @@ export interface PayoutBreakdown {
   gpGain: number;
   /** 2.2.4: Gene Points earned past the species' cap, and so lost. */
   gpLost?: number;
+  /** Free roam: XP from little goals. */
+  little?: number;
 }
 
 /** Species that are found rather than unlocked. */

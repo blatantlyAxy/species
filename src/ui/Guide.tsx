@@ -1,10 +1,11 @@
-import { PixelHeading } from './pixel/PixelText';
+import { ScreenHead } from './Kit';
 import { useState } from 'react';
 import type { HiddenId } from '../engine/types';
+import { PHASER_MAP } from './phaser/flag';
 
 // How to play: the short in-game version of GLOSSARY.md. Keep the two in step when a term changes.
 
-const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
+const BASE_SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   { id: 'loop', title: 'The loop', items: [
     ['One life at a time', 'You live as one animal from birth until it wins, dies, or grows old. Most lives are 24 to 36 turns.'],
     ['Dying is progress', 'Every life pays out: account XP, Gene Points for that species, mastery, and codex knowledge. The next life starts with more options.'],
@@ -93,6 +94,33 @@ const SECTIONS: { id: string; title: string; items: [string, string][] }[] = [
   ] },
 ];
 
+/**
+ * 2.8.0 board build: each place is a board you walk spot by spot and cross at its edges, so the entries about the
+ * Travel button and the corner map are swapped for these. An empty text drops the entry.
+ */
+const BOARD_TEXT: Record<string, [string, string] | null> = {
+  'Food menu (2.1.0)': ['Food menu', 'Tap your eat button, or your own spot on the board, to choose a food for this place, season and weather.\n\nEach food fills you by a different amount and costs Energy. Some leave you exposed, some keep you safer.\n\nYour last pick is first on the menu, and a carcass shows there too when there is one.\n\nWhen a hunter comes, tap a food in the scene twice to keep eating. It is a gamble.'],
+  'Hawk': ['Hawk', 'A hunter in the sky.\n\nFly far and fast: tap a place on the board twice to fly there. In World, you can fly two places off. Take to the air when danger is on the ground.\n\nHunt small prey on open ground, or stoop on a hare for a big meal.\n\nSoar to see every hunter around and line up your next dive.\n\nOn the ground a fox can catch you. In the air, rival hawks and crows come for you.\n\nTo win, nest high in spring or summer, then feed your chicks until they fledge. Stay close: a rival may raid the nest.'],
+  'Rest lengths (2.1.0)': ['Rest lengths', 'Nap rests one turn, and Rest plays three.\n\nDeep sleep plays five turns. It needs cover and a full belly, and heals the most, but a hunter finds you more easily.\n\nTap Rest to pick how long.'],
+  'Weather (2.1.0)': ['Weather', 'The chip in the top bar shows the weather, and it shows over the board too.\n\nRain, mist, cold and snow come for a few turns and change which foods are worth eating. Mist hides you while you eat, and cold makes eating cost more Energy.\n\nTap the chip to read more.'],
+  'Tapping the scene': ['Tapping the board and the scene', 'Tap your own spot to see what to eat here. Tap any other spot to see it, and again to walk or cross there.\n\nWhen the scene is up and a hunter comes, tap a food twice to keep eating, or tap the hunter to see how it stacks up against you.'],
+  'Leading the herd (deer)': ['Leading the herd (deer)', 'Follow the herd toward the Sheltered Glen to build rank. The herd walks three spots a turn to the edge that faces the next place, then crosses. The goal says about how many turns the Glen is.\n\nOnce you lead (rank 1), lead the herd and settle it in the Glen.\n\nIf you sense danger ahead, go on, or go round by a safe place. Going round takes longer but still builds rank.'],
+  'Sheets': ['Sheets', 'Status and the Turn log open over the screen when you need them. Close them to get back to play.'],
+  'Energy': ['Energy', 'Moving, fleeing, hunting and foraging cost Energy. Rest to get it back.\n\nLow on Energy, you cannot bolt or walk far.\n\nRun out, and every turn costs Health until you rest.'],
+  'Places and paths': ['Places', 'The world is eight places. Each place fills the board, and you walk around it spot by spot.'],
+  'Minimap': ['Walking and crossing', 'A bright ring marks each spot you can reach this turn. Tap one to pick it, and tap it again to walk there. Walking costs a little Energy, and you can go two spots in one turn.\n\nNear an edge you can see the place next door. Tap one of its spots twice to cross over. If you are not at that edge yet, you walk toward it first.\n\nHawks fly straight to the place they pick.'],
+  'Pixel scene': ['Pixel scene', 'The picture on the back of the board. The board flips over to it when something happens: a hunter near, a mate, your young, a hunt, a card. It shows your animal, your herd or pack, and whatever is hunting you, in the place and season you are in.'],
+  'Markers': ['Reading the board', 'Each spot shows its own danger, food and cover.\n\nAmber means take care, and red with stripes means danger. Clumps of plants show food: more clumps, more to eat. Leaves show cover: the more leaves, the better you hide.\n\nA heart marks a mate nearby.'],
+};
+const WORLD_ENTRY: [string, string] = ['The world', 'World at the top left shows all eight places, with yours in the middle. You can also swipe left to see it and swipe right to come back.\n\nPlaces you have not seen stay hidden in fog.'];
+
+const SECTIONS = PHASER_MAP ? BASE_SECTIONS.map((sec) => {
+  const items = sec.items.map(([term, text]): [string, string] | null => (term in BOARD_TEXT ? BOARD_TEXT[term] : [term, text]))
+    .filter((it): it is [string, string] => !!it);
+  if (sec.id === 'map') items.splice(2, 0, WORLD_ENTRY);
+  return { ...sec, title: sec.id === 'map' ? 'The board and the world' : sec.title, items };
+}) : BASE_SECTIONS;
+
 /** Guide entries that name a hidden species, shown only once it is found (2.0.1). */
 const HIDDEN_TERM: Record<string, HiddenId> = { 'Mayfly (hidden)': 'mayfly', 'Dormouse (hidden)': 'dormouse' };
 
@@ -100,11 +128,11 @@ export function Guide(p: { onClose: () => void; closeLabel: string; found?: Part
   const [open, setOpen] = useState<string>('loop');
   return (
     <div className="screen pad stack" data-screen="guide">
-      <PixelHeading text="How to play" />
+      <ScreenHead title="How to play" onBack={p.onClose} />
       {SECTIONS.map((s) => (
         <div key={s.id} className="guidesec">
           <button type="button" className="btn guidehead" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? '' : s.id)}>
-            <span>{s.title}</span><span className="dim">{open === s.id ? '−' : '+'}</span>
+            <span>{s.title}</span><span className="guidesign" aria-hidden="true">{open === s.id ? '−' : '+'}</span>
           </button>
           {open === s.id && (
             <dl className="guidelist">

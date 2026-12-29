@@ -16,6 +16,8 @@ import { countPred, pathStep, seasonAt, seasonOf } from '../world';
 import { sexOf } from '../sexes';
 import type { Action, RunState } from '../types';
 import { GLEN } from './species';
+import { stepTravel } from '../stepTravel';
+import { WALK_REACH, turnsTo } from '../area';
 import { chanceRoll, rnd, say } from './dice';
 import { clash, effStat, energyCost, quietCount, sig2, sigSay, stageOf, youngBorn, youngWeaned } from './animal';
 import { matureIn, needs, recoverIn } from './eating';
@@ -39,6 +41,12 @@ export const isCow = (run: Pick<RunState, 'species' | 'sex'>) => run.species ===
 export const isRutSex = (run: Pick<RunState, 'species' | 'sex'>) => isStag(run) || isCow(run);
 
 const glenAway = (run: RunState) => (run.loc === GLEN ? 0 : pathStep(run.loc, GLEN).dist);
+/** How far the Glen is, in words: places, or on the board (his pick, Dec 22: "Show turns") about how many turns of walking. */
+const glenWords = (run: RunState) => {
+  const d = glenAway(run);
+  if (stepTravel()) { const t = turnsTo(run, GLEN, WALK_REACH); return `about ${t} turn${t === 1 ? '' : 's'} away`; }
+  return `${d} step${d === 1 ? '' : 's'} away`;
+};
 
 export function rutActions(run: RunState, acts: Action[]) {
   const stage = stageOf(run);
@@ -261,10 +269,10 @@ export function rutGoal(run: RunState, young: boolean, left: number) {
       { label: 'Grow up', done: !young },
       { label: 'Spar your way up the stag ranks', done: run.rank <= 1, note: `rank ${run.rank}` },
       { label: `Gather ${HAREM_NEED} hinds in the autumn rut`, done: h >= HAREM_NEED, note: `${h}/${HAREM_NEED}` },
-      { label: 'Bring them to the Sheltered Glen as the rut ends', done: false, note: h >= HAREM_NEED && run.loc !== GLEN ? `${glenAway(run)} step${glenAway(run) === 1 ? '' : 's'} away` : undefined },
+      { label: 'Bring them to the Sheltered Glen as the rut ends', done: false, note: h >= HAREM_NEED && run.loc !== GLEN ? glenWords(run) : undefined },
     ];
     if (!young) {
-      if (h >= HAREM_NEED) next = run.loc === GLEN ? (season === 3 ? 'Stay here: winter in the Glen completes the goal.' : 'Hold your hinds here in the Glen until the rut ends.') : `Take your hinds to the Sheltered Glen, ${glenAway(run)} step${glenAway(run) === 1 ? '' : 's'} away, before winter ends.`;
+      if (h >= HAREM_NEED) next = run.loc === GLEN ? (season === 3 ? 'Stay here: winter in the Glen completes the goal.' : 'Hold your hinds here in the Glen until the rut ends.') : `Take your hinds to the Sheltered Glen, ${glenWords(run)}, before winter ends.`;
       else if (season === 2) {
         if (run.satiety < 40) blockers.push('You need 40 Food to roar. Eat.');
         if (run.energy < 20) blockers.push('You need 20 Energy to roar. Rest.');

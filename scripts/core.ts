@@ -246,12 +246,17 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
     const tall = drawScene(spec, sky);
     if (tall.w !== SCENE_W || tall.h !== SCENE_H + sky) fail(`a scene with ${sky} sky rows should be ${SCENE_W} by ${SCENE_H + sky}, got ${tall.w} by ${tall.h}`);
     if (tall.px.some((v) => v === 0)) fail(`unpainted sky in ${biome}, season ${season}, ${sky} rows`);
-    if (tall.px.subarray(sky * SCENE_W).join(',') !== key(drawScene(spec))) fail(`the picture under the sky should be unchanged in ${biome}, season ${season}`);
-    // the sky's bottom row continues the picture's top row, so there is no seam
-    const row = (f: { px: Uint32Array }, y: number) => Array.from(f.px.subarray(y * SCENE_W, (y + 1) * SCENE_W));
-    const under = row(drawScene(spec), 0).filter((_, x) => x < 100); // left of the sun
-    const over = row(tall, sky - 1).filter((_, x) => x < 100);
-    if (sky > 20 && over.filter((v, i) => v !== under[i]).length > 30) fail(`the sky should meet the picture's own sky colour in ${biome}, season ${season}`);
+    // 2.8.0 polish: far ridges may paint over the picture's sky, but its ground, animals and near hills stay the same
+    const plain = drawScene(spec).px; const under = tall.px.subarray(sky * SCENE_W);
+    for (let y = 38; y < SCENE_H; y++) for (let x = 0; x < SCENE_W; x++) {
+      if (under[y * SCENE_W + x] !== plain[y * SCENE_W + x]) { fail(`the ground under the sky should be unchanged in ${biome}, season ${season}`); y = SCENE_H; break; }
+    }
+    // the far land sits right behind the picture's hills, so a tall scene isn't mostly empty sky
+    if (sky >= 30) {
+      let changed = 0;
+      for (let y = 0; y < 38; y++) for (let x = 0; x < SCENE_W; x++) if (under[y * SCENE_W + x] !== plain[y * SCENE_W + x]) changed++;
+      if (changed < 200) fail(`a tall scene should show far land behind the hills in ${biome}, season ${season}`);
+    }
   }
   {
     const tall = drawScene(base, 200);
@@ -266,6 +271,18 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(skyRowsFor(390, 401), Math.ceil((160 * 401) / 390) - 64, 'sky rows round up so the canvas always reaches the top');
   eq(skyRowsFor(300, 5000), SKY_MAX, 'sky rows are capped');
   eq([skyRowsFor(0, 500), skyRowsFor(400, 0), skyRowsFor(NaN, 500)], [0, 0, 0], 'an unmeasured stage gets no sky');
+}
+// 2.8.0: the opening splash (deer and wolf face-off) draws every frame fully, and the meadow alone first
+{
+  const { SPLASH_W, SPLASH_H, SPLASH_FRAMES, splashFrame } = await import('../src/ui/pixel/splash');
+  const f0 = splashFrame(0);
+  if (f0.length !== SPLASH_W * SPLASH_H) fail('splash frame size');
+  for (let f = 0; f < SPLASH_FRAMES; f++) if (splashFrame(f).some((v) => v === 0)) fail(`unpainted pixels in splash frame ${f}`);
+  if (splashFrame(10).join(',') === f0.join(',')) fail('the animals should have walked in by frame 10');
+  if (splashFrame(12).join(',') !== splashFrame(12).join(',')) fail('a splash frame should always draw the same');
+  const { readFileSync } = await import('node:fs');
+  if (!readFileSync('public/splash-0.png').subarray(1, 4).equals(Buffer.from('PNG'))) fail('public/splash-0.png is missing; run npm run splash');
+  if (!readFileSync('index.html', 'utf8').includes('id="splash"')) fail('index.html should hold the splash');
 }
 // --- the card's line leaves the sums to its chips ---
 {

@@ -1,6 +1,7 @@
 import { meterAlerts } from './alerts';
 import { LOCATIONS, SEASON_LEN } from './data';
 import { stageOf } from './run';
+import { stepTravel } from './stepTravel';
 import type { Coaching, RunState, RunView, SpeciesId, TipId } from './types';
 
 // First-time tips and first-death coaching. Pure rules, no UI. Wording is a draft in the narrator-as-the-animal
@@ -26,13 +27,14 @@ export function triggeredTips(c: TipContext): TipId[] {
   const has = (t: TipId) => out.push(t);
   if (run.turnsTaken === 0 && !run.ended) has('first_turn');
   // the first calm result, which shows as a line in the log under the scene instead of a card (1.15)
-  if (!run.ended && rep && rep.turn > 0 && !rep.threat && rep.afterArrival.hp >= rep.before.hp && !rep.young) has('feed');
+  // 2.8.0: the board build shows rather than tells, so the feed and shortcut tips are cut there (his call, Dec 22)
+  if (!stepTravel() && !run.ended && rep && rep.turn > 0 && !rep.threat && rep.afterArrival.hp >= rep.before.hp && !rep.young) has('feed');
   if (!run.ended && meterAlerts(view).some((a) => a.meter !== 'safety')) has('meter_low');
   if (!run.ended && run.event?.kind === 'threat' && run.event.pred) has('predator');
-  if (!run.ended && rep && rep.turn > 0 && /^(Travel|Lead the herd|Follow the herd)/.test(rep.action)) has('travel');
+  if (!run.ended && rep && rep.turn > 0 && (stepTravel() ? /^(Travel|Walk|Fly|Lead the herd|Follow the herd)/ : /^(Travel|Lead the herd|Follow the herd)/).test(rep.action)) has('travel');
   if (!run.ended && rep && rep.turn > 0 && rep.afterArrival.hp < rep.before.hp) has('hurt');
   if (!run.ended && run.age > 0 && (run.age + run.startOffset) % SEASON_LEN === 0) has('season');
-  if (!run.ended && run.turnsTaken > 0 && view.actions.some((a) => a.repeat)) has('shortcut');
+  if (!stepTravel() && !run.ended && run.turnsTaken > 0 && view.actions.some((a) => a.repeat)) has('shortcut');
   // the mouse's one rule that is easy to miss: a grown mouse with no litter yet learns that nests need cover
   if (!run.ended && run.species === 'mouse' && stageOf(run) !== 'juvenile' && !run.nest && run.litters < 2 && run.event?.kind !== 'threat') has('nest');
   return ORDER.filter((t) => out.includes(t));
@@ -58,17 +60,22 @@ export function tipText(id: TipId, c: TipContext): string {
     case 'meter_low':
       return 'I am running low. Eat or rest before it gets worse.';
     case 'predator':
+      // 2.8.0 board (his note: show, not tell): say what to do; the buttons already show the choices and their odds
+      if (stepTravel()) return run.species === 'mayfly' ? 'Something is watching me. Pick a way out.' : 'Something is watching me. Pick a way out, or tap a food twice to keep eating.';
       return `Something is watching me. I can ${THREAT_OPTIONS[run.species]}. ${run.showOdds ? 'Each choice shows its odds.' : 'Each choice tests a stat.'}`;
     case 'flashcard':
       return 'This is what just happened. Tap to go on.';
     case 'feed':
       return 'Small things go in the log. A card stops me only to choose, or when I am hurt.';
     case 'travel':
+      // the board build: a place is a board you walk, and the place next door shows up near its edge
+      if (stepTravel()) return 'Walk to an edge, then tap the place next door twice to cross into it.';
       return view.tier >= 1
         ? 'Each place has its own food and cover. The map shows what is nearby.'
         : 'Each place has its own food and cover. For now I can only see where I stand.';
     case 'hurt':
-      return 'That cost me Health. Tap me to rest, and I will heal.';
+      // on the board my own spot is the eat menu, so the tip names the button (2.8.0)
+      return stepTravel() ? 'That cost me Health. Tap Rest to heal.' : 'That cost me Health. Tap me to rest, and I will heal.';
     case 'season':
       return 'The season changed. Food and cold change with it.';
     case 'nest': {
@@ -76,12 +83,15 @@ export function tipText(id: TipId, c: TipContext): string {
       if (here.cover >= 2) return `I am mature, and can mate. ${here.name} has cover.`;
       const near = here.adj.filter((id) => LOCATIONS[id].cover >= 2).map((id) => LOCATIONS[id].name);
       return 'I am mature, and can mate. Cover needed. ' +
-        (near.length ? `Nearest cover in ${near[0]}.` : 'The map shows where to find it.');
+        (near.length ? `Nearest cover in ${near[0]}.` : stepTravel() ? 'World shows where to find it.' : 'The map shows where to find it.');
     }
     case 'shortcut':
     {
       // the actions that repeat are the ones on screen, named as the buttons name them
-      const names = view.actions.filter((a) => a.repeat && a.id !== 'nurse_all').map((a) => a.label);
+      // 2.8.0 board: the last food is on the eat menu, not a button of its own, so it is named as a food you pick
+      const names = stepTravel()
+        ? [...(view.actions.some((a) => a.id === 'eat_again' && a.repeat) ? ['A food you pick'] : []), ...view.actions.filter((a) => a.repeat && a.id !== 'nurse_all' && a.id !== 'eat_again').map((a) => a.label)]
+        : view.actions.filter((a) => a.repeat && a.id !== 'nurse_all').map((a) => a.label);
       const all = view.actions.find((a) => a.id === 'nurse_all');
       const which = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? 'Rest';
       const allName = all ? all.label.replace(/ \(.*\)$/, '') : '';

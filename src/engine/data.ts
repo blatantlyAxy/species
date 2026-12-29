@@ -181,6 +181,8 @@ export const PREDATORS: Record<PredatorId, PredatorDef> = {
   hawk: { id: 'hawk', name: 'Hawk', senses: 6, mobility: 8, strength: 3, damage: 4 },
   fox: { id: 'fox', name: 'Fox', senses: 6, mobility: 6, strength: 4, damage: 4 },
   wolf: { id: 'wolf', name: 'Wolf pack', senses: 7, mobility: 7, strength: 8, damage: 6 },
+  // Dec 28 2026: the tiger hunts moose (his ask). Strong, but it hunts by ambush, so a moose that sees it can run.
+  tiger: { id: 'tiger', name: 'Tiger', senses: 6, mobility: 7, strength: 11, damage: 7 },
   rival: { id: 'rival', name: 'Strange wolf', senses: 6, mobility: 6, strength: 7, damage: 3 },
   // 1.12: hunters and rivals that come only with their own events, never roaming the map
   rival_tiger: { id: 'rival_tiger', name: 'Rival tiger', senses: 7, mobility: 7, strength: 9, damage: 5 },
@@ -387,6 +389,9 @@ export const EVENTS: EventDef[] = [
     maxCover: 3, text: 'A hawk perches above {loc}, watching the branches.' },
   { id: 'wolf_moose', name: 'Wolves Circling', kind: 'threat', pred: 'wolf', weight: 8, species: ['moose'],
     text: 'Wolves are circling you at {loc}, testing you for weakness.' },
+  // Dec 28 2026: a tiger hunts moose in the woods and at the water, now and then (his ask)
+  { id: 'tiger_moose', name: 'Tiger in the Shadows', kind: 'threat', pred: 'tiger', weight: 2, species: ['moose'], biomes: ['forest', 'river'],
+    text: 'A tiger is creeping toward you through {loc}, low and silent.' },
   { id: 'wolf_tiger', name: 'Wolves Crowding In', kind: 'threat', pred: 'wolf', weight: 2, species: ['tiger'],
     text: 'A wolf pack closes in at {loc}, trying to drive you off.' },
   // 2.6.0: his pick for the den threat was another animal, not a strange male tiger. Wild dogs come near the den.

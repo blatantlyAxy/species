@@ -1,5 +1,7 @@
 // The action list, and doing an action, with the win check and the goal's progress.
 import { LOCATIONS, SPECIES, PREDATORS } from '../data';
+import { stepTravel } from '../stepTravel';
+import { AREA_R, WALK_REACH, areaHexes, arrivalPos, crossingFrom, hexDist, hexKey, parseHex, posOf, ringOf, stepTowardPlace, HERD_REACH } from '../area';
 import { clamp } from '../rng';
 import { seasonOf, pathStep } from '../world';
 import type { RunState, Action, PredatorDef, SpeciesId } from '../types';
@@ -85,13 +87,14 @@ export function getActions(run: RunState): Action[] {
     acts.push({ id: 'hide', label: HIDE[run.species] ?? 'Stand still in cover', hint: odds('hide', pred) });
     if (canRun) {
       acts.push({
-        id: 'bolt', label: BOLT[run.species] ?? 'Bolt with the herd',
+        // only a doe has a herd to run with (Dec 28: a stag, a wolf and a tiger were told to bolt with one)
+        id: 'bolt', label: BOLT[run.species] ?? (run.species === 'deer' ? (isStag(run) ? 'Bound away' : 'Bolt with the herd') : 'Run for it'),
         hint: odds('bolt', pred), disabled: tired ? needs(10, 'Energy') : undefined,
       });
     }
     if (run.species === 'deer') {
       acts.push({ id: 'fight', label: 'Stand and fight', hint: odds('fight', pred), disabled: tired ? needs(10, 'Energy') : undefined });
-      acts.push({ id: 'warn', label: 'Call a warning to the herd', hint: odds('warn', pred) });
+      acts.push({ id: 'warn', label: isStag(run) ? 'Bark a warning to the deer near you' : 'Call a warning to the herd', hint: odds('warn', pred) });
     }
     if (run.species === 'moose') {
       acts.push({ id: 'fight', label: 'Stand and kick', hint: odds('fight', pred), disabled: tired ? needs(10, 'Energy') : undefined });
@@ -148,6 +151,9 @@ export function getActions(run: RunState): Action[] {
   });
 
   const tooTiredToMove = run.energy < 8;
+  // 2.8.0 groundwork (preview): you walk the place's hexes, and cross into the next place from the edge facing it
+  const walking = stepTravel() && !isFlyer(run.species);
+  const crossing = walking ? crossingFrom(run) : undefined;
   // a mouse sees which places have cover for a nest, so where to raise a litter is never a guess
   const suitor = isSuitor(run);
   const nestNote = (id: string) => (suitor ? (run.scent?.loc === id ? (run.species === 'hare' ? 'A jill is here' : 'A female is here') : undefined)
@@ -155,7 +161,7 @@ export function getActions(run: RunState): Action[] {
     ? (LOCATIONS[id].cover >= NEST_COVER ? 'Cover: can nest' : 'Open: no nest')
     : run.species === 'tiger' && (run.territory ?? []).includes(id) ? 'Your territory'
     : run.species === 'mayfly' && LOCATIONS[id].biome === 'river' ? 'River: the swarm' : undefined);
-  const moves = reachFrom(run.species, run.loc).map((id) => ({
+  const moves = reachFrom(run.species, run.loc).filter((id) => !walking || id === crossing).map((id) => ({
     id, label: LOCATIONS[id].name,
     // a hawk sees which places are high enough to nest in, and which are two paths off in one flight
     note: isFlyer(run.species)
@@ -175,6 +181,8 @@ export function getActions(run: RunState): Action[] {
         label: leads ? 'Lead the herd toward the Glen' : 'Follow the herd toward the Glen',
         hint: round
           ? `Danger seen at ${LOCATIONS[step.next].name}, the next step`
+          // 2.8.0: on the board the herd walks to the edge first, then crosses
+          : walking ? (crossing === step.next ? `Cross into ${LOCATIONS[step.next].name} with the herd` : `Walk with the herd toward ${LOCATIONS[step.next].name}, then cross`)
           : `${step.dist} step${step.dist === 1 ? '' : 's'} away${leads ? '. The herd trusts your lead' : '. The herd keeps its own pace'}`,
         disabled: tooTiredToMove ? needs(8, 'Energy') : undefined,
         targets: round ? [
@@ -195,8 +203,17 @@ export function getActions(run: RunState): Action[] {
       : 'Your young stay hidden here. Come back to feed them.')
       : run.species === 'moose' ? 'Move to a neighbouring place. Your size costs 2 more Energy.'
       : isFlyer(run.species) ? `Fly next door, or up to ${FLY_RANGE} paths away in one flight (more Energy).` : 'Move to a neighbouring place',
-    targets: moves, disabled: tooTiredToMove ? needs(8, 'Energy') : undefined,
+    targets: moves, disabled: walking && !moves.length ? 'Walk to an edge of this place first' : tooTiredToMove ? needs(8, 'Energy') : undefined,
   });
+  if (stepTravel()) {
+    const here = posOf(run);
+    const reach = areaHexes().filter((h) => { const d = hexDist(h, here); return d > 0 && d <= WALK_REACH; });
+    acts.push({
+      id: 'walk', label: 'Walk', hint: 'Walk a little way across this place.',
+      targets: reach.map((h) => ({ id: hexKey(h), label: hexDist(h, here) === 1 ? 'A few steps' : 'A little way' })),
+      disabled: run.energy < 2 ? needs(2, 'Energy') : undefined,
+    });
+  }
 
   // 2.0: one turn of nursing is its own tap; the turns left to weaning are an option of their own
   function nurseAll(label: string, _until: string, disabled: string | undefined) {
@@ -459,9 +476,28 @@ export function perform(run: RunState, id: string, target?: string) {
         dest = round ? target : next;
         // following with the herd earns a little trust too, so rising to leader is not only luck (2.1.0)
         if (id === 'lead' || round) { run.cohesion = true; run.standing += 0.5; } else run.standing += 0.25;
+        // 2.8.0 (his note, Dec 22: no changing places in one tap): on the board the herd walks to the edge facing the
+        // next place first, a turn's walk at a time, and crosses only from there. Each turn with the herd earns trust.
+        if (stepTravel() && dest && reachFrom(run.species, run.loc).includes(dest) && crossingFrom(run) !== dest) {
+          const to = stepTowardPlace(run, dest, HERD_REACH);
+          if (to) {
+            const n = hexDist(to, posOf(run));
+            energyCost(run, n);
+            run.pos = to;
+            const name = LOCATIONS[dest].name;
+            const how = id === 'lead' ? (round ? 'You steer the herd round the danger, toward' : 'You lead the herd on toward')
+              : round ? 'You warn the herd and turn aside, toward' : 'The herd moves on toward';
+            say(run, `${how} ${name}${id === 'follow' && !round ? ', and you keep with them' : ''}. Energy -${n}.${crossingFrom(run) === dest ? ` ${name} lies just ahead.` : ''}`);
+            break;
+          }
+        }
         if (round) say(run, id === 'lead' ? 'You steer the herd round the danger. They follow your lead.' : 'You warn the herd and turn aside. They follow you round the danger.');
       }
       if (!dest || !reachFrom(run.species, run.loc).includes(dest)) { say(run, 'There is no path that way.'); break; }
+      // 2.8.0 groundwork: on the preview you cross from the edge you walked to, and come in at the far side's edge
+      const stepped = stepTravel() && !isFlyer(run.species);
+      const from = run.loc;
+      if (stepTravel()) run.pos = isFlyer(run.species) ? { q: 0, r: 0 } : arrivalPos(from, dest);
       if (run.nest && run.species === 'mouse') {
         say(run, 'You leave the nest behind. The pups are lost.');
         run.nest = null;
@@ -486,15 +522,27 @@ export function perform(run: RunState, id: string, target?: string) {
       }
       // Broad Antlers snag in the trees (2.2.0)
       const snag = sig(run, 'broad_antlers') && (dest === 'birch_edge' || dest === 'deep_pines') ? ANTLER_SNAG : 0;
-      energyCost(run, 6 + moveExtra(run) + (run.species === 'moose' ? 2 : 0) + snag);
+      // 2.8.0 groundwork: the walk to the edge was most of the way, so the crossing itself is cheaper
+      energyCost(run, (stepped ? 3 : 6) + moveExtra(run) + (run.species === 'moose' ? 2 : 0) + snag);
       run.loc = dest;
       if (snag) say(run, isCow(run) ? `The close trees slow your big frame. Energy -${snag} more.` : `Your antlers catch in the branches. Energy -${snag} more.`);
       if (!(run.visited ??= []).includes(dest)) run.visited.push(dest);
-      say(run, `You move on to ${LOCATIONS[dest].name}.`);
+      say(run, stepTravel() && id !== 'travel' ? `You cross into ${LOCATIONS[dest].name} with the herd.` : `You move on to ${LOCATIONS[dest].name}.`);
       if (run.species === 'mayfly' && LOCATIONS[dest].biome === 'river') say(run, 'The river is where the swarm gathers.');
       if (run.species === 'mouse' && !isSuitor(run) && stageOf(run) !== 'juvenile' && LOCATIONS[dest].cover >= 2) {
         say(run, run.mateCall ? 'There is cover here, and your mate is close. You can nest.' : 'There is cover here for a nest.');
       }
+      break;
+    }
+    case 'walk': {
+      const to = target ? parseHex(target) : null;
+      const here = posOf(run);
+      if (!to || ringOf(to) > AREA_R || hexDist(to, here) > WALK_REACH || hexDist(to, here) === 0) { say(run, 'You cannot walk there this turn.'); break; }
+      const n = hexDist(to, here);
+      energyCost(run, n);
+      run.pos = to;
+      const edge = !isFlyer(run.species) ? crossingFrom(run) : undefined;
+      say(run, `${n === 1 ? 'You take a few steps' : `You walk a little way across ${loc.name}`}. Energy -${n}.${edge ? ` ${LOCATIONS[edge].name} lies just ahead.` : ''}`);
       break;
     }
     case 'settle':

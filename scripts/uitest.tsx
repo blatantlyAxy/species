@@ -9,6 +9,8 @@ g.IS_REACT_ACT_ENVIRONMENT = true;
 g.__reduceMotion = true;
 // The first-play tour (1.16) would cover the Play screen of every fresh account, so it is off except in its own block.
 g.__MAYFLY_TOUR_OFF__ = true;
+// the hex board's flows: every build plays free roam since 2.10.0, so this test asks for the board (src/ui/App.tsx)
+g.__HEX_BOARD__ = true;
 dom.window.matchMedia = ((q: string) => ({
   matches: g.__reduceMotion === true && q.includes('reduced-motion'), media: q,
   addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
@@ -50,6 +52,13 @@ const click = async (el: HTMLElement) => { await act(async () => { el.dispatchEv
 const clickText = async (t: string) => {
   const el = buttons().find((b) => (b.textContent ?? '').includes(t) && !(b as HTMLButtonElement).disabled);
   if (!el) throw new Error('no button: ' + t + '\n' + document.body.textContent!.slice(0, 300));
+  await click(el);
+};
+
+/** 3.0 screens: the menu's start button reads Play, or Start a new life while a life is kept. */
+const clickBegin = async () => {
+  const el = buttons().find((b) => ['Play', 'Start a new life'].includes((b.textContent ?? '').trim()) && !(b as HTMLButtonElement).disabled);
+  if (!el) throw new Error('no Play button\n' + document.body.textContent!.slice(0, 300));
   await click(el);
 };
 
@@ -259,7 +268,7 @@ console.log('feedback ok');
 let flashes = 0;
 let levelUpBars = 0;
 for (const species of ['Field Mouse', 'Deer']) {
-  await clickText('Begin');
+  await clickBegin();
   if (species === 'Field Mouse') {
     // the first life: intro cards, then straight to the mouse's birth. No species or prep screen.
     if (!has('One life')) throw new Error('the first Begin should show the intro');
@@ -395,7 +404,7 @@ await clickText('Account');
   // 1.12.5: a hidden species is only named on the Account screen once it has been found
   const unlocked = savedAccount().unlocked ?? {};
   for (const [id, name] of [['mayfly', 'Mayfly'], ['dormouse', 'Dormouse']] as const) {
-    const named = has(`${name}: mastery`);
+    const named = !!document.querySelector(`[data-named="${id}"]`) && has(name);
     if (named !== !!unlocked[id]) throw new Error(`the Account screen should name the ${id} only once it is found (found: ${!!unlocked[id]}, named: ${named})`);
   }
   if (document.querySelectorAll('[data-secret="true"]').length !== (['mayfly', 'dormouse'] as const).filter((id) => !unlocked[id]).length) throw new Error('each unfound hidden species should show as a secret row');
@@ -411,7 +420,7 @@ console.log('flash screens seen:', flashes);
   const inFf = () => !!q1('.ffpause') || !!q1('.ffcard');
   const endFf = async () => { for (let k = 0; k < 6 && inFf(); k++) { await key('Enter'); await wait(30); } };
 
-  await clickText('Begin');
+  await clickBegin();
   await clickText('Field Mouse'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement);
   await clickText('Be born');
   await intoTheWild();
@@ -557,7 +566,7 @@ console.log('flash screens seen:', flashes);
 {
   const SEED = (o: object) => ({ species_account_v1: JSON.stringify(o) });
   await remount({});
-  await clickText('Begin');
+  await clickBegin();
   if (!has('One life') || !q1('[data-intro="0"]')) throw new Error('intro card 1 missing');
   if (!buttons().some((b) => b.textContent === 'Skip')) throw new Error('every card needs Skip');
   await clickText('Next');
@@ -576,11 +585,11 @@ console.log('flash screens seen:', flashes);
   await clickText('Done');
   if (birthText() !== before) throw new Error('Customise must not reroll the birth');
   await clickText('Back');
-  if (!has('Begin') || has('Birth luck')) throw new Error('Back from a first birth returns to the menu');
+  if (!has('Play') || has('Birth luck')) throw new Error('Back from a first birth returns to the menu');
 
   // a player who skips the intro still gets the Balanced mouse
   await remount({});
-  await clickText('Begin');
+  await clickBegin();
   await clickText('Skip');
   if (!has('Birth luck') || has('Choose a species')) throw new Error('skipping the intro still starts the first life');
   await intoTheWild();
@@ -617,7 +626,7 @@ console.log('flash screens seen:', flashes);
   }
   // Hide tips turns them all off
   await remount({});
-  await clickText('Begin'); await clickText('Skip'); await intoTheWild();
+  await clickBegin(); await clickText('Skip'); await intoTheWild();
   await clickText('Hide tips');
   if (q1('[data-panel="tip"]') || savedAccount().tutorial?.tipsOff !== true) throw new Error('Hide tips should turn tips off');
   steps = 0;
@@ -639,7 +648,7 @@ console.log('flash screens seen:', flashes);
 
   // a save from before the tutorial that has played already skips the intro
   await remount(SEED({ lives: 3, xp: 120, level: 2 }));
-  await clickText('Begin');
+  await clickBegin();
   if (has('One life')) throw new Error('an experienced save must not see the intro');
   if (!has('Choose a species')) throw new Error('an experienced save keeps the species screen');
   // 1.15: locked species keep their hints behind one reveal step (later a rewarded unlock); once shown they stay shown
@@ -656,20 +665,20 @@ console.log('flash screens seen:', flashes);
 
   // 2.1.0: Begin with a life still going asks first, and Keep it leaves the life alone (Adam's note)
   await remount({});
-  await clickText('Begin'); await clickText('Skip'); await intoTheWild();
+  await clickBegin(); await clickText('Skip'); await intoTheWild();
   await click(q1('button[aria-label="Menu"]')!);
   if (!has('Continue your life')) throw new Error('the menu offers to continue a live life');
-  await clickText('Begin');
+  await clickBegin();
   if (!q1('.abandonask') || !/is still alive\. Abandon it\?/.test(q1('.abandonask')!.textContent!)) throw new Error('Begin with a live life asks before abandoning it');
   await clickText('Keep it');
   if (q1('.abandonask') || !has('Continue your life')) throw new Error('Keep it closes the question and keeps the life');
-  await clickText('Begin'); await clickText('Abandon it');
+  await clickBegin(); await clickText('Abandon it');
   if (has('Continue your life') && !q1('[data-panel="select"], .select')) throw new Error('Abandon it goes on to a new life');
   console.log('abandon question ok');
   // 1.16: the first-play tour points at each area once, and Skip or Esc ends it for good
   g.__MAYFLY_TOUR_OFF__ = false;
   await remount({});
-  await clickText('Begin'); await clickText('Skip'); await intoTheWild();
+  await clickBegin(); await clickText('Skip'); await intoTheWild();
   await wait(50);
   if (!q1('[data-panel="tour"]')) throw new Error('a first life should open the tour');
   if (q1('[data-panel="tip"]')) throw new Error('no tip while the tour is open');
@@ -690,7 +699,7 @@ console.log('flash screens seen:', flashes);
   if (!q1('[data-panel="tip"]')) throw new Error('the first tip shows once the tour is over');
   // all the way through with Next ends on Start playing
   await remount({});
-  await clickText('Begin'); await clickText('Skip'); await intoTheWild();
+  await clickBegin(); await clickText('Skip'); await intoTheWild();
   await wait(50);
   // the step count depends on what this turn shows (an event box, the log feed), so step until the last one
   for (let i = 0; i < 15 && !has('Start playing'); i++) await clickText('Next');
@@ -700,8 +709,8 @@ console.log('flash screens seen:', flashes);
   // Settings can bring it back for the next visit to the Play screen
   await clickLabel('Menu');
   await clickText('Settings');
-  await clickText('Show the Play screen tour again');
-  if (savedAccount().tutorial?.tourSeen !== false || !has('The tour shows when you next play')) throw new Error('Settings should bring the tour back');
+  await clickText('Show the tour again');
+  if (savedAccount().tutorial?.tourSeen !== false || !has('The tour shows next time you play')) throw new Error('Settings should bring the tour back');
   g.__MAYFLY_TOUR_OFF__ = true;
   console.log('tour ok');
   console.log('tutorial flow ok');
@@ -794,7 +803,7 @@ console.log('flash screens seen:', flashes);
 // unlock flash: seed an account that has already won as a deer, so the next finished life unlocks the wolf
 {
   await remount({ species_account_v1: JSON.stringify({ wins: { deer: 1 } }) });
-  await clickText('Begin');
+  await clickBegin();
   await clickText('Skip');
   await intoTheWild();
   await playToEnd();
@@ -841,7 +850,7 @@ console.log('flash screens seen:', flashes);
   if (buttons().some((b) => b.textContent === 'Erase save')) throw new Error('Erase save belongs in Settings, not the menu');
 
   // minimap: every place drawn, fog on far places, a small copy in the scene's corner, tap a neighbour in the Map sheet to travel
-  await clickText('Begin');
+  await clickBegin();
   await clickText('Field Mouse'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement);
   await clickText('Be born');
   await intoTheWild();
@@ -975,15 +984,18 @@ console.log('flash screens seen:', flashes);
     // the policy must keep up with what leaves the device: Send log, the 90-day keep, and no stored network address
     const { readFileSync } = await import('node:fs');
     const policy = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8');
-    for (const must of ['Send log', '90 days', 'does not store your network']) {
+    for (const must of ['Send log', '90 days', 'does not store your network', 'iPhone and Android apps and on the website', 'not directed at children under 13']) {
       if (!policy.includes(must)) throw new Error(`the privacy policy should mention "${must}"`);
     }
+    // store launch: the policy links the terms page, and it exists
+    const terms = readFileSync(new URL('../public/terms.html', import.meta.url), 'utf8');
+    if (!policy.includes('href="./terms"') || !terms.includes('terms of use')) throw new Error('the privacy policy should link a terms of use page');
   }
   await clickText('How to play');
   await clickText('Credits');
   if (!has('Patrick "Patch" Lacey')) throw new Error('How to play needs a Credits section');
   await clickText('Back');
-  await clickText('Begin');
+  await clickBegin();
   await clickText('Deer'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement);
   await clickText('Be born');
   await intoTheWild('Fern');
@@ -1051,7 +1063,7 @@ console.log('flash screens seen:', flashes);
   dom.window.HTMLCanvasElement.prototype.getContext = (() => null) as any;
   resetCanvasCheck();
   await remount({ species_account_v1: JSON.stringify(played) });
-  await clickText('Begin'); await clickText('Field Mouse'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement); await clickText('Be born'); await intoTheWild();
+  await clickBegin(); await clickText('Field Mouse'); await click(q1('.card.choosing [data-sex="female"]') as HTMLElement); await clickText('Be born'); await intoTheWild();
   if (!q1('[data-scene="classic"]')) throw new Error('no canvas should mean the Classic scene');
   delete (globalThis as any).ResizeObserver;
   console.log('v1.1 pixel scene and credit ok');

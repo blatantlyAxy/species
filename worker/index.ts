@@ -10,6 +10,8 @@
 //   GET  /api/logs/:code   one log as text, opened     } LOG_ADMIN_KEY is a Worker secret set in the
 //   POST /api/logs/open    open a pasted log           }
 //   DELETE /api/logs/:code delete one                  } Cloudflare dashboard; without it these answer 503.
+//   ANY  /m/*              2.8.0: PostHog's address, passed through to PostHog (US), so ad blockers that hide
+//                          posthog.com don't hide players. /m/static/* goes to PostHog's file server.
 //
 // Logs live in one SQLite-backed Durable Object, so no database, namespace or bucket has to be created by hand.
 // Each log is deleted after KEEP_DAYS. Network addresses are never stored: a salted hash of one is kept for an
@@ -19,6 +21,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { KEEP_DAYS, allowUpload, buckets, isCode, makeCode, readUpload, sameSecret } from './logic';
 import type { UploadMeta } from './logic';
 import { ADMIN_PAGE } from './admin';
+import { PH_PATH, toPostHog } from './posthog';
 import { newLogKeyPair, openLog } from './seal';
 import type { LogKeyPair, PublicLogKey } from './seal';
 
@@ -195,6 +198,7 @@ async function admin(req: Request, env: Env, url: URL): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname.startsWith(PH_PATH + '/')) return toPostHog(req, url);
     if (url.pathname === '/api/log') {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
       if (req.method === 'POST') return upload(req, env);

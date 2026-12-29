@@ -8,10 +8,19 @@ import { ActionButtons, CornerMap, Dock, GoalPanel, SceneBars, Sheet, StatusButt
 import { FieldGuide, TurnFeed, eventsMet, feedFor, pushFeed, type FeedEntry } from './Feed';
 import { YoungFamily, YoungMoment } from './Young';
 import { PixelScene, canDrawPixels } from './pixel/PixelScene';
+import { PHASER_MAP } from './phaser/flag';
+import { sceneActs, type TileAct } from './phaser/sceneActs';
+import { gameModel, worldModel } from './phaser/gameBoard';
+import type { Hex } from './phaser/hexWorld';
 import { skyTop } from './pixel/art';
 import { HiddenFind } from './Celebrate';
-import { EndingArt, MeterIcon, SpeciesSprite, TitleArt } from './pixel/Art';
+import { EndingArt, MeterIcon, SpeciesSprite } from './pixel/Art';
 import { PixelHeading, PixelText } from './pixel/PixelText';
+import { Icon, MenuSprite, PicSprite, ScreenHead } from './Kit';
+import { ROAM_ANIMALS } from './roam/roamArt';
+import { Credits, RoamGuide } from './roam/RoamGuide';
+import { LOGO as logoUrl, VALLEY as valleyUrl } from './art/assets';
+import { LOGO_CLEAR, STAG_TITLE } from './art/titleArt';
 import type { FoodSpriteId, SpriteId } from './pixel/art';
 import { playSequence, playSfx, setBackdrop, setSoundPrefs, type Backdrop } from './sound/audio';
 import { mealOf, turnSounds } from './sound/turnSounds';
@@ -24,29 +33,70 @@ import type { WeatherLook } from './pixel/weather';
 import { eraseAll, loadAccount, loadRun, requestPersistence, saveAccount, saveRun, startedOver } from './storage';
 import { PRIVACY_URL, hitBuzz, setVibration } from './native';
 import { reducedMotion, setReduceMotion } from './motion';
-import { TEST_OPEN_ALL } from './stage';
+import { STAGE, TEST_OPEN_ALL } from './stage';
 import { getTestTools, useTestTools, type TestScene } from './testTools';
 import { SEASONS, type SeasonName } from './sound/places';
 import { TestPanel } from './TestPanel';
 import { frameNote, scrollToTop } from './frame';
 import { ScrollHelper } from './ScrollHelper';
-import { Tour, tourSteps, type TourStep } from './Tour';
+import { Tour, tourSteps, type TourStep, type Box } from './Tour';
 import { forgetStatsId, setShareStats, statsAvailable, track, trackLifeEnd, trackLifeResume, trackLifeStart, trackSignatureUnlocked, trackSummaryAction, watchLeave } from './analytics';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   CODEX_NOTES, FIRST_SPECIES, LOCATIONS, INTRO_CARDS, PERKS, SPECIES, SPECIES_ORDER, STAT_FLOOR, STATS, STAT_LABEL, TRAITS, MASTERY_STEPS, canCarry, mutationsFor, signatureOf, signatureOpen, tier2UsesOf,
   NAME_MAX, act, birthRows, createAccount, decodeSave, encodeSave, finishRun, getView, masteryLevel, rollBirth, startRun, statUpkeep, cleanName, suggestName,
-  actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
-  EAT_LABEL, gpCapOf, wakeEarly, weatherOf, foodDef, goalOf, sexLabel, sexNoun, sexOf, splitsBySex, traitText, companyOf,
+  NURSE_ALL, actWhile, exhaustionLoss, hungerOf, foodState, lockAllSignatures, meterAlerts, needsPlayer, openAllSignatures, openAllSpecies, tipText, traitSlots, triggeredTips, upkeepOf, xpForLevel,
+  EAT_LABEL, setStepTravel, area, gpCapOf, wakeEarly, weatherOf, foodDef, foodMenu, goalOf, sexLabel, sexNoun, sexOf, splitsBySex, traitText, companyOf,
 } from '../engine';
 import type {
   Account, Action, BirthRoll, CodexId, DebriefReport, FoodOption, MeterAlert, RestOption, RunState, RunView, Sex, SignatureId, Snap, SpeciesId, Stat, TipId, TraitId, TurnReport,
   TutorialState, WhileResult,
 } from '../engine';
 
+// 2.8.0 groundwork: the Phaser build shows a deer's place as tiles; other builds leave Phaser out
+const TileScene = PHASER_MAP ? lazy(() => import('./phaser/TileScene')) : null;
+// 2.8.0 groundwork: the hex board demo, Phaser preview only (?hex, or the title screen's button)
+// the hex demo is a test-copy preview only: never in the live site or the store apps
+const HexDemo = PHASER_MAP && TEST_OPEN_ALL ? lazy(() => import('./phaser/HexDemo')) : null;
+// free roam (his words: "Launch with free roam", Dec 27; "Then if all good, let's ship", Dec 29): every copy plays it,
+// live and the store apps included
+// The hex board's own UI test (scripts/uitest.tsx) sets __HEX_BOARD__ to keep testing that board; no build sets it.
+declare const __HEX_BOARD__: boolean | undefined;
+const FREE_ROAM = !(typeof __HEX_BOARD__ !== 'undefined' && __HEX_BOARD__);
+const RoamDemo = FREE_ROAM ? lazy(() => import('./roam/RoamDemo')) : null;
+const RoamNotes = FREE_ROAM ? lazy(() => import('./roam/RoamDemo').then((m) => ({ default: m.FieldNotesScreen }))) : null;
+// his note (Dec 27, "some plays are hex, others open roam"): on the dev copy, Play is free roam, always. The life
+// you're living there is kept on the phone under this key (roamWorld's saveRoam), read here without loading the map.
+const ROAM_SAVE_KEY = 'mayfly_roam_life';
+function roamKept(): { kind: string; day: number } | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(ROAM_SAVE_KEY) ?? 'null') as { s?: { species?: SpeciesId; day?: number; ended?: unknown; run?: { sex?: Sex } } } | null;
+    const k = d?.s;
+    if (!k || k.ended || !k.species || !k.run) return null;
+    return { kind: sexNoun(k.species, k.run.sex), day: k.day ?? 1 };
+  } catch { return null; }
+}
+/** Takes free roam's own words out of the address when you leave it, so a reload goes back to the title. */
+function dropRoamParams() {
+  try {
+    const u = new URL(location.href);
+    for (const k of ['roam', 'sp', 'sex', 'seed']) u.searchParams.delete(k);
+    history.replaceState(null, '', u.toString());
+  } catch { /* fine */ }
+}
+// 2.8.0 groundwork: the real game on the hex board (Phaser preview only): you live on the board, and the full scene
+// flips into view for the moments that matter (a hunter, a hunt, a mate, your young, a result)
+const HexBoard = PHASER_MAP ? lazy(() => import('./phaser/HexBoard')) : null;
+const BOARD_RINGS_KEY = 'species_board_rings';
+// his note (Dec 22): travel isn't instantaneous; on the preview, walking next door takes two turns, by a trail hex
+if (HexBoard) setStepTravel(true);
+const boardRingsSaved = (): 1 | 2 => { try { return localStorage.getItem(BOARD_RINGS_KEY) === '2' ? 2 : 1; } catch { return 1; } };
+/** The tile scene is drawn for a deer in the Phaser build (2.8.0 groundwork). */
+const tilesFor = (species: string) => !HexBoard && !!TileScene && species === 'deer';
+
 type Screen =
-  | 'feedback' | 'guide' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
+  | 'feedback' | 'guide' | 'credits' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
 
 /** 2.2.0: short species words for signature cards ("Mouse only", "your second life as a mouse"). */
 const SHORT_NAME: Record<SpeciesId, string> = {
@@ -63,6 +113,10 @@ const LOAD_NOTICE: Record<string, string> = {
 };
 
 const newSeed = () => (Math.floor(Math.random() * 2 ** 31) + 1) >>> 0;
+/** 2.8.0: the first life on the board build starts the same for everyone until the tour ends: a mouse born in
+ * Clover Field in spring, with quiet neighbours and fair weather, and no hunter, hazard or weather spell while the
+ * tour runs (run.guided). Ending or skipping the tour gives the life a fresh seed, so it is random from then on. */
+const GUIDED_SEED = 390;
 
 export function App() {
   const [boot] = useState(() => ({ acc: loadAccount(), run: loadRun() }));
@@ -87,6 +141,11 @@ export function App() {
   const [name, setName] = useState('');
   const [report, setReport] = useState<DebriefReport | null>(null);
   const [customising, setCustomising] = useState(false);
+  const [hexDemo, setHexDemo] = useState(() => !!HexDemo && new URLSearchParams(location.search).has('hex'));
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [roamDemo, setRoamDemo] = useState<false | 'new' | 'resume'>(() => (!!RoamDemo && typeof location !== 'undefined' && new URLSearchParams(location.search).has('roam') ? (roamKept() ? 'resume' : 'new') : false));
+  // the kept free-roam life, read again each time the title shows
+  const kept = useMemo(() => (RoamDemo && !roamDemo ? roamKept() : null), [roamDemo]);
 
   useEffect(() => setAccSaved(saveAccount(account)), [account]);
   useEffect(() => setRunSaved(saveRun(run)), [run]);
@@ -106,7 +165,8 @@ export function App() {
     ? (run.ended ? { kind: 'none' } : placeBackdrop(run))
     : screen === 'hidden' || screen === 'unlock' ? { kind: 'none' } : { kind: 'menu' };
   const backdropKey = JSON.stringify(backdrop);
-  useEffect(() => setBackdrop(JSON.parse(backdropKey) as Backdrop), [backdropKey]);
+  // free roam plays its own place sounds; the title's music comes back when you leave it
+  useEffect(() => { if (!roamDemo) setBackdrop(JSON.parse(backdropKey) as Backdrop); }, [backdropKey, roamDemo]);
 
   const [fbFrom, setFbFrom] = useState<Screen>('menu');
   const openFeedback = () => { if (screen !== 'feedback') setFbFrom(screen); setScreen('feedback'); };
@@ -122,6 +182,7 @@ export function App() {
   const setTutorial = (f: (t: TutorialState) => TutorialState) => setAccount((a) => ({ ...a, tutorial: f(a.tutorial) }));
   const tourDone = useCallback((skipped: boolean, seen: number) => {
     setAccount((a) => ({ ...a, tutorial: { ...a.tutorial, tourSeen: true } }));
+    setRun((r) => (r?.guided ? { ...r, guided: false, rng: newSeed() } : r));
     track(skipped ? 'tour_skip' : 'tour_done', { step: seen });
   }, []);
 
@@ -161,9 +222,13 @@ export function App() {
     setScreen('prep');
   };
 
+  /** The first life on the board build, with the tour still to come, gets the guided start. */
+  const guidedStart = (sp: SpeciesId) => !!HexBoard && sp === FIRST_SPECIES && account.lives === 0 && !account.tutorial.tourSeen
+    && !tourSwitchedOff();
+
   const beBorn = (sp: SpeciesId = species) => {
     setStartError(null);
-    setBirth(rollBirth(sp, newSeed()));
+    setBirth(rollBirth(sp, guidedStart(sp) ? GUIDED_SEED : newSeed()));
     setRerolled(false);
     setName('');
     setScreen('birth');
@@ -172,7 +237,9 @@ export function App() {
   const begin = () => {
     if (!birth || !cleanName(name)) return;
     try {
-      const res = startRun(account, species, invest, traits, birth, newSeed(), name, splitsBySex(species) ? sex : undefined);
+      const guided = guidedStart(species);
+      const res = startRun(account, species, invest, traits, birth, guided ? GUIDED_SEED : newSeed(), name, splitsBySex(species) ? sex : undefined);
+      if (guided) res.run.guided = true;
       logLifeStart(account, res.run);
       trackLifeStart(account, res.run, traits.length);
       trackSetup(res.run);
@@ -242,6 +309,40 @@ export function App() {
     noteTap(el.getAttribute('aria-label') || el.textContent || '');
   };
 
+  if (notesOpen && RoamNotes) {
+    return (
+      <div className="console playing roamconsole">
+        <Suspense fallback={<div className="screen pad dim">Loading your notes…</div>}>
+          <RoamNotes onBack={() => setNotesOpen(false)} />
+        </Suspense>
+      </div>
+    );
+  }
+  if (roamDemo && RoamDemo) {
+    return (
+      <div className="console playing roamconsole">
+        <Suspense fallback={<div className="screen pad dim">Loading the map…</div>}>
+          <RoamDemo resume={roamDemo === 'resume'} onExit={() => { dropRoamParams(); setRoamDemo(false); }}
+            onLifeEnd={(r) => {
+              // a free-roam life counts on the account like any other: XP, level, mastery, wins and what it unlocks
+              const res = finishRun(account, r);
+              trackLifeEnd(r);
+              setAccount(res.account);
+              return { xp: res.report.payout.xp, levelUp: res.report.levelAfter > res.report.levelBefore ? res.report.levelAfter : 0, unlocks: (res.report.newSpecies ?? []).map((n) => SPECIES[n.id].name) };
+            }} />
+        </Suspense>
+      </div>
+    );
+  }
+  if (hexDemo && HexDemo) {
+    return (
+      <div className="console playing hexconsole">
+        <Suspense fallback={<div className="screen pad dim">Loading the hex board…</div>}>
+          <HexDemo onExit={() => setHexDemo(false)} />
+        </Suspense>
+      </div>
+    );
+  }
   return (
     <div className={`console ${screen === 'play' && run ? 'playing' : ''}`} onClickCapture={tapped}>
       {(!accSaved || !runSaved) && (
@@ -256,15 +357,29 @@ export function App() {
         </div>
       )}
       {screen === 'menu' && (
+        RoamDemo ? (
+        // the dev copy: Play is free roam, and Continue carries on the free-roam life kept on this phone
+        <Menu account={account} hasRun={!!kept} hasEnded={false}
+          liveLife={kept ? { kind: kept.kind } : undefined}
+          onContinue={() => setRoamDemo('resume')} onStart={() => { try { localStorage.removeItem(ROAM_SAVE_KEY); } catch { /* fine */ } setRoamDemo('new'); }}
+          onNotes={() => setNotesOpen(true)}
+          onCredits={() => setScreen('credits')}
+          onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
+          onFeedback={openFeedback}
+          onSoundToggle={toggleAllSound}
+          onGuide={openGuide} />
+        ) : (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
           liveLife={run && !run.ended ? { kind: SPECIES[run.species].name.toLowerCase(), name: run.name } : undefined}
           onContinue={() => { if (run) { setSpecies(run.species); if (!run.ended) { trackLifeResume(run); noteState(run); } } setScreen('play'); }} onStart={goSelect}
           onOpenAll={TEST_OPEN_ALL ? () => { setAccount((a) => openAllSpecies(a)); setScreen('select'); } : undefined}
           onSignatures={TEST_OPEN_ALL ? (open) => setAccount((a) => (open ? openAllSignatures(a) : lockAllSignatures(a))) : undefined}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
+          onHexDemo={HexDemo ? () => setHexDemo(true) : undefined}
           onFeedback={openFeedback}
           onSoundToggle={toggleAllSound}
           onGuide={openGuide} />
+        )
       )}
       {screen === 'intro' && (introReplay
         ? <Intro onDone={() => { setIntroReplay(false); setScreen('settings'); }} lastLabel="Done" />
@@ -309,7 +424,7 @@ export function App() {
       {screen === 'codex' && <Codex account={account} onBack={() => setScreen('menu')} />}
       {screen === 'account' && <AccountScreen account={account} onBack={() => setScreen('menu')} />}
       {screen === 'settings' && (
-        <SettingsScreen account={account} hasRun={!!run} onBack={() => setScreen('menu')}
+        <SettingsScreen account={account} hasRun={!!run} roam={!!RoamDemo} onBack={() => setScreen('menu')}
           onTipsOff={(v) => setTutorial((t) => ({ ...t, tipsOff: v }))}
           onActionList={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, actionList: v } }))}
           onClassicScene={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, classicScene: v } }))}
@@ -322,9 +437,12 @@ export function App() {
           onShareStats={(v) => setAccount((a) => ({ ...a, settings: { ...a.settings, shareStats: v } }))}
           onImport={importSave} onErase={resetAll} />
       )}
-      {screen === 'guide' && <Guide found={account.hiddenFound} onClose={() => setScreen(guideFrom)} closeLabel={guideFrom === 'play' ? 'Back to my life' : 'Back'} />}
+      {screen === 'guide' && (RoamDemo
+        ? <RoamGuide onClose={() => setScreen(guideFrom)} closeLabel="Back" />
+        : <Guide found={account.hiddenFound} onClose={() => setScreen(guideFrom)} closeLabel={guideFrom === 'play' ? 'Back to my life' : 'Back'} />)}
+      {screen === 'credits' && <Credits onClose={() => setScreen('menu')} />}
       {screen === 'feedback' && <Feedback context={fbContext} onClose={() => setScreen(fbFrom)} />}
-      {screen !== 'feedback' && !(screen === 'play' && run) && <VersionFooter onFeedback={openFeedback} />}
+      {screen !== 'feedback' && !(screen === 'play' && run) && <VersionFooter onFeedback={RoamDemo && screen === 'menu' ? undefined : openFeedback} />}
       <ScrollHelper quiet={screen === 'play'} />
     </div>
   );
@@ -341,6 +459,10 @@ function levelProgress(a: Account): number {
 function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
+  onHexDemo?: () => void;
+  onNotes?: () => void;
+  /** free roam: Credits and Send feedback in their own row under Field notes (his pick, Dec 29) */
+  onCredits?: () => void;
   onFeedback: () => void; onOpenAll?: () => void; onSignatures?: (open: boolean) => void; liveLife?: { kind: string; name?: string };
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
@@ -348,25 +470,51 @@ function Menu(p: {
   const [askAbandon, setAskAbandon] = useState(false);
   return (
     <>
-      <div className="screen pad titlecard">
-        {/* 1.14.4: feedback at the top as well as in the footer, so it is in reach without scrolling.
-            2.2.5: in a row of their own above the title art, as bordered chips like the play screen's goal pill, so the
-            text never sits on the art's pale sky (Akshay: "aren't clearly visible") */}
+      <div className={`titlecard titlehero${p.onCredits ? ' onescreen' : ''}`}>
+        {/* 3.0 screens (his ask, Dec 27): the title is a picture now: the valley (SpriteCook) with the game's own
+            animals in it and the SpriteCook wordmark over the sky */}
+        <img className="valley" src={valleyUrl} alt="" />
+        <span className="herocast" aria-hidden="true">
+          {p.onCredits ? (
+            // his ask, Dec 29: "A deer drinking at the glen, a wolf on the distant hill"
+            <>
+              {/* his word, Dec 29: "Just put the deer on the side of the glen as we had before" */}
+              <PicSprite pic={STAG_TITLE} className="hero deer onbank tbob" />
+              <PicSprite pic={ROAM_ANIMALS.wolf[0]} className="hero wolf onhill" />
+            </>
+          ) : (
+            <>
+              <PicSprite pic={ROAM_ANIMALS.stag[0]} className="hero deer tbob" />
+              <PicSprite pic={ROAM_ANIMALS.wolf[0]} className="hero wolf tbob b" flip />
+            </>
+          )}
+          <PicSprite pic={ROAM_ANIMALS.hare[0]} className="hero mouse tbob c" flip />
+        </span>
+        <h1 className="herologo"><span className="sr">Mayfly</span><img src={p.onCredits ? LOGO_CLEAR : logoUrl} alt="" /></h1>
         <div className="titletop">
-          <button type="button" className="topchip" onClick={p.onFeedback}>Feedback</button>
-          <button type="button" className="topchip" aria-pressed={soundOn} onClick={p.onSoundToggle}>
-            {soundOn ? 'Sound on' : 'Sound off'}
-          </button>
+          {!p.onCredits && <button type="button" className="topchip" onClick={p.onFeedback}><Icon id="chat" size={16} />Feedback</button>}
+          {p.onCredits ? (
+            // his ask, Dec 29: mute as a small button with no text, and the level as a small bar in the top right
+            <>
+              <button type="button" className="topchip iconchip" aria-pressed={soundOn} aria-label={soundOn ? 'Sound on' : 'Sound off'} title={soundOn ? 'Sound on' : 'Sound off'} onClick={p.onSoundToggle}>
+                <Icon id={soundOn ? 'soundOn' : 'soundOff'} size={16} />
+              </button>
+              <div className="toplevel" aria-label={`Level ${p.account.level}, ${p.account.lives === 1 ? '1 life lived' : `${p.account.lives} lives lived`}`}>
+                {/* his word, Dec 29: "don't show the level bar at all on title screen. No use for it there." */}
+                <span>Level {p.account.level}</span>
+              </div>
+            </>
+          ) : (
+            <button type="button" className="topchip" aria-pressed={soundOn} onClick={p.onSoundToggle}>
+              <Icon id={soundOn ? 'soundOn' : 'soundOff'} size={16} />{soundOn ? 'Sound on' : 'Sound off'}
+            </button>
+          )}
         </div>
-        <TitleArt />
-        <PixelHeading level={1} text="Mayfly" className="logo" />
-        <p className="dim" style={{ textAlign: 'center' }}>Live one life at a time. Die often. Come back stranger.</p>
-        <div className="small dim">Level {p.account.level} &middot; {p.account.xp} XP &middot; {p.account.lives} lives lived</div>
-        <div className="meter"><div style={{ width: `${levelProgress(p.account) * 100}%` }} /></div>
       </div>
-      <div className="screen pad stack">
-        {(p.hasRun || p.hasEnded) && (
-          <button className="btn primary" onClick={p.onContinue}>{p.hasEnded ? 'See how your last life ended' : 'Continue your life'}</button>
+      {!p.onCredits && <p className="tagline herotag">Live one life at a time. Die often. Come back stranger.</p>}
+      <div className={`screen pad stack menulist${p.onCredits ? ' onescreen' : ''}`}>
+        {(p.hasRun || p.hasEnded) && !(askAbandon && p.onCredits) && (
+          <button className="btn primary big" onClick={p.onContinue}>{p.hasEnded ? 'See how your last life ended' : 'Continue your life'}</button>
         )}
         {askAbandon && p.liveLife ? (
           <div className="abandonask" role="alertdialog" aria-labelledby="abandon-q">
@@ -378,7 +526,28 @@ function Menu(p: {
             </div>
           </div>
         ) : (
-          <button className="btn primary" onClick={() => (p.liveLife ? setAskAbandon(true) : p.onStart())}>Begin</button>
+          <button className={`btn big ${p.hasRun || p.hasEnded ? '' : 'primary'}`} onClick={() => (p.liveLife ? setAskAbandon(true) : p.onStart())}>
+            {p.hasRun || p.hasEnded ? 'Start a new life' : 'Play'}
+          </button>
+        )}
+        {!p.onCredits && <div className="levelline">
+          <span className="badge">Level {p.account.level}</span>
+          <div className="meter" aria-hidden="true"><div style={{ width: `${levelProgress(p.account) * 100}%` }} /></div>
+          <span className="small dim">{p.account.lives === 1 ? '1 life lived' : `${p.account.lives} lives lived`}</span>
+        </div>}
+        <div className="menugrid">
+          <button className="btn tile" onClick={p.onGuide}><Icon id="book" size={32} />How to play</button>
+          <button className="btn tile" onClick={p.onCodex}><Icon id="lens" size={32} />Codex</button>
+          <button className="btn tile" onClick={p.onAccount}><Icon id="star" size={32} />Account</button>
+          <button className="btn tile" onClick={p.onSettings}><Icon id="gear" size={32} />Settings</button>
+        </div>
+        {p.onNotes && <button className="btn notesbtn" data-action="field-notes" onClick={p.onNotes}><Icon id="leaf" size={20} />Field notes</button>}
+        {/* his pick, Dec 29: Credits and Send feedback side by side in their own row; Feedback shows only here */}
+        {p.onCredits && (
+          <div className="row two titlesmall">
+            <button className="btn" data-action="credits" onClick={p.onCredits}><Icon id="heart" size={16} />Credits</button>
+            <button className="btn" data-action="feedback" onClick={p.onFeedback}><Icon id="chat" size={16} />Send feedback</button>
+          </div>
         )}
         {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !p.account.unlocked[id]) && (
           <button className="btn testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
@@ -386,14 +555,16 @@ function Menu(p: {
         {TEST_OPEN_ALL && p.onSignatures && (SPECIES_ORDER.some((id) => (p.account.livesAs?.[id] ?? 0) > 0)
           ? <button className="btn testonly" data-action="lock-signatures" onClick={() => p.onSignatures!(false)}>Test copy only: lock all signatures again</button>
           : <button className="btn testonly" data-action="open-signatures" onClick={() => p.onSignatures!(true)}>Test copy only: open all signatures</button>)}
-        <button className="btn" onClick={p.onGuide}>How to play</button>
-        <button className="btn" onClick={p.onCodex}>Codex</button>
-        <button className="btn" onClick={p.onAccount}>Account and perks</button>
-        <button className="btn" onClick={p.onSettings}>Settings</button>
+        {TEST_OPEN_ALL && p.onHexDemo && <button className="btn testonly" data-action="hex-demo" onClick={p.onHexDemo}>Preview only: try the hex map</button>}
         <p className="small dim credit" data-credit="tierzoo">
-          Built on the foundation laid by{' '}
-          <a href="https://www.tierzoo.com" target="_blank" rel="noopener noreferrer">TierZoo</a>.
-          <br />An independent fan-made game, not affiliated with TierZoo.
+          {RoamDemo ? (
+            // his words, Dec 29
+            <>Indie game inspired by{' '}<a href="https://www.tierzoo.com" target="_blank" rel="noopener noreferrer">TierZoo</a>. Not affiliated with them,{'\u00a0'}yet!</>
+          ) : (
+            <>Built on the foundation laid by{' '}
+            <a href="https://www.tierzoo.com" target="_blank" rel="noopener noreferrer">TierZoo</a>.
+            <br />An independent fan-made game, not affiliated with TierZoo.</>
+          )}
           <br /><a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" data-link="privacy">Privacy policy</a>
         </p>
       </div>
@@ -403,13 +574,18 @@ function Menu(p: {
 
 // ---------------- intro ----------------
 
+/** 3.0 screens: the intro's pictures, drawn in the game's own pixel animals in place of emoji. */
+const INTRO_ART: SpeciesId[][] = [['mouse'], ['mouse', 'hare', 'deer'], ['mouse', 'wolf']];
+
 function Intro(p: { onDone: () => void; lastLabel: string }) {
   const [i, setI] = useState(0);
   const card = INTRO_CARDS[i];
   const last = i === INTRO_CARDS.length - 1;
   return (
     <div className="screen pad stack introcard" data-intro={i}>
-      <div className="title-art">{card.emoji}</div>
+      <div className="birthplate introplate" aria-hidden="true">
+        <span>{INTRO_ART[i % INTRO_ART.length].map((id, k) => <MenuSprite key={`${id}${k}`} id={id} px={5} className={`tbob ${k ? 'b' : ''}`} />)}</span>
+      </div>
       <h2 style={{ textAlign: 'center' }}>{card.title}</h2>
       <p className="introtext">{card.text}</p>
       <div className="dots" aria-label={`Card ${i + 1} of ${INTRO_CARDS.length}`}>
@@ -423,11 +599,11 @@ function Intro(p: { onDone: () => void; lastLabel: string }) {
   );
 }
 
-function Switch(p: { label: string; on: boolean; onChange: (v: boolean) => void }) {
+function Switch(p: { label: string; on: boolean; onChange: (v: boolean) => void; hint?: string }) {
   return (
     <button className={`btn switch ${p.on ? 'on' : ''}`} role="switch" aria-checked={p.on} onClick={() => p.onChange(!p.on)}>
-      <span>{p.label}</span>
-      <span className="switchstate">{p.on ? 'On' : 'Off'}</span>
+      <span className="switchtext"><span>{p.label}</span>{p.hint && <span className="hint">{p.hint}</span>}</span>
+      <span className="switchstate" aria-hidden="true"><span className="knob" />{p.on ? 'On' : 'Off'}</span>
     </button>
   );
 }
@@ -436,6 +612,8 @@ function SettingsScreen(p: {
   account: Account; hasRun: boolean; onTipsOff: (v: boolean) => void; onActionList: (v: boolean) => void; onClassicScene: (v: boolean) => void;
   onSound: (v: boolean) => void; onMusic: (v: boolean) => void; onVibration: (v: boolean) => void; onReduceMotion: (v: boolean) => void;
   onShowIntro: () => void; onShowTour: () => void; onShareStats: (v: boolean) => void; onImport: (code: string) => string | null; onErase: () => void; onBack: () => void;
+  /** the dev copy, where Play is free roam: the board game's own options stay out */
+  roam?: boolean;
 }) {
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -447,10 +625,10 @@ function SettingsScreen(p: {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(saveCode);
-      setStatus({ ok: true, text: 'Save code copied. Keep it somewhere safe, or paste it into Settings on another device.' });
+      setStatus({ ok: true, text: 'Save code copied.' });
     } catch {
       exportRef.current?.select();
-      setStatus({ ok: false, text: 'Could not copy automatically. The code is selected below: copy it by hand.' });
+      setStatus({ ok: false, text: 'Couldn\'t copy it. The code is selected below, so copy it by hand.' });
     }
   };
   const load = () => {
@@ -461,55 +639,62 @@ function SettingsScreen(p: {
   };
   return (
     <div className="screen pad stack" data-screen="settings">
-      <PixelHeading text="Settings" />
-      <h3>Sound</h3>
-      <Switch label="Sound effects" on={p.account.settings.sound} onChange={p.onSound} />
-      <Switch label="Music and nature sounds" on={p.account.settings.music} onChange={p.onMusic} />
-      <p className="small dim">Music plays on the menus, and each place has its own background sound during a life. On iPhone the game stays quiet while the silent switch is on. The speaker button at the top of the Play screen mutes everything at once.</p>
-      <Switch label="Vibration" on={p.account.settings.vibration} onChange={p.onVibration} />
-      <p className="small dim">Your phone buzzes when a hunter's attack hits you. Works on Android and in the phone apps. iPhone browsers can't vibrate.</p>
-      <h3>Motion</h3>
-      <Switch label="Reduce motion" on={p.account.settings.reduceMotion} onChange={p.onReduceMotion} />
-      <p className="small dim">Hunts, weather and flashes show only how they end, with nothing moving. This also turns on by itself when your device is set to reduce motion.</p>
-      <h3>Play</h3>
-      <Switch label="Don't show tips" on={p.account.tutorial.tipsOff} onChange={p.onTipsOff} />
-      <p className="small dim">Tips are the one-line hints that appear the first time something comes up. Turning this on hides them all.</p>
-      <Switch label="Classic view (no pixel scene)" on={p.account.settings.classicScene} onChange={p.onClassicScene} />
-      <p className="small dim">On swaps the pixel scene for the original emoji scene. Use it if the scene looks wrong or feels slow on this device.</p>
-      <Switch label="Actions as a single list" on={p.account.settings.actionList} onChange={p.onActionList} />
-      <p className="small dim">Off shows the action buttons two across, which keeps more of the screen in view.</p>
-      <button className="btn" onClick={p.onShowIntro}>Show the intro again</button>
-      <button className="btn" disabled={!p.account.tutorial.tourSeen} onClick={p.onShowTour}>
-        {p.account.tutorial.tourSeen ? 'Show the Play screen tour again' : 'The tour shows when you next play'}
-      </button>
+      <ScreenHead title="Settings" onBack={p.onBack} />
+      <h3><Icon id="soundOn" size={16} />Sound</h3>
+      <div className="setgroup">
+        <Switch label="Sound effects" on={p.account.settings.sound} onChange={p.onSound} />
+        <Switch label="Music and nature sounds" on={p.account.settings.music} onChange={p.onMusic}
+          hint="The speaker button in a life mutes all sound. So does the iPhone silent switch." />
+        <Switch label="Vibration" on={p.account.settings.vibration} onChange={p.onVibration} hint="Buzzes when a hunter hits you. Not in iPhone browsers." />
+      </div>
+      <h3><Icon id="bolt" size={16} />Motion</h3>
+      <div className="setgroup">
+        <Switch label="Reduce motion" on={p.account.settings.reduceMotion} onChange={p.onReduceMotion}
+          hint="Hunts and weather jump to how they end. On by itself if your phone asks for less motion." />
+      </div>
+      {!p.roam && <h3><Icon id="play" size={16} />Play</h3>}
+      {!p.roam && <div className="setgroup">
+        <Switch label="Don't show tips" on={p.account.tutorial.tipsOff} onChange={p.onTipsOff} hint="Hides the hints that show the first time something happens." />
+        <Switch label="Classic view" on={p.account.settings.classicScene} onChange={p.onClassicScene} hint="Shows the simple emoji scene. Try it if the pixel scene is slow." />
+        <Switch label="Actions as a single list" on={p.account.settings.actionList} onChange={p.onActionList} hint="Off puts two buttons in a row, so more fits on screen." />
+      </div>}
+      {!p.roam && <div className="row two">
+        <button className="btn" onClick={p.onShowIntro}>Show the intro again</button>
+        <button className="btn" disabled={!p.account.tutorial.tourSeen} onClick={p.onShowTour}>
+          {p.account.tutorial.tourSeen ? 'Show the tour again' : 'The tour shows next time you play'}
+        </button>
+      </div>}
       {statsAvailable() && (
         <>
-          <h3>Privacy</h3>
-          <Switch label="Count my plays anonymously" on={p.account.settings.shareStats} onChange={p.onShareStats} />
-          <p className="small dim">Sends which species you play, how long each life lasts, how it ends and where you stop, with no name and no account. It helps decide what to fix next.</p>
+          <h3><Icon id="shield" size={16} />Privacy</h3>
+          <div className="setgroup privacy">
+            <Switch label="Count my plays anonymously" on={p.account.settings.shareStats} onChange={p.onShareStats}
+              hint="No name or account: it shows what to fix." />
+          </div>
         </>
       )}
-      <h3>Your save</h3>
-      <p className="small dim">Progress is kept on this device only. A save code moves it to another device or keeps a backup. It holds your account, not a life in progress.</p>
-      <button className="btn" onClick={copy}>Copy save code</button>
-      <textarea ref={exportRef} className="fbtext codebox" rows={2} readOnly value={saveCode} aria-label="Your save code" onFocus={(e) => e.currentTarget.select()} />
-      {!importing ? (
-        <button className="btn" onClick={() => setImporting(true)}>Load a save code</button>
-      ) : (
+      <h3><Icon id="acorn" size={16} />Your save</h3>
+      <p className="small dim">Kept on this device. A save code backs it up or moves it.</p>
+      <div className="row two">
+        <button className="btn" onClick={copy}>Copy save code</button>
+        {!importing && <button className="btn" onClick={() => setImporting(true)}>Load a save code</button>}
+      </div>
+      <details className="savecode"><summary className="small">Show the code</summary>
+        <textarea ref={exportRef} className="fbtext codebox" rows={2} readOnly value={saveCode} aria-label="Your save code" onFocus={(e) => e.currentTarget.select()} />
+      </details>
+      {!importing ? null : (
         <>
           <textarea className="fbtext codebox" rows={3} value={code} placeholder="Paste a save code here" aria-label="Save code to load"
             onChange={(e) => { setCode(e.target.value); setLoadArmed(false); setStatus(null); }} />
-          <p className="small warnline">Loading a code replaces the progress on this device{p.hasRun ? ' and ends the life in progress' : ''}.</p>
+          <p className="small warnline">This replaces your progress here{p.hasRun ? ' and ends your current life' : ''}.</p>
           <button className="btn" disabled={!code.trim()} onClick={load}>{loadArmed ? 'Tap again to replace my progress' : 'Load this code'}</button>
         </>
       )}
       {status && <div className="small" role="status" style={{ color: status.ok ? 'var(--good)' : 'var(--bad)' }}>{status.text}</div>}
-      <h3>Start over</h3>
       <button className="btn danger" onClick={() => (eraseArmed ? p.onErase() : setEraseArmed(true))}>
-        {eraseArmed ? 'Tap again to erase everything' : 'Erase save'}
+        {eraseArmed ? 'Tap again to erase everything' : 'Erase save and start over'}
       </button>
-      {eraseArmed && <p className="small warnline">This erases all progress on this device. It cannot be undone.</p>}
-      <button className="btn center" onClick={p.onBack}>Back</button>
+      {eraseArmed && <p className="small warnline">This erases all progress on this device for good.</p>}
     </div>
   );
 }
@@ -566,10 +751,10 @@ function Select(p: { account: Account; onPick: (id: SpeciesId, sex?: Sex) => voi
   };
   return (
     <div className="screen pad stack">
-      <PixelHeading text="Choose a species" />
+      <ScreenHead title="Choose a species" onBack={p.onBack} />
       {groups.map((g) => (
         <div key={g.title} className="stack">
-          <div className="small dim"><b>{g.title}</b></div>
+          <h3>{g.title}</h3>
           {g.ids.map((id) => {
             const d = SPECIES[id];
             const open = a.unlocked[id];
@@ -577,9 +762,12 @@ function Select(p: { account: Account; onPick: (id: SpeciesId, sex?: Sex) => voi
             const lock = lockMeter(id);
             return (
               <div key={id} className={`card ${open ? 'pick' : 'locked'}${sexFor === id ? ' choosing' : ''}`} onClick={() => tap(id)}>
-                <div className="row spread">
-                  <b className="pickname"><SpeciesSprite id={id} px={3} locked={!open} /> {open ? d.name : '???'}</b>
-                  <span className="badge">{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : 'Locked'}</span>
+                <div className="pickhead">
+                  <span className="pickart"><MenuSprite id={id} px={3} locked={!open} /></span>
+                  <span className="pickinfo">
+                    <b className="pickname">{open ? d.name : '???'}</b>
+                    <span className={`badge ${open ? '' : 'dimtag'}`}>{open ? `${a.gp[id]}/${gpCapOf(id)} Gene Points` : hidden ? 'Hidden' : <><Icon id="lock" size={16} /> Locked</>}</span>
+                  </span>
                 </div>
                 {open && sexFor === id ? (
                   // 2.6.9 (his ask): the tapped card turns into the pick, as Live again does: the same two buttons in place of its text
@@ -619,7 +807,6 @@ function Select(p: { account: Account; onPick: (id: SpeciesId, sex?: Sex) => voi
       {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !a.unlocked[id]) && (
         <button className="btn center testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
       )}
-      <button className="btn center" onClick={p.onBack}>Back</button>
     </div>
   );
 }
@@ -877,13 +1064,16 @@ function Birth(p: {
   const named = cleanName(p.name);
   const canReroll = p.account.level >= 3 && !p.rerolled;
   const firstLife = p.account.lives === 0;
+  const rows = birthRows(p.birth);
+  const season = (rows.find((r) => r.label === 'Season')?.text.split(/[:\s]/)[0] ?? '').toLowerCase();
   return (
-    <div className="screen pad stack">
-      <PixelHeading text="Birth luck"><span className={`badge ${p.birth.luck}`}>{p.birth.luck}</span></PixelHeading>
+    <div className="screen pad stack birth">
+      <ScreenHead title="Birth luck" onBack={p.onBack}><span className={`badge ${p.birth.luck}`}>{p.birth.luck}</span></ScreenHead>
+      <div className={`birthplate ${season}`} aria-hidden="true"><MenuSprite id={p.species} px={6} className="tbob" /></div>
       {firstLife && (
         <p className="small dim">Season, Start and Place shape this life. Tap a label to learn more.</p>
       )}
-      {birthRows(p.birth).map((r) => (
+      {rows.map((r) => (
         <div key={r.label} className="birthrow">
           <button type="button" className="rowlabel" aria-expanded={open === r.label}
             title={BIRTH_ROW_HELP[r.label]} onClick={() => setOpen(open === r.label ? null : r.label)}>{r.label}</button>
@@ -904,11 +1094,10 @@ function Birth(p: {
           <button type="button" className="btn" onClick={() => p.onName(suggestName(p.species, Math.random(), named))}>Suggest</button>
         </div>
         <div id="animal-name-hint" className="small dim">{named ? `${named} it is.` : `Up to ${NAME_MAX} letters.`}</div>
-        <button type="submit" className="btn primary center" disabled={!named}>Into the wild {SPECIES[p.species].emoji}</button>
+        <button type="submit" className="btn primary center big" disabled={!named}>Into the wild</button>
       </form>
       {canReroll && <button className="btn center" onClick={p.onReroll}>Reroll this birth (once)</button>}
       {p.onCustomise && <button className="linkbtn" onClick={p.onCustomise}>Customise your {SPECIES[p.species].name.toLowerCase()}</button>}
-      <button className="btn center" onClick={p.onBack}>Back</button>
     </div>
   );
 }
@@ -1028,7 +1217,7 @@ function UnlockFlash(p: { species: NonNullable<DebriefReport['newSpecies']>; onC
         <div key={u.id} className="report">
           <div className="unlocksprite"><SpeciesSprite id={u.id} px={6} label={SPECIES[u.id].name} /></div>
           <div className="rl">{u.condition}</div>
-          <div className="small dim">Find it in the species list when you press Begin.</div>
+          <div className="small dim">Find it in the species list when you press Play.</div>
         </div>
       ))}
     </FlashScreen>
@@ -1066,11 +1255,11 @@ const SEASON_INDEX: Record<string, number> = { Spring: 0, Summer: 1, Autumn: 2, 
 const NEST_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'Nest', hare: 'Leverets', tiger: 'Den', hawk: 'Nest' };
 const YOUNG_WORD: Partial<Record<SpeciesId, string>> = { mouse: 'pups', hare: 'leverets', tiger: 'cubs', hawk: 'chicks' };
 const FOE_SPRITE: Record<string, SpriteId> = {
-  hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf', rival_tiger: 'tiger', swallow: 'swallow', trout: 'trout',
+  hawk: 'hawk', fox: 'fox', wolf: 'wolf', rival: 'wolf', rival_tiger: 'tiger', tiger: 'tiger', swallow: 'swallow', trout: 'trout',
   rival_hawk: 'hawk', crows: 'crow', dholes: 'wolf',
 };
 const FOE_TAG: Record<string, string> = {
-  hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival', rival_tiger: 'Rival tiger', swallow: 'Swallow', trout: 'Trout',
+  hawk: 'Hawk', fox: 'Fox', wolf: 'Wolf pack', rival: 'Rival', rival_tiger: 'Rival tiger', tiger: 'Tiger', swallow: 'Swallow', trout: 'Trout',
   rival_hawk: 'Rival hawk', crows: 'Crows', dholes: 'Wild dogs',
 };
 
@@ -1193,7 +1382,101 @@ function settleMs(latest: RunState, holding: boolean, classic: boolean): number 
   const meal = ate ? mealMs(mealKind(ate)) : 0;
   const piece = scenePiece(latest, holding);
   const moves = piece && hasMoves(piece) ? pieceMs(piece) : 0;
-  return meal + moves > 0 ? meal + moves + SETTLE_BEAT_MS : 0;
+  // 2.8.0 groundwork: on the hex board the card waits for the board to turn over too, and (his rule) for a crossing
+  // into a new place to play out first
+  const crossed = BOARD_BUILD && latest.report?.crossed ? ARRIVE_MS : 0;
+  if (meal + moves > 0) return meal + moves + SETTLE_BEAT_MS + (BOARD_BUILD ? FLIP_MS : 0) + crossed;
+  return crossed ? crossed + FLIP_MS : 0;
+}
+
+/** 2.8.0 groundwork: the hex board turns over to the scene in this long, so what plays there waits for it. */
+const FLIP_MS = 600;
+const BOARD_BUILD = !!HexBoard;
+/** The actions that are mating, for the moment the scene shows them. */
+/**
+ * 2.8.0 (his note, Dec 22: "It's show, not tell. ... Ask them to do the action."): the board's first-play tour. Each
+ * step asks for one thing, and goes on once it is done: walk, look at the world and come back, eat, then open the
+ * goal and Status. Nothing is explained that the game shows by itself.
+ */
+function boardTour(name: string | undefined, eatLabel: string | undefined,
+  tr: { current: { pickId: string | null; walkTo: string[]; pos: string; turns: number; world: boolean; picking: string | null; sheet: string | null } }): TourStep[] {
+  const turnOf = () => { let base = 0; return { start: () => { base = tr.current.turns; }, done: () => tr.current.turns > base }; };
+  const board = '[data-panel="environment"] .scenestage';
+  // his note (Dec 22): an arrow to the one spot to tap. The tour picks a ringed spot next to the animal, above it if it
+  // can, so the bubble below keeps clear of it; on the guided first life that is the same spot every time.
+  let goal: string | null = null;
+  const scene = () => (window as unknown as { __hexScene?: { screenOf(h: Hex): { x: number; y: number }; cssSize(): number; debug?(): { at?: Hex } } }).__hexScene;
+  const boxOf = (id: string): Box | null => {
+    const s = scene(); const el = document.querySelector('.hexboard.ingame'); const h = area.parseHex(id);
+    if (!s || !el || !h) return null;
+    const r = el.getBoundingClientRect(); const p = s.screenOf(h); const z = s.cssSize() * 0.86;
+    return { left: r.left + p.x - z, top: r.top + p.y - z, width: z * 2, height: z * 2 };
+  };
+  const pickGoal = (): string | null => {
+    if (goal && tr.current.walkTo.includes(goal)) return goal;
+    // his note (Dec 22): never the spot the animal stands on. Where the board draws the animal is what counts, so the
+    // scene's own spot comes first; the spot is two steps off, so the walk is easy to see.
+    const me = scene()?.debug?.().at ?? area.parseHex(tr.current.pos);
+    if (!me) return null;
+    const meKey = `${me.q},${me.r}`;
+    const all = tr.current.walkTo.filter((id) => id !== meKey && id !== tr.current.pos).map((id) => ({ id, h: area.parseHex(id)! })).filter((x) => x.h);
+    const far = all.filter((x) => area.hexDist(x.h, me) === 2);
+    const pool = far.length ? far : all;
+    pool.sort((a, b) => (a.h.r - b.h.r) || (Math.abs(a.h.q - me.q) - Math.abs(b.h.q - me.q)));
+    goal = pool[0]?.id ?? null;
+    return goal;
+  };
+  const hexSpot = () => { const g = pickGoal(); return g ? boxOf(g) : null; };
+  return [
+    { target: board, title: name ? `This is ${name}` : 'This is you', text: 'Tap the spot with the bright ring.',
+      spot: hexSpot, round: true, beat: 700, done: () => !!tr.current.pickId && tr.current.pickId === pickGoal() },
+    { target: board, title: 'Walk there', text: 'Tap it again to walk to it.', spot: hexSpot, round: true, beat: 1400, ...turnOf() },
+    { target: '.boardzoombtn', title: 'The world', text: 'Tap World.', beat: 1600, done: () => tr.current.world },
+    { target: '.boardzoombtn', title: 'Back to your place', text: 'Tap Back.', beat: 1200, done: () => !tr.current.world },
+    ...(eatLabel ? [
+      { target: '.dock .dockcell[data-act="eat"] > button.btn', title: 'Food', text: `Tap ${eatLabel}.`, beat: 700, done: () => tr.current.picking === 'eat' },
+      { target: '.dock button.foodopt:not([disabled])', title: 'Eat', text: 'Tap this food to eat it.', beat: 1600, ...turnOf() },
+    ] : []),
+    { target: '[data-panel="topbar"] .goalpill', title: 'Your goal', text: 'Tap your goal to see how this life is won.', beat: 2500, done: () => tr.current.sheet === 'goal' },
+    { target: '[data-panel="status"]', title: 'Your meters', text: 'Tap Status.', done: () => tr.current.sheet === 'status' },
+  ];
+}
+
+/** 2.8.0 (his four-button pick, Dec 22): what the board shows elsewhere than on a button. */
+const BOARD_HIDDEN = new Set(['walk', 'travel', 'eat_again', 'scavenge', 'risky', NURSE_ALL]);
+
+const MATING_ACTS = new Set(['breed', 'court', 'mate', 'rut']);
+/** The actions that take you into another place, and how long that crossing plays before anything else may (his rule,
+ * Dec 22: the area change takes priority; an event's flip waits until it has played out). */
+const ARRIVE_MS = 1500;
+
+/**
+ * 2.8.0 groundwork (his note: every event that flips the board needs an animation, or the flip looks wasted): the
+ * moment this turn shows on the scene when it is not a hunter's attack. A hunter's own arrival and result already play.
+ */
+function momentOf(latest: RunState, attacked: boolean): PieceSpec['moment'] {
+  const rep = latest.report;
+  if (!rep) return undefined;
+  const ev = latest.event;
+  if (MATING_ACTS.has(rep.actionId ?? '') && !attacked) {
+    // how it went, from the roll the game made: a rival fought, a mate that ran off, or mating
+    const roll = rep.rolls?.find((r) => /Driving off|Chasing off|Chasing the jill|Courting|Sparring|Roaring|Calling a bull|rival stag/i.test(r.what));
+    const rival = !!roll && /Driving off|Chasing off|Sparring|rival stag/i.test(roll.what);
+    if (rival) return { kind: 'mate', style: 'rival', won: roll!.ok !== false };
+    if (roll?.ok === false) return { kind: 'mate', style: 'away' };
+    return { kind: 'mate', style: latest.species === 'hawk' ? 'sky' : 'love' };
+  }
+  if (ev?.kind === 'social' && ev.name === rep.newEvent) {
+    return { kind: 'mate', style: ev.id === 'hare_box' ? 'box' : ev.id === 'sky_dance' ? 'sky' : 'love' };
+  }
+  if (attacked) return undefined;
+  if (latest.ended) return { kind: 'still' };
+  // his note (Dec 22): growing up gets its own small to big animation
+  if (rep.grew) return { kind: 'grow' };
+  if (rep.young) return { kind: 'young', young: rep.young.moment, count: rep.young.count };
+  if (rep.goal?.some((g) => g.good)) return { kind: 'proud' };
+  if (rep.afterArrival.hp < rep.before.hp) return { kind: 'startle' };
+  return undefined;
 }
 
 /**
@@ -1211,11 +1494,15 @@ function scenePiece(latest: RunState, holding: boolean): PieceSpec | undefined {
   const result = threat && FOE_SPRITE[threat.pred] ? { pred: threat.pred, foe: FOE_SPRITE[threat.pred], outcome: threat.outcome, mateLost } : undefined;
   const move = rep.actionId === 'hide' || rep.actionId === 'bolt' ? rep.actionId : undefined;
   const marks = threat && threat.outcome !== 'safe' ? (mateLost ? 'mate' as const : 'you' as const) : mateLost ? 'mate' as const : undefined;
-  if (holding) return { key: `r:${t}`, player, result, move, marks };
+  const moment = BOARD_BUILD ? momentOf(latest, !!result) : undefined;
+  if (holding) return { key: `r:${t}`, player, result, move, marks, moment };
   const ev = latest.event;
   const arrive = ev?.kind === 'threat' && ev.pred && ev.name === rep.newEvent && FOE_SPRITE[ev.pred] ? { pred: ev.pred, foe: FOE_SPRITE[ev.pred] } : undefined;
+  // after a card, its moment already played while the card waited (the holding piece above): only a new hunter's
+  // arrival plays now (his note, Dec 22: the mate played again with the fox)
   if (isNotable(rep, latest.ended)) return { key: `a:${t}`, player, arrive, marks };
-  return { key: `t:${t}`, player, result, move, arrive, marks };
+  // a turn with no card plays all of it, in order: your move or the attack, the moment, then a hunter arriving
+  return { key: `t:${t}`, player, result, move, arrive, marks, moment };
 }
 
 /**
@@ -1235,9 +1522,18 @@ function EnvironmentPanel(p: {
   onFood?: (id: string) => void;
   onPlayer?: () => void;
   onFoe?: () => void;
+  /** 2.8.0 groundwork: on the tile scene, the thing tapped once, and what a tap does. */
+  scene?: { acts: TileAct[]; ways: ReturnType<typeof sceneActs>['ways']; picked: string | null; onPick: (key: string | null) => void; onAct: (key: string) => void };
   /** 2.6.6: a new number skips the moves playing on the scene to their end; onSkip says a tap on the scene did that. */
   skip?: number;
   onSkip?: () => void;
+  /** 2.8.0 groundwork: the hex board, and the place picked on it. peek shows the board while a scene is up. */
+  board?: { rings: 1 | 2; onRings: (n: 1 | 2) => void; picked: string | null; pickedAt?: Hex | null; onTap: (id: string | null, at?: Hex) => void; travelTo: Set<string>;
+    walkTo: Set<string>; peek: boolean; onPeek: (on: boolean) => void;
+    /** 2.8.0 groundwork, his idea: zoomed out to the whole world (a swipe left, or the button), back in with a swipe right */
+    world: boolean; onWorld: (on: boolean) => void; zoomed: boolean };
+  /** 2.8.0 groundwork: a rest of three turns or more is playing on the scene, so you sleep (zzz); or a long nurse. */
+  sleeping?: 'sleep' | 'nurse';
   /** 2.4.3: while a result card is up, the meters show the turn's result, so the change shows on them, not on the card. */
   barsView?: RunView;
   /** 2.4.0: the turn's set piece, and whether its card is up (then the scene shows the turn before). */
@@ -1245,6 +1541,10 @@ function EnvironmentPanel(p: {
   holding?: boolean;
 }) {
   const { run, view } = p;
+  // 2.8.0 groundwork (his rule: a crossing plays out first, then anything else): on a turn that crosses into a new
+  // place and also holds a card, the board already shows the new place, the crossing plays, and the card waits for it
+  const bRun = BOARD_BUILD && p.holding && p.latest && p.latest.loc !== run.loc ? p.latest : run;
+  const bView = useMemo(() => (bRun === run ? view : getView(bRun)), [bRun, run, view]);
   const pixel = !p.classic && canDrawPixels();
   const foe = view.event?.kind === 'threat' ? view.event.pred : undefined;
   const def = SPECIES[run.species];
@@ -1254,6 +1554,15 @@ function EnvironmentPanel(p: {
   const season = view.map.season ?? SEASON_INDEX[view.seasonName] ?? 0;
   // the foods on the eat menu are drawn where you stand (2.1.0)
   const foods = (view.actions.find((a) => a.id === 'eat')?.foods ?? []).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: o.disabled }));
+  const tiles = pixel && tilesFor(run.species);
+  // 2.8.0 (his four-button pick): on the board, the foods stay on the scene while a hunter is near, for Keep eating
+  const sceneFoods = BOARD_BUILD && !foods.length && view.actions.some((a) => a.id === 'risky')
+    ? foodMenu(run).filter((o) => !o.disabled).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: undefined }))
+    : foods;
+  // the tile scene keeps the foods in sight while a hunter is near, for Keep eating
+  const tileFoods = tiles && !foods.length && view.actions.some((a) => a.id === 'risky')
+    ? foodMenu(run).filter((o) => !o.disabled).map((o) => ({ id: o.id, label: o.label, sprite: o.sprite as FoodSpriteId, disabled: undefined }))
+    : foods;
   // 2.3.0: the meal just eaten shows by your mouth (or the prey runs in), with its own sound.
   // 2.6.6: while the turn's result card waits, the scene still shows the turn before, but the meal you just ate plays
   // on it now, before the card (it used to play only after the card had gone).
@@ -1268,24 +1577,152 @@ function EnvironmentPanel(p: {
   const tested = test.scene && p.latest && !p.still && !p.holding && test.scene.turn === p.latest.turnsTaken ? test.scene : null;
   const piece = p.latest && !p.still ? (tested ? testPiece(p.latest, tested) : scenePiece(p.latest, !!p.holding)) : undefined;
   // a meal eaten this turn plays first, then the hunter arrives
-  const pieceDelay = meal && piece && mealRep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0;
+  // what plays on the scene waits for the board to turn over, and before that for a crossing to play out (his rule)
+  const lastLoc = useRef(bRun.loc);
+  const crossWait = BOARD_BUILD && p.board && !p.board.world && !p.still && lastLoc.current !== bRun.loc ? ARRIVE_MS : 0;
+  const pieceDelay = (meal && piece && mealRep?.turn === p.latest?.report?.turn ? mealMs(meal.kind) : 0) + (BOARD_BUILD ? FLIP_MS : 0) + crossWait;
+  const mealDelay = (BOARD_BUILD ? FLIP_MS : 0) + crossWait;
+  // 2.8.0 groundwork: the hex board. You live on it; the scene is on its back and flips into view for the moments that
+  // matter: a hunter near, a social moment (a mate, a rival), a hunt you just made, a result card, the shortcut.
+  const boardOn = !!(pixel && HexBoard && p.board);
+  const latestRun = p.latest ?? run;
+  const huntNow = !!meal && meal.kind !== 'plant' && mealRun.turnsTaken === latestRun.turnsTaken;
+  // 2.8.0 groundwork (his note): mating turns over to the scene: your mate shows, a heart, then back to the board
+  // and so does growing up (his note, Dec 22: "a proper small to big grow up animation")
+  const growNow = !!p.latest?.report?.grew;
+  const mateKey = BOARD_BUILD && p.latest?.report && (MATING_ACTS.has(p.latest.report.actionId ?? '') || growNow) && !p.still ? p.latest.turnsTaken : null;
+  const [mateShown, setMateShown] = useState<number | null>(null);
+  const mateSeen = useRef<number | null | undefined>(undefined);
+  useEffect(() => {
+    const first = mateSeen.current === undefined;
+    mateSeen.current = mateKey;
+    if (mateKey === null || first) return;
+    setMateShown(mateKey);
+    const t = setTimeout(() => setMateShown((k) => (k === mateKey ? null : k)), FLIP_MS + (growNow ? 2900 : 2600) + 600
+      + (p.latest?.report?.crossed ? ARRIVE_MS : 0));
+    return () => clearTimeout(t);
+  }, [mateKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mating = mateShown !== null && mateShown === mateKey;
+  // his rule (Dec 22): a crossing into a new place plays out first; the board turns over to an event only after it
+  const [arriveHold, setArriveHold] = useState(false);
+  const movingNow = BOARD_BUILD && !!p.board && !p.board.world && !p.still && lastLoc.current !== bRun.loc;
+  const arriving = movingNow || arriveHold;
+  const sceneTime = !!p.ff || !!p.holding || !!p.result || ev?.kind === 'threat' || ev?.kind === 'social' || huntNow || !!run.ended || mating;
+  const flipped = boardOn && sceneTime && !p.board!.peek && !arriving;
+  const lifeKey = `${run.species}|${run.birth?.seed ?? 0}`;
+  const boardWorld = !!p.board?.world;
+  const boardWx = boardOn ? sceneWeather(bRun, season) : 'none';
+  const boardModel = useMemo(() => {
+    if (!boardOn) return null;
+    if (boardWorld) {
+      return worldModel({ view: bView, here: bRun.loc, visited: bRun.visited ?? [], player: bRun.species as SpriteId,
+        mates: bRun.species === 'deer' ? (bView.herd ?? 1) - 1 : company.pack + (company.mate ? 1 : 0), young: company.young, lifeKey, turn: bRun.turnsTaken });
+    }
+    const rep2 = bRun.report;
+    const last = rep2?.actionId === 'eat' || rep2?.actionId === 'graze' || rep2?.actionId === 'forage' ? 'eat' as const : rep2?.actionId === 'rest' ? 'rest' as const : undefined;
+    return gameModel({
+      view: bView, here: bRun.loc, pos: bRun.pos ?? { q: 0, r: 0 }, seed: bRun.birth?.seed ?? 0, species: bRun.species, player: bRun.species as SpriteId,
+      flyer: bRun.species === 'hawk', walkTo: p.board!.walkTo,
+      mateNear: !!bRun.mateCall || bRun.scent?.loc === bRun.loc || bView.event?.kind === 'social', crossTo: p.board!.travelTo, visited: bRun.visited ?? [],
+      foodsHere: [...new Set(foods.map((f) => f.sprite))].slice(0, 3), mates: bRun.species === 'deer' ? (bView.herd ?? 1) - 1 : company.pack + (company.mate ? 1 : 0),
+      young: company.young, lifeKey, turn: bRun.turnsTaken, last, ended: !!bRun.ended,
+    });
+  }, [boardOn, boardWorld, bView, bRun, p.board?.travelTo, p.board?.walkTo, foods, company.pack, company.mate, company.young, lifeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the spot you tapped is the one outlined, even where a place next door shows as several spots (his note, Dec 22)
+  const pickedAt = p.board?.pickedAt;
+  const boardPicked: Hex | null = boardModel && p.board?.picked
+    ? (pickedAt && boardModel.hexes.some((b) => b.id === p.board!.picked && b.h.q === pickedAt.q && b.h.r === pickedAt.r) ? pickedAt
+      : boardModel.hexes.find((b) => b.id === p.board!.picked)?.h ?? null) : null;
+  const tapBoard = (h: Hex) => {
+    const b = boardModel?.hexes.find((x) => x.h.q === h.q && x.h.r === h.r);
+    // zoomed out, a tap anywhere goes back into the place you are in
+    // a hawk can tap a place there to fly to it, even two places off (his four-button pick: no Fly button on the board)
+    if (boardWorld) {
+      const place = b?.id?.startsWith('world:') ? b.id.slice(6) : null;
+      if (place && bRun.species === 'hawk' && p.board?.travelTo.has(place)) { p.board.onTap(`to:${place}`, h); return; }
+      p.board?.onWorld(false); return;
+    }
+    const id = b && b.seen !== 'fog' ? b.id ?? null : null;
+    p.board?.onTap(id, h);
+  };
+  // 2.8.0 groundwork (his note: moving between places needs more of a transition): when you cross into a new place,
+  // the board glides in from the way you are heading, and the place's name shows for a moment
+  const [arrive, setArrive] = useState<{ n: number; dx: number; dy: number; name: string } | null>(null);
+  useEffect(() => {
+    if (lastLoc.current === bRun.loc) return;
+    lastLoc.current = bRun.loc;
+    if (!boardOn || p.still || boardWorld) return;
+    // you come in on the edge facing where you left, so you are heading the other way
+    const pos = bRun.pos ?? { q: 0, r: 0 };
+    const x = Math.sqrt(3) * (pos.q + pos.r / 2), y = 1.5 * pos.r;
+    const len = Math.hypot(x, y) || 1;
+    setArrive((a) => ({ n: (a?.n ?? 0) + 1, dx: -x / len, dy: -y / len, name: bView.locName }));
+    setArriveHold(true);
+    const t = setTimeout(() => setArrive(null), 2000);
+    const h = setTimeout(() => setArriveHold(false), ARRIVE_MS);
+    return () => { clearTimeout(t); clearTimeout(h); };
+  }, [bRun.loc]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 2.8.0 groundwork, his idea: swipe left to zoom out to the whole world, right to come back into the place
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const swipeStart = (e: React.PointerEvent) => { swipe.current = { x: e.clientX, y: e.clientY }; };
+  const swipeEnd = (e: React.PointerEvent) => {
+    const s0 = swipe.current;
+    swipe.current = null;
+    if (!s0 || !p.board) return;
+    const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
+    if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
+    p.board.onWorld(dx < 0);
+  };
+  const pixelScene = pixel ? (
+    <PixelScene
+      spec={{
+        biome: view.biome, season, place: run.loc, player: run.species,
+        foe: foe ? FOE_SPRITE[foe] : undefined,
+        companions: run.species === 'deer' ? view.herd! - 1 : company.pack,
+        mate: company.mate, young: company.young,
+        nest: !!view.nest && run.nest?.loc === run.loc,
+      }}
+      playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
+      foods={sceneFoods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
+      skip={p.skip} onSkip={p.onSkip}
+      piece={piece} pieceDelay={pieceDelay} mealDelay={mealDelay} zzz={p.sleeping} pred={foe} weather={sceneWeather(run, season)} />
+  ) : null;
   return (
-    <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''}`} data-panel="environment">
+    <div className={`scene ${view.biome} ${pixel ? 'haspixel' : ''} ${tiles ? 'hastiles' : ''} ${boardOn ? 'hasboard' : ''}`} data-panel="environment">
       <div className="scenestage" style={pixel ? { background: skyTop(view.biome, season) } : undefined}>
-        {pixel ? (
-          <PixelScene
-            spec={{
-              biome: view.biome, season, place: run.loc, player: run.species,
-              foe: foe ? FOE_SPRITE[foe] : undefined,
-              companions: run.species === 'deer' ? view.herd! - 1 : company.pack,
-              mate: company.mate, young: company.young,
-              nest: !!view.nest && run.nest?.loc === run.loc,
-            }}
-            playerTag={run.name ?? 'You'} playerLabel={run.name ? `${run.name}, your ${def.name}` : `You, a ${def.name}`} foeTag={foe ? FOE_TAG[foe] : undefined} fill
-            foods={foods} chosenFood={p.chosenFood} onFood={p.onFood} onPlayer={p.onPlayer} onFoe={foe ? p.onFoe : undefined} meal={meal} still={p.still}
-            skip={p.skip} onSkip={p.onSkip}
-            piece={piece} pieceDelay={pieceDelay} pred={foe} weather={sceneWeather(run, season)} />
-        ) : (
+        {boardOn && boardModel && HexBoard ? (
+          <div className={`hexflip ${flipped ? 'flipped' : ''}`} data-flipped={flipped ? 'scene' : 'board'}>
+            <div className="hexface hexfront" aria-hidden={flipped} onPointerDown={swipeStart} onPointerUp={swipeEnd}>
+              <div className="hexzoom" data-zoom={p.board!.zoomed ? (boardWorld ? 'world' : 'area') : undefined}>
+                <div className="hexarrive" data-arrive={arrive ? (arrive.n % 2 ? 'a' : 'b') : undefined}
+                  style={arrive ? { ['--adx' as string]: `${(arrive.dx * 55).toFixed(1)}%`, ['--ady' as string]: `${(arrive.dy * 55).toFixed(1)}%` } : undefined}>
+                  <Suspense fallback={null}>
+                    <HexBoard className={`hexboard ingame`} model={boardModel} rings={2} picked={boardPicked} still={!!p.still}
+                      onTap={tapBoard} />
+                  </Suspense>
+                </div>
+              </div>
+              {/* his note (Dec 22): the weather shows on the board too, over every spot, the ringed ones included */}
+              {!boardWorld && boardWx !== 'none' && <div className="boardwx" data-wx={boardWx} aria-hidden="true" />}
+              {arrive && <div key={arrive.n} className="placebanner" aria-hidden="true">{arrive.name}</div>}
+              <button className="boardzoombtn" onClick={() => p.board!.onWorld(!boardWorld)}
+                aria-label={boardWorld ? `Back to ${view.locName}` : 'Show the whole world'}>{boardWorld ? 'Back' : 'World'}</button>
+              {sceneTime && <button className="boardpeek" onClick={() => p.board!.onPeek(false)}>Back to the scene</button>}
+            </div>
+            <div className="hexface hexback scenestage" aria-hidden={!flipped} style={{ background: skyTop(view.biome, season) }}>
+              {pixelScene}
+              {flipped && !p.result && !p.ff && <button className="boardpeek" onClick={() => p.board!.onPeek(true)}>Map</button>}
+            </div>
+          </div>
+        ) : tiles && TileScene ? (
+          <Suspense fallback={null}>
+            <TileScene biome={view.biome} season={season} place={run.loc} player={run.species as SpriteId}
+              foe={foe ? FOE_SPRITE[foe] : undefined} foes={foe === 'wolf' ? 3 : 1} companions={view.herd! - 1} foods={tileFoods} chosenFood={p.chosenFood}
+              onFood={p.onFood} meal={meal} still={p.still}
+              acts={!p.result && p.scene?.acts || []} ways={!p.result && p.scene?.ways || []} picked={p.scene?.picked ?? null}
+              onPick={p.scene?.onPick ?? (() => {})} onAct={p.scene?.onAct ?? (() => {})} />
+          </Suspense>
+        ) : pixel ? pixelScene : (
           <div className="sprites" data-scene="classic">
             <span className="sprite">{def.emoji}</span>
             {ev?.kind === 'threat' && ev.pred && <span className="sprite foe">{PRED_EMOJI[ev.pred]}</span>}
@@ -1296,7 +1733,7 @@ function EnvironmentPanel(p: {
         )}
         {p.ff && <FastForwardSky turn={p.ff.turn} biome={view.biome} season={view.seasonName} />}
         {p.alarm && <div className={`ffflash ${p.alarm}`} aria-hidden="true" />}
-        <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} pixel={pixel} sprite={run.species as SpriteId} />
+        {!boardOn && <CornerMap view={view} emoji={def.emoji} alert={p.mapAlert} onOpen={p.onMap} pixel={pixel} sprite={run.species as SpriteId} />}
         {p.ff && <div className="ffbadge" aria-hidden="true">⏩ Turn {p.ff.turn} of {p.ff.of}</div>}
         <SceneBars view={p.barsView ?? view} />
         {p.result}
@@ -1424,7 +1861,7 @@ function SurroundingsPanel(p: {
 const THREAT_ACT: Record<NonNullable<TurnReport['threat']>['pred'], string> = {
   hawk: 'Hawk dived', fox: 'Fox pounced', wolf: 'Wolves attacked', swallow: 'Swallows swooped', trout: 'Trout leapt',
   crows: 'Crows swooped', rival: 'A strange wolf challenged you', rival_tiger: 'Rival tiger challenged you',
-  rival_hawk: 'Rival hawk challenged you', dholes: 'Wild dogs came at the den',
+  rival_hawk: 'Rival hawk challenged you', dholes: 'Wild dogs came at the den', tiger: 'A tiger sprang at you',
 };
 
 /** One line for the result card: the threat's verdict, how a life ended, or the first thing that happened. */
@@ -1685,6 +2122,49 @@ function foodLine(o: FoodOption): string {
   return parts.join(' · ');
 }
 
+/** 2.8.0 groundwork: a thing on the tile scene tapped once: what a second tap does, and its odds or why it cannot. */
+/** 2.8.0 groundwork: the line for a place picked on the hex board: its name, its danger and food, and how to go there. */
+function boardPickLine(view: RunView, run: RunState, id: string, travelTo: Set<string>, walkTo: Set<string>, travel?: Action): ReactNode {
+  const canWalk = walkTo.size > 0;
+  // a place past the edge
+  if (id.startsWith('to:')) {
+    const pid = id.slice(3);
+    const n = view.neighbours.find((x) => x.id === pid);
+    const node = view.map.nodes.find((x) => x.id === pid);
+    const name = n?.name ?? node?.name ?? 'That place';
+    const danger = n?.danger === 'dangerous' ? 'Dangerous' : n?.danger === 'wary' ? 'Some danger' : n?.danger === 'calm' ? 'Looks calm' : null;
+    const food = n?.food ? `Food: ${n.food}` : null;
+    const fly = run.species === 'hawk';
+    // standing on its edge but too tired, the reason; elsewhere, a second tap walks you toward it
+    const atEdge = !fly && area.crossingFrom(run) === pid;
+    const why = travelTo.has(pid) ? <span className="dim">{fly ? 'Tap it again to fly there.' : 'Tap it again to cross into it.'}</span>
+      : fly ? <span className="why">{travel?.disabled ?? 'You can\'t fly there this turn.'}</span>
+      : atEdge ? <span className="why">{travel?.disabled ? 'Too tired to go that far. Rest first.' : 'You can\'t cross this turn.'}</span>
+      : canWalk ? <span className="dim">Tap it again to head that way.</span>
+      : <span className="why">Too tired to go that far. Rest first.</span>;
+    return <span><b>{name}.</b> {[danger, food].filter(Boolean).join('. ')}{danger || food ? '. ' : ''}{why}</span>;
+  }
+  // a hex of the place you are in
+  const h = area.parseHex(id);
+  if (!h) return null;
+  const p = area.areaHex(run.loc, h, run.birth?.seed ?? 0);
+  const food = p.food === 'rich' ? 'Good eating' : p.food === 'some' ? 'Some food' : 'Bare ground';
+  const cover = p.shelter === 'cover' ? 'good cover' : p.shelter === 'open' ? 'out in the open' : 'some cover';
+  const n = area.hexDist(h, run.pos ?? { q: 0, r: 0 });
+  const why = walkTo.has(id) ? <span className="dim">Tap it again to walk there.</span>
+    : <span className="why">{n > area.WALK_REACH ? 'Too far to reach this turn.' : 'Too tired to go that far. Rest first.'}</span>;
+  return <span><b>{food}, {cover}.</b> {why}</span>;
+}
+
+function scenePickLine(t: TileAct, a: Action, threat: boolean): ReactNode {
+  return (
+    <span>
+      <b>{t.label}.</b>{' '}
+      {a.disabled ? <span className="why">{a.disabled}.</span> : <>{a.hint && (threat || t.id !== 'travel') ? `${a.hint.replace(/\.$/, '')}. ` : ''}<span className="dim">Tap it again to do it.</span></>}
+    </span>
+  );
+}
+
 /** The hunter on the scene, tapped: what it is and your odds, from the action hints. */
 function foeLine(name: string, actions: Action[]): ReactNode {
   const odds = actions.filter((a) => a.hint && !a.disabled).map((a) => `${a.label}: ${a.hint}`);
@@ -1701,15 +2181,19 @@ function Play(p: {
   const { run } = p;
   const eventsSeen = p.account.tutorial.eventsSeen;
   const view = useMemo(() => getView(run), [run]);
+  const nurseAllAct = view.actions.find((a) => a.id === NURSE_ALL);
   // the Travel, eat or Rest menu the action buttons have flipped to, and a food tapped once on the scene (2.1.0)
   const [picking, setPicking] = useState<Action | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   // the hunter on the scene was tapped: the hint line says what it is and your odds
   const [foeInfo, setFoeInfo] = useState(false);
+  // 2.8.0 groundwork: the thing on the tile scene tapped once, waiting for a second tap
+  const [scenePick, setScenePick] = useState<string | null>(null);
   const openMenu = useCallback((a: Action | null, pick: string | null = null) => {
     setPicking(a);
     setChosen(pick);
     setFoeInfo(false);
+    setScenePick(null);
   }, []);
   const rep = run.report;
   const [acked, setAcked] = useState(run.turnsTaken);
@@ -1946,30 +2430,147 @@ function Play(p: {
     if (a.foods) {
       const o = a.foods.find((x) => x.id === id);
       if (!o || o.disabled) return;
-      if (o.repeat) startWhile('eat', o.id, EATING_WORD[EAT_LABEL[run.species] ?? 'Forage'] ?? 'Eating');
+      if (o.id === 'scavenge') doAct('scavenge');
+      else if (o.repeat) startWhile('eat', o.id, EATING_WORD[EAT_LABEL[run.species] ?? 'Forage'] ?? 'Eating');
       else doAct('eat', o.id);
     } else if (a.rests) {
       const o = a.rests.find((x) => x.id === id);
       if (!o || o.disabled) return;
-      if (o.id === 'nap') doAct('rest', 'nap');
+      // 2.8.0: Nurse on the board asks one turn or until weaned
+      if (o.id === 'one') doAct(a.id);
+      else if (o.id === 'all') { if (nurseAllAct?.repeat) startWhile(nurseAllAct.id, undefined, nurseAllAct.repeat.label); else doAct(NURSE_ALL); }
+      else if (o.id === 'nap') doAct('rest', 'nap');
       else startWhile('rest', o.id, o.id === 'deep' ? 'Sleeping' : 'Resting');
     } else if (a.targets?.some((t) => t.id === id)) doAct(a.id, id);
-  }, [picking, run.species, doAct, startWhile]);
+  }, [picking, run.species, doAct, startWhile, nurseAllAct]);
 
   // the scene can be tapped (2.1.0): a food shows its line and lights its button, and a second tap eats it
   const sceneCalm = !ff && !cardPending && !run.ended && !sheet;
   const eatAction = view.actions.find((a) => a.id === 'eat' && !a.disabled && a.foods);
+  // 2.8.0 (his four-button pick): during a threat on the board, Keep eating is a tap on a food in the scene, twice
+  const riskyAct = HexBoard ? view.actions.find((a) => a.id === 'risky' && !a.disabled) : undefined;
+  const [riskyPick, setRiskyPick] = useState(false);
+  useEffect(() => { setRiskyPick(false); }, [run.turnsTaken]);
   const tapFood = useCallback((id: string) => {
+    if (sceneCalm && riskyAct) {
+      if (riskyPick) { setRiskyPick(false); doAct('risky'); } else setRiskyPick(true);
+      return;
+    }
     if (!sceneCalm || !eatAction?.foods?.some((o) => o.id === id)) return;
     if (picking?.id === 'eat' && chosen === id) pickOption(id);
     else if (picking?.id === 'eat') setChosen(id);
     else openMenu(eatAction, id);
-  }, [sceneCalm, eatAction, picking, chosen, pickOption, openMenu]);
+  }, [sceneCalm, riskyAct, riskyPick, doAct, eatAction, picking, chosen, pickOption, openMenu]);
   const tapPlayer = useCallback(() => {
     const rest = view.actions.find((a) => a.id === 'rest' && !a.disabled && a.rests);
     if (sceneCalm && rest) openMenu(rest);
   }, [sceneCalm, view.actions, openMenu]);
   const tapFoe = useCallback(() => { if (sceneCalm) setFoeInfo((v) => !v); }, [sceneCalm]);
+  // 2.8.0 groundwork: the tile scene's things and what each does this turn
+  const tileActs = useMemo(() => (tilesFor(run.species) ? sceneActs(view) : null), [run.species, view]);
+  useEffect(() => { setScenePick(null); }, [run.turnsTaken]);
+  const pickOnScene = useCallback((key: string | null) => {
+    if (!sceneCalm) return;
+    if (picking) { setPicking(null); setChosen(null); }
+    setFoeInfo(false);
+    setScenePick(key);
+  }, [sceneCalm, picking]);
+  const actOnScene = useCallback((key: string) => {
+    setScenePick(null);
+    const t = tileActs?.acts.find((x) => x.key === key);
+    const a = t && view.actions.find((x) => x.id === t.id);
+    if (!sceneCalm || !t || !a || a.disabled) return;
+    if (t.target) doAct(a.id, t.target);
+    else choose(a);
+  }, [sceneCalm, tileActs, view.actions, doAct, choose]);
+  const scenePicked = scenePick ? tileActs?.acts.find((x) => x.key === scenePick) : undefined;
+  // 2.8.0 groundwork: the hex board (Phaser preview). A tap on a place next door picks it (its line shows in the dock's
+  // head), a second tap travels there; a tap on your own hex opens the eat menu.
+  const [boardRings, setBoardRings] = useState<1 | 2>(boardRingsSaved);
+  const [boardPick, setBoardPick] = useState<string | null>(null);
+  const [boardPickAt, setBoardPickAt] = useState<Hex | null>(null);
+  const [boardPeek, setBoardPeek] = useState(false);
+  const [boardWorldOn, setBoardWorldOn] = useState(false);
+  const [boardZoomed, setBoardZoomed] = useState(false);
+  useEffect(() => { setBoardPick(null); setBoardPeek(false); }, [run.turnsTaken, cardPending]);
+  const travelAct = view.actions.find((a) => a.id === 'travel');
+  const walkAct = view.actions.find((a) => a.id === 'walk');
+  // walking is done on the board, by tapping a spot, so it has no button of its own; on the board, crossing into a
+  // place next door is a tap too, so Travel goes (his call, Dec 22: "Take it off"). A hawk keeps Fly, for the long
+  // flights two places away that no tap reaches.
+  //
+  // 2.8.0 (his pick, Dec 22: "Build all six"): on the board, at most four buttons. Your last food is first on the eat
+  // menu, not a button of its own; a carcass is on the eat menu too; Nurse asks one turn or until weaned; a hawk flies
+  // by tapping a place on the board; Keep eating is a tap on the food in the scene. With these, no animal shows more
+  // than four, so goal steps keep their own buttons.
+  const shownActions = useMemo(() => {
+    if (!HexBoard) return view.actions.filter((a) => a.id !== 'walk');
+    const scav = view.actions.find((a) => a.id === 'scavenge' && !a.disabled);
+    const nurseAll = view.actions.find((a) => a.id === NURSE_ALL);
+    const out = view.actions.filter((a) => !BOARD_HIDDEN.has(a.id)).map((a): Action => {
+      if (a.id === 'eat' && a.foods) {
+        const carcass = scav ? [{ id: 'scavenge', label: 'Feast on the carcass', food: 40, energy: 3, exposure: 'low' as const, note: 'Safe. A big meal.', repeat: false, sprite: 'carcass', kind: 'rich' as const }] : [];
+        const foods = [...carcass, ...a.foods.filter((o) => o.again), ...a.foods.filter((o) => !o.again)];
+        return { ...a, foods, disabled: scav ? undefined : a.disabled, hint: scav ? `A carcass is here. ${a.hint ?? ''}` : a.hint };
+      }
+      if (a.id === 'nurse' && nurseAll && !a.disabled) {
+        const left = Number(/\((\d+) turns?\)/.exec(nurseAll.label)?.[1] ?? 0);
+        return { ...a, rests: [
+          { id: 'one', label: a.label.replace(/ \(.*\)$/, ''), turns: 1, hint: a.hint ?? '' },
+          { id: 'all', label: nurseAll.label.replace(/ \(.*\)$/, ''), turns: left, hint: nurseAll.hint ?? '', disabled: nurseAll.disabled },
+        ] };
+      }
+      return a;
+    });
+    return out;
+  }, [view.actions]);
+  const travelTo = useMemo(() => new Set(travelAct && !travelAct.disabled ? (travelAct.targets ?? []).map((t) => t.id) : []), [travelAct]);
+  const walkTo = useMemo(() => new Set(walkAct && !walkAct.disabled ? (walkAct.targets ?? []).map((t) => t.id) : []), [walkAct]);
+  const posKey = `${run.pos?.q ?? 0},${run.pos?.r ?? 0}`;
+  // his note (Dec 22): any spot of a place next door heads there. Standing on its edge, a second tap crosses; anywhere
+  // else, it walks you toward the nearest spot of that edge you can reach this turn.
+  const stepToward = useCallback((place: string): string | null => {
+    const side = area.sidesOf(run.loc).get(place);
+    if (side === undefined) return null;
+    const edge = area.areaHexes().filter((h) => area.sideOfEdge(h) === side);
+    let best: string | null = null, bd = 99;
+    for (const k of walkTo) {
+      const h = area.parseHex(k);
+      if (!h) continue;
+      const d = Math.min(...edge.map((e) => area.hexDist(e, h)));
+      if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+  }, [run.loc, walkTo]);
+  const tapBoard = useCallback((id: string | null, at?: Hex) => {
+    setBoardPickAt(at ?? null);
+    if (!sceneCalm) return;
+    if (picking) { setPicking(null); setChosen(null); }
+    if (!id) { setBoardPick(null); return; }
+    // your own hex: what to eat here
+    if (id === posKey) {
+      setBoardPick(null);
+      const boardEat = shownActions.find((a) => a.id === 'eat' && !a.disabled && a.foods);
+      const menu = boardEat ?? eatAction;
+      if (menu) openMenu(menu);
+      return;
+    }
+    // a second tap does it: walk to a hex in reach, or cross into the place past the edge you stand on
+    if (boardPick === id) {
+      const place = id.startsWith('to:') ? id.slice(3) : null;
+      if (place && travelTo.has(place)) { setBoardPick(null); doAct('travel', place); return; }
+      const toward = place ? stepToward(place) : null;
+      if (toward) { setBoardPick(null); doAct('walk', toward); return; }
+      if (!place && walkTo.has(id)) { setBoardPick(null); doAct('walk', id); return; }
+    }
+    setBoardPick(id);
+  }, [sceneCalm, picking, posKey, eatAction, shownActions, openMenu, boardPick, travelTo, walkTo, doAct, stepToward]);
+  const boardProp = HexBoard ? {
+    rings: boardRings, onRings: (n: 1 | 2) => { setBoardRings(n); try { localStorage.setItem(BOARD_RINGS_KEY, String(n)); } catch { /* private mode */ } },
+    picked: boardPick, pickedAt: boardPickAt, onTap: tapBoard, travelTo, walkTo, peek: boardPeek, onPeek: setBoardPeek,
+    world: boardWorldOn, zoomed: boardZoomed,
+    onWorld: (on: boolean) => { setBoardPick(null); setBoardZoomed(true); setBoardWorldOn(on); },
+  } : undefined;
 
   /** Fade the card away. The scene and the bars show the new turn as the card leaves. */
   const dismiss = useCallback((instant = false) => {
@@ -2070,28 +2671,34 @@ function Play(p: {
           // A number key skips the card and also picks that action, but only after a calm turn.
           // Anything else (a threat, a hurt, an ending) would be choosing blind, so the key just dismisses.
           const calm = !hold && !run.ended && run.event?.kind !== 'threat';
-          const a = view.actions[Number(e.key) - 1];
+          const a = shownActions[Number(e.key) - 1];
           dismiss(true);
           if (calm && a && !a.disabled && !a.targets) setTimeout(() => choose(a), 0);
         }
         return;
       }
       if (run.ended) return;
-      if (e.key === 'Escape') { openMenu(null); setAbout(null); return; }
+      // 2.8.1: preventDefault tells the Android back button (native.ts) that Esc closed something, so the app stays open
+      if (e.key === 'Escape') { if (picking || about || chosen || scenePick) e.preventDefault(); openMenu(null); setAbout(null); return; }
       const n = Number(e.key);
       if (!n || n < 1) return;
       if (picking) {
         const it = (picking.foods ?? picking.rests ?? picking.targets ?? [])[n - 1];
         if (it) pickOption(it.id);
       } else {
-        const a = view.actions[n - 1];
+        const a = shownActions[n - 1];
         if (a) choose(a);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sheet, cardPending, cardShown, revealCard, leaving, hold, run.ended, run.event, picking, view.actions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption]);
+  }, [sheet, cardPending, cardShown, revealCard, leaving, hold, run.ended, run.event, picking, shownActions, choose, doAct, dismiss, ff, dismissFf, skipFf, pauseFf, openMenu, pickOption, about, chosen, scenePick]);
 
+  // 2.8.0 (his note, Dec 22: "It's show, not tell"): on the board the tour asks you to do each thing, and goes on
+  // when you have. It reads the game through this ref.
+  const tourRef = useRef({ pickId: null as string | null, walkTo: [] as string[], pos: '', turns: 0, world: false, picking: null as string | null, sheet: null as SheetId | null });
+  tourRef.current = { pickId: boardPick && walkTo.has(boardPick) ? boardPick : null, walkTo: [...walkTo], pos: posKey, turns: run.turnsTaken, world: boardWorldOn, picking: picking?.id ?? null, sheet };
+  const tourPaused = cardPending || !!ff || !!run.ended || view.event?.kind === 'threat';
   // the first-play tour (1.16): once, on a calm screen with nothing else open
   const [tour, setTour] = useState<TourStep[] | null>(null);
   const tourReady = !tutorial.tourSeen && !run.ended && !cardPending && !ff && !sheet && !picking;
@@ -2099,11 +2706,12 @@ function Play(p: {
   useEffect(() => {
     if (!tourReady || tour || tourSwitchedOff()) return;
     const t = setTimeout(() => {
-      const steps = tourSteps(run.name);
+      const eat = shownActions.find((a) => a.id === 'eat' && !a.disabled);
+      const steps = HexBoard ? boardTour(run.name, eat?.label, tourRef) : tourSteps(run.name);
       if (steps.length) setTour(steps); else onTourDone(true, 0);
     }, prefersReducedMotion() ? 0 : TOUR_DELAY_MS);
     return () => clearTimeout(t);
-  }, [tourReady, tour, run.name, onTourDone]);
+  }, [tourReady, tour, run.name, onTourDone]); // eslint-disable-line react-hooks/exhaustive-deps
   const endTour = useCallback((skipped: boolean, seen: number) => { setTour(null); onTourDone(skipped, seen); }, [onTourDone]);
 
   const mapAlert = shownView.neighbours.some((n) => n.danger === 'dangerous') ? 'dangerous'
@@ -2146,6 +2754,8 @@ function Play(p: {
     dockClass += ' flipmenu';
     const pick = picking.foods?.find((o) => o.id === chosen);
     head = pick ? <span><b>{pick.label}:</b> {foodLine(pick)}. {pick.note}{pick.disabled ? <span className="why"> {pick.disabled}.</span> : null} <span className="dim">Tap again to eat.</span></span>
+      // on the board the menu stays as short as the buttons it replaces (his note, Dec 22), so Back sits in this line
+      : HexBoard ? <span className="dim">{picking.menuNote ?? (picking.foods ? 'Pick your food.' : 'How long?')} <button type="button" className="linkbtn menuback" onClick={() => openMenu(null)}>Back</button></span>
       : <span className="dim">{picking.menuNote ?? (picking.foods ? 'Pick your food.' : 'How long?')} (Back or Esc to go back)</span>;
     body = (
       <>
@@ -2170,7 +2780,7 @@ function Play(p: {
             </span>
           </button>
         ))}
-        <button className="btn center wide" onClick={() => openMenu(null)}>Back</button>
+        {!HexBoard && <button className="btn center wide" onClick={() => openMenu(null)}>Back</button>}
       </>
     );
   } else if (picking) {
@@ -2201,8 +2811,14 @@ function Play(p: {
     );
   } else {
     if (!p.account.settings.actionList) dockClass += ' grid2';
-    head = threat && foeInfo && run.event ? foeLine(run.event.name, view.actions) : hintLine(view.actions, about, threat);
-    body = <ActionButtons actions={view.actions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} />;
+    const pickedAction = scenePicked ? view.actions.find((a) => a.id === scenePicked.id) : undefined;
+    head = riskyPick && riskyAct ? <span><b>Keep eating.</b> {riskyAct.hint?.replace(/\.$/, '')}. <span className="dim">Tap the food again to do it.</span></span>
+      : boardPick ? boardPickLine(view, run, boardPick, travelTo, walkTo, travelAct)
+      : scenePicked && pickedAction ? scenePickLine(scenePicked, pickedAction, threat)
+      : threat && foeInfo && run.event ? foeLine(run.event.name, view.actions)
+      : threat && riskyAct && !about ? <span className="dim">Or tap a food in the scene twice to keep eating.</span>
+      : hintLine(shownActions, about, threat);
+    body = <ActionButtons actions={shownActions} threat={threat} about={about} onAbout={setAbout} onChoose={choose} picked={pickedAction?.id} />;
   }
 
   return (
@@ -2210,12 +2826,15 @@ function Play(p: {
       <PlayBar view={shownView} goalPulse={!cardPending && !ff && rep?.goal ? `${rep.turn}-${rep.goal.some((g) => g.good) ? 'up' : 'down'}` : undefined} onMenu={p.onMenu} onGuide={p.onGuide} onGoal={() => toggleSheet('goal')} onTest={TEST_OPEN_ALL ? () => toggleSheet('test') : undefined} rolling={!!ff && !ff.done}
         soundOn={p.account.settings.sound || p.account.settings.music} onSound={p.onSoundToggle}
         status={<StatusButton view={ff ? shownView : view} open={sheet === 'status'} onToggle={() => toggleSheet('status')} />} />
-      <div className="playmain" ref={mainRef}>
+      <div className={`playmain ${tileActs ? 'tilemode' : ''} ${boardProp ? 'boardmode' : ''}`} ref={mainRef}>
         <EnvironmentPanel run={shown} view={shownView} classic={p.account.settings.classicScene}
           latest={ff ? undefined : run} holding={!!(cardPending && held)} barsView={!ff && cardShown && held ? view : undefined}
           skip={skipN} onSkip={sceneSkipped}
           mapAlert={mapAlert} onMap={() => toggleSheet('map')}
           chosenFood={picking?.id === 'eat' ? chosen : null} onFood={tapFood} onPlayer={tapPlayer} onFoe={tapFoe}
+          scene={tileActs ? { ...tileActs, picked: scenePick, onPick: pickOnScene, onAct: actOnScene } : undefined}
+          board={boardProp}
+          sleeping={boardProp && ff && !ff.done && ff.res.steps.length >= 3 ? (ff.id === 'rest' ? 'sleep' : ff.id === 'nurse' ? 'nurse' : undefined) : undefined}
           ff={ff && !ff.done ? { turn: Math.min(ff.i + 2, ff.res.steps.length), of: ff.res.steps.length } : undefined} alarm={ffAlarm} still={!!ff}
           result={ff ? (ff.done && <FastForwardCard ff={ff} onDismiss={dismissFf} onDetails={() => { dismissFf(); toggleSheet('log'); }} />)
             : cardPending ? (cardShown &&
@@ -2244,7 +2863,7 @@ function Play(p: {
           </Sheet>
         )}
       </div>
-      {tour && <Tour steps={tour} onDone={endTour} />}
+      {tour && <Tour steps={tour} onDone={endTour} paused={tourPaused} />}
     </div>
   );
 }
@@ -2314,7 +2933,7 @@ function Debrief(p: {
   return (
     <div className="screen pad stack">
       <EndingArt kind={r.end.type === 'win' ? 'win' : r.end.type === 'old_age' ? 'old_age' : 'death'} species={p.species} />
-      <PixelHeading text={title} />
+      <PixelHeading text={title} className={`endtitle ${r.end.type}`} />
       <p>{r.end.cause} {r.name ?? 'You'} lived {r.turns} turn{r.turns === 1 ? '' : 's'}.</p>
       {/* 2.6.13 (first-life drop-off): what this life opened, then Live again, come straight after the line on how it ended */}
       {r.coaching && (
@@ -2429,22 +3048,26 @@ function Debrief(p: {
 function Codex(p: { account: Account; onBack: () => void }) {
   const ids: CodexId[] = ['mouse', 'deer', 'wolf', 'hawk', 'fox'];
   return (
-    <div className="screen pad stack">
-      <PixelHeading text="Codex" />
+    <div className="screen pad stack codex">
+      <ScreenHead title="Codex" onBack={p.onBack} />
       <p className="small dim">Learn an animal to play as it. Seeing, escaping, watching and beating it all count.</p>
+      <div className="codexgrid">
       {ids.map((id) => {
         const f = p.account.codex[id];
         const e = CODEX_NOTES[id];
         return (
-          <div key={id} className="card">
-            <div className="row spread"><b>{e.emoji} {f > 0 ? e.name : '???'}</b><span className="badge">{f}/100</span></div>
+          <div key={id} className={`card codexcard ${f > 0 ? '' : 'unmet'}`}>
+            <div className="pickhead">
+              <span className="pickart"><MenuSprite id={id} px={3} locked={f === 0} /></span>
+              <span className="pickinfo"><b className="pickname">{f > 0 ? e.name : '???'}</b><span className="badge">{f}/100</span></span>
+            </div>
             <div className="meter"><div style={{ width: `${f}%` }} /></div>
-            {e.notes.filter(([need]) => f >= need).map(([, text], i) => <div key={i} className="small" style={{ marginTop: 4 }}>{text}</div>)}
+            {e.notes.filter(([need]) => f >= need).map(([, text], i) => <div key={i} className="small">{text}</div>)}
             {f === 0 && <div className="small dim">Not met yet.</div>}
           </div>
         );
       })}
-      <button className="btn center" onClick={p.onBack}>Back</button>
+      </div>
     </div>
   );
 }
@@ -2452,29 +3075,47 @@ function Codex(p: { account: Account; onBack: () => void }) {
 function AccountScreen(p: { account: Account; onBack: () => void }) {
   const a = p.account;
   return (
-    <div className="screen pad stack">
-      <PixelHeading text="Account" />
-      <p>Level {a.level} &middot; {a.xp} XP &middot; next level at {xpForLevel(a.level + 1)}</p>
-      <div className="meter"><div style={{ width: `${levelProgress(a) * 100}%` }} /></div>
-      <h3>Perks</h3>
-      {PERKS.map((perk) => (
-        <div key={perk.name} className={`card ${a.level >= perk.level ? '' : 'locked'}`}>
-          <b>{perk.name}</b> <span className="badge">{a.level >= perk.level ? `Level ${perk.level}` : `Needs level ${perk.level}`}</span>
-          <div className="small dim">{perk.text}</div>
-        </div>
-      ))}
-      <h3>Species</h3>
-      {(Object.keys(SPECIES) as SpeciesId[]).map((id) => (
-        // 1.12.5: a hidden species stays a secret here until it is found, as on the species screen
-        SPECIES[id].group === 'hidden' && !a.unlocked[id] ? (
-          <div key={id} className="small" data-secret="true">❔ ???: a hidden species, found by how you play</div>
-        ) : (
-          <div key={id} className="small">
-            {SPECIES[id].emoji} {SPECIES[id].name}: mastery {masteryLevel(a.mastery[id])} ({a.mastery[id]}/{MASTERY_STEPS[Math.min(MASTERY_STEPS.length - 1, masteryLevel(a.mastery[id]) + 1)]}), {a.wins[id]} wins, {a.gp[id]} Gene Points
+    <div className="screen pad stack account">
+      <ScreenHead title="Account" onBack={p.onBack} />
+      <div className="levelline">
+        <span className="badge">Level {a.level}</span>
+        <div className="meter" aria-hidden="true"><div style={{ width: `${levelProgress(a) * 100}%` }} /></div>
+        <span className="small dim">{a.xp} of {xpForLevel(a.level + 1)} XP</span>
+      </div>
+      {/* his ask, Dec 29: Perks fold open and shut, so the species are close at hand */}
+      <details className="perkfold">
+      <summary><h3><Icon id="star" size={16} />Perks</h3><span className="small dim">{PERKS.filter((x) => a.level >= x.level).length} of {PERKS.length} unlocked</span></summary>
+      <div className="perkgrid">
+      {PERKS.map((perk) => {
+        const got = a.level >= perk.level;
+        return (
+          <div key={perk.name} className={`card perk ${got ? 'got' : 'locked'}`}>
+            <div className="row spread"><b>{got ? <Icon id="star" size={16} /> : <Icon id="lock" size={16} />} {perk.name}</b>
+              <span className={`badge ${got ? 'lucky' : 'dimtag'}`}>{got ? `Level ${perk.level}` : `At level ${perk.level}`}</span></div>
+            <div className="small dim">{perk.text}</div>
           </div>
-        )
-      ))}
-      <button className="btn center" onClick={p.onBack}>Back</button>
+        );
+      })}
+      </div>
+      </details>
+      <h3><Icon id="paw" size={16} />Species</h3>
+      <div className="specgrid">
+        {(Object.keys(SPECIES) as SpeciesId[]).map((id) => (
+          // 1.12.5: a hidden species stays a secret here until it is found, as on the species screen
+          SPECIES[id].group === 'hidden' && !a.unlocked[id] ? (
+            <div key={id} className="card specrow" data-secret="true">
+              <span className="pickart"><SpeciesSprite id={id} px={2} locked /></span>
+              <span><b>???</b><span className="small dim">A hidden species, found by how you play</span></span>
+            </div>
+          ) : (
+            <div key={id} className="card specrow" data-named={id}>
+              <span className="pickart"><MenuSprite id={id} px={2} locked={!a.unlocked[id]} /></span>
+              <span><b>{SPECIES[id].name}</b>
+                <span className="small dim">Mastery {masteryLevel(a.mastery[id])} &middot; {a.wins[id] === 1 ? '1 win' : `${a.wins[id]} wins`}</span></span>
+            </div>
+          )
+        ))}
+      </div>
     </div>
   );
 }

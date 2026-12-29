@@ -10,6 +10,8 @@ import {
   turnsToSpring, upkeepOf, vieNeed,
 } from './run';
 import { pathStep, seasonAt, seasonOf } from './world';
+import { stepTravel } from './stepTravel';
+import { HERD_REACH, WALK_REACH, turnsTo } from './area';
 import type { RunState } from './types';
 import { runGoal } from './sexes';
 import { familyBlockers, familySteps } from './turn/family';
@@ -88,6 +90,17 @@ function nearest(run: RunState, ok: (id: string) => boolean): { name: string; di
 }
 
 const away = (d: number) => (d === 0 ? 'here' : `${plural(d, 'step')} away`);
+/**
+ * 2.8.0 (his pick, Dec 22: "Show turns"): on the board, how far the Glen is, in turns of walking (the herd walks
+ * three spots a turn, a stag two). Elsewhere it stays in places, as before.
+ */
+function glenGap(run: RunState, herd: boolean): { d: number; away: string; short: string } {
+  const d = run.loc === GLEN ? 0 : pathStep(run.loc, GLEN).dist;
+  if (!stepTravel() || d === 0) return { d, away: away(d), short: `Glen ${d} away` };
+  const t = turnsTo(run, GLEN, herd ? HERD_REACH : WALK_REACH);
+  return { d, away: `about ${plural(t, 'turn')} away`, short: `Glen ~${plural(t, 'turn')}` };
+}
+export { glenGap };
 
 /** Mark the first step that is not done as the one you are on. */
 function markNow(steps: { label: string; done: boolean; note?: string }[]): GoalStep[] {
@@ -115,13 +128,13 @@ export function goalClock(run: RunState): { short: string; line: string } | unde
     const h = run.hinds ?? 0;
     if (h >= HAREM_NEED) {
       if (run.loc === GLEN) return undefined;
-      const dist = pathStep(run.loc, GLEN).dist;
+      const g = glenGap(run, false);
       const winter = season === 3;
       const n = winter ? Math.min(seasonLeft(run, 3), left) : turnsUntilSeason(run, 3);
       if (!winter && n >= left) return undefined;
       return winter
-        ? { short: `Glen ${dist} away · Winter: ${n} left`, line: `Winter ends in ${plural(n, 'turn')}. Before it does, bring your hinds to the Glen (${away(dist)}).` }
-        : { short: `Glen ${dist} away · Winter in ${n}`, line: `The rut ends in ${plural(n, 'turn')}. Bring your hinds to the Glen by then, or before winter ends (${away(dist)}).` };
+        ? { short: `${g.short} · Winter: ${n} left`, line: `Winter ends in ${plural(n, 'turn')}. Before it does, bring your hinds to the Glen (${g.away}).` }
+        : { short: `${g.short} · Winter in ${n}`, line: `The rut ends in ${plural(n, 'turn')}. Bring your hinds to the Glen by then, or before winter ends (${g.away}).` };
     }
     const autumn = season === 2;
     const n = autumn ? Math.min(seasonLeft(run, 2), left) : turnsUntilSeason(run, 2);
@@ -148,12 +161,12 @@ export function goalClock(run: RunState): { short: string; line: string } | unde
       if (!winter && (n > SEASON_LEN || n >= left)) return undefined;
       const leader = run.rank <= 1;
       const atGlen = run.loc === GLEN;
-      const dist = atGlen ? 0 : pathStep(run.loc, GLEN).dist;
+      const g = glenGap(run, true);
       const todo: string[] = [];
       if (!leader) todo.push('become the herd leader');
-      if (!atGlen) todo.push(`${leader ? 'lead' : 'bring'} the herd to the Glen (${away(dist)})`);
+      if (!atGlen) todo.push(`${leader ? 'lead' : 'bring'} the herd to the Glen (${g.away})`);
       todo.push(leader && atGlen ? 'stay there with 6 or more of the herd' : 'keep 6 or more of the herd');
-      const need = !leader ? `Rank ${run.rank}` : !atGlen ? `Glen ${dist} away` : `Herd ${run.herd}/8`;
+      const need = !leader ? `Rank ${run.rank}` : !atGlen ? g.short : `Herd ${run.herd}/8`;
       return winter
         ? { short: `${need} · Winter: ${n} left`, line: `Winter ends in ${plural(n, 'turn')}. Before it does, ${andList(todo)}.` }
         : { short: `${need} · Winter in ${n}`, line: `Winter starts in ${plural(n, 'turn')}, and the goal counts at any point in it. By the end of winter, ${andList(todo)}.` };
@@ -254,12 +267,13 @@ export function goalDetail(run: RunState): GoalDetail {
     case 'deer': {
       const leader = run.rank <= 1;
       const atGlen = run.loc === GLEN;
-      const dist = atGlen ? 0 : pathStep(run.loc, GLEN).dist;
+      const g = glenGap(run, true);
+      const dist = g.d;
       const winter = season === 3;
       const toWinter = turnsUntilSeason(run, 3);
       steps = markNow([
         { label: 'Become the herd leader', done: leader, note: leader ? undefined : `rank ${run.rank} now, 1 is leader` },
-        { label: 'Reach Sheltered Glen with the herd', done: atGlen, note: atGlen ? undefined : away(dist) },
+        { label: 'Reach Sheltered Glen with the herd', done: atGlen, note: atGlen ? undefined : g.away },
         { label: 'Be in the Glen with 6 or more when winter comes', done: false, note: `herd ${run.herd}/8` },
       ]);
       if (run.herd < 6) {
@@ -281,10 +295,10 @@ export function goalDetail(run: RunState): GoalDetail {
           const a = Math.round((effStat(run, 'intelligence') + effStat(run, 'senses')) / 2) + Math.min(2, Math.floor(run.standing / 3));
           next = `Challenge for rank ${target}. It is a roll: your Wits and Senses (${a}) against the doe above you (${NPC_WIT[target] ?? 7}).`;
         }
-        if (!atGlen) notes.push(`On the way you can already move toward the Glen: Follow the herd, ${away(dist)}. Only the leader can lead them.`);
+        if (!atGlen) notes.push(`On the way you can already move toward the Glen: Follow the herd, ${g.away}. Only the leader can lead them.`);
       } else if (!atGlen) {
         if (run.energy < 8) blockers.push(tired(run.energy, 8, 'to move on'));
-        if (!blockers.length) next = `Lead the herd toward the Glen, ${away(dist)}. Keep them fed and warn them of wolves so none are lost.`;
+        if (!blockers.length) next = `Lead the herd toward the Glen, ${g.away}. Keep them fed and warn them of wolves so none are lost.`;
       } else if (!winter) {
         if (!blockers.length) next = `Stay in the Glen and keep the herd safe until winter, ${plural(toWinter, 'turn')} from now.`;
       }

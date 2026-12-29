@@ -55,6 +55,7 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   const eaten = actionId === 'eat' && target ? foodDef(target) : undefined;
   const exposure = eaten ? foodExposure(run, eaten) : suitorExposure(run, actionId);
   const wasGroggy = !!run.groggy;
+  const locBefore = run.loc;
   perform(run, actionId, target);
   if (wasGroggy) delete run.groggy;
   // events that were not threats are spent after the turn
@@ -63,12 +64,14 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
   const afterAction = snapOf(run);
   const resolve = run.last;
   run.last = [];
+  let grew = false;
   if (!run.ended) {
     worldStep(run, () => rnd(run));
     if (run.cooldown > 0) run.cooldown--;
     run.cohesion = false;
     const wasYoung = stageOf(run) === 'juvenile';
     run.age++;
+    if (wasYoung && stageOf(run) !== 'juvenile') grew = true;
     if (run.species === 'deer' && !isStag(run) && stageOf(run) === 'adult' && run.herd >= 4) run.standing += 0.5;
     if (run.age >= SPECIES[run.species].maxAge) {
       if (run.species === 'mayfly') {
@@ -114,6 +117,8 @@ function playTurn(run: RunState, a: Action, actionId: string, target?: string) {
     young: run.youngNote,
     sigs: sigsOf(run.sigHits),
   };
+  if (grew && !run.ended) report.grew = true;
+  if (run.loc !== locBefore) report.crossed = true;
   if (!report.sigs) delete report.sigs;
   delete run.youngNote;
   delete run.sigHits;

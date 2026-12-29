@@ -5,9 +5,12 @@ import { readFileSync } from 'node:fs';
 const stage = process.env.SPECIES_STAGE ?? '';
 if (stage === '') {
   const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
-  if (/open all species/i.test(html)) {
-    console.error('prod check: the live build contains the test-only "open all species" button');
-    process.exit(1);
+  // test-copy buttons: "open all species" (TEST_OPEN_ALL), "Preview only: try the hex map" (the hex demo)
+  for (const [re, what] of [[/open all species/i, 'open all species'], [/Preview only: try the hex map/i, 'try the hex map']]) {
+    if (re.test(html)) {
+      console.error(`prod check: the live build contains the test-only "${what}" button`);
+      process.exit(1);
+    }
   }
   console.log('prod check ok: no test-only buttons in the live build');
 }

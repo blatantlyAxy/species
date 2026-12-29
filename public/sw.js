@@ -21,6 +21,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   // The log service and its private reading page are never cached.
   if (url.pathname.startsWith('/api/') || url.pathname === '/logs' || url.pathname === '/logs/') return;
+  // 2.8.0: play counts on their way to PostHog are never cached either
+  if (url.pathname.startsWith('/m/')) return;
   event.respondWith(
     fetch(req)
       .then((res) => {

@@ -48,16 +48,16 @@ HARE (male)  (300 lives)
   killers: {"hawk":5,"fox":2,"You collapsed from exhaustion.":6,"wolf":2,"You succumbed to sickness.":1}
 
 MOOSE (female)  (300 lives)
-  win 49%  death 7%  old age 45%
+  win 49%  death 6%  old age 45%
   first-life win rate (fresh account): 52%
-  avg turns 30.5  avg xp 191
-  killers: {"wolf":12,"You collapsed from exhaustion.":1,"You starved.":7}
+  avg turns 30.5  avg xp 193
+  killers: {"wolf":10,"You collapsed from exhaustion.":3,"You starved.":4}
 
 MOOSE (male)  (300 lives)
-  win 46%  death 8%  old age 47%
-  first-life win rate (fresh account): 47%
-  avg turns 24.6  avg xp 159
-  killers: {"wolf":20,"You collapsed from exhaustion.":2,"You starved.":1}
+  win 44%  death 9%  old age 47%
+  first-life win rate (fresh account): 45%
+  avg turns 24.7  avg xp 156
+  killers: {"wolf":20,"You collapsed from exhaustion.":3,"You starved.":3}
 
 TIGER (female)  (300 lives)
   win 57%  death 9%  old age 34%

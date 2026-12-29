@@ -1,0 +1,932 @@
+/* 3.0 screens (Dec 2026): every screen outside the map in the map's own look. Same 16 colours, same dark outline,
+   flat fills, paper panels over the meadow, one round, readable font. The frames are pixel grids made in uikit.ts.
+   Scoped to the menus (.console:not(.playing)) so the play screen and the free-roam map keep their own styles. */
+
+/* the letters (his note, Dec 27: the pixel font was "downright unreadable"): Nunito, a round, open sans that reads
+   easily at phone sizes and sits well beside pixel art. The pixel look stays in the frames, icons and the wordmark. */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('../../node_modules/@fontsource/nunito/files/nunito-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../../node_modules/@fontsource/nunito/files/nunito-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('../../node_modules/@fontsource/nunito/files/nunito-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  src: url('../../node_modules/@fontsource/nunito/files/nunito-latin-800-normal.woff2') format('woff2');
+}
+
+:root {
+  --k: #1a1c2c;       /* outline and text */
+  --paper: #fbf6e8;   /* inside a panel */
+  --paper-2: #efe4c6; /* a row inside a panel */
+  --tan: #e0b070;
+  --leaf: #4e9a48;
+  --leaf-d: #2f6038;
+  --sky: #55a8e0;
+  --gold: #ffd34e;
+  --red: #d9534f;
+  --ink-2: #566178;   /* quieter text on paper, about 6:1 */
+  --px: 3px;          /* one art pixel on screen */
+  --ui-font: 'Nunito', ui-rounded, system-ui, sans-serif;
+}
+
+/* the meadow behind the menus */
+html:has(.console:not(.playing)), html:has(.console:not(.playing)) body {
+  background-color: #5faa4f;
+  background-image: var(--f-grass);
+  background-size: 96px 96px;
+  image-rendering: pixelated;
+}
+
+.console:not(.playing) {
+  --ink: var(--k); --dim: var(--ink-2); --accent: var(--leaf-d); --good: #2f6038; --bad: #b8322e; --warn: #b85a20;
+  color: var(--k);
+  font-family: var(--ui-font);
+  font-size: 16px;
+  color-scheme: light;
+  gap: 14px;
+  padding-top: 18px;
+}
+.console:not(.playing) :is(button, input, textarea, select) { font-family: var(--ui-font); }
+.console:not(.playing) p { line-height: 1.4; }
+.console:not(.playing) .small { font-size: 14px; }
+.console:not(.playing) .dim { color: var(--ink-2); }
+.console:not(.playing) b, .console:not(.playing) strong { font-weight: 700; }
+.console:not(.playing) a { color: var(--leaf-d); text-underline-offset: 3px; }
+
+/* ---------- panels ---------- */
+.console:not(.playing) .screen {
+  border: calc(var(--px) * 3) solid transparent;
+  border-radius: 0;
+  border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  filter: drop-shadow(0 var(--px) 0 rgba(26, 28, 44, 0.45));
+}
+.console:not(.playing) .screen.pad { padding: 12px 12px 14px; }
+
+/* the screen's title sits on a green ribbon across the top of its panel */
+.console:not(.playing) .screenhead,
+.console:not(.playing) .screen > .pxhead:first-child:not(.logo) {
+  margin: -6px -6px 12px;
+  padding: 10px 12px 11px;
+  border: calc(var(--px) * 2) solid transparent;
+  border-image: var(--f-ribbon) 2 fill / calc(var(--px) * 2) stretch;
+  color: #f4f4f4;
+}
+.console:not(.playing) .pxhead .pixeltext { color: inherit; height: 18px; }
+.console:not(.playing) .pxhead .pixeltext g:first-child { fill: var(--k); }
+
+.console:not(.playing) h2 { color: var(--k); font-size: 19px; letter-spacing: 0; }
+.console:not(.playing) h3 {
+  color: var(--leaf-d); font-size: 16px; text-transform: none; letter-spacing: 0; margin: 14px 0 2px;
+  display: flex; align-items: center; gap: 8px;
+}
+.console:not(.playing) h3::after { content: ''; flex: 1; height: var(--px); background: var(--tan); }
+.console:not(.playing) h3:first-of-type { margin-top: 2px; }
+
+/* ---------- buttons ---------- */
+.console:not(.playing) .btn {
+  position: relative;
+  min-height: 52px;
+  padding: 12px 16px;
+  border: calc(var(--px) * 3) solid transparent;
+  border-radius: 0;
+  border-image: var(--f-btn) 3 fill / calc(var(--px) * 3) stretch;
+  background: none;
+  box-shadow: none;
+  color: var(--k);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-shadow: none;
+  transform: none;
+  transition: none;
+}
+.console:not(.playing) .btn:hover:not(:disabled) { transform: none; box-shadow: none; background: none; filter: brightness(1.04); }
+.console:not(.playing) .btn:active:not(:disabled) {
+  border-image-source: var(--f-btnDown); transform: translateY(calc(var(--px) * 2)); background: none; box-shadow: none;
+}
+.console:not(.playing) .btn:focus-visible { outline: calc(var(--px)) solid var(--gold); outline-offset: 3px; }
+.console:not(.playing) .btn.primary { border-image-source: var(--f-btnGo); color: #f4f4f4; font-weight: 700; font-size: 19px; text-shadow: 0 2px 0 var(--leaf-d); background: none; }
+.console:not(.playing) .btn.primary:active:not(:disabled) { border-image-source: var(--f-btnGoDown); }
+.console:not(.playing) .btn.danger { border-image-source: var(--f-btnBad); color: #f4f4f4; font-weight: 700; font-size: 19px; text-shadow: 0 2px 0 #9a3430; }
+.console:not(.playing) .btn.danger:active:not(:disabled) { border-image-source: var(--f-btnBadDown); }
+.console:not(.playing) .btn:disabled {
+  border-image-source: var(--f-btnOff); border-style: solid; color: #7d8aa0; text-shadow: none; opacity: 1; cursor: not-allowed;
+  background: none; filter: none;
+}
+.console:not(.playing) .btn .hint { color: var(--ink-2); font-size: 14px; margin-left: 0; }
+.console:not(.playing) .btn.primary .hint { color: #e8f4e0; text-shadow: none; }
+.console:not(.playing) .btn .key { display: none; }
+/* dev and test copies' own buttons: dashed gold so they never pass for the real game */
+.console:not(.playing) .btn.testonly { border-image: none; border: 3px dashed #b8862a; background: #fff3c4; color: #6f4426; font-size: 15px; min-height: 44px; }
+
+/* the small corner chips (Feedback, Sound) */
+.console:not(.playing) .topchip {
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0;
+  border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 15px; font-weight: 700; min-height: 40px; padding: 4px 12px;
+}
+.console:not(.playing) .topchip[aria-pressed="false"] { border-image-source: var(--f-tagDim); color: var(--ink-2); }
+
+/* link buttons */
+.console:not(.playing) .linkbtn { color: var(--leaf-d); font-size: 15px; }
+.console:not(.playing) .linkbtn:hover { color: var(--k); }
+
+/* tags */
+.console:not(.playing) .badge, .console:not(.playing) .pill {
+  display: inline-block; border: calc(var(--px) * 2) solid transparent; border-radius: 0;
+  border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 13px; padding: 0 6px; line-height: 1.3; font-weight: 500;
+}
+.console:not(.playing) .badge.lucky { border-image-source: var(--f-tagGo); color: var(--k); }
+.console:not(.playing) .badge.unlucky { border-image-source: var(--f-btnBad); color: #f4f4f4; }
+
+/* switches: the state as a little lit tag on the right */
+.console:not(.playing) .btn.switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.console:not(.playing) .btn.switch .switchstate {
+  flex: none; min-width: 58px; text-align: center; border: calc(var(--px) * 2) solid transparent; border-radius: 0;
+  border-image: var(--f-tagDim) 2 fill / calc(var(--px) * 2) stretch; background: none; color: var(--k);
+  font-size: 15px; font-weight: 700; padding: 1px 8px;
+}
+.console:not(.playing) .btn.switch.on { border-color: transparent; }
+.console:not(.playing) .btn.switch.on .switchstate { border-image-source: var(--f-tagGo); color: var(--k); }
+
+/* cards: rows of a panel */
+.console:not(.playing) .card {
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0;
+  border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); box-shadow: none;
+}
+.console:not(.playing) .card.pick:hover:not(:disabled), .console:not(.playing) .card.pick:focus-visible { border-image-source: var(--f-rowOn); outline: none; }
+.console:not(.playing) .card.locked { opacity: 1; filter: grayscale(0.7); }
+.console:not(.playing) .card.pick:disabled { background: none; }
+
+/* text boxes */
+.console:not(.playing) :is(.fbtext, .namerow input) {
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0;
+  border-image: var(--f-field) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 16px;
+}
+.console:not(.playing) :is(.fbtext, .namerow input):focus-visible,
+.console:not(.playing) :is(.fbtext, .namerow input):focus { outline: var(--px) solid var(--gold); outline-offset: 2px; border-color: transparent; }
+.console:not(.playing) ::placeholder { color: #7d8aa0; }
+
+/* meters */
+.console:not(.playing) .meter {
+  height: 18px; border: calc(var(--px) * 2) solid transparent; border-radius: 0;
+  border-image: var(--f-track) 2 fill / calc(var(--px) * 2) stretch; background: none; overflow: hidden; margin-top: 6px;
+}
+.console:not(.playing) .meter > div { background: var(--gold); box-shadow: inset 0 calc(var(--px) * -1) 0 #c99a2a; }
+
+/* footer, notices */
+.console:not(.playing) .footer {
+  font-size: 13px; color: #f4f4f4; padding: 6px 10px; background: rgba(26, 28, 44, 0.72);
+}
+.console:not(.playing) .footer .linkbtn { color: var(--gold); font-size: 13px; }
+.console:not(.playing) .savewarn { border: 3px solid var(--k); border-radius: 0; background: #ffe0dc; color: var(--k); font-size: 14px; }
+.console:not(.playing) .savewarn.info { background: #fff3c4; }
+
+/* ---------- title ---------- */
+.console:not(.playing) h1.pxhead.logo { color: var(--gold); margin: 10px 0 6px; }
+.console:not(.playing) h1.pxhead.logo .pixeltext { height: 48px; }
+.console:not(.playing) h1.pxhead.logo .pixeltext g:first-child { fill: var(--k); }
+.console:not(.playing) .titleart { border: var(--px) solid var(--k); border-radius: 0; }
+
+.console:not(.playing) .tagline { text-align: center; color: var(--ink-2); font-size: 17px; margin: 0 0 12px; }
+.console:not(.playing) .levelline { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+.console:not(.playing) .levelline .meter { margin: 0; }
+.console:not(.playing) .titletop .topchip { display: inline-flex; align-items: center; gap: 6px; }
+.console:not(.playing) .btn.big { min-height: 64px; font-size: 21px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.console:not(.playing) .btn.primary .pxicon rect[fill="#f4f4f4"] { fill: #f4f4f4; }
+.console:not(.playing) .menugrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.console:not(.playing) .btn.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 100px; text-align: center; font-size: 16px; padding: 10px 8px; }
+.console:not(.playing) .credit { text-align: center; margin-top: 6px; }
+.pxicon { display: inline-block; flex: none; image-rendering: pixelated; vertical-align: middle; }
+
+/* the heading bar: back on the left, the title beside it */
+.console:not(.playing) .screenhead { display: flex; align-items: center; gap: 10px; min-height: 58px; }
+.console:not(.playing) .screenhead .pxhead { margin: 0; flex: 1; min-width: 0; }
+.console:not(.playing) .backchip {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 2px 10px 2px 6px;
+  border: calc(var(--px) * 2) solid transparent; border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.console:not(.playing) .backchip:active { transform: translateY(2px); }
+.console:not(.playing) .backchip:focus-visible { outline: var(--px) solid var(--gold); outline-offset: 2px; }
+
+/* ---------- settings ---------- */
+.console:not(.playing) .setgroup { display: grid; gap: 0; }
+.console:not(.playing) .setgroup .btn.switch {
+  border-image-source: var(--f-row); border-width: calc(var(--px) * 2); border-image-width: calc(var(--px) * 2); border-image-slice: 2 fill;
+  min-height: 60px; padding: 10px 12px; text-align: left; font-size: 17px;
+}
+.console:not(.playing) .setgroup .btn.switch + .btn.switch { margin-top: calc(var(--px) * -2); }
+.console:not(.playing) .setgroup .btn.switch:active:not(:disabled) { transform: none; border-image-source: var(--f-rowOn); }
+.console:not(.playing) .switchtext { display: grid; gap: 3px; }
+.console:not(.playing) .switchtext .hint { display: block; margin: 0; font-size: 14px; color: var(--ink-2); font-weight: 400; line-height: 1.3; }
+/* the switch itself: a little pixel slider, knob left when off, right and green when on */
+.console:not(.playing) .btn.switch .switchstate { position: relative; min-width: 76px; padding: 2px 8px 2px 34px; text-align: left; }
+.console:not(.playing) .btn.switch .knob {
+  position: absolute; left: 3px; top: 50%; width: 22px; height: 22px; transform: translateY(-50%);
+  background: #f4f4f4; box-shadow: 0 0 0 var(--px) var(--k), inset 0 calc(var(--px) * -1) 0 #b8c2d0;
+}
+.console:not(.playing) .btn.switch.on .switchstate { padding: 2px 34px 2px 10px; }
+.console:not(.playing) .btn.switch.on .knob { left: auto; right: 3px; }
+.console:not(.playing) .row.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.console:not(.playing) .row.two .btn { font-size: 15px; }
+.console:not(.playing) .warnline { color: #b8322e; }
+.console:not(.playing) .codebox { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.console:not(.playing) .screenhead .pxhead, .console:not(.playing) .screen > .pxhead:first-child:not(.logo) { color: #f4f4f4; }
+
+/* ---------- species ---------- */
+.console:not(.playing) .card.pick, .console:not(.playing) .card.locked { padding: 8px 10px 10px; display: grid; gap: 6px; }
+.console:not(.playing) .pickhead { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; }
+.console:not(.playing) .pickart {
+  width: 64px; height: 56px; display: grid; place-items: end center; padding-bottom: 2px;
+  background: linear-gradient(#8fd0f0 0 52%, #6fbf5c 52% 60%, #5faa4f 60%); box-shadow: 0 0 0 var(--px) var(--k);
+}
+.console:not(.playing) .card.locked .pickart { background: #7d8aa0; }
+.console:not(.playing) .pickinfo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.console:not(.playing) .pickname { font-size: 20px; gap: 0; }
+.console:not(.playing) .badge.dimtag { border-image-source: var(--f-tagDim); display: inline-flex; align-items: center; gap: 4px; }
+.console:not(.playing) .card .small.dim { color: #4a5268; }
+.console:not(.playing) .card.choosing { border-image-source: var(--f-rowOn); }
+.console:not(.playing) .sexpick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.console:not(.playing) .sexpick .btn { font-size: 19px; min-height: 58px; text-align: center; }
+.console:not(.playing) .hinttext { margin-top: 4px; color: #6f4426; font-style: normal; }
+
+/* ---------- birth ---------- */
+.console:not(.playing) .birthplate {
+  height: 128px; display: grid; place-items: end center; padding-bottom: 10px; margin: -2px 0 2px;
+  box-shadow: 0 0 0 var(--px) var(--k);
+  background: linear-gradient(#8fd0f0 0 58%, #6fbf5c 58% 64%, #5faa4f 64%);
+}
+.console:not(.playing) .birthplate.summer { background: linear-gradient(#7cc4ec 0 58%, #5faa4f 58% 64%, #3f7e3a 64%); }
+.console:not(.playing) .birthplate.autumn { background: linear-gradient(#f2c48a 0 58%, #c9a04a 58% 64%, #9a7434 64%); }
+.console:not(.playing) .birthplate.winter { background: linear-gradient(#b8c2d0 0 58%, #f4f4f4 58% 64%, #dfe6ee 64%); }
+.console:not(.playing) .birthrow { grid-template-columns: 86px 1fr; gap: 10px; padding: 8px 0; border-top: var(--px) solid var(--paper-2); font-size: 16px; }
+.console:not(.playing) .birthrow:first-of-type { border-top: none; }
+.console:not(.playing) .rowlabel {
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-tagGo) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 15px; font-weight: 700; padding: 3px 4px;
+}
+.console:not(.playing) .rowlabel[aria-expanded="true"] { border-image-source: var(--f-tagGold); color: var(--k); }
+.console:not(.playing) .namebox { border-top: var(--px) solid var(--tan); padding-top: 12px; gap: 8px; }
+.console:not(.playing) .namebox > label { color: var(--k); font-size: 19px; font-weight: 700; }
+.console:not(.playing) .namerow input { height: 52px; font-size: 18px; padding: 0 10px; }
+.console:not(.playing) .namerow .btn { min-height: 52px; }
+.console:not(.playing) .namebox .btn.primary[disabled] { opacity: 1; }
+
+/* ---------- build (stats and mutations) ---------- */
+.console:not(.playing) .tabs { background: none; border: none; gap: 8px; }
+.console:not(.playing) .tab {
+  border: calc(var(--px) * 2) solid transparent; border-image: var(--f-tagDim) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 15px; letter-spacing: 0; text-transform: none; padding: 6px 4px; box-shadow: none;
+}
+.console:not(.playing) .tab.on { border-image-source: var(--f-tagGo); color: var(--k); font-weight: 700; box-shadow: none; }
+.console:not(.playing) .prep .presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.console:not(.playing) .prep .presets .chipbtn {
+  min-height: 42px; padding: 4px 2px; font-size: 14px; border-width: calc(var(--px) * 2);
+  border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch;
+}
+.console:not(.playing) .prep .presets .chipbtn.on { border-image-source: var(--f-tagGold); color: var(--k); font-weight: 700; }
+.console:not(.playing) .stathead { font-size: 16px; }
+.console:not(.playing) .stathead b, .console:not(.playing) .statval { color: var(--leaf-d); }
+.console:not(.playing) .seg { border: var(--px) solid var(--k); border-radius: 0; background: var(--paper-2); }
+.console:not(.playing) .seg.kept { background: var(--sky); border-color: var(--k); }
+.console:not(.playing) .seg.spent { background: var(--leaf); border-color: var(--k); }
+.console:not(.playing) .seg.refund { border-color: #b85a20; background: repeating-linear-gradient(135deg, #e8823a 0 4px, var(--paper-2) 4px 8px); }
+.console:not(.playing) .seg.locked { border-style: solid; border-color: #b8c2d0; background: var(--paper); opacity: 1; }
+.console:not(.playing) .seg.base::after { background: var(--k); width: var(--px); right: -5px; }
+.console:not(.playing) .prep .statctl .btn.mini { height: 36px; min-height: 36px; width: 40px; padding: 0; font-size: 20px; }
+.console:not(.playing) .stickybar { background: var(--paper); border-top: var(--px) solid var(--tan); box-shadow: none; }
+.console:not(.playing) .stickybar .btn { min-height: 54px; }
+.console:not(.playing) .card.sigcard { border-left: none; }
+.console:not(.playing) .card.coach { border-image-source: var(--f-rowOn); background: none; }
+.console:not(.playing) .card.coach > b { color: var(--k); text-transform: none; letter-spacing: 0; font-size: 16px; }
+
+/* ---------- intro ---------- */
+.console:not(.playing) .introcard .title-art { padding: 8px 0 0; }
+.console:not(.playing) .introcard h2 { font-size: 24px; }
+.console:not(.playing) .introtext { font-size: 18px; }
+.console:not(.playing) .dots span { border-radius: 0; width: 12px; height: 12px; background: var(--paper-2); border: var(--px) solid var(--k); }
+.console:not(.playing) .dots span.on { background: var(--leaf); border-color: var(--k); }
+.console:not(.playing) .introplate > span { display: flex; gap: 18px; align-items: flex-end; }
+.console:not(.playing) .introplate { margin-bottom: 12px; }
+.console:not(.playing) .stickybar { grid-template-columns: 1fr 1.6fr; }
+.console:not(.playing) .stickybar .btn:first-child { font-size: 15px; }
+
+/* ---------- codex and account ---------- */
+.console:not(.playing) .codexcard { display: grid; gap: 6px; padding: 8px 10px 10px; }
+.console:not(.playing) .codexcard.unmet .pickart { background: #7d8aa0; }
+.console:not(.playing) .card.perk { display: grid; gap: 4px; padding: 8px 10px; }
+.console:not(.playing) .card.perk b { display: inline-flex; align-items: center; gap: 6px; font-size: 17px; }
+.console:not(.playing) .card.perk.locked { filter: none; }
+.console:not(.playing) .card.perk.locked b { color: #566178; }
+.console:not(.playing) .specgrid { display: grid; gap: 6px; }
+.console:not(.playing) .card.specrow { display: grid; grid-template-columns: 48px 1fr; gap: 10px; align-items: center; padding: 6px 8px; }
+.console:not(.playing) .card.specrow .pickart { width: 48px; height: 40px; }
+.console:not(.playing) .card.specrow > span:last-child { display: grid; gap: 2px; }
+.console:not(.playing) .card.specrow[data-secret="true"] .pickart { background: #7d8aa0; }
+
+/* ---------- how to play, feedback ---------- */
+.console:not(.playing) .btn.guidehead { display: flex; font-size: 18px; min-height: 54px; }
+.console:not(.playing) .btn.guidehead[aria-expanded="true"] { border-image-source: var(--f-btnGold); font-weight: 700; }
+.console:not(.playing) .guidesign { font-size: 22px; font-weight: 700; width: 22px; text-align: center; }
+.console:not(.playing) .guidelist { padding: 4px 6px 8px; gap: 10px; }
+.console:not(.playing) .guidelist dt { color: var(--leaf-d); font-size: 17px; }
+.console:not(.playing) .guidelist dd { font-size: 16px; color: var(--k); }
+.console:not(.playing) .stickytop { background: var(--paper); border-bottom: var(--px) solid var(--tan); box-shadow: none; }
+.console:not(.playing) .chipbtn { min-height: 42px; padding: 4px 12px; font-size: 15px; border-width: calc(var(--px) * 2);
+  border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; box-shadow: none; }
+.console:not(.playing) .chipbtn.on { border-image-source: var(--f-tagGo); color: var(--k); font-weight: 700; background: none; }
+.console:not(.playing) .logsend { border-top: var(--px) solid var(--tan); }
+.console:not(.playing) .fbsub { color: var(--k); font-size: 18px; }
+.console:not(.playing) a.btn.disabledlink { filter: grayscale(1); opacity: 0.55; }
+.console:not(.playing) .logpick { border-image-source: var(--f-row); }
+
+/* ---------- end of a life, finds ---------- */
+.console:not(.playing) .endingart { border: var(--px) solid var(--k); border-radius: 0; }
+.console:not(.playing) h2.pxhead.endtitle { justify-content: center; color: var(--red); margin: 6px 0 2px; }
+.console:not(.playing) h2.pxhead.endtitle .pixeltext { height: 32px; }
+.console:not(.playing) h2.pxhead.endtitle.win { color: var(--gold); }
+.console:not(.playing) h2.pxhead.endtitle.old_age { color: var(--tan); }
+.console:not(.playing) .debriefmore { display: block; }
+.console:not(.playing) .debriefmore summary { cursor: pointer; list-style: none; }
+.console:not(.playing) .arrow.up { color: var(--leaf-d); }
+.console:not(.playing) .arrow.down { color: #b8322e; }
+.console:not(.playing) td, .console:not(.playing) th { border-bottom: var(--px) solid var(--paper); font-size: 15px; }
+.console:not(.playing) .gaintrack { border: var(--px) solid var(--k); border-radius: 0; background: var(--paper); height: 18px; }
+.console:not(.playing) .gainbase { background: var(--gold); opacity: 1; }
+.console:not(.playing) .gainadd { background: var(--leaf); box-shadow: none; }
+.console:not(.playing) .rhead { color: var(--leaf-d); font-size: 15px; letter-spacing: 0; text-transform: none; }
+.console:not(.playing) .rl { color: var(--k); font-size: 16px; }
+
+.console:not(.playing) .screen.flash { background: none; border-color: transparent; animation: flashin 0.5s ease-out; }
+.console:not(.playing) .screen.flash .flashtitle { text-align: center; text-shadow: none; }
+.console:not(.playing) .screen.flash .flashtitle .pixeltext { height: 30px; margin: 4px auto 0; }
+.console:not(.playing) .screen.flash.bad .flashtitle { color: var(--red); }
+.console:not(.playing) .screen.flash.good .flashtitle { color: var(--leaf); }
+.console:not(.playing) .screen.flash.gold .flashtitle { color: var(--gold); }
+.console:not(.playing) .screen.flash.warn .flashtitle, .console:not(.playing) .screen.flash.plain .flashtitle { color: #e8823a; }
+.console:not(.playing) .unlocksprite { display: grid; place-items: end center; height: 128px; padding-bottom: 10px;
+  box-shadow: 0 0 0 var(--px) var(--k); background: linear-gradient(#8fd0f0 0 58%, #6fbf5c 58% 64%, #5faa4f 64%); margin-bottom: 8px; }
+@keyframes flashin { 0% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
+
+/* ======================================================================================================
+   The play screen (the board and the scene) in the same look: a paper frame, paper bars and sheets,
+   pixel buttons. The picture itself (board, scene) keeps its own colours.
+   ====================================================================================================== */
+.console.playing:not(.roamconsole) { image-rendering: pixelated;
+  --ink: var(--k); --dim: var(--ink-2); --accent: var(--leaf-d); --panel: var(--paper); --panel-2: var(--paper-2);
+  --good: #2f6038; --bad: #b8322e; --warn: #b85a20; --bezel: var(--k); --bezel-hi: var(--k);
+  font-family: var(--ui-font); color: var(--k);
+}
+html:has(.console.playing:not(.roamconsole):not(.hexconsole)), html:has(.console.playing:not(.roamconsole):not(.hexconsole)) body {
+  background-color: #5faa4f; background-image: var(--f-grass); background-size: 96px 96px;
+}
+.console.playing:not(.roamconsole) :is(button, input, textarea) { font-family: var(--ui-font); }
+.console.playing:not(.roamconsole) .playshell {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0;
+  border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch; background: none; box-shadow: none;
+}
+.console.playing:not(.roamconsole) .playmain > .scene { border-radius: 0; box-shadow: 0 0 0 var(--px) var(--k); }
+/* top bar */
+.console.playing:not(.roamconsole) .appbar { padding: 2px 2px 4px; }
+.console.playing:not(.roamconsole) .barbtn {
+  width: 40px; height: 38px; border: calc(var(--px) * 2) solid transparent; border-radius: 0;
+  border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; background: none; color: var(--k); font-size: 17px;
+}
+.console.playing:not(.roamconsole) .barbtn:active { transform: translateY(2px); }
+.console.playing:not(.roamconsole) .barbtn.testonly { border-image: none; border: 2px dashed #b8862a; background: #fff3c4; }
+.console.playing:not(.roamconsole) .appname { color: var(--k); font-size: 18px; font-weight: 700; }
+.console.playing:not(.roamconsole) .goalpill {
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-tagGold) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 13px; padding: 2px 8px;
+}
+.console.playing:not(.roamconsole) .goalpill.tight { border-image-source: var(--f-btnBad); color: #f4f4f4; }
+.console.playing:not(.roamconsole) .turnline, .console.playing:not(.roamconsole) .seasonline { color: var(--k); }
+.console.playing:not(.roamconsole) .wxchip { background: var(--paper-2); color: var(--k); border-radius: 0; box-shadow: 0 0 0 2px var(--k); }
+/* meters over the picture: paper chips with a pixel track */
+.console.playing:not(.roamconsole) .scenebar { background: rgba(251, 246, 232, 0.94); border-radius: 0; box-shadow: 0 0 0 2px var(--k); color: var(--k); font-size: 11px; letter-spacing: 0; }
+.console.playing:not(.roamconsole) .scenebar.hp { color: #b8322e; }
+.console.playing:not(.roamconsole) .scenebar.food { color: #2f6038; }
+.console.playing:not(.roamconsole) .scenebar.en { color: #2a6e9e; }
+.console.playing:not(.roamconsole) .scenebar.safe { color: #2f6038; }
+.console.playing:not(.roamconsole) .scenebar .sbnum { color: var(--k); }
+/* the line under the picture, tips, actions */
+.console.playing:not(.roamconsole) .log, .console.playing:not(.roamconsole) .feed { background: var(--paper); color: var(--k); font-size: 14px; }
+.console.playing:not(.roamconsole) .log div.old, .console.playing:not(.roamconsole) .oldlabel { color: #566178; }
+.console.playing:not(.roamconsole) .newtag { background: var(--gold); color: var(--k); border-radius: 0; box-shadow: 0 0 0 2px var(--k); }
+.console.playing:not(.roamconsole) .tipstrip { border: none; border-radius: 0; background: #fff3c4; box-shadow: 0 0 0 var(--px) var(--k); color: var(--k); font-size: 14px; }
+.console.playing:not(.roamconsole) .tiptext { color: var(--k); }
+.console.playing:not(.roamconsole) .linkbtn { color: var(--leaf-d); font-size: 14px; }
+.console.playing:not(.roamconsole) .btn {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-btn) 3 fill / calc(var(--px) * 3) stretch;
+  background: none; box-shadow: none; color: var(--k); text-shadow: none; transform: none; transition: none; font-weight: 500;
+}
+.console.playing:not(.roamconsole) .btn:hover:not(:disabled) { background: none; box-shadow: none; transform: none; }
+.console.playing:not(.roamconsole) .btn:active:not(:disabled) { border-image-source: var(--f-btnDown); transform: translateY(calc(var(--px) * 2)); background: none; box-shadow: none; }
+.console.playing:not(.roamconsole) .btn.primary { border-image-source: var(--f-btnGo); color: #f4f4f4; font-weight: 700; text-shadow: 0 2px 0 var(--leaf-d); }
+.console.playing:not(.roamconsole) .btn.primary:active:not(:disabled) { border-image-source: var(--f-btnGoDown); }
+.console.playing:not(.roamconsole) .btn.danger { border-image-source: var(--f-btnBad); color: #f4f4f4; font-weight: 700; }
+.console.playing:not(.roamconsole) .btn:disabled { border-image-source: var(--f-btnOff); color: #7d8aa0; background: none; opacity: 1; border-style: solid; }
+.console.playing:not(.roamconsole) .btn .key { background: var(--paper-2); color: var(--k); border-radius: 0; box-shadow: 0 0 0 2px var(--k); }
+.console.playing:not(.roamconsole) .btn:disabled .key { background: #e6e8ee; color: #7d8aa0; }
+.console.playing:not(.roamconsole) .btn .hint { color: var(--ink-2); }
+.console.playing:not(.roamconsole) .btn.primary .hint { color: #e8f4e0; }
+.console.playing:not(.roamconsole) .btn .why, .console.playing:not(.roamconsole) .btn:disabled .why { color: #b8322e; }
+/* sheets (Status, World, the goal, the menu) */
+.console.playing:not(.roamconsole) .sheet {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+  background: none; box-shadow: none; filter: drop-shadow(0 var(--px) 0 rgba(26, 28, 44, 0.45));
+}
+.console.playing:not(.roamconsole) .sheethead { border-bottom: none; background: var(--leaf-d); box-shadow: 0 0 0 var(--px) var(--k); margin: 0 0 6px; }
+.console.playing:not(.roamconsole) .sheettitle { color: #f4f4f4; font-size: 16px; letter-spacing: 0; text-transform: none; }
+.console.playing:not(.roamconsole) .sheethead .btn, .console.playing:not(.roamconsole) .sheethead button { color: var(--k); }
+.console.playing:not(.roamconsole) .bar .track, .console.playing:not(.roamconsole) .meter, .console.playing:not(.roamconsole) .gaintrack { background-color: var(--paper-2); border-color: var(--k); border-radius: 0; }
+.console.playing:not(.roamconsole) .card { border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch; background: none; color: var(--k); }
+/* cards that flip in after a turn */
+.console.playing:not(.roamconsole) .flashcard {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch; background: none;
+}
+.console.playing:not(.roamconsole) .flashcard.bad { border-image-source: var(--f-btnBad); }
+.console.playing:not(.roamconsole) .flashcard.bad, .console.playing:not(.roamconsole) .flashcard.good,
+.console.playing:not(.roamconsole) .flashcard.gold, .console.playing:not(.roamconsole) .flashcard.warn { background: none; }
+.console.playing:not(.roamconsole) .flashcard .flashtitle { text-shadow: none; font-weight: 700; }
+.console.playing:not(.roamconsole) .flashcard.bad { border-image-source: var(--f-rowOn); }
+.console.playing:not(.roamconsole) .flashcard.bad .flashtitle { color: #b8322e; }
+.console.playing:not(.roamconsole) .flashcard.good .flashtitle { color: var(--leaf-d); }
+.console.playing:not(.roamconsole) .flashcard.gold .flashtitle { color: #8a6416; }
+.console.playing:not(.roamconsole) .flashcard.warn .flashtitle, .console.playing:not(.roamconsole) .flashcard.plain .flashtitle { color: #b85a20; }
+.console.playing:not(.roamconsole) .cardtimer { background: var(--leaf); opacity: 1; }
+.console.playing:not(.roamconsole) .chip { background: var(--paper-2); border: 2px solid var(--k); border-radius: 0; }
+.console.playing:not(.roamconsole) .rhead { color: var(--leaf-d); text-transform: none; letter-spacing: 0; font-size: 14px; }
+.console.playing:not(.roamconsole) .rl { color: var(--k); font-size: 14px; }
+.console.playing:not(.roamconsole) .verdict { background: var(--paper-2); box-shadow: 0 0 0 2px var(--k); border-radius: 0; }
+/* the tour's speech bubble, the line of news, the board's own chips */
+.console.playing:not(.roamconsole) .tour { font-family: var(--ui-font); color: var(--k); }
+.console.playing:not(.roamconsole) .tourbubble {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-rowOn) 3 fill / calc(var(--px) * 3) stretch;
+  background: none; box-shadow: none; filter: drop-shadow(0 4px 0 rgba(26, 28, 44, 0.5));
+}
+.console.playing:not(.roamconsole) .tourbubble .tourcount { color: var(--ink-2); font-size: 13px; letter-spacing: 0; }
+.console.playing:not(.roamconsole) .tourbubble .tourtitle { color: var(--k); font-size: 19px; }
+.console.playing:not(.roamconsole) .tourbubble .tourtext { color: var(--k); font-size: 16px; }
+.console.playing:not(.roamconsole) .tourlight { border-radius: 0; box-shadow: 0 0 0 9999px rgba(26, 28, 44, 0.6), 0 0 0 var(--px) var(--gold); }
+.console.playing:not(.roamconsole) .tour.doing .tourlight { box-shadow: 0 0 0 9999px rgba(26, 28, 44, 0.4), 0 0 0 var(--px) var(--gold); }
+.console.playing:not(.roamconsole) .feed { background: var(--paper); border-top: none; }
+.console.playing:not(.roamconsole) .feedline, .console.playing:not(.roamconsole) .feedline.event .feedtext { color: var(--k); }
+.console.playing:not(.roamconsole) .feedline.event b { color: var(--leaf-d); }
+.console.playing:not(.roamconsole) .feedturn { color: var(--ink-2); }
+.console.playing:not(.roamconsole) :is(.boardzoombtn, .placebanner, .boardwx) {
+  background: rgba(251, 246, 232, 0.95); color: var(--k); border: none; border-radius: 0; box-shadow: 0 0 0 2px var(--k); font-family: var(--ui-font);
+}
+
+/* ---------- the splash's wordmark (SpriteCook) ---------- */
+#splash img.splashlogo {
+  inset: auto; left: 50%; top: 13%; width: min(88vw, 432px); height: auto; object-fit: contain; transform: translateX(-50%);
+  image-rendering: pixelated; filter: drop-shadow(0 4px 0 rgba(26, 28, 44, 0.35)); animation: splashlogo 0.5s ease-out 0.4s both;
+}
+#splash img.splashlogo.still { animation: none; }
+@keyframes splashlogo { 0% { opacity: 0; transform: translate(-50%, -10px); } 100% { opacity: 1; transform: translate(-50%, 0); } }
+
+/* ---------- title: the valley picture ---------- */
+.console:not(.playing) .titlehero {
+  position: relative; aspect-ratio: 126 / 104; margin: -4px -4px 0; background: #8ac7da;
+  box-shadow: 0 0 0 var(--px) var(--k), 0 calc(var(--px) * 2) 0 var(--px) rgba(26, 28, 44, 0.45);
+  overflow: hidden; container-type: inline-size;
+}
+.console:not(.playing) .titlehero .valley { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; image-rendering: pixelated; display: block; }
+.console:not(.playing) .herocast .hero { position: absolute; width: 19cqw; height: 19cqw; image-rendering: pixelated; }
+.console:not(.playing) .herocast .hero.deer { left: 18cqw; bottom: 17cqw; }
+.console:not(.playing) .herocast .hero.wolf { left: 62cqw; bottom: 21cqw; }
+
+
+.console:not(.playing) .herocast .hero.mouse { left: 78cqw; bottom: 4cqw; width: 15cqw; height: 15cqw; }
+.console:not(.playing) .herologo { position: absolute; left: 50%; top: 13cqw; width: 84cqw; margin: 0; transform: translateX(-50%); }
+.console:not(.playing) .herologo img { display: block; width: 100%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 2px 0 rgba(26, 28, 44, 0.35)); }
+.console:not(.playing) .titlehero .titletop { position: absolute; top: 8px; left: 8px; right: 8px; margin: 0; }
+.console:not(.playing) .titlehero .topchip { min-height: 34px; font-size: 13px; padding: 2px 8px; }
+.console:not(.playing) .herotag { margin: 2px 0 0; color: #f4f4f4; font-size: 16px; text-shadow: 0 2px 0 var(--k); }
+.console:not(.playing) .menugrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.console:not(.playing) .btn.tile { min-height: 92px; font-size: 14px; padding: 8px 2px 6px; gap: 6px; line-height: 1.15; }
+.console:not(.playing) .menulist .levelline { margin: 2px 0; }
+.console:not(.playing) .menusprite { display: inline-block; flex: none; }
+.console:not(.playing) .menusprite svg { display: block; width: 100%; height: 100%; }
+.metericon.pxicon { vertical-align: -3px; margin-right: 4px; image-rendering: pixelated; }
+.metericon.food_half { opacity: 0.6; }
+.metericon.food_empty { filter: grayscale(1); opacity: 0.6; }
+
+/* ======================================================================================================
+   Free roam in the same look (Dec 27): the map framed like a page, paper chips over it, a Pokemon-style
+   text box for news, paper sheets, kit buttons for choices, the SpriteCook icons. Styles only; RoamDemo's
+   logic is untouched.
+   ====================================================================================================== */
+html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
+.console.roamconsole { image-rendering: pixelated;
+  --ink: #f4f4f4; --accent: var(--gold); font-family: var(--ui-font); color: #f4f4f4;
+}
+.console.roamconsole :is(button, input, kbd) { font-family: var(--ui-font); }
+/* top bar: back as a tag, the four meters on one paper strip */
+.roamconsole .roambar { gap: 6px; }
+.roamconsole .roambar .barbtn {
+  width: 40px; height: 38px; border: calc(var(--px) * 2) solid transparent; border-radius: 0;
+  border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; background: none; color: var(--k); font-size: 20px; font-weight: 700;
+}
+.roamconsole .roammeters {
+  gap: 6px; padding: 4px 8px; border: calc(var(--px) * 2) solid transparent; border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch;
+}
+.roamconsole .roammeter { gap: 3px; }
+.roamconsole .roamtrack { height: 9px; background: var(--paper); border-radius: 0; box-shadow: 0 0 0 2px var(--k); margin: 0 2px; }
+.roamconsole .roammeter.low .roamfill { background: #e8823a; animation: alertpulse 0.8s steps(2) infinite; }
+.roamconsole .roamicon { image-rendering: pixelated; }
+/* the map, framed */
+.roamconsole .roamview {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+}
+.roamconsole .roamgoal {
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-tagGold) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 15px; font-weight: 700; padding: 3px 10px; box-shadow: none;
+}
+.roamconsole .roamgoalmore { opacity: 1; font-size: 12px; }
+.roamconsole .roamsign {
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch;
+  background: none; color: var(--k); font-size: 15px; font-weight: 700; box-shadow: none; text-shadow: none;
+}
+/* news at the bottom of the map: a text box like the old games */
+.roamconsole .roamline {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+  background: none; color: var(--k); font-size: 16px; line-height: 1.35; padding: 6px 10px; box-shadow: none;
+}
+/* the goal's steps and the pause box: paper sheets */
+.roamconsole :is(.roamgoalsheet, .roampause) {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+  background: none; color: var(--k); box-shadow: none; filter: drop-shadow(0 var(--px) 0 rgba(26, 28, 44, 0.5)); font-size: 15px;
+}
+.roamconsole .roampause { inset: 18% 10%; height: auto; padding: 18px 16px; }
+.roamconsole .roampause b { font-size: 22px; text-align: center; }
+.roamconsole .roamgoalsheet li { font-size: 15px; }
+.roamconsole .roamgoalsheet li.now { color: var(--leaf-d); font-weight: 700; }
+.roamconsole .roamgoalsheet li.locked { color: #566178; }
+.roamconsole .roamgoalsheet .why, .roamconsole .roamgoalsheet .note, .roamconsole .roamgoalnext { color: #566178; opacity: 1; font-size: 13px; }
+/* buttons: the kit's */
+.roamconsole .btn {
+  border: calc(var(--px) * 3) solid transparent; border-radius: 0; border-image: var(--f-btn) 3 fill / calc(var(--px) * 3) stretch;
+  background: none; box-shadow: none; color: var(--k); font-size: 16px; font-weight: 500; text-shadow: none; transform: none; transition: none; min-height: 50px;
+}
+.roamconsole .btn:hover:not(:disabled) { background: none; box-shadow: none; transform: none; }
+.roamconsole .btn:active:not(:disabled) { border-image-source: var(--f-btnDown); transform: translateY(calc(var(--px) * 2)); }
+.roamconsole .btn.primary { border-image-source: var(--f-btnGo); color: #f4f4f4; font-weight: 700; font-size: 18px; text-shadow: 0 2px 0 var(--leaf-d); }
+.roamconsole .btn.primary:active:not(:disabled) { border-image-source: var(--f-btnGoDown); }
+.roamconsole .btn .hint { color: #566178; opacity: 1; font-size: 13px; }
+.roamconsole .btn:disabled { border-image-source: var(--f-btnOff); color: #7d8aa0; opacity: 1; }
+.roamconsole .roamchoices.wait .btn { opacity: 0.55; }
+.roamconsole .roamhead {
+  border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+  color: var(--k); font-size: 16px; padding: 4px 8px;
+}
+.roamconsole .roamhead b { color: var(--k); }
+.roamconsole .roamalarm { border-radius: 0; border-image-source: var(--f-rowOn); background: none; color: var(--k); }
+.roamconsole .roamalarm b { color: #b8322e; }
+/* key hints as little paper keys */
+.roamconsole .roamkey { background: var(--paper); color: var(--k); border: none; border-radius: 0; box-shadow: 0 0 0 2px var(--k), 0 2px 0 2px var(--k); font-size: 11px; }
+.roamconsole .btn.primary .roamkey { background: #e8f4e0; }
+.roamconsole .roamkeyhelp { color: #b8c2d0; font-size: 14px; opacity: 1; }
+/* the A button: a round pixel button with the SpriteCook icon, its label as a tag under it */
+.roamconsole .roamactlabel {
+  letter-spacing: 0; text-transform: none; text-shadow: none; font-size: 16px; font-weight: 700; color: var(--k);
+  border: calc(var(--px) * 2) solid transparent; border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; padding: 1px 10px;
+}
+.roamconsole .roamact.small .roamactlabel { font-size: 13px; padding: 0 6px; }
+.roamconsole .roamactA { font-family: var(--ui-font); }
+/* who will you be: the same species rows as the menus */
+.roamconsole .roampick { background-color: #5faa4f; background-image: var(--f-grass); background-size: 96px 96px; margin: -12px -16px; padding: 12px 16px; }
+.roamconsole .roampick .roambar {
+  padding: 8px 10px; border: calc(var(--px) * 2) solid transparent; border-image: var(--f-ribbon) 2 fill / calc(var(--px) * 2) stretch; color: #f4f4f4;
+}
+.roamconsole .roampick .roambar b { font-size: 19px; letter-spacing: 0; }
+.roamconsole .roampicklist {
+  padding: 12px; gap: 8px; border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+}
+.roamconsole .roampickbtn { border-image-source: var(--f-row); border-width: calc(var(--px) * 2); border-image-width: calc(var(--px) * 2); border-image-slice: 2 fill; font-size: 19px; font-weight: 700; min-height: 64px; }
+.roamconsole .roampickbtn .pickart {
+  width: 48px; height: 42px; display: grid; place-items: end center; flex: none;
+  background: linear-gradient(#8fd0f0 0 52%, #6fbf5c 52% 60%, #5faa4f 60%); box-shadow: 0 0 0 var(--px) var(--k);
+}
+.roamconsole .menusprite { display: inline-block; }
+.roamconsole .menusprite svg { display: block; width: 100%; height: 100%; }
+.roamconsole .roamsexes .btn { font-size: 19px; min-height: 64px; text-align: center; }
+/* the action ball: a round pixel disc like the stick (uikit.ts), paper face, coloured rim; same size and hit area */
+.roamconsole .roamactball {
+  background: var(--f-ballFood) center / 100% 100% no-repeat; border: none; border-radius: 0; box-shadow: none;
+}
+.roamconsole .roamact.water .roamactball { background-image: var(--f-ballWater); }
+.roamconsole .roamact.love .roamactball { background-image: var(--f-ballLove); }
+.roamconsole .roamact.night .roamactball { background-image: var(--f-ballNight); }
+.roamconsole .roamact:active .roamactball { transform: translateY(var(--px)); }
+.roamconsole .roamactA { color: var(--k); opacity: 0.55; font-weight: 700; top: 18%; }
+
+/* the minimap (his note, Dec 27): the whole valley in the top right corner, tap it for the big map and its key */
+.roamconsole .roamgoal { left: 6px; transform: none; max-width: calc(100% - 96px); }
+.roamconsole .roammini {
+  position: absolute; top: 6px; right: 6px; z-index: 2; width: 78px; padding: 0; cursor: pointer; line-height: 0;
+  border: calc(var(--px) * 2) solid transparent; border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch; background: none;
+}
+.roamconsole .roamminicanvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.roamconsole .roammapsheet {
+  position: absolute; inset: 6px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px;
+  border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch; color: var(--k);
+}
+.roamconsole .roammapbig { flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; }
+.roamconsole .roammapbig { align-items: center; }
+.roamconsole .roammapbig .roamminicanvas { width: min(100%, calc((100dvh - 360px) * 60 / 72)); height: auto; box-shadow: 0 0 0 var(--px) var(--k); }
+.roamconsole .roammapkey { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 14px; font-weight: 700; }
+.roamconsole .roammapkey li { display: flex; align-items: center; gap: 5px; }
+.roamconsole .roammapkey i { width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--k); }
+.roamconsole .roammapsheet .btn { width: 100%; flex: none; }
+/* readable weights in the new letters */
+.roamconsole .btn, .console:not(.playing) .btn { font-weight: 600; }
+
+/* ---------- one phone screen each (his note, Dec 27: fit what we can on one screen) ---------- */
+.console:not(.playing) .screen.stack { gap: 8px; }
+.console:not(.playing) .screen h3 { margin: 4px 0 0; }
+/* settings: tighter rows, the hints on one or two short lines */
+.console:not(.playing) .setgroup .btn.switch { min-height: 0; padding-top: 6px; padding-bottom: 6px; font-size: 15px; }
+.console:not(.playing) .setgroup .btn.switch .hint, .console:not(.playing) .setgroup .btn.switch .small { font-size: 12.5px; line-height: 1.3; }
+.console:not(.playing) [data-screen="settings"] .btn:not(.switch) { min-height: 44px; font-size: 15px; }
+/* account: perks two to a row, species as small tiles */
+.console:not(.playing) .perkgrid { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.console:not(.playing) .perkgrid .card.perk { padding: 6px 8px; gap: 2px; }
+.console:not(.playing) .perkgrid .card.perk .row.spread { flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.console:not(.playing) .perkgrid .card.perk b { font-size: 14px; }
+.console:not(.playing) .perkgrid .card.perk .badge { font-size: 11px; padding: 0 5px; }
+.console:not(.playing) .perkgrid .card.perk .small { font-size: 12px; line-height: 1.25; }
+.console:not(.playing) .account .specgrid { grid-template-columns: 1fr 1fr; gap: 6px; }
+.console:not(.playing) .account .specrow { padding: 4px 6px; gap: 6px; font-size: 14px; }
+.console:not(.playing) .account .specrow .small { font-size: 11.5px; line-height: 1.25; display: block; }
+/* codex: smaller cards */
+.console:not(.playing) .codexcard { padding: 6px 8px 8px; gap: 4px; }
+.console:not(.playing) .codexcard .small { font-size: 13px; line-height: 1.3; }
+/* the title: a little less sky when there's a life to carry on */
+.console:not(.playing) .menulist { gap: 8px; }
+.console:not(.playing) .btn.tile { min-height: 78px; }
+@media (max-height: 900px) { .console:not(.playing) .titlehero { aspect-ratio: 126 / 88; } }
+/* free roam's own How to play */
+.console:not(.playing) .roamguidelead { margin: 0; font-size: 15px; line-height: 1.35; }
+.roamguidelist { display: grid; gap: 7px; margin: 0; }
+.roamguidelist > div { display: grid; gap: 1px; }
+.roamguidelist dt { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15px; }
+.roamguidelist dd { margin: 0 0 0 22px; font-size: 14px; line-height: 1.3; }
+.console:not(.playing) .roamguidelist { gap: 0; padding: 4px 10px; border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch; }
+.console:not(.playing) .roamguidelist > div { padding: 6px 0; }
+.console:not(.playing) .roamguidelist > div + div { border-top: 2px dotted #c9b68a; }
+/* the pause box can hold the help too */
+.roamconsole .roampause { inset: 4% 4% auto; max-height: 92%; overflow: auto; gap: 8px; }
+.roamconsole .roampause .roamguidelist dd { font-size: 13.5px; }
+.roamconsole .roampausenote { margin: 0; color: #566178; font-size: 14px; text-align: center; }
+.roamconsole .roampause .row.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.roamconsole .roammapkey li i { display: inline-block; }
+
+.console:not(.playing) .account .specgrid { grid-template-columns: 1fr 1fr 1fr; }
+.console:not(.playing) .account .specrow { display: flex; flex-direction: column; text-align: center; align-items: center; justify-content: flex-start; padding: 4px; gap: 2px; min-width: 0; }
+.console:not(.playing) .account .specrow > span:last-child { display: block; min-width: 0; }
+.console:not(.playing) .account .specrow b { font-size: 13px; }
+.console:not(.playing) [data-screen="settings"] .setgroup:not(.privacy) .btn.switch .hint { display: none; }
+.console:not(.playing) [data-screen="settings"] > p.small { font-size: 13px; margin: 0; }
+
+.roamguidelist dd { line-height: 1.25; }
+.console:not(.playing) .roamguidelist > div { padding: 5px 0; }
+.console:not(.playing) [data-screen="settings"] h3 { margin: 2px 0 0; }
+.console:not(.playing) [data-screen="settings"] .row.two .btn { min-height: 40px; }
+
+/* account perks: one short row each */
+.console:not(.playing) .perkgrid .card.perk { display: block; padding: 4px 8px; }
+.console:not(.playing) .perkgrid .card.perk .row.spread { display: inline-flex; flex-wrap: nowrap; margin-right: 6px; vertical-align: middle; }
+.console:not(.playing) .perkgrid .card.perk .small { display: inline; }
+.console:not(.playing) .account .specrow .pickart { width: 40px; height: 34px; }
+/* codex: two to a row */
+.console:not(.playing) .codexgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.console:not(.playing) .codexgrid .codexcard .pickhead { gap: 6px; }
+.console:not(.playing) .codexgrid .codexcard .pickart { width: 44px; height: 40px; }
+.console:not(.playing) .codexgrid .codexcard .pickname { font-size: 15px; }
+.console:not(.playing) .codexgrid .codexcard .small { font-size: 12.5px; }
+.roamconsole .roamearned { display: block; margin-top: 4px; color: var(--leaf-d); font-weight: 800; }
+
+.roamconsole .roamsign { top: 52px; }
+
+/* Dec 28: Settings and Account on one phone screen too */
+.console:not(.playing) .savecode summary { cursor: pointer; color: var(--ink-2); }
+.console:not(.playing) .savecode[open] summary { margin-bottom: 4px; }
+.console:not(.playing) [data-screen="settings"] .setgroup .btn.switch { padding-top: 4px; padding-bottom: 4px; }
+.console:not(.playing) .account .specrow .small { display: none; }
+.console:not(.playing) .account .specrow .pickart { width: 34px; height: 28px; }
+.console:not(.playing) .account .specrow { padding: 3px; }
+.console:not(.playing) .account .specrow b { font-size: 12.5px; }
+.console:not(.playing) .account .specgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.console:not(.playing) .perkgrid .card.perk .small { font-size: 12px; line-height: 1.2; }
+
+/* Dec 28 (his phone screenshot): the big map in one frame, the map as large as fits, its key below it, nothing over it */
+.roamconsole .roammapsheet { inset: 0; border: none; border-image: none; background: var(--paper); padding: 10px 10px 12px; gap: 8px; }
+.roamconsole .roammapbig { flex: 1 1 0; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; container-type: size; }
+.roamconsole .roammapbig .roamminicanvas { width: min(100cqw, 100cqh * 60 / 72); height: auto; max-width: none; image-rendering: pixelated; box-shadow: 0 0 0 var(--px) var(--k); }
+.roamconsole .roammapkey { flex: none; }
+/* asleep: the letters drift up over you, and the buttons rest */
+.roamconsole .roamzzz { position: absolute; left: 50%; top: 38%; z-index: 3; pointer-events: none; color: #f4f4f4; font-weight: 800; text-shadow: 0 2px 0 #1a1c2c; }
+.roamconsole .roamzzz span { position: absolute; animation: zzz 2.4s ease-in infinite; opacity: 0; }
+.roamconsole .roamzzz span:nth-child(1) { font-size: 14px; animation-delay: 0s; }
+.roamconsole .roamzzz span:nth-child(2) { font-size: 18px; animation-delay: 0.6s; left: 10px; }
+.roamconsole .roamzzz span:nth-child(3) { font-size: 24px; animation-delay: 1.2s; left: 22px; }
+@keyframes zzz { 0% { opacity: 0; transform: translateY(0); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-46px); } }
+.roamconsole .roamacts.asleep { opacity: 0.35; pointer-events: none; }
+/* the minimap with the season clock under it (his note, Dec 28) */
+.roamconsole .roamminibox { position: absolute; top: 6px; right: 6px; z-index: 2; width: 78px; display: flex; flex-direction: column; gap: 3px; }
+.roamconsole .roamminibox .roammini { position: static; width: 100%; }
+.roamconsole .roamseason { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 2px 3px; background: var(--paper); box-shadow: 0 0 0 var(--px) var(--k); color: var(--k); line-height: 1; }
+.roamconsole .roamseason .roamclock { width: 66px; height: 66px; image-rendering: pixelated; display: block; }
+.roamconsole .roamseason b { font-size: 11px; font-weight: 800; margin-top: 1px; }
+.roamconsole .roamseason small { font-size: 8.5px; font-weight: 700; letter-spacing: -0.2px; opacity: 0.8; text-align: center; max-width: 74px; }
+/* today's little goals and the season's finds, in the goal steps (his pick, Dec 28) */
+.roamconsole .roamlittle { display: flex; flex-direction: column; gap: 3px; font-size: 13px; padding: 6px 8px; box-shadow: 0 0 0 var(--px) var(--k); background: var(--paper); }
+.roamconsole .roamlittle > span:first-child { font-weight: 800; }
+.roamconsole .roamlittle > span:last-child { font-size: 12px; opacity: 0.8; }
+.roamconsole .roamlittle ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.roamconsole .roamlittle li { display: flex; gap: 6px; }
+.roamconsole .roamlittle li i { font-style: normal; width: 10px; }
+.roamconsole .roamlittle li.done { opacity: 0.6; text-decoration: line-through; }
+.roamconsole .roammaptitle { font-size: 18px; font-weight: 800; letter-spacing: 0.04em; }
+
+/* the goal sheet always fits the map (his note, Dec 28: on his phone "Back to the map" ran off the bottom): it scrolls
+   inside the map, and its two buttons stay pinned at its foot, one line each */
+.roamconsole .roamgoalsheet { max-height: calc(100% - 52px); overflow-y: auto; overscroll-behavior: contain; gap: 6px; }
+.roamconsole .roamgoalsheet > b { font-size: 15px; line-height: 1.3; }
+.roamconsole .roamgoalsheet .roamgoalbtns { position: sticky; bottom: -12px; margin: 0 -12px -12px; padding: 8px 12px 10px; background: var(--paper); flex-wrap: nowrap; }
+.roamconsole .roamgoalsheet .roamgoalbtns .btn { flex: 1 1 0; min-width: 0; font-size: 13.5px; padding: 8px 4px; min-height: 40px; white-space: nowrap; }
+
+/* the news line and the note card (his note, Dec 28): shorter, plainer and out of your way. The line comes a sentence
+   at a time; up top when you are low on the screen, so it never covers you */
+.roamconsole .roamline { font-size: 15px; line-height: 1.3; padding: 5px 9px; left: 12px; right: 12px; bottom: 10px; }
+.roamconsole .roamline.top, .roamconsole .roamcard.top { bottom: auto; top: 128px; }
+.roamconsole .roamlinepart { animation: roamlinein 0.28s ease-out both; }
+@keyframes roamlinein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.roamconsole .roamcard {
+  position: absolute; left: 18px; right: 18px; bottom: 12px; z-index: 2; pointer-events: none; display: flex; flex-direction: column; gap: 2px;
+  border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
+  color: var(--k); padding: 7px 11px 8px; filter: drop-shadow(0 var(--px) 0 rgba(26, 28, 44, 0.5)); animation: roamcardin 0.32s ease-out both;
+}
+@keyframes roamcardin { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+.roamconsole .roamcardlabel { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #566178; display: flex; gap: 8px; align-items: center; }
+.roamconsole .roamcardlabel em { flex: none; white-space: nowrap; font-style: normal; background: var(--leaf-d, #3e7a3a); color: #fff; padding: 1px 5px; letter-spacing: 0.04em; }
+.roamconsole .roamcardtitle { font-size: 17px; line-height: 1.2; }
+.roamconsole .roamcardbody { font-size: 14px; line-height: 1.35; }
+.roamconsole .roamcardextra { font-size: 12px; color: #566178; margin-top: 2px; }
+.roamconsole .roamnoteslink { align-self: center; background: none; border: 0; color: #3a5a8a; font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; padding: 4px 8px; margin-top: 2px; cursor: pointer; }
+/* the field notes: a paper sheet over the map that scrolls */
+.roamconsole .roamnotes {
+  position: absolute; inset: 8px; z-index: 4; display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 10px;
+  border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch; color: var(--k);
+}
+.roamconsole .roamnotestitle { font-size: 20px; text-align: center; }
+.roamconsole .roamnotescount { font-size: 13px; color: #566178; text-align: center; }
+.roamconsole .roamnoteslist { flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
+.roamconsole .roamnoteslist h4 { margin: 0 0 3px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #566178; }
+.roamconsole .roamnoteslist ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.roamconsole .roamnoteslist li { font-size: 14px; line-height: 1.35; display: flex; flex-direction: column; padding: 5px 7px; background: rgba(255, 255, 255, 0.55); box-shadow: 0 0 0 var(--px) rgba(26, 28, 44, 0.25); }
+.roamconsole .roamnoteslist li b { font-size: 12px; color: #566178; }
+.roamconsole .roamnoteslist li.locked { color: #8a93a8; font-style: italic; }
+
+/* a birth, celebrated (his note, Dec 29): a warm banner pops in over the map while the young appear */
+.roamconsole .roambirth { position: absolute; left: 10px; top: 62px; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 16px 9px; background: #fff6c8; color: var(--k); box-shadow: 0 0 0 calc(var(--px) * 2) var(--k), 0 0 0 calc(var(--px) * 4) #ff8fc2; pointer-events: none;
+  transform-origin: left top; animation: roambirthin 520ms cubic-bezier(.2, 1.6, .4, 1) both, roambirthout 400ms ease-in 3.8s forwards; white-space: nowrap; }
+.roamconsole .roambirth b { font-size: 20px; font-weight: 900; color: #c2185b; letter-spacing: 0.3px; }
+.roamconsole .roambirth span { font-size: 13px; font-weight: 800; }
+@keyframes roambirthin { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
+@keyframes roambirthout { to { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .roamconsole .roambirth { animation: none; } }
+
+/* field notes from the title screen (his ask, Dec 29) */
+.roamconsole .roamnotesscreen { position: relative; flex: 1; min-height: min(100dvh, 900px); }
+.menulist .notesbtn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* buttons in one group match (his note, Dec 29: "a mismatch in button sizes on same screen"): a pair shares the row
+   equally and never wraps; the four title tiles keep their names on one line */
+.console:not(.playing) .abandonask .row { display: flex; gap: 10px; align-items: stretch; flex-wrap: nowrap; }
+.console:not(.playing) .abandonask .row > .btn { flex: 1 1 0; min-width: 0; white-space: nowrap; font-size: 17px; min-height: 52px; justify-content: center; text-align: center; padding-left: 8px; padding-right: 8px; }
+.console:not(.playing) .menugrid .btn.tile { white-space: nowrap; font-size: clamp(11px, 3.05vw, 14px); letter-spacing: -0.2px; }
+.console:not(.playing) .row.two > .btn { flex: 1 1 0; min-width: 0; }
+
+/* the goal sheet's steps (his note, Dec 29: the dormouse sheet "looks off"): every row is laid out alike, a mark,
+   then the step, its small note to the right when it fits and on its own line under the step when it doesn't */
+.roamconsole .roamgoalsheet li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 6px; align-items: baseline; }
+.roamconsole .roamgoalsheet .mark { width: auto; font-size: 13px; text-align: center; line-height: 1; }
+.roamconsole .roamgoalsheet .steptext { min-width: 0; }
+.roamconsole .roamgoalsheet .note { white-space: normal; margin-left: 0; padding-left: 8px; text-align: right; max-width: 46vw; }
+.roamconsole .roamgoalsheet li.longnote { grid-template-columns: 18px minmax(0, 1fr); }
+.roamconsole .roamgoalsheet li.longnote .note { grid-column: 2; padding-left: 0; text-align: left; max-width: none; margin-top: 1px; }
+
+/* birth luck as a life starts (his ask, Dec 29: "Bring it back") */
+.roamconsole .roamluck { position: absolute; left: 10px; right: 10px; top: 62px; z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  padding: 8px 12px 9px; background: #fff6c8; color: var(--k); box-shadow: 0 0 0 calc(var(--px) * 2) var(--k), 0 0 0 calc(var(--px) * 4) #e0b040; pointer-events: none;
+  transform-origin: left top; animation: roambirthin 520ms cubic-bezier(.2, 1.6, .4, 1) both, roambirthout 400ms ease-in 6.1s forwards; }
+.roamconsole .roamluck.lucky { box-shadow: 0 0 0 calc(var(--px) * 2) var(--k), 0 0 0 calc(var(--px) * 4) #6fcf6f; }
+.roamconsole .roamluck.unlucky { background: #f3e6d8; box-shadow: 0 0 0 calc(var(--px) * 2) var(--k), 0 0 0 calc(var(--px) * 4) #c0673a; }
+.roamconsole .roamluck b { font-size: 18px; font-weight: 900; }
+.roamconsole .roamluck span { font-size: 13px; font-weight: 700; line-height: 1.35; }
+@media (prefers-reduced-motion: reduce) { .roamconsole .roamluck { animation: none; } }
+.roamconsole .roamborn { font-size: 12.5px; line-height: 1.35; opacity: 0.85; margin: 8px 0 2px; }
+
+/* Credits and Send feedback in their own row under Field notes (his pick, Dec 29): the same size, one line each */
+.menulist .titlesmall { display: flex; gap: 10px; align-items: stretch; flex-wrap: nowrap; }
+.menulist .titlesmall > .btn { flex: 1 1 0; min-width: 0; height: 46px; min-height: 46px; padding: 6px 8px; font-size: clamp(13px, 3.8vw, 15px);
+  display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+
+/* the title on one screen (his ask, Dec 29: "I want to fit everything in a single screen at least in the title
+   screen"): no tagline, the level a small bar top right, mute an icon; the picture gives up sky to fit the phone */
+/* the screen's height exactly, so the picture grows to fill a tall phone (a definite height also lets the picture
+   measure itself for the logo); anything taller than a phone, which the checks don't find, scrolls inside it */
+.console:not(.playing):has(.titlehero.onescreen) { height: 100vh; height: 100dvh; overflow-y: auto; box-sizing: border-box; gap: 8px; padding-top: max(10px, env(safe-area-inset-top, 0px)); padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+.console:not(.playing) .titlehero.onescreen { flex: 1 1 auto; min-height: 130px; aspect-ratio: auto; container-type: size; }
+/* the logo sits in the sky under the corner buttons and shrinks on a short screen, so it never meets them */
+.console:not(.playing) .titlehero.onescreen .herologo { top: max(46px, calc(100cqh - 100cqw * 104 / 126 + 13cqw)); width: min(84cqw, 135cqh); }
+.console:not(.playing) .titlehero.onescreen .titletop { display: flex; justify-content: space-between; align-items: flex-start; }
+.console:not(.playing) .titlehero .iconchip { min-width: 38px; min-height: 34px; padding: 2px 8px; justify-content: center; }
+.console:not(.playing) .titlehero .toplevel { display: grid; gap: 3px; justify-items: end; padding: 0 10px; min-height: 34px; align-content: center; min-width: 0;
+  border: calc(var(--px) * 2) solid transparent; border-image: var(--f-tag) 2 fill / calc(var(--px) * 2) stretch; font-size: 14px; font-weight: 800; line-height: 1; }
+.console:not(.playing) .titlehero .toplevel .meter { width: 100%; height: 7px; margin: 0; }
+.console:not(.playing) .menulist.onescreen { flex: none; gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+.console:not(.playing) .menulist.onescreen .btn.big { min-height: 54px; }
+.console:not(.playing) .menulist.onescreen .btn.tile { min-height: 64px; padding: 6px 2px 4px; gap: 4px; }
+.console:not(.playing) .menulist.onescreen .notesbtn { min-height: 46px; }
+.console:not(.playing) .menulist.onescreen .credit { margin: 0; line-height: 1.3; font-size: 13px; }
+.console:not(.playing):has(.titlehero.onescreen) > .footer { flex: none; }
+@media (max-height: 620px) {
+  .console:not(.playing) .menulist.onescreen { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+  .console:not(.playing) .titlehero.onescreen { min-height: 88px; }
+  .console:not(.playing) .menulist.onescreen .btn.big { min-height: 46px; font-size: 19px; }
+  .console:not(.playing) .menulist.onescreen .btn.tile { min-height: 52px; }
+  .console:not(.playing):has(.titlehero.onescreen) > .footer { padding-block: 4px; }
+  .console:not(.playing) .menulist.onescreen .notesbtn, .menulist.onescreen .titlesmall > .btn { min-height: 40px; height: 40px; }
+}
+/* a short title picture keeps the hare and the river, and leaves out the deer and the wolf that the logo would cover */
+@container (max-height: 190px) { .console:not(.playing) .titlehero.onescreen .herocast .hero.wolf { display: none; } }
+@container (max-height: 175px) { .console:not(.playing) .titlehero.onescreen .herocast .hero.deer { display: none; } }
+
+.console:not(.playing) .menulist.onescreen .abandonask p { margin: 0 0 6px; }
+.console:not(.playing) .menulist.onescreen .abandonask .row > .btn { min-height: 46px; }
+/* asking whether to abandon a life: Keep it stands in for Continue, and the picture gives up its room */
+.console:not(.playing):has(.menulist.onescreen .abandonask) .titlehero.onescreen { min-height: 54px; }
+/* a very short picture (the smallest phones, with a life kept): the logo sits small between the corner buttons */
+@container (max-height: 140px) { .console:not(.playing) .titlehero.onescreen .herologo { top: 4px; left: 45%; width: min(34cqw, 140px); } }
+/* the title picture (his ask, Dec 29): a doe drinking on the near bank of the glen's river, and a small wolf on the
+   distant hill to the left. The valley is 126 by 70 pixels, drawn the hero's width: one pixel is 0.794cqw. */
+.console:not(.playing) .titlehero.onescreen .herocast .hero.deer.onbank { left: 4cqw; bottom: 16cqw; width: 17cqw; height: 17cqw; }
+.console:not(.playing) .titlehero.onescreen .herocast .hero.wolf.onhill { left: 15cqw; bottom: 38.5cqw; width: 7cqw; height: 7cqw; }
+/* the logo keeps to the sky, clear of the hill and the doe */
+.console:not(.playing) .titlehero.onescreen .herologo { top: max(40px, calc(100cqh - 55.6cqw - 26cqw)); width: clamp(46cqw, calc((100cqh - 50cqw - 44px) * 2.5), 84cqw); }
+
+/* field notes as the Account screen's species tiles (his ask, Dec 29): three to a row, the animal, its name and how
+   many notes are found; a tap opens that animal's notes */
+.roamconsole .roamnotesrows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-content: start; }
+.roamconsole .roamnotesrow { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 4px 3px 5px; min-width: 0; text-align: center;
+  border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch; background: none; color: var(--k); font: inherit; cursor: pointer; }
+.roamconsole .roamnotesrow .pickart { width: 34px; height: 28px; display: flex; align-items: center; justify-content: center; padding: 6px 10px; box-sizing: content-box;
+  background: #8ac7da; box-shadow: 0 0 0 var(--px) var(--k), inset 0 calc(var(--px) * -5) 0 #5fa84a; }
+.roamconsole .roamnotesrow.none .pickart { background: #7d8aa0; box-shadow: 0 0 0 var(--px) var(--k); }
+.roamconsole .roamnotesrow > span:nth-child(2) { display: grid; gap: 1px; min-width: 0; }
+.roamconsole .roamnotesrow > span:nth-child(2) b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roamconsole .roamnotesrow > span:nth-child(2) .small { font-size: 11.5px; color: #566178; }
+.roamconsole .roamnotesrow > i { display: none; }
+/* Perks fold open and shut on the Account screen (his ask, Dec 29) */
+.console:not(.playing) .perkfold > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; padding: 6px 0; min-height: 44px; }
+.console:not(.playing) .perkfold > summary::-webkit-details-marker { display: none; }
+.console:not(.playing) .perkfold > summary h3 { margin: 0; }
+.console:not(.playing) .perkfold > summary::after { content: '▾'; font-size: 18px; color: var(--ink-2); margin-left: auto; }
+.console:not(.playing) .perkfold[open] > summary::after { content: '▴'; }
+.console:not(.playing) .perkfold > summary .small { margin-left: auto; }
+.console:not(.playing) .perkfold > .perkgrid { margin-top: 4px; }
+
+/* the credit line breaks evenly, so no word sits alone on the last line (his note, Dec 29) */
+.console:not(.playing) .menulist.onescreen .credit { text-wrap: balance; }

@@ -45,7 +45,7 @@ To try the Worker locally: `npm run build`, put `LOG_ADMIN_KEY=anything` in `.de
 The App Store and Google Play builds wrap the same game with [Capacitor 8](https://capacitorjs.com). The built `dist/` is copied into each app, so the apps work offline and never load the website.
 
 - App ID (iOS bundle ID and Play package name): `dev.startswithakshay.species`. It can never change after the first upload to either store.
-- `npm run app:sync` builds the site and copies it into `ios/` and `android/`. Run it before opening either project.
+- `npm run app:sync` builds the app version of the game (`npm run build:app`: the live build with the board on, and the apps' version numbers set from `src/ui/version.ts`) and copies it into `ios/` and `android/`. Run it before opening either project.
 - Android: open `android/` in Android Studio 2025.2.1 or newer (JDK 21). Targets API 36. Before each upload, raise `versionCode` in `android/app/build.gradle` (scheme: 1.9.2 is 10902) and set `versionName`.
 - iPhone: needs macOS with Xcode 26 or newer. Open `ios/App/App.xcodeproj`, pick your team under Signing, then Product > Archive. Set the version in the target's General tab. iPhone only and portrait only; `ITSAppUsesNonExemptEncryption` is false.
 - App-only code is in `src/ui/native.ts`: haptics, the privacy link. On the website it all falls back to the browser.
