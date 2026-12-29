@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased on dev: the title picture, fixed from his phone (Dec 29)
+
+From his screenshot ("You tell me what's wrong"):
+
+- **The wolf** stands on the far hill on every phone, the in-app browser included; it had stepped aside on any picture under 260px tall.
+- **The doe** is drawn again: slim legs, a long neck down to the water and a small head with its ear up, so she reads as a deer drinking.
+- **The logo:** the mayfly flies above the Y now, and the L and the Y are drawn whole (a copy of the wordmark for the free-roam title; the splash keeps the old one).
+- **Credits** has its own heart icon, not How to play's book.
+- **The TierZoo line** breaks evenly, so "yet!" never sits alone.
+
 ## Unreleased on dev: title picture, Perks and field notes (Dec 29)
 
 His notes: "No I meant don't show the level bar at all on title screen. No use for it there." "In the banner : A deer drinking at the glen, a wolf on the distant hill." "Perks collapsible on account screen." "Field notes - each species shown as they are in account screen, and only clicking them takes you to their respective notes."
