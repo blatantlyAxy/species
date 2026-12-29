@@ -123,7 +123,8 @@ export function phStart(distinctId: string): void {
   try { start(distinctId); } catch { /* ignore */ }
 }
 
-const STATE_KEYS = ['species', 'turn', 'place', 'hp', 'food', 'energy', 'safety', 'threat_up'];
+// free roam's own (2.10.4): mode, sex, day, time, season and its meters
+const STATE_KEYS = ['species', 'turn', 'place', 'hp', 'food', 'energy', 'safety', 'threat_up', 'mode', 'sex', 'day', 'time', 'season', 'health', 'water'];
 
 /** The game state every later event carries (errors included), or none between lives. */
 export function phContext(state: Params | null): void {
@@ -152,6 +153,8 @@ export function phError(error: unknown, extra: Params, distinctId: string): void
 
 /** Send one event to PostHog. Never throws. `beacon` is for the page being closed. */
 export function phTrack(name: string, params: Params, distinctId: string, beacon = false): void {
+  // the dev copy's test hook: a test can read what would be sent, as the cloud tests can't reach PostHog
+  if (STAGE === 'dev') { const log = (globalThis as { __phLog?: { name: string; params: Params }[] }).__phLog; if (log) log.push({ name, params }); }
   try {
     if (!start(distinctId)) return;
     whenReady(() => posthog.capture(name, { ...params, app_version: VERSION, stage: STAGE || 'live' }, beacon ? { transport: 'sendBeacon' } : undefined));
