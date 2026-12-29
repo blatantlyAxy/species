@@ -323,6 +323,9 @@ export function App() {
       <div className="console playing roamconsole">
         <Suspense fallback={<div className="screen pad dim">Loading the map…</div>}>
           <RoamDemo resume={roamDemo === 'resume'} onExit={() => { dropRoamParams(); setRoamDemo(false); }}
+            account={account}
+            // the hawk and the mayfly live on the board: once open, picking one starts its life there
+            onBoard={(id, s) => { dropRoamParams(); setRoamDemo(false); choose(id, s); }}
             onLifeEnd={(r) => {
               // a free-roam life counts on the account like any other: XP, level, mastery, wins and what it unlocks
               const res = finishRun(account, r);
@@ -359,9 +362,10 @@ export function App() {
       {screen === 'menu' && (
         RoamDemo ? (
         // the dev copy: Play is free roam, and Continue carries on the free-roam life kept on this phone
-        <Menu account={account} hasRun={!!kept} hasEnded={false}
-          liveLife={kept ? { kind: kept.kind } : undefined}
-          onContinue={() => setRoamDemo('resume')} onStart={() => { try { localStorage.removeItem(ROAM_SAVE_KEY); } catch { /* fine */ } setRoamDemo('new'); }}
+        <Menu account={account} hasRun={!!kept || (!!run && !run.ended)} hasEnded={false}
+          liveLife={kept ? { kind: kept.kind } : run && !run.ended ? { kind: SPECIES[run.species].name.toLowerCase(), name: run.name } : undefined}
+          // Continue carries on the free-roam life kept on this phone, or a hawk's or mayfly's life on the board
+          onContinue={() => { if (kept) setRoamDemo('resume'); else if (run && !run.ended) { setSpecies(run.species); trackLifeResume(run); noteState(run); setScreen('play'); } }} onStart={() => { try { localStorage.removeItem(ROAM_SAVE_KEY); } catch { /* fine */ } setRoamDemo('new'); }}
           onNotes={() => setNotesOpen(true)}
           onCredits={() => setScreen('credits')}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}

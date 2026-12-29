@@ -930,3 +930,10 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 
 /* the credit line breaks evenly, so no word sits alone on the last line (his note, Dec 29) */
 .console:not(.playing) .menulist.onescreen .credit { text-wrap: balance; }
+
+/* the free-roam picker follows the account's unlocks (Dec 29): a locked animal greyed, with what opens it */
+.roamconsole .roampickrow.locked .roampickbtn { opacity: 0.62; cursor: default; }
+.roamconsole .roampickname { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.roamconsole .roampickname small { font-size: 13px; font-weight: 500; line-height: 1.25; opacity: 0.85; }
+.roamconsole .roampickname .meter { display: block; height: 6px; background: rgba(0,0,0,0.15); margin-top: 3px; }
+.roamconsole .roampickname .meter span { display: block; height: 100%; background: #5a8a3a; }
