@@ -60,6 +60,7 @@ const TileScene = PHASER_MAP ? lazy(() => import('./phaser/TileScene')) : null;
 const HexDemo = PHASER_MAP && TEST_OPEN_ALL ? lazy(() => import('./phaser/HexDemo')) : null;
 // free roam slice (his Dec 27 direction): the dev copy only, never on test, live or in the store apps (?roam, or the title button)
 const RoamDemo = STAGE === 'dev' ? lazy(() => import('./roam/RoamDemo')) : null;
+const RoamNotes = STAGE === 'dev' ? lazy(() => import('./roam/RoamDemo').then((m) => ({ default: m.FieldNotesScreen }))) : null;
 // his note (Dec 27, "some plays are hex, others open roam"): on the dev copy, Play is free roam, always. The life
 // you're living there is kept on the phone under this key (roamWorld's saveRoam), read here without loading the map.
 const ROAM_SAVE_KEY = 'mayfly_roam_life';
@@ -136,6 +137,7 @@ export function App() {
   const [report, setReport] = useState<DebriefReport | null>(null);
   const [customising, setCustomising] = useState(false);
   const [hexDemo, setHexDemo] = useState(() => !!HexDemo && new URLSearchParams(location.search).has('hex'));
+  const [notesOpen, setNotesOpen] = useState(false);
   const [roamDemo, setRoamDemo] = useState<false | 'new' | 'resume'>(() => (!!RoamDemo && new URLSearchParams(location.search).has('roam') ? (roamKept() ? 'resume' : 'new') : false));
   // the kept free-roam life, read again each time the title shows
   const kept = useMemo(() => (RoamDemo && !roamDemo ? roamKept() : null), [roamDemo]);
@@ -302,6 +304,15 @@ export function App() {
     noteTap(el.getAttribute('aria-label') || el.textContent || '');
   };
 
+  if (notesOpen && RoamNotes) {
+    return (
+      <div className="console playing roamconsole">
+        <Suspense fallback={<div className="screen pad dim">Loading your notes…</div>}>
+          <RoamNotes onBack={() => setNotesOpen(false)} />
+        </Suspense>
+      </div>
+    );
+  }
   if (roamDemo && RoamDemo) {
     return (
       <div className="console playing roamconsole">
@@ -346,6 +357,7 @@ export function App() {
         <Menu account={account} hasRun={!!kept} hasEnded={false}
           liveLife={kept ? { kind: kept.kind } : undefined}
           onContinue={() => setRoamDemo('resume')} onStart={() => { try { localStorage.removeItem(ROAM_SAVE_KEY); } catch { /* fine */ } setRoamDemo('new'); }}
+          onNotes={() => setNotesOpen(true)}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onFeedback={openFeedback}
           onSoundToggle={toggleAllSound}
@@ -441,6 +453,7 @@ function Menu(p: {
   account: Account; hasRun: boolean; hasEnded: boolean; onContinue: () => void; onStart: () => void;
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
   onHexDemo?: () => void;
+  onNotes?: () => void;
   onFeedback: () => void; onOpenAll?: () => void; onSignatures?: (open: boolean) => void; liveLife?: { kind: string; name?: string };
 }) {
   const soundOn = p.account.settings.sound || p.account.settings.music;
@@ -495,6 +508,7 @@ function Menu(p: {
           <button className="btn tile" onClick={p.onAccount}><Icon id="star" size={32} />Account</button>
           <button className="btn tile" onClick={p.onSettings}><Icon id="gear" size={32} />Settings</button>
         </div>
+        {p.onNotes && <button className="btn notesbtn" data-action="field-notes" onClick={p.onNotes}><Icon id="leaf" size={20} />Field notes</button>}
         {TEST_OPEN_ALL && p.onOpenAll && SPECIES_ORDER.some((id) => !p.account.unlocked[id]) && (
           <button className="btn testonly" onClick={p.onOpenAll}>Test copy only: open all species</button>
         )}

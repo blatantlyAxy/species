@@ -1,5 +1,12 @@
 # Changelog
 
+## Free roam: a birth is celebrated; field notes on the title screen (dev copy, Dec 29)
+
+His notes: "The birth of a young should be more of a celebrated event on the map." and, of field notes, "Add to title screen".
+
+- **A birth, celebrated:** when your young are born, a "New life!" banner pops in ("3 leverets are born"), a chime plays and the phone buzzes; on the map a ring of warm light spreads from the nest or den, hearts and sparkles drift up, and the young appear one at a time with a small hop. For every animal that raises young: leverets, mouse pups, cubs, wolf pups and the moose calf.
+- **Field notes from the title:** a Field notes button under the title screen's tiles opens your notes outside a life.
+
 ## Free roam: a season clock, and just the goal on the map (dev copy, Dec 29)
 
 His notes: "Not Goal place, just goal on the minimap." and "can we make the weather clock more of a clock? It'll be like a marker through the current season with a clear visibility of the next n seasons to come?"
