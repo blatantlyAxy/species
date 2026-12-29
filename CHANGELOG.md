@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased on dev: who runs from whom (Dec 29)
+
+His ask: "Make a top-down list of what runs from what and then embed it into the game. Right now I can just stand beside a wolf as a tiger and there are no runs. When the prey or a smaller animal has a clear visibility of me they should escape visibly. Else, I must be able to creep up and kill them."
+
+- **One food chain table** (src/ui/roam/foodChain.ts), read by every animal on the map: grazing prey, animals passing by and the ones drinking at the river. Tiger at the top; then moose; wolf and deer; fox and hawk; hare; mouse and dormouse.
+- **Seen, they run:** an animal that runs from you bolts, visibly, as soon as it can see you: you are out of tall grass or a thicket, in front of it, with no tree, rock or bush between you, and close enough for the light (6 steps by day, 4 at dusk, 2 at night). A small animal steps out of a big grazer's way. A grown moose faces down a wolf and can't be taken by one.
+- **Unseen, you can take it:** creep up through tall grass, or from behind (grazing animals turn their heads now and then), and Pounce. A tiger can now take a wolf or a fox that never saw it, a wolf a fox. Food by its size.
+- Grazing prey no longer notices you by a coin toss: it is what it can see.
+
 ## Unreleased on dev: things to do while you wait, and birth luck back (Dec 29)
 
 His picks for the waiting days: "Let's build one two and three after the current version is on test." And for birth luck: "Bring it back".

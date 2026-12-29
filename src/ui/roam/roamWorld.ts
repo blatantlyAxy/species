@@ -8,6 +8,7 @@
 // the one meter the engine doesn't have yet: it lives here. Pure functions, no DOM; the real game's saves are untouched.
 
 export * from './roamMap';
+import { beastOf, canCatch, reaction, type Beast } from './foodChain';
 import { COLS, DIR, REGION, ROWS, throughGap, groundAt, near, placeBlurb, placeName, rng, walkable, zoneAt, type Dir, type Pos } from './roamMap';
 
 // ---------- the engine underneath ----------
@@ -133,6 +134,8 @@ export interface RoamState {
   foundClearing: boolean;
   /** the birth luck card has been shown for this life (his ask, Dec 29: "Bring it back") */
   luckShown?: boolean;
+  /** today's drinkers at the river that have run off, or been caught (index into DRINKERS) */
+  drinkersGone?: { i: number; t: number; dir: Pos; caught?: boolean }[];
   /** the stag's last few tiles, newest first: the hinds he has won walk in them behind him */
   trail: Pos[];
   /** the day a hunter last came out at dusk: once a night */
@@ -186,7 +189,7 @@ export const DRINKERS: Drinker[] = [
   { sp: 'moose', at: besideRiver(59, 1), face: -1 },
 ];
 const blocked = (s: RoamState, p: Pos) =>
-  s.hinds.some((h) => h.id >= hindsWon(s) && h.at.x === p.x && h.at.y === p.y) || DRINKERS.some((d) => d.at.x === p.x && d.at.y === p.y);
+  s.hinds.some((h) => h.id >= hindsWon(s) && h.at.x === p.x && h.at.y === p.y) || DRINKERS.some((d, i) => d.at.x === p.x && d.at.y === p.y && !s.drinkersGone?.some((g) => g.i === i));
 
 const clamp = (v: number, hi = 100) => Math.max(0, Math.min(hi, Math.round(v * 10) / 10));
 const lastLine = (run: RunState) => days(run.last.filter(Boolean).join(' '));
@@ -462,7 +465,7 @@ function dawn(s: RoamState): RoamState {
   else beginTurn(run, false);
   if (!run.ended) checkWin(run);
   if (!run.ended && run.hp <= 0) run.ended = { type: 'death', cause: s.water <= 0 ? 'You went too long without water.' : 'Your strength gave out in the night.' };
-  let next: RoamState = { ...s, run, eaten: [], fled: [], calm: [], doneToday: [], wolf: null };
+  let next: RoamState = { ...s, run, eaten: [], fled: [], calm: [], doneToday: [], wolf: null, drinkersGone: [] };
   next.wanderers = spawnWanderers(next);
   next.dayGoals = newDayGoals(next); next.today = { meals: 0, met: 0, found: 0 };
   const grew = wasYoung && stageOf(run) !== 'juvenile';
@@ -578,6 +581,32 @@ function nextToward(a: Pos, b: Pos): Pos {
   return { x: k % COLS, y: Math.floor(k / COLS) };
 }
 const hiddenAt = (p: Pos) => groundAt(p) === 'grass' || groundAt(p) === 'bush';
+
+// ---------- who sees you (his ask, Dec 29: "When the prey or a smaller animal has a clear visibility of me they should
+// escape visibly. Else, I must be able to creep up and kill them.") ----------
+/** How far an animal sees in this light, in steps. */
+export const sightRange = (s: Pick<RoamState, 't'>) => { const tod = timeOf(s.t); return tod === 'night' ? 2 : tod === 'dusk' ? 4 : 6; };
+const SIGHT_BLOCKS = new Set(['tree', 'rock', 'cliff', 'bush']);
+/**
+ * Can an animal at `from`, facing `face`, see you? Not when you are down in tall grass or a thicket, not from behind
+ * it, not past a tree, rock or bush between you, and not beyond what the light lets it see.
+ */
+export function canSee(s: Pick<RoamState, 'pos' | 't'>, from: Pos, face: 1 | -1): boolean {
+  const to = s.pos;
+  if (hiddenAt(to)) return false;
+  if (near(from, to) > sightRange(s)) return false;
+  const dx = to.x - from.x, dy = to.y - from.y;
+  if (dx !== 0 && Math.sign(dx) === -face && Math.abs(dx) >= Math.abs(dy)) return false;
+  const n = Math.max(Math.abs(dx), Math.abs(dy));
+  for (let i = 1; i < n; i++) if (SIGHT_BLOCKS.has(groundAt({ x: Math.round(from.x + (dx * i) / n), y: Math.round(from.y + (dy * i) / n) }) ?? '')) return false;
+  return true;
+}
+/** Which way a grazing animal faces: it lifts its head and turns now and then, so watch your moment. */
+export const preyFace = (s: Pick<RoamState, 'day' | 't'>, at: Pos): 1 | -1 => ((at.x + at.y + Math.floor((s.day + s.t) * 8)) % 2 === 0 ? -1 : 1);
+export const youBeast = (s: Pick<RoamState, 'species'>): Beast => beastOf(s.species) ?? 'deer';
+/** Food from a catch, by what you caught. */
+const CATCH_FOOD: Partial<Record<Beast, number>> = { deer: 35, wolf: 28, moose: 40, fox: 18, hare: 12, mouse: 4, dormouse: 3 };
+const BEAST_NAME: Record<Beast, string> = { tiger: 'tiger', wolf: 'wolf', moose: 'moose', deer: 'deer', fox: 'fox', hawk: 'hawk', hare: 'hare', dormouse: 'dormouse', mouse: 'mouse' };
 
 /** The wolf's own move: it wanders until it spots you on open ground, then comes straight at you. */
 // ---------- curious finds and little goals (his pick, Dec 28: fill the waiting days) ----------
@@ -736,7 +765,15 @@ function drankGoal(s: RoamState): RoamState {
 }
 
 // ---------- other animals out and about (his note, Dec 28: animals moving round the map, worth a little XP) ----------
-export interface Wanderer { look: 'hind' | 'mouse' | 'fox' | 'wolf' | 'hare' | 'moose'; at: Pos; face: 1 | -1; met?: boolean; moved?: number }
+export interface Wanderer {
+  look: 'hind' | 'mouse' | 'fox' | 'wolf' | 'hare' | 'moose'; at: Pos; face: 1 | -1; met?: boolean; moved?: number;
+  /** the tile it stepped from, so the map can draw the step */
+  from?: Pos;
+  /** running from you (his ask, Dec 29): the way it runs, and how many tiles are left */
+  flee?: { dir: Pos; left: number };
+  /** it has reacted to you today: run, stepped aside or stood its ground (said once) */
+  spooked?: boolean;
+}
 /** Each look, the game's own animal it teaches you about (its codex entry), and its name. */
 const WANDER_KINDS: { look: Wanderer['look']; codex?: CodexId; name: string; size: 'small' | 'big' }[] = [
   { look: 'hind', codex: 'deer', name: 'deer', size: 'big' }, { look: 'mouse', codex: 'mouse', name: 'mouse', size: 'small' },
@@ -771,21 +808,49 @@ function wanderTick(s: RoamState): RoamState {
   if (!clockStopped(s) && (suitorReady(s) || (!s.nestAt && youngOf(s) && !youngOf(s)!.follow))) s = placeKin(s);
   if (!s.wanderers && !s.ended) s = { ...s, wanderers: spawnWanderers(s) };
   if (!s.dayGoals && !s.ended) s = { ...s, dayGoals: newDayGoals(s), today: { meals: 0, met: 0, found: 0 } };
-  if (!s.wanderers?.length || clockStopped(s)) return s;
+  if (clockStopped(s) || s.ended) return s;
+  // grazing prey turns its head while you stand still, so it can catch sight of you without your taking a step
+  if (isHunterSp(s.species) && !s.encounter) s = preyNotices(s);
+  s = drinkersSee(s);
+  if (!s.wanderers?.length) return s;
   const r = rng(s.seed * 3 + s.steps * 101 + Math.floor(s.t * 5000));
+  const me = youBeast(s);
+  const now = s.day + s.t;
   let run: RunState | null = null, line = s.line, metNow = 0, firstMeet: Fact | null = null;
-  const ws = s.wanderers.map((w) => {
+  const ws = s.wanderers.map((w): Wanderer => {
     let n = w;
+    const wb = beastOf(w.look);
+    // running from you: a tile each tick, away from you, round what is in the way
+    if (n.flee && n.flee.left > 0) {
+      const away = { x: Math.sign(n.at.x - s.pos.x) || n.flee.dir.x, y: Math.sign(n.at.y - s.pos.y) || n.flee.dir.y };
+      const tries = [{ x: away.x, y: 0 }, { x: 0, y: away.y }, { x: away.x, y: -away.y || 1 }, { x: -away.x || 1, y: away.y }].filter((d) => d.x || d.y);
+      const to = tries.map((d) => ({ x: n.at.x + d.x, y: n.at.y + d.y })).find((q) => walkable(q) && !(q.x === s.pos.x && q.y === s.pos.y));
+      const left = n.flee.left - 1;
+      return { ...n, from: n.at, at: to ?? n.at, face: to && to.x !== n.at.x ? (to.x > n.at.x ? 1 : -1) : n.face, moved: now, flee: left > 0 ? { ...n.flee, left } : undefined } as Wanderer;
+    }
+    // seeing you: bolt, step aside or stand its ground, by the food chain
+    const how = wb ? reaction(wb, me) : null;
+    if (how && !n.flee && near(n.at, s.pos) <= sightRange(s) && canSee(s, n.at, n.face)) {
+      const k = WANDER_KINDS.find((x) => x.look === n.look)!;
+      if (how === 'stand') {
+        if (!n.spooked) line = `The ${k.name} lowers its head and faces you. It will not run from you, and you cannot take it.`;
+        return { ...n, spooked: true, face: s.pos.x >= n.at.x ? 1 : -1 } as Wanderer;
+      }
+      const dir = { x: Math.sign(n.at.x - s.pos.x) || (r() < 0.5 ? 1 : -1), y: Math.sign(n.at.y - s.pos.y) };
+      if (!n.spooked) line = how === 'run' ? `The ${k.name} sees you and runs off.${canCatch(me, wb!) ? ' Stay low in tall grass, or come from behind, to get close.' : ''}`
+        : `The ${k.name} steps out of your way.`;
+      return { ...n, spooked: true, flee: { dir, left: how === 'run' ? 9 : 3 }, face: dir.x > 0 ? 1 : -1 } as Wanderer;
+    }
     if (r() < 0.3) {
       const d = Object.values(DIR)[Math.floor(r() * 4)];
       const to = { x: w.at.x + d.x, y: w.at.y + d.y };
-      if (walkable(to) && !(to.x === s.pos.x && to.y === s.pos.y)) n = { ...w, at: to, face: d.x ? (d.x > 0 ? 1 : -1) : w.face, moved: s.day + s.t };
+      if (walkable(to) && !(to.x === s.pos.x && to.y === s.pos.y)) n = { ...w, from: w.at, at: to, face: d.x ? (d.x > 0 ? 1 : -1) : w.face, moved: s.day + s.t };
     }
     if (!n.met && near(n.at, s.pos) <= 3) {
       const k = WANDER_KINDS.find((x) => x.look === n.look)!;
       n = { ...n, met: true };
       if (k.codex) { run ??= structuredClone(s.run); addFam(run, k.codex, 3, 'watched one pass by'); }
-      line = `A ${k.name} ${k.size === 'big' ? 'walks' : 'scurries'} past and pays you no mind.${k.codex ? ` You learn a little about the ${k.name}.` : ''}`;
+      line = `A ${k.name} ${k.size === 'big' ? 'walks' : 'scurries'} past${wb && reaction(wb, me) ? ' without seeing you' : ' and pays you no mind'}.${k.codex ? ` You learn a little about the ${k.name}.` : ''}`;
       metNow++;
       const mf = MEET_FACTS[n.look];
       if (mf && !(s.known ?? []).includes(mf.id) && !firstMeet) firstMeet = mf;
@@ -795,6 +860,45 @@ function wanderTick(s: RoamState): RoamState {
   let out: RoamState = { ...s, wanderers: ws, line, ...(run ? { run } : {}), ...(metNow ? { today: { ...todayOf(s), met: todayOf(s).met + metNow } } : {}) };
   if (firstMeet) out = learn(out, firstMeet, `A ${WANDER_KINDS.find((x) => x.look === Object.keys(MEET_FACTS).find((k) => MEET_FACTS[k] === firstMeet))!.name} passes by`);
   return metNow ? checkGoals(out) : out;
+}
+
+/** The animals drinking at the river see you too, and run off if they should, for the rest of the day. */
+function drinkersSee(s: RoamState): RoamState {
+  const me = youBeast(s);
+  let gone = s.drinkersGone ?? [], line = s.line;
+  DRINKERS.forEach((d, i) => {
+    if (gone.some((g) => g.i === i)) return;
+    const b = beastOf(d.sp);
+    const how = b ? reaction(b, me) : null;
+    if ((how === 'run' || how === 'shy') && near(d.at, s.pos) <= sightRange(s) && canSee(s, d.at, d.face)) {
+      gone = [...gone, { i, t: s.day + s.t, dir: { x: Math.sign(d.at.x - s.pos.x) || 1, y: Math.sign(d.at.y - s.pos.y) } }];
+      line = `The ${BEAST_NAME[b!]} at the water sees you and runs off.`;
+    }
+  });
+  return gone === s.drinkersGone ? s : { ...s, drinkersGone: gone, line };
+}
+/** An animal beside you that you could catch, that hasn't seen you and isn't running: one passing by or at the water. */
+function catchBeside(s: RoamState): { kind: 'w'; i: number; b: Beast } | { kind: 'd'; i: number; b: Beast } | null {
+  if (!isHunterSp(s.species)) return null;
+  const me = youBeast(s);
+  const wi = (s.wanderers ?? []).findIndex((w) => near(w.at, s.pos) <= 1 && !w.flee && !canSee(s, w.at, w.face) && beastOf(w.look) && canCatch(me, beastOf(w.look)!));
+  if (wi >= 0) return { kind: 'w', i: wi, b: beastOf(s.wanderers![wi].look)! };
+  const di = DRINKERS.findIndex((d, i) => near(d.at, s.pos) <= 1 && !s.drinkersGone?.some((g) => g.i === i) && !canSee(s, d.at, d.face) && beastOf(d.sp) && canCatch(me, beastOf(d.sp)!));
+  return di >= 0 ? { kind: 'd', i: di, b: beastOf(DRINKERS[di].sp)! } : null;
+}
+/** Spring on it: food by its size, a little Energy, and it is gone for the day. */
+function catchIt(s: RoamState): RoamState | null {
+  const c = catchBeside(s);
+  if (!c) return null;
+  const run = structuredClone(s.run);
+  const food = CATCH_FOOD[c.b] ?? 10;
+  run.satiety = clamp(run.satiety + food);
+  run.energy = clamp(run.energy - 6);
+  const name = BEAST_NAME[c.b];
+  let next: RoamState = { ...s, run, t: s.t + 0.04, line: `You spring from cover. The ${name} never saw you coming. Food +${food}, Energy -6.` };
+  if (c.kind === 'w') next = { ...next, wanderers: s.wanderers!.filter((_, i) => i !== c.i) };
+  else next = { ...next, drinkersGone: [...(s.drinkersGone ?? []), { i: c.i, t: s.day + s.t, dir: { x: 0, y: 0 }, caught: true }] };
+  return checkGoals({ ...next, today: { ...todayOf(next), meals: todayOf(next).meals + 1 } });
 }
 
 export function wolfTick(s: RoamState): RoamState {
@@ -945,20 +1049,21 @@ export const PREY_SEES = 5;
 function preyNotices(s: RoamState): RoamState {
   let fled = s.fled ?? [], calm = s.calm ?? [];
   let line = s.line;
-  const hidden = hiddenAt(s.pos);
-  const tod = timeOf(s.t);
+  const me = youBeast(s);
   for (const f of REGION.foods) {
     const key = `${f.at.x},${f.at.y}`;
-    if (near(f.at, s.pos) > PREY_SEES || calm.includes(key) || fled.some((x) => x.key === key)) continue;
+    if (near(f.at, s.pos) > sightRange(s) || fled.some((x) => x.key === key)) continue;
     const o = foodOn(s, f.at);
     if (!o || !isPreyFood(o)) continue;
-    const chance = (hidden ? 0.2 : 0.5) * (tod === 'night' ? 0.7 : 1);
-    const name = PREY_LOOK[foodSprite(o)] === 'hare' ? 'hare' : PREY_LOOK[foodSprite(o)] === 'mouse' ? 'vole' : 'deer';
-    if (rng(s.seed * 7 + s.day * 131 + f.at.x * 31 + f.at.y * 17)() < chance) {
+    const look = PREY_LOOK[foodSprite(o)];
+    const b = beastOf(look) ?? 'deer';
+    const name = look === 'hare' ? 'hare' : look === 'mouse' ? 'vole' : 'deer';
+    // it runs only if it can see you: from the open, in front of it, with nothing between you
+    if (reaction(b, me) === 'run' && canSee(s, f.at, preyFace(s, f.at))) {
       const dx = Math.sign(f.at.x - s.pos.x) || 1, dy = Math.sign(f.at.y - s.pos.y);
-      fled = [...fled, { key, t: s.day + s.t, dir: { x: dx, y: dy }, look: PREY_LOOK[foodSprite(o)] }];
-      line = hidden ? `The ${name} hears something and slips away.` : `The ${name} sees you and slips away. Creep up through tall grass, so fewer see you coming.`;
-    } else {
+      fled = [...fled, { key, t: s.day + s.t, dir: { x: dx, y: dy }, look }];
+      line = `The ${name} sees you and runs. Keep low in tall grass, or come at it from behind.`;
+    } else if (!calm.includes(key) && near(f.at, s.pos) <= 3) {
       calm = [...calm, key];
       line = `A ${name} hasn't seen you. Creep up beside it and pounce.`;
     }
@@ -1016,6 +1121,7 @@ export function actsHere(s: RoamState): Act[] {
   }
   const meal = mealHere(s);
   if (meal && out.length < 2) out.push({ id: 'eat', label: isPreyFood(meal.o) ? 'Pounce' : meal.o.label, icon: 'leaf' });
+  else if (out.length < 2 && catchBeside(s)) out.push({ id: 'catch', label: 'Pounce', icon: 'leaf' });
   if (besideWater(s.pos) && out.length < 2) out.push({ id: 'drink', label: 'Drink', icon: 'drop' });
   for (const c of careActs(s)) if (out.length < 2) out.push(c);
   // sleep at dusk and night, or rest when worn out, always has a place: it takes the small button if need be
@@ -1043,7 +1149,8 @@ function runEngine(s: RoamState, id: string, target?: string): RoamState {
 export function act(s: RoamState, id: ActId): RoamState {
   if (clockStopped(s)) return s;
   let next: RoamState;
-  const cared = careAct(s, id);
+  const cared = id === 'catch' ? catchIt(s) : careAct(s, id);
+  if (id === 'catch' && !cared) return s;
   if (cared) next = cared;
   else if (id === 'drink') next = drankGoal({ ...s, water: clamp(s.water + DRINK), t: s.t + 0.03, line: 'You drink deep. Everyone comes here to drink, so keep an eye out.' });
   else if (id === 'eat') {

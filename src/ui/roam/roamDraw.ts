@@ -6,7 +6,7 @@ import { FOOD_SPRITES, PAL, SPRITES, type SpriteId } from '../pixel/art';
 import { ROAM_ANIMALS, ROAM_BITS, ROAM_PROPS, ROAM_SHORE, type Pic, type PropName, type RoamAnimal } from './roamArt';
 import { YOUNG_PICS } from './roamYoung';
 import { LOCATIONS } from '../../engine/data';
-import { AMBUSHER, COLS, DRINKERS, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, youngOf, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
+import { AMBUSHER, COLS, DAY_MS, DRINKERS, preyFace, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, youngOf, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
 type RGB = [number, number, number];
 const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -469,7 +469,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     }
     const o = foodOn(s, food.at);
     if (!o) continue;
-    if (isPreyFood(o)) { prey.push({ x: food.at.x, y: food.at.y, look: PREY_LOOK[foodSprite(o)], flip: (food.at.x + food.at.y) % 2 === 0, moving: false }); continue; }
+    if (isPreyFood(o)) { prey.push({ x: food.at.x, y: food.at.y, look: PREY_LOOK[foodSprite(o)], flip: preyFace(s, food.at) < 0, moving: false }); continue; }
     const id = foodSprite(o) as keyof typeof FOOD_SPRITES;
     if (!FOOD_SPRITES[id]) continue;
     // a dark outline round the food, as the animals have, so it stands off the ground
@@ -615,11 +615,21 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   for (const w of s.wanderers ?? []) {
     if (Math.abs(w.at.x * TILE - view.x - W / 2) > W || Math.abs(w.at.y * TILE - view.y - H / 2) > H) continue;
     const moving = w.moved !== undefined && now - w.moved < 0.003;
-    items.push({ y: w.at.y * TILE + 15, draw: () => { shade(sx(w.at.x) + 2, sy(w.at.y) + 16, 12); drawAnimal(put, w.look, sx(w.at.x), sy(w.at.y), w.face < 0, moving, f.ms); } });
+    // a step drawn from the tile it left, over the tick it took (his ask, Dec 29: animals should run off visibly)
+    const k = w.from && w.moved !== undefined ? Math.min(1, ((now - w.moved) * DAY_MS) / 380) : 1;
+    const wx = w.from ? w.from.x + (w.at.x - w.from.x) * k : w.at.x, wy = w.from ? w.from.y + (w.at.y - w.from.y) * k : w.at.y;
+    items.push({ y: wy * TILE + 15, draw: () => { shade(sx(wx) + 2, sy(wy) + 16, 12); drawAnimal(put, w.look, sx(wx), sy(wy), w.face < 0, moving || !!w.flee, f.ms); } });
   }
   // others at the water: everyone comes to the river
-  for (const dk of DRINKERS) {
+  for (const [di, dk] of DRINKERS.entries()) {
     if (Math.abs(dk.at.x * TILE - view.x - W / 2) > W || Math.abs(dk.at.y * TILE - view.y - H / 2) > H) continue;
+    // one that has seen you runs off from the water and is gone for the day
+    const gone = s.drinkersGone?.find((g) => g.i === di);
+    if (gone) {
+      const age = now - gone.t;
+      if (!gone.caught && age >= 0 && age < 0.025) { const k = age / 0.025; prey.push({ x: dk.at.x + gone.dir.x * k * 6, y: dk.at.y + gone.dir.y * k * 3, look: dk.sp, flip: gone.dir.x < 0, moving: true }); }
+      continue;
+    }
     items.push({ y: dk.at.y * TILE + 15, draw: () => { shade(sx(dk.at.x) + 3, sy(dk.at.y) + 16, 10); pic(put, animalPic(dk.sp as RoamAnimal, false, f.ms), sx(dk.at.x), sy(dk.at.y) + (dk.sp === 'hare' ? 0 : bob), dk.face < 0); } });
   }
   if (f.wolfAt) items.push({ y: f.wolfAt.y * TILE + 15, draw: () => {
