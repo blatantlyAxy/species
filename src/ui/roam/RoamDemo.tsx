@@ -13,7 +13,7 @@ import type { SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
 import { BORN_MS, CALL_ACTS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
 import { RoamGuideList } from './RoamGuide';
-import { ACT_CLASS, ICONS, Icon, METER_NAME, PixelDisc, moveOfAngle } from './roamHud';
+import { ACT_CLASS, ICONS, Icon, METER_NAME, PixelDisc, fitPixels, moveOfAngle, shrinkPixels } from './roamHud';
 import { RoamPractice } from './RoamPractice';
 import { trackRoamAct, trackRoamChange, trackRoamEndAction, trackRoamLeave, trackRoamResume, trackRoamStart } from './roamEvents';
 import { SeasonClock } from './SeasonClock';
@@ -159,7 +159,7 @@ function FieldNotes(p: { known: string[]; onClose: () => void; closeLabel?: stri
 export function FieldNotesScreen(p: { onBack: () => void }) {
   return (
     <div className="roamnotesscreen" data-screen="notes">
-      <FieldNotes known={loadNotes()} onClose={p.onBack} closeLabel="Back to the title" />
+      <FieldNotes known={loadNotes()} onClose={p.onBack} closeLabel="Back to home" />
     </div>
   );
 }
@@ -443,8 +443,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     const fit = () => {
       const w = el.clientWidth, h = el.clientHeight;
       if (w < 40 || h < 40) return;
-      const want = Math.max(96, Math.round(VIEW_W * h / w));
-      if (c.width !== VIEW_W || c.height !== want) { c.width = VIEW_W; c.height = want; }
+      fitPixels(c, w, h, VIEW_W);
     };
     fit();
     const ro = new ResizeObserver(fit); ro.observe(el);
@@ -710,7 +709,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <div className="row two">
               <button className="btn" onClick={() => { pause(false); setNotesOpen(true); }}>Field notes</button>
               <button className="btn" onClick={() => setPauseHelp((h) => !h)}>{pauseHelp ? 'Hide help' : 'How to play'}</button>
-              <button className="btn" onClick={p.onExit}>Back to the title</button>
+              <button className="btn" onClick={p.onExit}>Back to home</button>
             </div>
           </div>
         )}
@@ -784,7 +783,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
               {earned && earned.xp > 0 && <span className="roamearned">+{earned.xp} XP{earned.levelUp ? `, and you reached level ${earned.levelUp}` : ''}.{earned.unlocks.length ? ` New animal: ${earned.unlocks.join(', ')}.` : ''}</span>}</div>
             <button className="btn primary" onClick={liveAgain}>Live again{keyHint('Space')}</button>
             <button className="btn" onClick={() => { trackRoamEndAction(s, 'another'); p.onPick(); }}>Live as another animal</button>
-            <button className="btn" onClick={() => { trackRoamEndAction(s, 'title'); p.onExit(); }}>Back to the title</button>
+            <button className="btn" onClick={() => { trackRoamEndAction(s, 'title'); p.onExit(); }}>Back to home</button>
           </div>
         ) : (
           <>
@@ -835,8 +834,9 @@ const MARK = {
 function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; className: string; label: string; onClick?: () => void; names?: boolean }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const thumb = useMemo(() => {
+    const small = shrinkPixels(p.region, Math.max(1, Math.round(p.region.width / (COLS * p.px))));
     const t = document.createElement('canvas'); t.width = COLS * p.px; t.height = ROWS * p.px;
-    const c = t.getContext('2d')!; c.imageSmoothingEnabled = true; c.drawImage(p.region, 0, 0, t.width, t.height);
+    const c = t.getContext('2d')!; c.imageSmoothingEnabled = false; c.drawImage(small, 0, 0, t.width, t.height);
     return t;
   }, [p.region, p.px]);
   useEffect(() => {
@@ -845,9 +845,15 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     const k = p.px;
     c.imageSmoothingEnabled = false;
     c.drawImage(thumb, 0, 0);
+    // a square ring of whole pixels, w thick, R out from the centre (no half-pixel lines, which blur)
+    const ring = (cx: number, cy: number, R: number, w: number, col: string) => {
+      c.fillStyle = col;
+      c.fillRect(cx - R, cy - R, 2 * R, w); c.fillRect(cx - R, cy + R - w, 2 * R, w); c.fillRect(cx - R, cy - R, w, 2 * R); c.fillRect(cx + R - w, cy - R, w, 2 * R);
+    };
     const dot = (at: { x: number; y: number }, col: string, r = 1) => {
-      c.fillStyle = '#1a1c2c'; c.fillRect(at.x * k + k / 2 - r - 1, at.y * k + k / 2 - r - 1, 2 * r + 2, 2 * r + 2);
-      c.fillStyle = col; c.fillRect(at.x * k + k / 2 - r, at.y * k + k / 2 - r, 2 * r, 2 * r);
+      const x = Math.round(at.x * k + k / 2), y = Math.round(at.y * k + k / 2), q = Math.round(r);
+      c.fillStyle = '#1a1c2c'; c.fillRect(x - q - 1, y - q - 1, 2 * q + 2, 2 * q + 2);
+      c.fillStyle = col; c.fillRect(x - q, y - q, 2 * q, 2 * q);
     };
     const r = 2; // big enough to see on the small map, not so big the food runs together on the big one
     // each place: a small diamond at its middle (his note, Dec 28)
@@ -873,9 +879,8 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     if (p.marks.goal) {
       // the goal: a big orange mark with a ring that breathes, so it is the first thing the eye finds after you
       dot(p.marks.goal, MARK.goal.c, r + 2);
-      const cx = p.marks.goal.x * k + k / 2, cy = p.marks.goal.y * k + k / 2, R = r + (pulse ? 6 : 5);
-      c.lineWidth = 3; c.strokeStyle = '#1a1c2c'; c.strokeRect(cx - R - 0.5, cy - R - 0.5, 2 * R + 1, 2 * R + 1);
-      c.lineWidth = 1.5; c.strokeStyle = MARK.goal.c; c.strokeRect(cx - R - 0.5, cy - R - 0.5, 2 * R + 1, 2 * R + 1);
+      const cx = Math.round(p.marks.goal.x * k + k / 2), cy = Math.round(p.marks.goal.y * k + k / 2), R = r + (pulse ? 6 : 5);
+      ring(cx, cy, R + 1, 3, '#1a1c2c'); ring(cx, cy, R, 1, MARK.goal.c);
     }
     // on the big map, each place's name by its marker
     if (p.names) {
@@ -890,8 +895,8 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     // you: always shown, white in a dark ring, with a ring that pulses so the eye finds it
     dot(p.marks.you, MARK.you.c, r + 1);
     if (Math.floor(performance.now() / 450) % 2 === 0) {
-      const cx = p.marks.you.x * k + k / 2, cy = p.marks.you.y * k + k / 2, R = r + 4;
-      c.strokeStyle = '#f4f4f4'; c.lineWidth = Math.max(1, k / 2); c.strokeRect(cx - R, cy - R, 2 * R, 2 * R);
+      const cx = Math.round(p.marks.you.x * k + k / 2), cy = Math.round(p.marks.you.y * k + k / 2), R = r + 4;
+      ring(cx, cy, R, Math.max(1, Math.round(k / 2)), '#f4f4f4');
     }
   });
   const el = <canvas ref={ref} className="roamminicanvas" width={COLS * p.px} height={ROWS * p.px} />;
@@ -946,7 +951,7 @@ function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onBoard?: (sp:
   };
   return (
     <div className="roam roampick" data-screen="roam-pick">
-      <div className="roambar"><button className="barbtn" aria-label="Back to the title screen" onClick={p.onExit}>‹</button><b>Who will you be?</b></div>
+      <div className="roambar"><button className="barbtn" aria-label="Back to home" onClick={p.onExit}>‹</button><b>Who will you be?</b></div>
       <div className="roampicklist">
         {ids.map((sp) => {
           const ok = canPick(a, sp), d = SPECIES[sp];

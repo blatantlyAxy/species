@@ -43,7 +43,7 @@ export const DAY_MS = 75_000;
 export type TimeOfDay = 'morning' | 'day' | 'dusk' | 'night';
 export function timeOf(t: number): TimeOfDay { return t < 0.15 ? 'morning' : t < 0.55 ? 'day' : t < 0.7 ? 'dusk' : 'night'; }
 
-export interface Hind { id: number; at: Pos; face: 1 | -1; home: Pos }
+export interface Hind { id: number; at: Pos; face: 1 | -1; home: Pos; /** the tile it stepped from, and when, so the map can draw the step */ from?: Pos; moved?: number }
 /** The night's hunter: its leader, and the rest of its pack walking with it (none for a fox or a lone strange wolf). */
 export interface Wolf { at: Pos; seen: boolean; pack?: Pos[] }
 export type Meter = 'health' | 'food' | 'water' | 'energy';
@@ -820,19 +820,52 @@ function wanderPool(s: Pick<RoamState, 'species'>): typeof WANDER_KINDS {
   const skip = own[s.species] ?? [];
   return WANDER_KINDS.filter((k) => !skip.includes(k.look));
 }
-export const WANDER_COUNT = 6;
-/** A new day's wanderers, spread over the valley away from you. */
+export const WANDER_COUNT = 13;
+/**
+ * A new day's wanderers, spread over the whole valley away from you: one in each of the eight places, then the rest
+ * anywhere (his iPhone play, Dec 30: "add more random animals across the whole Taiga").
+ */
 function spawnWanderers(s: RoamState): Wanderer[] {
   const pool = wanderPool(s);
   if (!pool.length) return [];
   const r = rng(s.seed * 17 + s.day * 7919);
   const out: Wanderer[] = [];
-  for (let i = 0, tries = 0; out.length < WANDER_COUNT && tries < 400; tries++) {
+  const ok = (at: Pos) => walkable(at) && groundAt(at) !== 'grass' && near(at, s.pos) >= 7 && !out.some((w) => near(w.at, at) < 4);
+  // the pool's kinds in a shuffled order each day, so each place does not always get the same animal
+  const kinds = pool.map((k) => k.look).sort(() => r() - 0.5);
+  let i = 0;
+  for (const c of Object.values(REGION.centre)) {
+    for (let tries = 0; tries < 40; tries++) {
+      const at = { x: Math.round(c.x + (r() - 0.5) * 10), y: Math.round(c.y + (r() - 0.5) * 8) };
+      if (ok(at)) { out.push({ look: kinds[i++ % kinds.length], at, face: r() < 0.5 ? 1 : -1 }); break; }
+    }
+  }
+  for (let tries = 0; out.length < WANDER_COUNT && tries < 400; tries++) {
     const at = { x: 1 + Math.floor(r() * (COLS - 2)), y: 1 + Math.floor(r() * (ROWS - 2)) };
-    if (!walkable(at) || groundAt(at) === 'grass' || near(at, s.pos) < 8 || out.some((w) => near(w.at, at) < 6)) continue;
-    out.push({ look: pool[i++ % pool.length].look, at, face: r() < 0.5 ? 1 : -1 });
+    if (ok(at) && !out.some((w) => near(w.at, at) < 6)) out.push({ look: kinds[i++ % kinds.length], at, face: r() < 0.5 ? 1 : -1 });
   }
   return out;
+}
+/**
+ * Your own kind where they live: they no longer stand still, but mill about their ground, a step now and then, never
+ * far from it (his iPhone play, Dec 30: static animals). A stag's won hinds, a doe's herd and a paired wolf's mate
+ * walk with you instead, and are left alone here.
+ */
+function kinMill(s: RoamState): RoamState {
+  if (!s.hinds.length || isDoe(s) || s.wolfMate || s.encounter) return s;
+  const won = hindsWon(s);
+  const r = rng(s.seed * 5 + s.steps * 37 + Math.floor(s.t * 7000));
+  const now = s.day + s.t;
+  let changed = false;
+  const hinds = s.hinds.map((h) => {
+    if (h.id < won || r() > 0.09) return h;
+    const d = Object.values(DIR)[Math.floor(r() * 4)];
+    const to = { x: h.at.x + d.x, y: h.at.y + d.y };
+    if (!walkable(to) || near(to, h.home) > 2 || (to.x === s.pos.x && to.y === s.pos.y) || s.hinds.some((o) => o.at.x === to.x && o.at.y === to.y)) return h;
+    changed = true;
+    return { ...h, from: h.at, at: to, moved: now, face: d.x ? (d.x > 0 ? 1 : -1) as 1 | -1 : h.face };
+  });
+  return changed ? { ...s, hinds } : s;
 }
 /** Each tick, a wanderer may take a step; one you come close to for the first time today teaches you a little. */
 function wanderTick(s: RoamState): RoamState {
@@ -843,6 +876,7 @@ function wanderTick(s: RoamState): RoamState {
   // grazing prey turns its head while you stand still, so it can catch sight of you without your taking a step
   if (isHunterSp(s.species) && !s.encounter) s = preyNotices(s);
   s = drinkersSee(s);
+  s = kinMill(s);
   if (!s.wanderers?.length) return s;
   const r = rng(s.seed * 3 + s.steps * 101 + Math.floor(s.t * 5000));
   const me = youBeast(s);
@@ -995,7 +1029,7 @@ export function step(s: RoamState, m: Move): RoamState {
   // the hinds you have won walk in your tracks
   const trail = [s.pos, ...s.trail].slice(0, 12);
   const won = hindsWon(s);
-  const hinds = s.hinds.map((h) => (h.id < won ? { ...h, at: trail[h.id * 2] ?? h.at, face: (dir === 'left' ? -1 : dir === 'right' ? 1 : h.face) as 1 | -1 } : { ...h, at: h.home }));
+  const hinds = s.hinds.map((h) => (h.id < won ? { ...h, at: trail[h.id * 2] ?? h.at, face: (dir === 'left' ? -1 : dir === 'right' ? 1 : h.face) as 1 | -1 } : near(h.at, h.home) > 2 ? { ...h, at: h.home, from: undefined } : h));
   let next: RoamState = { ...s, run, pos: to, face: dir, steps: s.steps + 1, trail, hinds,
     line: entered ? `${placeName(place)}. ${placeBlurb(place)}` : lineFor(to, s), foundClearing: s.foundClearing || groundAt(to) === 'clear' };
   if (entered) checkWin(run);

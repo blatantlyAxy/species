@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.10.6: notes from his iPhone play of 2.10.5 (Dec 30, dev copy)
+
+- Practice clearing: the step's tip steps back (fades out) while a find's card, the fox, sleep or the goal sheet is up, and fades out once its own action is done, then the next tip fades in. A tip whose action the player has already done never comes up (a find picked up while walking skips the find tip; drinking before the drink step skips that one), so eating and drinking work from the first step. When the fox comes, a find's card goes, so only one card asks for attention at a time. The eating tip now says "The yellow markers show food".
+- "Back to the title" is "Back to home" on every free-roam screen and back button.
+- Your own kind no longer stand still where they live: they mill about their ground, a step now and then, never more than two tiles away. A stag's won hinds, a doe's herd and a paired wolf's mate still walk with you. Thirteen other animals now roam the valley each day (six before), one in each of the eight places and the rest anywhere.
+- Pixel art, checked against his six rules: the map is drawn at a whole number of screen pixels to each art pixel (exactly 8 on his iPhone), the two little maps take each pixel's colour from what most of its block holds (no blended colours, no smoothing) and their rings are whole pixels, and the shadows under animals are cool and blue-violet rather than grey.
+- The mouse keeps its eye open while it runs (the four run frames had lost it), and a moose walk frame no longer has a hoof floating under it.
+
 ## 2.10.5: two small things seen while recording the Reddit clips (Dec 29, dev copy)
 
 - On a tall phone the practice clearing no longer leaves a plain dark strip under its trees: the woods carry on past the clearing's edge, above and below.

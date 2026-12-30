@@ -472,7 +472,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const img = ctx.getImageData(0, 0, W, H);
   const d = img.data;
   const put: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; };
-  const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] *= 0.7; d[o + 1] *= 0.7; d[o + 2] *= 0.72; } };
+  const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] = d[o] * 0.6 + 12; d[o + 1] = d[o + 1] * 0.62 + 10; d[o + 2] = d[o + 2] * 0.7 + 30; } }; // a cool shadow, not a grey one (his pixel-art rules, Dec 30: hue shifting)
   const sx = (tx: number) => Math.round(tx * TILE - view.x), sy = (ty: number) => Math.round(ty * TILE - view.y);
   // foods still on the ground
   // what the engine says this stag can eat here today, drawn as that food's own sprite
@@ -513,11 +513,15 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const won = hindsWon(s);
   const flee = kinScatter(s, f);
   for (const h of s.hinds) {
-    const o = flee.get(h.id), hx0 = h.at.x + (o?.dx ?? 0), hy0 = h.at.y + (o?.dy ?? 0);
+    // milling about its ground: a step drawn from the tile it left (his iPhone play, Dec 30: no animal stands still)
+    const mk = h.from && h.moved !== undefined ? Math.min(1, ((now - h.moved) * DAY_MS) / 520) : 1;
+    const bx = h.from && mk < 1 ? h.from.x + (h.at.x - h.from.x) * mk : h.at.x, by = h.from && mk < 1 ? h.from.y + (h.at.y - h.from.y) * mk : h.at.y;
+    const milling = mk < 1;
+    const o = flee.get(h.id), hx0 = bx + (o?.dx ?? 0), hy0 = by + (o?.dy ?? 0);
     items.push({ y: hy0 * TILE + 15, draw: () => {
       shade(sx(hx0) + 2, sy(hy0) + 16, 12);
       // your own kind: hinds for a stag, otherwise the animal itself; running from a hunter, or walking back after
-      drawAnimal(put, s.species === 'deer' ? 'hind' : s.species, sx(hx0), sy(hy0) + (o?.moving ? 0 : bob), o ? o.flip : h.face < 0, !!o?.moving, f.ms + h.id * 70);
+      drawAnimal(put, s.species === 'deer' ? 'hind' : s.species, sx(hx0), sy(hy0) + (o?.moving || milling ? 0 : bob), o ? o.flip : h.face < 0, !!o?.moving || milling, f.ms + h.id * 70);
       if (h.id < won && s.run.sex === 'male' && !o) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
     } });
   }
@@ -972,7 +976,7 @@ export function drawPractice(ctx: CanvasRenderingContext2D, region: HTMLCanvasEl
   const img = ctx.getImageData(0, 0, W, H);
   const d = img.data;
   const put: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; };
-  const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] *= 0.7; d[o + 1] *= 0.7; d[o + 2] *= 0.72; } };
+  const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] = d[o] * 0.6 + 12; d[o + 1] = d[o + 1] * 0.62 + 10; d[o + 2] = d[o + 2] * 0.7 + 30; } }; // a cool shadow, not a grey one (his pixel-art rules, Dec 30: hue shifting)
   const sx = (tx: number) => Math.round(tx * TILE), sy = (ty: number) => Math.round(ty * TILE - oy);
   if (f.food && f.food in FOOD_SPRITES) {
     const rows = FOOD_SPRITES[f.food as keyof typeof FOOD_SPRITES], fx = sx(P_FOOD.x) + 4, fy = sy(P_FOOD.y) + 5;
