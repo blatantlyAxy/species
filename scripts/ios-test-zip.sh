@@ -24,6 +24,7 @@ if grep -rnE "/home/|/Users/|(\.\./){4}" --include=*.swift --include=*.pbxproj -
   echo "ios-test-zip: a path points outside the zip (above); not zipping" >&2; exit 1
 fi
 for p in app haptics preferences; do grep -q "path: \"../../../node_modules/@capacitor/$p\"" "$PKG" || { echo "ios-test-zip: $p path wrong in Package.swift" >&2; exit 1; }; done
-[ -f scripts/ios-install.txt ] && sed "s/{VERSION}/$VER/g" scripts/ios-install.txt > "$DEST/HOW-TO-INSTALL.txt"
+UP=$(echo "$STAGE" | tr a-z A-Z)
+[ -f scripts/ios-install.txt ] && sed -e "s/{VERSION}/$VER/g" -e "s/test copy/$STAGE copy/g" -e "s/the TEST label/the $UP label/g" -e "s/count as test/count as $STAGE/g" scripts/ios-install.txt > "$DEST/HOW-TO-INSTALL.txt"
 mkdir -p "$OUT"; (cd "$WORK" && zip -qr "$OUT/mayfly-ios-$STAGE-$VER.zip" "$NAME")
 echo "wrote $OUT/mayfly-ios-$STAGE-$VER.zip"
