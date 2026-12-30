@@ -55,6 +55,8 @@ export function scrollToTop(): void {
   if (root) { markOwnScroll(); root.scrollTop = 0; }
   const page = document.scrollingElement;
   if (page) page.scrollTop = 0;
+  // 2.10.7: in the iPhone app the page could stay shifted up after the keyboard closed; this sets it back
+  try { window.scrollTo(0, 0); } catch { /* ignore */ }
 }
 
 // 1.14.4: a Safari player on itch.io still could not scroll after 1.14.3, and the cause could not be seen from here.

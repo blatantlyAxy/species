@@ -246,7 +246,7 @@ if (!document.body.textContent!.includes('Send feedback') || !document.querySele
 // 1.14.4: Back and Send log sit in a bar at the top of the Feedback screen, and the main menu has Feedback at its top
 {
   const bar = document.querySelector('[data-part="fbbar"]');
-  if (!bar || !bar.textContent!.includes('Back to the game') || !/Send log|No log yet/.test(bar.textContent!)) throw new Error('feedback top bar missing: ' + bar?.textContent);
+  if (!bar || !bar.textContent!.includes('Back') || !/Send log|No log yet/.test(bar.textContent!)) throw new Error('feedback top bar missing: ' + bar?.textContent);
 }
 await clickText('Bug');
 await clickText('Back to the game');
@@ -1537,7 +1537,8 @@ console.log('flash screens seen:', flashes);
       const arrow = document.createElement('button');
       arrow.className = 'btn scrollhelp';
       document.body.append(fb, arrow);
-      if (cascaded(bar, 'position') !== 'sticky' || !['0', '0px'].includes(cascaded(bar, 'top')))
+      // 2.10.7: it sticks below the phone's status bar strip (var(--safe-top), 0 on a computer)
+      if (cascaded(bar, 'position') !== 'sticky' || !['0', '0px', 'var(--safe-top)'].includes(cascaded(bar, 'top')))
         throw new Error(`the Feedback bar should stick to the top, got position ${cascaded(bar, 'position')} top ${cascaded(bar, 'top')}`);
       if (cascaded(fb, 'overflow') === 'hidden') throw new Error('the Feedback screen hides its overflow, so its top bar cannot stick');
       if (cascaded(arrow, 'position') !== 'fixed') throw new Error('the scroll arrow should be fixed to the frame, got ' + cascaded(arrow, 'position'));

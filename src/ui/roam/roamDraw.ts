@@ -7,7 +7,7 @@ import { ROAM_ANIMALS, ROAM_BITS, ROAM_PROPS, ROAM_SHORE, type Pic, type PropNam
 import { YOUNG_PICS } from './roamYoung';
 import { PH, PRACTICE_GROUND, PW, P_DRINK, P_FIND, P_FOOD, P_POND, pGround } from './practiceMap';
 import { LOCATIONS } from '../../engine/data';
-import { AMBUSHER, COLS, DAY_MS, DRINKERS, preyFace, preyWatching, sightRange, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, youngOf, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
+import { AMBUSHER, COLS, isHunterSp, DAY_MS, DRINKERS, preyFace, preyWatching, sightRange, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, youngOf, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
 type RGB = [number, number, number];
 const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -497,6 +497,14 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) sprite(put, FOOD_SPRITES[id], fx + dx, fy + dy, false, 0, OUTLINE_PAL);
     sprite(put, FOOD_SPRITES[id], fx, fy);
   }
+  // ripe food that comes and goes (his pick, Dec 30: things that happen)
+  const mo = s.moment;
+  if (mo?.kind === 'ripe' && mo.at) {
+    const id = (isHunterSp(s.species) ? 'carcass' : 'berries') as keyof typeof FOOD_SPRITES;
+    const fx = sx(mo.at.x) + 4, fy = sy(mo.at.y) + 5;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) sprite(put, FOOD_SPRITES[id], fx + dx, fy + dy, false, 0, OUTLINE_PAL);
+    sprite(put, FOOD_SPRITES[id], fx, fy);
+  }
   // curious finds (his pick, Dec 28), each with a dark outline and a slow glint
   for (const fd of findsLeft(s)) {
     if (Math.abs(fd.at.x * TILE - view.x - W / 2) > W || Math.abs(fd.at.y * TILE - view.y - H / 2) > H) continue;
@@ -714,6 +722,29 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     if (k > 0.45 && k < 0.72 && Math.floor(k * 40) % 2 === 0) sprite(put, ['y.y', '.y.', 'y.y'], sx((b1.x + b2.x) / 2) + 7, sy(o.y) + 2, false, 0, { y: '#fbf236' });
   }
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
+  // a hawk's shadow sweeping over the ground toward you, and past (his pick, Dec 30)
+  if (mo?.kind === 'hawk') {
+    const p0 = mo.phase === 'warn' ? 1 - mo.left / mo.total : 1 + 0.5 * (1 - mo.left / mo.total);
+    // it comes in from the left, low across the open middle of the screen, and reaches you as the warning ends
+    const bx = sx(f.at.x) + 8 - (1 - p0) * 110, by = sy(f.at.y) + 2 - (1 - p0) * 18 + Math.sin(f.ms / 300) * 2;
+    const flap = Math.floor(f.ms / 220) % 2;
+    // seen from above: spread wings, a fanned tail and the head toward where it flies
+    const HAWK = flap ? ['k.............k', 'kk...........kk', '.kkk...k...kkk.', '..kkkkkkkkkkk..', '...kkkkkkkkk...', '.......kk......', '......kkk......', '.....kk.kk.....']
+      : ['...............', 'kkk.........kkk', '.kkkkk.k.kkkkk.', '..kkkkkkkkkkk..', '....kkkkkkk....', '.......kk......', '......kkk......', '.....kk.kk.....'];
+    HAWK.forEach((row, ry) => [...row].forEach((ch, rx) => {
+      if (ch !== 'k') return;
+      for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const x = Math.round(bx - 15 + rx * 2 + ox), y = Math.round(by - 8 + ry * 2 + oy);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const o = (y * W + x) * 4; d[o] = d[o] * 0.42 + 8; d[o + 1] = d[o + 1] * 0.45 + 6; d[o + 2] = d[o + 2] * 0.55 + 24;
+      }
+    }));
+  }
+  // tonight's owl, sitting low on its patch (its eyes glow after the dark comes over)
+  const nf = s.nightFinds?.day === s.day && timeOf(s.t) === 'night' ? s.nightFinds.list.filter((x) => !x.got) : [];
+  for (const n of nf) if (n.kind === 'owl') {
+    sprite(put, ['.k....k.', '.kbbbbk.', 'kbbbbbbk', 'kbbyybbk', 'kblbblbk', '.kbllbk.', '.kbbbbk.', '..kkkk..', '..y..y..'], sx(n.at.x) + 4, sy(n.at.y) + 6, false, 0, { k: '#1a1c2c', b: '#7a5a3a', l: '#c9a477', y: '#e8c547' });
+  }
   // the Falls: water streaming down from the map's edge, churning where it lands, and spray thrown up off the pool
   const FL = REGION.falls;
   const fallX0 = sx(FL.x0), fallX1 = sx(FL.x1 + 1), fallY0 = sy(0), fallY1 = sy(FL.base);
@@ -799,6 +830,53 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       const o = (y * W + x) * 4, k = 0.28 * (1 - dd);
       d[o] = d[o] + (232 - d[o]) * k; d[o + 1] = d[o + 1] + (240 - d[o + 1]) * k; d[o + 2] = d[o + 2] + (248 - d[o + 2]) * k;
     }
+  }
+  // tonight's glowing finds, drawn over the dark so they shine (his pick, Dec 30: night finds)
+  const glow: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; };
+  const soft = (x: number, y: number, c: RGB, k: number) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] += (c[0] - d[o]) * k; d[o + 1] += (c[1] - d[o + 1]) * k; d[o + 2] += (c[2] - d[o + 2]) * k; };
+  for (const n of nf) {
+    const cx0 = sx(n.at.x) + 8, cy0 = sy(n.at.y) + 8;
+    if (cx0 < -20 || cy0 < -20 || cx0 > W + 20 || cy0 > H + 20) continue;
+    if (n.kind === 'fireflies') for (let i = 0; i < 6; i++) {
+      const a = f.ms / (900 + i * 130) + i * 2.1, x = Math.round(cx0 + Math.cos(a) * (4 + i % 3 * 2)), y = Math.round(cy0 - 2 + Math.sin(a * 1.3) * 4);
+      if (Math.sin(f.ms / 260 + i * 1.7) < -0.6) continue;
+      glow(x, y, [240, 255, 150]);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) soft(x + dx, y + dy, [210, 245, 120], 0.6);
+      for (const [dx, dy] of [[1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [-2, 0], [0, 2], [0, -2]]) soft(x + dx, y + dy, [170, 220, 100], 0.25);
+    }
+    if (n.kind === 'owl' && Math.floor(f.ms / 2400) % 5 !== 0) { glow(cx0 - 2 + 0, sy(n.at.y) + 8, [255, 214, 70]); glow(cx0 + 1, sy(n.at.y) + 8, [255, 214, 70]); }
+    if (n.kind === 'moth') {
+      const a = f.ms / 520, x = Math.round(cx0 + Math.cos(a) * 5), y = Math.round(cy0 - 3 + Math.sin(a * 2) * 3), up = Math.floor(f.ms / 120) % 2;
+      sprite(glow, up ? ['ww.ww', 'wwcww', '..c..'] : ['.....', 'wwcww', '.wcw.'], x - 2, y, false, 0, { w: '#ece2ff', c: '#8f7cb3' });
+      soft(x, y + 3, [236, 226, 255], 0.25);
+    }
+    if (n.kind === 'bat') {
+      const a = f.ms / 700, x = Math.round(cx0 + Math.cos(a) * 7), y = Math.round(cy0 - 6 + Math.sin(a * 2) * 3), up = Math.floor(f.ms / 140) % 2;
+      sprite(glow, up ? ['v...v', 'vv.vv', '.vvv.', '..p..'] : ['.....', 'vvvvv', '.vvv.', '..p..'], x - 2, y, false, 0, { v: '#3b3557', p: '#d8cfee' });
+      for (const [dx, dy] of [[-3, 1], [3, 1]]) soft(x + dx, y + dy, [180, 170, 220], 0.35);
+    }
+  }
+  // rain or snow falling (his pick, Dec 30): a few drops as it comes, then the shower
+  if (mo?.kind === 'rain' && (mo.phase === 'on' || mo.left < 2000)) {
+    const heavy = mo.phase === 'on' ? 1 : 0.3;
+    const n0 = Math.round((W * H) / (mo.snow ? 200 : 120) * heavy);
+    for (let i = 0; i < n0; i++) {
+      const h = ((i * 2654435761) >>> 0) / 4294967296, h2 = ((i * 40503 + 977) % 1000) / 1000;
+      if (mo.snow) {
+        const x = Math.round((h * W + Math.sin(f.ms / 900 + i) * 3) % W), y = Math.round((h2 * H + f.ms / 40) % H);
+        glow(x, y, [244, 248, 255]);
+      } else {
+        const x0 = Math.round((h * W - f.ms / 30) % W + W) % W, y0 = Math.round((h2 * H + f.ms / 9) % H);
+        for (let k = 0; k < 3; k++) soft(x0 - k, y0 + k * 2, [214, 228, 255], 0.75);
+      }
+    }
+    if (mo.phase === 'on') for (let i = 0; i < d.length; i += 4) { d[i] *= 0.9; d[i + 1] *= 0.92; d[i + 2] = Math.min(255, d[i + 2] * 0.98 + 6); }
+  }
+  // ripe food's yellow markers and twinkle, the same as any food's
+  if (mo?.kind === 'ripe' && mo.at) {
+    const x0 = sx(mo.at.x), y0 = sy(mo.at.y), pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(f.ms / 200));
+    for (const [cx2, cy2, dx, dy] of [[0, 2, 1, -1], [15, 2, -1, -1], [0, 17, 1, 1], [15, 17, -1, 1]]) for (let i = 0; i < 3; i++) { soft(x0 + cx2 + dx * i, y0 + cy2, [255, 211, 78], pulse); soft(x0 + cx2, y0 + cy2 - dy * i, [255, 211, 78], pulse); }
+    if (Math.floor(f.ms / 300) % 2 === 0) sprite(glow, SPARK, x0 + 6, y0 - 4, false, 0, { w: '#ffffff', y: '#fff27a' });
   }
   // the rest of the map dims a little round a choice, so the two of you stand out
   if (sc && sc.dim > 0) {

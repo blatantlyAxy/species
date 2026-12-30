@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.10.7: less waiting, and fixes from his iPhone app play (Dec 30, dev copy)
+
+His wife's play, in his words: "there isn't much to do, and there's a lot of wait." Then his pick from the list: "Let's build 2,3, and 4".
+
+- **Growing up goes faster.** Until your animal is grown, a day passes about twice as fast, so the early days of eating and growing don't drag.
+- **Things happen.** About every half minute, once you've taken a few steps, something comes up, never the same thing twice in a row and never at night or with a hunter near: a hawk's shadow sweeps in (small animals have a few seconds to get into tall grass or a bush; caught in the open, the fright costs 10 Energy), ripe food appears a few steps away for 15 seconds (Food +22, or a carcass's leftovers for hunters), or a rain shower (or snow in winter) comes over, and sheltering under a tree or in cover gives Energy back instead of taking it. A banner says what it is, with a bar for the time left.
+- **Night finds.** At night two finds come out near you: fireflies, an owl, a moth or a bat. Walk up to one and it goes into Field notes, under a new Night page.
+- **Eyes.** The stag and the moose had no eyes in any frame, and the male hawk's was too dark to see; all three now have one.
+- **Logs.** Free-roam lives were never written to the life's log, so the feedback page said "No lives logged yet" whatever was played. Each free-roam life is now logged: every line the game showed, by day, with the meters at the start of the day, and how the life ended. As before, nothing leaves the phone unless the player sends it.
+- **The top of the phone (iPhone app).** The page could scroll up under the clock and battery, and the feedback page's top bar stuck under them. The status bar's strip now has a band of the page's colour, sticky bars stop below it, and the page is set back in place when the keyboard closes. In the apps the TEST or DEV label sits in the strip above the home bar instead of over titles like Credits.
+- **Buttons.** The pause menu's buttons line up (Back to home across both columns, each pair the same height). Once a life is over, the back button goes home instead of opening the pause menu with "Carry on". The back chevron is drawn on pixels, so it sits in the middle of its button. The feedback page's top button says "Back", so it no longer wraps to two lines. The birth luck card no longer shows over the pause menu, the map or the goal sheet.
+
 ## 2.10.6: notes from his iPhone play of 2.10.5 (Dec 30, dev copy)
 
 - Practice clearing: the step's tip steps back (fades out) while a find's card, the fox, sleep or the goal sheet is up, and fades out once its own action is done, then the next tip fades in. A tip whose action the player has already done never comes up (a find picked up while walking skips the find tip; drinking before the drink step skips that one), so eating and drinking work from the first step. When the fox comes, a find's card goes, so only one card asks for attention at a time. The eating tip now says "The yellow markers show food".
