@@ -958,6 +958,12 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
    little map come in at the top; a small tag says this is practice */
 .roamconsole .roamtour.roampcard { top: 10px; }
 .roamconsole .roamtour.roampcard.bottom { top: auto; bottom: 10px; }
+/* a practice tip comes in softly, and steps back while something else is happening or once it is done (his iPhone play, Dec 30) */
+.roamconsole .roamtour.roampcard { animation: roampcardin 0.35s ease-out backwards; transition: opacity 0.35s ease, transform 0.35s ease; }
+.roamconsole .roamtour.roampcard.faded { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+.roamconsole .roamtour.roampcard.bottom.faded { transform: translateY(6px); }
+@keyframes roampcardin { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .roamconsole .roamtour.roampcard { animation: none; transition: none; } }
 .roamconsole .roamptag { position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%); z-index: 6; padding: 1px 10px 2px; background: #6fcf6f; color: var(--k);
   font-size: 11.5px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; box-shadow: 0 0 0 calc(var(--px) * 2) var(--k); pointer-events: none; }
 .roamconsole .roamtour.roampcard.bottom .roamptag { bottom: auto; top: -13px; }

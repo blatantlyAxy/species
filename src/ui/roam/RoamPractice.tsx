@@ -8,7 +8,7 @@ import { reducedMotion } from '../motion';
 import { LOCATIONS, SPECIES } from '../../engine/data';
 import { playSfx, setBackdrop } from '../sound/audio';
 import { drawPractice, lightAt, paintPractice } from './roamDraw';
-import { ACT_CLASS, ICONS, Icon, METER_NAME, PixelDisc, moveOfAngle } from './roamHud';
+import { ACT_CLASS, ICONS, Icon, METER_NAME, PixelDisc, fitPixels, moveOfAngle, shrinkPixels } from './roamHud';
 import { SeasonClock } from './SeasonClock';
 import { trackPractice } from './roamEvents';
 import { PH, PW, P_DRINK, P_FIND, P_FOOD, P_FOX_FROM, P_START, pByWater, pGround, pInCover, pWalkable } from './practiceMap';
@@ -62,12 +62,22 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   const region = useMemo(() => paintPractice(), []);
   const goal = useMemo(() => goalOf(newRoam(7, p.species, p.sex)), [p.species, p.sex]);
   const fact = ALL_FACTS.find((f) => f.id === FIND_ID);
-  const showMeters = i >= at('eat'), showClock = i >= at('sun'), showGoal = i >= at('goal');
+  // what the player has already done, so a tip for it never comes up (his iPhone play, Dec 30: "automatically phase out
+  // tutorial tips once the user has performed that action")
+  const done = useRef(new Set<StepId>());
+  // the step's card fades while something else holds the eye, and once its own action is done
+  const [cardGone, setCardGone] = useState(false);
+  const showMeters = i >= at('eat') || done.current.has('eat') || done.current.has('drink'), showClock = i >= at('sun'), showGoal = i >= at('goal');
 
   // each step reached, and how the last was left: done by doing it, or by Next (his rule, Dec 29: "build it observable")
   const began = useRef(performance.now());
   const how = useRef<'did' | 'next'>('did');
-  const next = (by: 'did' | 'next' = 'did') => { how.current = by; setGoalOpen(false); setI((n) => Math.min(STEPS.length - 1, n + 1)); };
+  const next = (by: 'did' | 'next' = 'did') => {
+    how.current = by; setGoalOpen(false); setCardGone(false);
+    setI((n) => { let k = n + 1; while (k < at('goal') && done.current.has(STEPS[k])) k++; return Math.min(STEPS.length - 1, k); });
+  };
+  /** an action done: its tip goes, now if it is up, or before it ever shows */
+  const did = (id: StepId) => { done.current.add(id); if (STEPS[iRef.current] === id) setCardGone(true); };
   const who = { species: p.species, sex: p.sex, life_number: (p.lives ?? 0) + 1, first_life: (p.lives ?? 0) === 0 };
   useEffect(() => { trackPractice('practice_start', who); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (i > 0) trackPractice('practice_step', { ...who, step, index: i + 1, left_by: how.current, seconds: Math.round((performance.now() - began.current) / 1000) }); }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -89,16 +99,17 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
 
   const acts: Act[] = [];
   if (!enc && !sleeping) {
-    if (i >= at('eat') && !ate && pos.x === P_FOOD.x && pos.y === P_FOOD.y) acts.push({ id: 'eat', label: 'Eat', icon: 'leaf' });
-    if (i >= at('drink') && pByWater(pos)) acts.push({ id: 'drink', label: 'Drink', icon: 'drop' });
+    // eating and drinking work from the first step: a player who gets there early has learned it, and skips its tip
+    if (!ate && pos.x === P_FOOD.x && pos.y === P_FOOD.y) acts.push({ id: 'eat', label: 'Eat', icon: 'leaf' });
+    if (pByWater(pos)) acts.push({ id: 'drink', label: 'Drink', icon: 'drop' });
     const tod = tRef.current;
     if (i >= at('sun') && (tod >= 0.68 || tod < 0.04)) acts.push({ id: 'sleep', label: 'Sleep', icon: 'moon' });
   }
   const doAct = (id: string) => {
-    if (id === 'eat') { setAte(true); setMeters((m) => ({ ...m, food: Math.min(100, m.food + 40) })); playSfx('eat'); if (step === 'eat') setTimeout(next, 900); }
-    if (id === 'drink') { setMeters((m) => ({ ...m, water: 96 })); playSfx('drips'); if (step === 'drink') setTimeout(next, 900); }
+    if (id === 'eat') { did('eat'); setAte(true); setMeters((m) => ({ ...m, food: Math.min(100, m.food + 40) })); playSfx('eat'); if (step === 'eat') setTimeout(next, 900); }
+    if (id === 'drink') { did('drink'); setMeters((m) => ({ ...m, water: 96 })); playSfx('drips'); if (step === 'drink') setTimeout(next, 900); }
     if (id === 'sleep') {
-      held.current = null; playSfx('rest'); setSleeping(true);
+      held.current = null; playSfx('rest'); setSleeping(true); did('sun');
       sleepFx.current = { start: performance.now(), from: tRef.current };
       setTimeout(() => { sleepFx.current = null; tRef.current = 0.06; setSleeping(false); setMeters((m) => ({ ...m, energy: 100 })); if (STEPS[iRef.current] === 'sun') next(); }, still ? 600 : SLEEP_MS);
     }
@@ -124,7 +135,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   // stepping onto the find
   useEffect(() => {
     if (found || pos.x !== P_FIND.x || pos.y !== P_FIND.y) return;
-    setFound(true); setNote(true); playSfx('notice');
+    setFound(true); setNote(true); playSfx('notice'); did('find');
     try { saveNotes([...new Set([...loadNotes(), FIND_ID])]); } catch { /* notes stay as they were */ }
     const t = setTimeout(() => setNote(false), 4600);
     if (step === 'find') setTimeout(next, 1800);
@@ -148,6 +159,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
           if (fx.at.x > PW + 1) fox.current = null;
         } else if (Math.abs(fx.at.x - me.x) + Math.abs(fx.at.y - me.y) <= 2) {
           held.current = null;
+          setNote(false); // one card at a time: the find's card goes when the fox comes
           setEnc({ phase: 'pick', title: 'A fox!', text: 'It has come close, and it is looking your way.' });
           playSfx('threat_fox');
         } else {
@@ -188,7 +200,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   useEffect(() => {
     const el = box.current, c = canvas.current;
     if (!el || !c) return;
-    const fit = () => { const w = el.clientWidth, h = el.clientHeight; if (w < 40 || h < 40) return; const want = Math.max(96, Math.round(VIEW_W * h / w)); if (c.width !== VIEW_W || c.height !== want) { c.width = VIEW_W; c.height = want; } };
+    const fit = () => { const w = el.clientWidth, h = el.clientHeight; if (w < 40 || h < 40) return; fitPixels(c, w, h, VIEW_W); };
     fit();
     const ro = new ResizeObserver(fit); ro.observe(el);
     return () => ro.disconnect();
@@ -228,7 +240,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   };
   const doActRef = useRef(doAct); doActRef.current = doAct;
   const chooseRef = useRef(choose); chooseRef.current = choose;
-  const afterFox = () => { setEnc(null); if (fox.current) { fox.current.leaving = true; fox.current.movedAt = 0; } if (step === 'hide') next(); };
+  const afterFox = () => { did('hide'); setEnc(null); if (fox.current) { fox.current.leaving = true; fox.current.movedAt = 0; } if (step === 'hide') next(); };
 
   // the thumbstick, as in the valley
   const stick = useRef<HTMLDivElement | null>(null);
@@ -257,7 +269,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   const young = `a young ${(SPECIES[p.species]?.name ?? p.species).toLowerCase()}`;
   const TEXT: Record<StepId, { title: string; text: string }> = {
     walk: { title: 'Walk', text: touch ? 'Drag the round stick to walk. Try walking to the bush.' : 'Walk with the arrow keys, or W A S D. Try walking to the bush.' },
-    eat: { title: 'Eat', text: `The yellow corners mean food. Stand on it, and a button shows what you can do there. ${touch ? 'Tap it' : 'Press Space'} to eat.` },
+    eat: { title: 'Eat', text: `The yellow markers show food. Stand on the food, and a button shows what you can do there. ${touch ? 'Tap it' : 'Press Space'} to eat.` },
     drink: { title: 'Drink', text: 'The blue bar is your water. Walk to the pond and drink before it runs out.' },
     find: { title: 'Curious finds', text: 'Something small lies on the ground, with a sparkle. Walk over it to find out what it is. Each find adds a true fact to your Field notes.' },
     sun: { title: 'Day and night', text: 'The sun moves while you walk, and night falls. Here a day goes by fast. When it gets dark, sleep somewhere safe.' },
@@ -268,12 +280,14 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   const card = TEXT[step];
   // the sun step's card sits low, so the sun clock it is about stays in view (his live play, Dec 29)
   const low = i >= at('goal') || step === 'sun';
+  // one thing at a time: the tip steps back while a find, the fox, sleep or the goal sheet is up, and once it is done
+  const faded = cardGone || note || !!enc || sleeping;
   const tod = tRef.current;
 
   return (
     <div className={`roam roampractice ${touch ? 'touch' : 'keys'}`} data-screen="roam-practice" data-step={step}>
       <div className="roambar">
-        <button className="barbtn" aria-label="Back to the title" onClick={leave}>‹</button>
+        <button className="barbtn" aria-label="Back to home" onClick={leave}>‹</button>
         {showMeters && (
           <div className="roammeters">
             {(['health', 'food', 'water', 'energy'] as Meter[]).map((m) => (
@@ -329,7 +343,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
           </div>
         )}
         {!goalOpen && (
-          <div className={`roamtour roampcard ${low ? 'bottom' : ''}`} role="dialog" aria-label="Practice" aria-live="polite" data-tour={step}>
+          <div key={step} className={`roamtour roampcard ${low ? 'bottom' : ''} ${faded ? 'faded' : ''}`} role="dialog" aria-label="Practice" aria-live="polite" data-tour={step} aria-hidden={faded || undefined}>
             <div className="roamptag" aria-hidden="true">Practice</div>
             <div className="roamtourhead"><b>{card.title}</b>{step !== 'ready' && <small>{i + 1} of {COUNTED}</small>}</div>
             <span>{card.text}</span>
@@ -383,22 +397,25 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
 /** The little map, for the clearing: the whole of it, small, with you blinking white and the pond in blue. */
 function PracticeMap(p: { region: HTMLCanvasElement; you: Pos }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const W = 120, H = 144, k = Math.min(W / (PW * 16), H / (PH * 16)), ox = Math.round((W - PW * 16 * k) / 2), oy = Math.round((H - PH * 16 * k) / 2);
+  // two map pixels to one, and the same shape as the valley's little map (60 by 72), so it sits the same on screen
+  const k = 0.5, H = PH * 8, W = Math.round((H * 60) / 72), ox = Math.round((W - PW * 8) / 2), oy = 0;
+  const small = useMemo(() => shrinkPixels(p.region, 2), [p.region]);
   useEffect(() => {
     const c = ref.current?.getContext('2d');
     if (!c) return;
     c.fillStyle = '#1f3e2a'; c.fillRect(0, 0, W, H);
-    c.imageSmoothingEnabled = true; c.drawImage(p.region, ox, oy, PW * 16 * k, PH * 16 * k);
+    c.imageSmoothingEnabled = false; c.drawImage(small, ox, oy);
     const dot = (q: Pos, col: string, r: number) => {
       const x = ox + (q.x * 16 + 8) * k, y = oy + (q.y * 16 + 8) * k;
       c.fillStyle = '#1a1c2c'; c.fillRect(x - r - 1, y - r - 1, 2 * r + 2, 2 * r + 2);
       c.fillStyle = col; c.fillRect(x - r, y - r, 2 * r, 2 * r);
     };
-    dot(P_DRINK, '#55c8ff', 3);
-    dot(p.you, '#f4f4f4', 3);
+    dot(P_DRINK, '#55c8ff', 2);
+    dot(p.you, '#f4f4f4', 2);
     if (Math.floor(performance.now() / 450) % 2 === 0) {
       const x = ox + (p.you.x * 16 + 8) * k, y = oy + (p.you.y * 16 + 8) * k;
-      c.strokeStyle = '#f4f4f4'; c.lineWidth = 1; c.strokeRect(x - 7, y - 7, 14, 14);
+      // a square ring of whole pixels round you (no half-pixel lines, which blur)
+      c.fillStyle = '#f4f4f4'; c.fillRect(x - 5, y - 5, 10, 1); c.fillRect(x - 5, y + 4, 10, 1); c.fillRect(x - 5, y - 5, 1, 10); c.fillRect(x + 4, y - 5, 1, 10);
     }
   });
   return <div className="roammini" role="img" aria-label="Map of the practice clearing"><canvas ref={ref} className="roamminicanvas" width={W} height={H} /></div>;

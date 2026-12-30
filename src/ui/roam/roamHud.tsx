@@ -44,3 +44,42 @@ export function moveOfAngle(a: number): Move {
   return ways[(Math.round(a / (Math.PI / 4)) + 8) % 8];
 }
 
+/**
+ * The map canvas at a whole number of screen pixels to each art pixel, so every art pixel is the same size on screen
+ * (his pixel-art rules, Dec 30: one pixel grid, nearest neighbour). The canvas takes as many art pixels as fit at that
+ * scale, and is a hair larger than its box at most, centred, so nothing shows round it.
+ */
+export function fitPixels(c: HTMLCanvasElement, w: number, h: number, base: number) {
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const k = Math.max(1, Math.round((w * dpr) / base));
+  const cw = Math.ceil((w * dpr) / k), ch = Math.max(96, Math.ceil((h * dpr) / k));
+  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+  const sw = (cw * k) / dpr, sh = (ch * k) / dpr;
+  c.style.width = `${sw}px`; c.style.height = `${sh}px`;
+  c.style.marginLeft = `${-(sw - w) / 2}px`; c.style.marginTop = `${-(sh - h) / 2}px`;
+}
+
+/**
+ * A small copy of a picture for a little map, made the pixel-art way (his pixel-art rules, Dec 30: limited palette,
+ * nearest neighbour): each small pixel takes the colour most of its block has, so no blended in-between colours.
+ */
+export function shrinkPixels(src: HTMLCanvasElement, block: number): HTMLCanvasElement {
+  const w = Math.floor(src.width / block), h = Math.floor(src.height / block);
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const sd = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
+  const oc = out.getContext('2d')!, img = oc.createImageData(w, h), od = img.data;
+  const step = block >= 8 ? 2 : 1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const count = new Map<number, number>();
+    let best = 0, bn = 0;
+    for (let by = 0; by < block; by += step) for (let bx = 0; bx < block; bx += step) {
+      const o = ((y * block + by) * src.width + x * block + bx) * 4;
+      if (sd[o + 3] < 128) continue;
+      const key = (sd[o] << 16) | (sd[o + 1] << 8) | sd[o + 2], n = (count.get(key) ?? 0) + 1;
+      count.set(key, n); if (n > bn) { bn = n; best = key; }
+    }
+    const o = (y * w + x) * 4; od[o] = best >> 16; od[o + 1] = (best >> 8) & 255; od[o + 2] = best & 255; od[o + 3] = 255;
+  }
+  oc.putImageData(img, 0, 0);
+  return out;
+}

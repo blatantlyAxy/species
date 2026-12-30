@@ -133,7 +133,7 @@ export default function HexDemo(p: { onExit: () => void }) {
   return (
     <div className="hexdemo" data-screen="hexdemo">
       <div className="hexbar">
-        <button className="barbtn" aria-label="Back to the title screen" onClick={p.onExit}>‹</button>
+        <button className="barbtn" aria-label="Back to home" onClick={p.onExit}>‹</button>
         <div className="hexturn"><span><b>Turn {s.turn}</b><span className="dim">/{TURNS}</span></span><span className="hexseason">{SEASON_NAME[seasonOf(s.turn)]}</span></div>
         <div className="hexrings" role="radiogroup" aria-label="How much of the board you see">
           {([1, 2] as const).map((n) => (
