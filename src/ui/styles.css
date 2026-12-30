@@ -526,7 +526,7 @@ a.btn.disabledlink { opacity: 0.45; pointer-events: none; filter: grayscale(1); 
   background: linear-gradient(transparent, var(--panel) 12px); }
 /* 1.14.4: the Feedback screen keeps Back and Send log pinned to the top of the view instead. */
 .screen.fbscreen { overflow: visible; overflow: clip; }
-.stickytop { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 14px 10px;
+.stickytop { position: sticky; top: var(--safe-top); z-index: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 14px 10px;
   margin: -14px -14px 2px; background: var(--panel); border-bottom: 2px solid var(--bezel-hi); }
 .stickytop .stickystatus { grid-column: 1 / -1; }
 /* 1.14.4: in a frame, a small arrow on the right edge pages a long screen until a swipe has moved it (ScrollHelper.tsx).
@@ -1395,3 +1395,21 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 .roamgoalbtns .btn { flex: 1; }
 .roampause { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; gap: 10px; align-items: stretch; justify-content: center;
   padding: 40px; background: rgba(26, 28, 44, 0.82); font-size: 16px; text-align: center; }
+
+/* 2.10.7 (his note from the iPhone app, Dec 30: "the screen is pushing onto the top"): the page could scroll up under
+   the phone's clock and battery, and the feedback page's top bar stuck under them. A band the page's colour covers
+   the status bar's strip, so nothing scrolls under it, and sticky bars stop below it. */
+:root { --safe-top: env(safe-area-inset-top, 0px); }
+html:not(.framed) body::before {
+  content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--safe-top); background: var(--bg); z-index: 9990; pointer-events: none;
+}
+/* in the apps the home bar's strip gets the same band, and the TEST or DEV label sits in it, not over the screens' titles
+   and buttons. The screens already keep their content above that strip. */
+html.native:not(.framed) body::after {
+  content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: var(--safe-bottom); background: var(--bg); z-index: 9990; pointer-events: none;
+}
+:root { --safe-bottom: env(safe-area-inset-bottom, 0px); }
+html.native .stagebadge { top: auto; bottom: max(2px, calc(var(--safe-bottom) - 17px)); border-radius: 6px; }
+.stickytop .btn { white-space: nowrap; }
+.backchev { display: block; margin: auto; }
+.barbtn:has(.backchev) { display: grid; place-items: center; }

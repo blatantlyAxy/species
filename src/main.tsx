@@ -15,6 +15,17 @@ import { installUiKit } from './ui/uikit';
 import { LOGO as logoUrl } from './ui/art/assets';
 
 installUiKit();
+// 2.10.7: the store apps draw under the phone's status bar, so styles.css keeps a band there (his note, Dec 30)
+if (isNativeApp()) {
+  document.documentElement.classList.add('native');
+  // after the keyboard closes, the iPhone app can leave the page shifted up past its end: put it back in range
+  document.addEventListener('focusout', () => setTimeout(() => {
+    const a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    window.scrollTo(0, Math.min(window.scrollY, max));
+  }, 150));
+}
 initSound();
 showStageBadge();
 markFramed();

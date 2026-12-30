@@ -8,7 +8,7 @@ import { reducedMotion } from '../motion';
 import { LOCATIONS, SPECIES } from '../../engine/data';
 import { playSfx, setBackdrop } from '../sound/audio';
 import { drawPractice, lightAt, paintPractice } from './roamDraw';
-import { ACT_CLASS, ICONS, Icon, METER_NAME, PixelDisc, fitPixels, moveOfAngle, shrinkPixels } from './roamHud';
+import { ACT_CLASS, BackChevron, ICONS, Icon, METER_NAME, PixelDisc, fitPixels, moveOfAngle, shrinkPixels } from './roamHud';
 import { SeasonClock } from './SeasonClock';
 import { trackPractice } from './roamEvents';
 import { PH, PW, P_DRINK, P_FIND, P_FOOD, P_FOX_FROM, P_START, pByWater, pGround, pInCover, pWalkable } from './practiceMap';
@@ -287,7 +287,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   return (
     <div className={`roam roampractice ${touch ? 'touch' : 'keys'}`} data-screen="roam-practice" data-step={step}>
       <div className="roambar">
-        <button className="barbtn" aria-label="Back to home" onClick={leave}>‹</button>
+        <button className="barbtn" aria-label="Back to home" onClick={leave}><BackChevron /></button>
         {showMeters && (
           <div className="roammeters">
             {(['health', 'food', 'water', 'energy'] as Meter[]).map((m) => (

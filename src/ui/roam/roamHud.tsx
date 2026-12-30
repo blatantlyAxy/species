@@ -83,3 +83,14 @@ export function shrinkPixels(src: HTMLCanvasElement, block: number): HTMLCanvasE
   oc.putImageData(img, 0, 0);
   return out;
 }
+
+/** The back chevron on the map's top bar, drawn on whole pixels so it sits in the middle of its button (his note,
+ *  Dec 30: the "‹" letter sat low and to one side in the iPhone app's font). */
+export function BackChevron() {
+  const px = [[3, 0], [4, 0], [2, 1], [3, 1], [1, 2], [2, 2], [0, 3], [1, 3], [0, 4], [1, 4], [1, 5], [2, 5], [2, 6], [3, 6], [3, 7], [4, 7]];
+  return (
+    <svg className="backchev" width="10" height="16" viewBox="0 0 5 8" shapeRendering="crispEdges" aria-hidden="true">
+      {px.map(([x, y]) => <rect key={`${x},${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
+    </svg>
+  );
+}

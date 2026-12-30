@@ -172,7 +172,33 @@ export interface RoamState {
   home?: { level: number; carrying?: Load };
   /** your ground scent-marked: three posts round the place you keep, and the day the marks wear off */
   ground?: { loc: string; posts: Pos[]; done: boolean[]; until?: number };
+  /** something happening right now, every half minute or so (his pick, Dec 30): a hawk's shadow, ripe food, rain */
+  moment?: Moment;
+  /** real time until the next moment, in ms */
+  momentIn?: number;
+  /** the last moment's kind, so the same one does not come twice running */
+  lastMoment?: MomentKind;
+  /** tonight's night finds (his pick, Dec 30): fireflies, an owl and others, out only at night */
+  nightFinds?: { day: number; list: NightFind[] };
 }
+export type MomentKind = 'hawk' | 'ripe' | 'rain';
+export interface Moment {
+  kind: MomentKind;
+  /** the line the banner shows while it lasts */
+  text: string;
+  /** warn: it is coming, get ready; on: it is happening */
+  phase: 'warn' | 'on';
+  /** real ms left in this phase, and how long the phase lasts */
+  left: number; total: number;
+  /** where the ripe food lies */
+  at?: Pos;
+  /** for rain: whether you were under cover when it came */
+  ok?: boolean;
+  /** the year's season when it came, for rain or snow */
+  snow?: boolean;
+}
+export type NightKind = 'fireflies' | 'owl' | 'moth' | 'bat';
+export interface NightFind { at: Pos; kind: NightKind; got?: boolean }
 export type Load = 'grass' | 'moss' | 'sticks';
 
 /** Other animals at the water, there for the look: everyone comes to the river. */
@@ -519,7 +545,8 @@ function thirst(s: RoamState, dt: number): RoamState {
 /** Let real time pass while you roam: the day moves on and Water drains; at dawn the engine takes its turn. */
 export function passTime(s: RoamState, ms: number): RoamState {
   if (clockStopped(s) || ms <= 0) return s;
-  const dt = ms / DAY_MS;
+  // a young animal's days go by twice as fast, so growing up is not a long wait (his pick, Dec 30: "Faster growing up")
+  const dt = (ms / DAY_MS) * (isGrown(s) ? 1 : YOUNG_SPEED);
   let next: RoamState = thirst({ ...s, water: clamp(s.water - WATER_PER_DAY * dt), t: s.t + dt }, dt);
   if (next.ended) return next;
   if (next.t >= 1) next = dawn({ ...next, t: next.t - 1, day: next.day + 1 });
@@ -534,7 +561,122 @@ export function passTime(s: RoamState, ms: number): RoamState {
     if (at) next = { ...next, huntDay: next.day, wolf: { at, seen: false, pack: packAround(at, packSize(next) - 1) } };
   }
   if (next.wolf && tod === 'morning') next = { ...next, wolf: null };
+  next = momentTick(next, ms);
+  next = nightTick(next);
   return next;
+}
+
+/** How much faster a young animal's day runs than a grown one's. */
+export const YOUNG_SPEED = 2;
+
+// ---------- things that happen (his pick, Dec 30: his wife's play found "there isn't much to do, and there's a lot of wait") ----------
+/** Small animals that a hawk hunts from the sky. */
+const HAWK_PREY = new Set<RoamSpecies>(['mouse', 'hare', 'dormouse']);
+/** The first moment comes soon after a life starts; the rest every half minute or so. */
+const MOMENT_FIRST = 15_000, MOMENT_GAP = 24_000, MOMENT_SPREAD = 12_000;
+/** Under cover from rain or a hawk: in tall grass or a thicket, or beside a tree. */
+const coverAt = (p: Pos) => hiddenAt(p) || Object.values(DIR).some((d) => groundAt({ x: p.x + d.x, y: p.y + d.y }) === 'tree');
+/** Open ground a few steps from you, for ripe food to lie on. */
+function spotNear(s: RoamState, lo: number, hi: number, r: () => number): Pos | null {
+  for (let tries = 0; tries < 60; tries++) {
+    const a = r() * Math.PI * 2, d = lo + r() * (hi - lo);
+    const at = { x: Math.round(s.pos.x + Math.cos(a) * d), y: Math.round(s.pos.y + Math.sin(a) * d) };
+    // on screen and in the clear: not under the banner low on the map, nor the little map and the clock up top right
+    const dx = at.x - s.pos.x, dy = at.y - s.pos.y;
+    if (dy > 2 || dy < -3 || (dx > 2 && dy < -1)) continue;
+    if (walkable(at) && groundAt(at) !== 'ford' && !(at.x === s.pos.x && at.y === s.pos.y) && !blocked(s, at)) return at;
+  }
+  return null;
+}
+const meterBump = (s: RoamState, food: number, energy: number): RoamState => {
+  const run = structuredClone(s.run);
+  run.satiety = clamp(run.satiety + food);
+  run.energy = clamp(run.energy + energy);
+  return { ...s, run };
+};
+function momentTick(s: RoamState, ms: number): RoamState {
+  if (s.ended || s.encounter) return s;
+  const m = s.moment;
+  if (!m) {
+    // nothing starts while a hunter is out, on your first steps, or in the dark (the night has its own finds)
+    const left = (s.momentIn ?? MOMENT_FIRST) - ms;
+    if (left > 0 || s.wolf || s.steps < 4 || timeOf(s.t) === 'night') return { ...s, momentIn: Math.max(left, 0) };
+    return startMoment(s);
+  }
+  const rest = m.left - ms;
+  // ripe food: walk onto it before it goes
+  if (m.kind === 'ripe' && m.at && s.pos.x === m.at.x && s.pos.y === m.at.y) {
+    const hunter = isHunterSp(s.species);
+    return { ...meterBump(s, 22, 0), moment: undefined, line: hunter ? 'You eat your fill of the leftover meat. Food +22.' : 'Sweet and ripe. Food +22.' };
+  }
+  if (rest > 0) return { ...s, moment: { ...m, left: rest } };
+  // the phase is over: what comes of it
+  if (m.kind === 'ripe') return { ...s, moment: undefined, line: isHunterSp(s.species) ? 'Ravens have taken the leftover meat.' : 'Other animals got to the ripe food first.' };
+  if (m.kind === 'hawk') {
+    if (m.phase === 'warn') {
+      const safe = hiddenAt(s.pos);
+      const next = safe ? s : meterBump(s, 0, -10);
+      return { ...next, moment: { ...m, phase: 'on', left: 1400, total: 1400, ok: safe },
+        line: safe ? 'The hawk sweeps past. You were hidden in time.' : 'The hawk dives! You dodge its claws, but the fright costs you. Energy -10.' };
+    }
+    return { ...s, moment: undefined };
+  }
+  // rain or snow: under cover when it comes, you stay dry and rest; out in it, you get soaked
+  if (m.phase === 'warn') {
+    const ok = coverAt(s.pos);
+    const next = meterBump(s, 0, ok ? 6 : -6);
+    const what = m.snow ? 'snow' : 'rain';
+    return { ...next, moment: { ...m, phase: 'on', left: 9000, total: 9000, ok, text: ok ? `You stay dry under cover while the ${what} falls.` : `The ${what} soaks you.` },
+      line: ok ? `You stay dry under cover. Energy +6.` : `You are out in the ${what}, and it soaks you. Energy -6.` };
+  }
+  return { ...s, moment: undefined, line: m.snow ? 'The snow stops.' : 'The rain stops, and the air smells fresh.' };
+}
+function startMoment(s: RoamState): RoamState {
+  const r = rng(s.seed * 23 + s.day * 557 + s.steps * 13 + Math.floor(s.t * 997));
+  const kinds: MomentKind[] = ['ripe', 'rain', ...(HAWK_PREY.has(s.species) && timeOf(s.t) !== 'dusk' ? ['hawk', 'hawk'] as MomentKind[] : [])];
+  const pool = kinds.filter((k) => k !== s.lastMoment);
+  const kind = pool[Math.floor(r() * pool.length)] ?? 'ripe';
+  const momentIn = MOMENT_GAP + Math.floor(r() * MOMENT_SPREAD);
+  const base = { ...s, momentIn, lastMoment: kind };
+  if (kind === 'ripe') {
+    const at = spotNear(s, 3, 5, r);
+    if (!at) return base;
+    const text = isHunterSp(s.species) ? 'Another hunter left part of a kill nearby. Get to it before the ravens do.' : 'Some food has ripened nearby. Get to it before others do.';
+    return { ...base, moment: { kind, text, phase: 'warn', left: 15_000, total: 15_000, at }, line: '' };
+  }
+  if (kind === 'hawk') return { ...base, moment: { kind, text: "A hawk's shadow! Get into tall grass or a bush.", phase: 'warn', left: 4_500, total: 4_500 }, line: '' };
+  const snow = seasonNow(s) === 3;
+  return { ...base, moment: { kind, text: snow ? 'Snow is coming. Get under a tree or into a bush.' : 'Rain is coming. Get under a tree or into a bush.', phase: 'warn', left: 6_000, total: 6_000, snow }, line: '' };
+}
+
+// ---------- night finds (his pick, Dec 30): for players who stay up instead of sleeping ----------
+const NIGHT_DEFS: { kind: NightKind; name: string; fact: Fact }[] = [
+  { kind: 'fireflies', name: 'fireflies', fact: { id: 'night:fireflies', about: 'night', title: 'Fireflies', body: 'Fireflies are beetles. They flash light from their bellies to find a mate, and each kind has its own blink.' } },
+  { kind: 'owl', name: 'an owl', fact: { id: 'night:owl', about: 'night', title: 'Owl', body: 'An owl\'s feathers have soft, fringed edges, so it flies almost without a sound.' } },
+  { kind: 'moth', name: 'a moth', fact: { id: 'night:moth', about: 'night', title: 'Moth', body: 'Some moths can smell a mate from far away, with feathery feelers on their heads.' } },
+  { kind: 'bat', name: 'a bat', fact: { id: 'night:bat', about: 'night', title: 'Bat', body: 'A bat finds insects in the dark by calling and listening for the echo.' } },
+];
+export const NIGHT_FACTS: Fact[] = NIGHT_DEFS.map((d) => d.fact);
+function nightTick(s: RoamState): RoamState {
+  if (s.ended || s.encounter || timeOf(s.t) !== 'night') return s;
+  if (s.nightFinds?.day !== s.day) {
+    // two of tonight's creatures, near you, the ones you have not noted first
+    const r = rng(s.seed * 29 + s.day * 811);
+    const known = new Set(s.known ?? []);
+    const order = [...NIGHT_DEFS].sort((a, b) => Number(known.has(a.fact.id)) - Number(known.has(b.fact.id)) || r() - 0.5);
+    const list: NightFind[] = [];
+    for (const d of order.slice(0, 2)) {
+      const at = spotNear(s, 3, 6, r);
+      if (at && !list.some((x) => near(x.at, at) < 2)) list.push({ at, kind: d.kind });
+    }
+    return { ...s, nightFinds: { day: s.day, list } };
+  }
+  const i = s.nightFinds.list.findIndex((x) => !x.got && near(x.at, s.pos) <= 1);
+  if (i < 0) return s;
+  const f = s.nightFinds.list[i], d = NIGHT_DEFS.find((x) => x.kind === f.kind)!;
+  const list = s.nightFinds.list.map((x, j) => (j === i ? { ...x, got: true } : x));
+  const next = learn({ ...s, nightFinds: { day: s.day, list }, today: { ...todayOf(s), found: todayOf(s).found + 1 }, line: '' }, d.fact, `In the dark you find ${d.name}`);
+  return checkGoals(next);
 }
 
 /** How many hunt together: wolves hunt the deer, the moose and the tiger as a pack; a fox or a strange wolf comes alone. */
@@ -669,7 +811,7 @@ const MEET_FACTS: Record<string, Fact> = {
 };
 const FALLS_FACT: Fact = { id: 'place:falls', about: 'falls', title: 'The Falls', body: 'A waterfall forms where a river runs over hard rock onto softer rock, which wears away faster.' };
 /** Every note there is to find, in the order the field notes list them. */
-export const ALL_FACTS: Fact[] = [FALLS_FACT, ...FIND_FACTS, ...Object.values(MEET_FACTS)];
+export const ALL_FACTS: Fact[] = [FALLS_FACT, ...FIND_FACTS, ...Object.values(MEET_FACTS), ...NIGHT_FACTS];
 /** A new note to show: the card that comes up on the map, and a new entry in the field notes. */
 function learn(s: RoamState, f: Fact, label: string): RoamState {
   const isNew = !(s.known ?? []).includes(f.id);

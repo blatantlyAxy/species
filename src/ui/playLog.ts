@@ -46,6 +46,8 @@ export interface LifeLog {
   end?: string;
   /** Reference codes this log was sent under (1.9.1), oldest first. */
   sent?: string[];
+  /** 'roam' for a free-roam life (2.10.7): its entries are days, not turns. */
+  kind?: 'roam';
 }
 
 interface LogStore {
@@ -515,9 +517,10 @@ export function lifeTitle(l: LifeLog): string {
   const sp = SPECIES[l.species as keyof typeof SPECIES]?.name ?? l.species;
   const when = new Date(l.started);
   const at = Number.isNaN(when.getTime()) ? '' : ` · ${when.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
-  const how = l.end ? l.end.split(':')[0].replace('old_age', 'old age') : 'in progress';
+  const how = l.end ? l.end.split(':')[0].replace('old_age', 'old age').replace(/^old$/, 'old age') : 'in progress';
   const sent = l.sent?.length ? ` · sent ${l.sent[l.sent.length - 1]}` : '';
-  return `${sp}${l.name ? ` ${l.name}` : ''} · ${l.lastTurn} turns · ${how}${at}${sent}`;
+  const unit = l.kind === 'roam' ? (l.lastTurn === 1 ? 'day' : 'days') : 'turns';
+  return `${sp}${l.name ? ` ${l.name}` : ''} · ${l.lastTurn} ${unit} · ${how}${at}${sent}`;
 }
 
 /** The whole log of one life as text, with the player's note on top if they wrote one. */
@@ -545,4 +548,61 @@ export function formatLife(l: LifeLog, note?: string): string {
 export function logFileName(l: LifeLog): string {
   const day = l.started.slice(0, 10) || 'log';
   return `species-log-${l.species}-${day}-${l.id.split('-')[0]}.txt`;
+}
+
+// ---------- free roam (2.10.7) ----------
+// Free-roam lives were never logged before 2.10.7: the board's turn log above only runs for the board game, so the
+// feedback screen said "No lives logged yet" after any number of free-roam lives (his note, Dec 30, from the iPhone
+// app). A free-roam life has no turns, so its story is kept one entry per day: each line the game showed, with the
+// time of day, and the meters at the start of the day. The sealed detail holds where the animal was and its meters
+// at each line. roam/roamLog.ts decides what to write; these keep it in the same store as the board's lives.
+
+/** A free-roam life has begun (or logging began partway through one). */
+export function logRoamBegin(id: string, species: string, head: string[], day: number, detail: string): void {
+  try {
+    const s = readStore();
+    s.lives = s.lives.filter((l) => l.id !== id);
+    s.lives.push({ id, started: new Date().toISOString(), version: VERSION, build: BUILD_DATE, species, head, turns: [], sealed: [], lastTurn: day, fmt: 2, kind: 'roam' });
+    s.current = id;
+    writeStore(s);
+    queueDetail(id, ['== Opening ==', ...head, detail].join('\n'));
+  } catch { /* the log must not break the game */ }
+}
+
+/** Whether this free-roam life is on record and still open, so a kept life picked up again goes on in the same log. */
+export function roamLogOpen(id: string): boolean {
+  const l = readStore().lives.find((x) => x.id === id);
+  return !!l && !l.end;
+}
+
+/** One thing that happened: the line goes into the day's entry (a new entry when the day is new). */
+export function logRoamLine(id: string, day: number, dayHead: string, line: string, detail?: string): void {
+  try {
+    const s = readStore();
+    const life = s.lives.find((l) => l.id === id);
+    if (!life || life.end) return;
+    const head = `-- Day ${day}`;
+    const last = life.turns[life.turns.length - 1];
+    if (last && last.startsWith(head + ' ')) life.turns[life.turns.length - 1] = cap(`${last}\n${line}`);
+    else {
+      if (life.turns.length >= LOG_TURNS) life.turns.splice(1, 1);
+      life.turns.push(cap(`${head} · ${dayHead} --\n${line}`));
+    }
+    life.lastTurn = day;
+    writeStore(s);
+    const tapped = takeTaps();
+    if (detail || tapped) queueDetail(id, [`Day ${day}: ${line}`, ...(detail ? [detail] : []), ...(tapped ? [tapped] : [])].join('\n'));
+  } catch { /* ignore */ }
+}
+
+/** The free-roam life ended. */
+export function logRoamEnd(id: string, end: string, detail: string): void {
+  try {
+    const s = readStore();
+    const life = s.lives.find((l) => l.id === id);
+    if (!life || life.end) return;
+    life.end = end;
+    writeStore(s);
+    queueDetail(id, `ENDED: ${end}\n${detail}`);
+  } catch { /* ignore */ }
 }
