@@ -1403,13 +1403,9 @@ html.reducemotion *, html.reducemotion *::before, html.reducemotion *::after {
 html:not(.framed) body::before {
   content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--safe-top); background: var(--bg); z-index: 9990; pointer-events: none;
 }
-/* in the apps the home bar's strip gets the same band, and the TEST or DEV label sits in it, not over the screens' titles
-   and buttons. The screens already keep their content above that strip. */
-html.native:not(.framed) body::after {
-  content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: var(--safe-bottom); background: var(--bg); z-index: 9990; pointer-events: none;
-}
-:root { --safe-bottom: env(safe-area-inset-bottom, 0px); }
-html.native .stagebadge { top: auto; bottom: max(2px, calc(var(--safe-bottom) - 17px)); border-radius: 6px; }
+/* in the apps the TEST or DEV label sits in the clock's strip, under the time, where it covers nothing (2.10.8: the
+   strip at the bottom it had in 2.10.7 cut into sheets and buttons) */
+html.native .stagebadge { left: 24px; transform: none; top: max(2px, calc(var(--safe-top) - 17px)); border-radius: 6px; }
 .stickytop .btn { white-space: nowrap; }
 .backchev { display: block; margin: auto; }
 .barbtn:has(.backchev) { display: grid; place-items: center; }

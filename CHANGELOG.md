@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.10.8: the top of the phone, done properly (Dec 30, dev copy)
+
+His iPhone play of 2.10.7: "Not good", and "Back button in Field notes is a scroll away, on a screen that needs no scroll".
+
+- The real cause of pages sitting under the clock: one style rule gave every screen outside a life a flat 18px at the top, which overrode the phone's safe area. Screens now start below the clock and camera on every iPhone (Credits, Account, Settings, the species picker, Send feedback), so titles and Back buttons show whole. 2.10.7's dark strip stays only to cover what scrolls up under the clock.
+- The strip 2.10.7 added at the bottom of the screen is gone; it cut into sheets and buttons. In the apps the TEST or DEV label now sits in the clock's strip, under the time, where it covers nothing.
+- Field notes are as tall as what they hold, so "Back to home" (from the title) and "Back to the map" (in a life) show without scrolling. A long list of notes scrolls inside the sheet.
+- Checked with Chrome set to an iPhone's real safe-area sizes (62 at the top, 34 at the bottom), not a stand-in.
+
 ## 2.10.7: less waiting, and fixes from his iPhone app play (Dec 30, dev copy)
 
 His wife's play, in his words: "there isn't much to do, and there's a lot of wait." Then his pick from the list: "Let's build 2,3, and 4".
