@@ -13,7 +13,7 @@ import type { SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
 import { BORN_MS, CALL_ACTS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
 import { RoamGuideList } from './RoamGuide';
-import { ACT_CLASS, BackChevron, ICONS, Icon, METER_NAME, PixelDisc, fitPixels, moveOfAngle, shrinkPixels } from './roamHud';
+import { ACT_CLASS, BackChevron, ICONS, Icon, METER_NAME, PixelDisc, STICK_FEEL, fitPixels, moveOfAngle, moveWithHold, shrinkPixels, stickSense } from './roamHud';
 import { RoamPractice } from './RoamPractice';
 import { roamLogChange, roamLogResume, roamLogStart } from './roamLog';
 import { trackRoamAct, trackRoamChange, trackRoamEndAction, trackRoamLeave, trackRoamResume, trackRoamStart } from './roamEvents';
@@ -567,19 +567,22 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 
   // ---- the thumbstick (his note, Dec 27: an Xbox-style stick in place of the arrows) ----
   const stick = useRef<HTMLDivElement | null>(null);
+  const sense = useRef(stickSense());
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const stickAt = (e: React.PointerEvent) => {
     const r = stick.current!.getBoundingClientRect();
     const R = r.width / 2;
     let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
-    const d = Math.hypot(dx, dy), lim = R * 0.62;
+    // 2.10.9 (his brother's note, Dec 30): calmer by default, with a setting; see STICK_FEEL
+    const feel = STICK_FEEL[sense.current];
+    const d = Math.hypot(dx, dy), lim = R * feel.throw;
     if (d > lim) { dx *= lim / d; dy *= lim / d; }
     setKnob({ x: dx, y: dy });
     const push = Math.min(1, d / lim);
-    if (push < 0.25) { held.current = null; return; }
-    held.current = moveOfAngle(Math.atan2(dy, dx));
+    if (push < feel.dead) { held.current = null; return; }
+    held.current = moveWithHold(Math.atan2(dy, dx), held.current, feel.turn);
     // a light push walks, a full push trots
-    holdMs.current = Math.round(WALK_MS - (WALK_MS - TROT_MS) * Math.max(0, (push - 0.25) / 0.75));
+    holdMs.current = Math.round(WALK_MS - (WALK_MS - TROT_MS) * Math.max(0, (push - feel.trot) / (1 - feel.trot)));
   };
   const stickDown = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -974,9 +977,17 @@ function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onBoard?: (sp:
           return (
             <div key={sp} className={`roampickrow ${open === sp ? 'open' : ''} ${ok ? '' : 'locked'}`}>
               {open === sp ? (
-                <div className="roamsexes" role="group" aria-label={`${d.name}: female or male`}>
-                  <button className="btn" onClick={() => go(sp, 'female')}>{sexLabel(sp, 'female')}</button>
-                  <button className="btn" onClick={() => go(sp, 'male')}>{sexLabel(sp, 'male')}</button>
+                // his brother's note (Dec 30): the picker had replaced the animal, so a deer's Female and Male could
+                // read as the mouse's. The animal stays on top of its own Female and Male, in the same place.
+                <div className="roamsexbox" role="group" aria-label={`${d.name}: female or male`}>
+                  <button className="roamsexhead" onClick={() => setOpen(null)} aria-label={`${d.name}, picked. Tap to pick another animal.`}>
+                    <span className="pickart"><MenuSprite id={sp as SpriteId} px={2} /></span>
+                    <span className="roampickname"><span>{d.name}</span><small>Female or male?</small></span>
+                  </button>
+                  <div className="roamsexes">
+                    <button className="btn" onClick={() => go(sp, 'female')}>{sexLabel(sp, 'female')}</button>
+                    <button className="btn" onClick={() => go(sp, 'male')}>{sexLabel(sp, 'male')}</button>
+                  </div>
                 </div>
               ) : (
                 <button className="btn roampickbtn" data-sp={sp} disabled={!ok} aria-disabled={!ok} onClick={() => tap(sp)}>

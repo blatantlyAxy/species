@@ -1,4 +1,5 @@
 import { Feedback, VersionFooter } from './Support';
+import { setStickSense, stickSense, type StickSense } from './roam/roamHud';
 import { clearLogs, flushDetails, logLifeDone, logLifeStart, logShortcut, logTurn, noteTap } from './playLog';
 import { noteState, trackAbandon, trackRepeat, trackSetup, trackSummary, trackTurn } from './playEvents';
 import { Guide } from './Guide';
@@ -616,6 +617,24 @@ function Switch(p: { label: string; on: boolean; onChange: (v: boolean) => void;
   );
 }
 
+/** 2.10.9 (his brother's note, Dec 30: "the joystick is too sensitive"): how far the thumb goes before the animal moves
+ *  and speeds up. Kept on this device. */
+function StickSetting() {
+  const [v, setV] = useState<StickSense>(stickSense);
+  const opts: { id: StickSense; label: string }[] = [{ id: 'low', label: 'Low' }, { id: 'normal', label: 'Normal' }, { id: 'high', label: 'High' }];
+  return (
+    <div className="setgroup stickset">
+      <div className="stickhead"><span>Stick sensitivity</span><span className="hint">Low needs a longer push to walk and to run. High is the quickest.</span></div>
+      <div className="row stickopts" role="radiogroup" aria-label="Stick sensitivity">
+        {opts.map((o) => (
+          <button key={o.id} role="radio" aria-checked={v === o.id} className={`btn chipbtn ${v === o.id ? 'on' : ''}`}
+            onClick={() => { setStickSense(o.id); setV(o.id); }}>{o.label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function SettingsScreen(p: {
   account: Account; hasRun: boolean; onTipsOff: (v: boolean) => void; onActionList: (v: boolean) => void; onClassicScene: (v: boolean) => void;
   onSound: (v: boolean) => void; onMusic: (v: boolean) => void; onVibration: (v: boolean) => void; onReduceMotion: (v: boolean) => void;
@@ -660,6 +679,8 @@ function SettingsScreen(p: {
         <Switch label="Reduce motion" on={p.account.settings.reduceMotion} onChange={p.onReduceMotion}
           hint="Hunts and weather jump to how they end. On by itself if your phone asks for less motion." />
       </div>
+      <h3><Icon id="paw" size={16} />Controls</h3>
+      <StickSetting />
       {!p.roam && <h3><Icon id="play" size={16} />Play</h3>}
       {!p.roam && <div className="setgroup">
         <Switch label="Don't show tips" on={p.account.tutorial.tipsOff} onChange={p.onTipsOff} hint="Hides the hints that show the first time something happens." />

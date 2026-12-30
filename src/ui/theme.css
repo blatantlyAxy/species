@@ -643,7 +643,20 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 }
 .roamconsole .menusprite { display: inline-block; }
 .roamconsole .menusprite svg { display: block; width: 100%; height: 100%; }
-.roamconsole .roamsexes .btn { font-size: 19px; min-height: 64px; text-align: center; }
+.roamconsole .roamsexes .btn { font-size: 19px; min-height: 56px; text-align: center; }
+/* 2.10.9: the picked animal stays above its own Female and Male, in one framed box */
+.roamconsole .roamsexbox {
+  display: flex; flex-direction: column; gap: 8px; padding: 8px; border: calc(var(--px) * 2) solid transparent;
+  border-image: var(--f-row) 2 fill / calc(var(--px) * 2) stretch; box-shadow: 0 0 0 var(--px) var(--leaf-d);
+}
+.roamconsole .roamsexhead {
+  display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0 4px; color: var(--k); font: inherit;
+  font-size: 19px; font-weight: 700; text-align: left; cursor: pointer;
+}
+.roamconsole .roamsexhead .pickart {
+  width: 48px; height: 42px; display: grid; place-items: end center; flex: none;
+  background: linear-gradient(#8fd0f0 0 52%, #6fbf5c 52% 60%, #5faa4f 60%); box-shadow: 0 0 0 var(--px) var(--k);
+}
 /* the action ball: a round pixel disc like the stick (uikit.ts), paper face, coloured rim; same size and hit area */
 .roamconsole .roamactball {
   background: var(--f-ballFood) center / 100% 100% no-repeat; border: none; border-radius: 0; box-shadow: none;
@@ -984,3 +997,10 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .roammoment i { display: block; height: 5px; background: #d9822b; transition: width 0.2s linear; }
 .roamconsole .roammoment.rain i { background: #4a7fd6; }
 .roamconsole .roammoment.ripe i { background: #5aa83a; }
+
+/* 2.10.9: the stick sensitivity setting, three choices in a row under its label */
+.console:not(.playing) .stickset { display: grid; gap: 8px; }
+.console:not(.playing) .stickhead { display: grid; gap: 2px; font-size: 16px; font-weight: 700; }
+.console:not(.playing) .stickhead .hint { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.console:not(.playing) .stickopts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.console:not(.playing) .stickopts .btn { margin: 0; justify-content: center; text-align: center; }
