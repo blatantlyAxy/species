@@ -94,3 +94,35 @@ export function BackChevron() {
     </svg>
   );
 }
+
+// ---- the stick's sensitivity (his brother's note, Dec 30: "the joystick is too sensitive") ----
+// Kept on this device, like the speaker button: it is about this phone's screen and thumb, not the account.
+export type StickSense = 'low' | 'normal' | 'high';
+const SENSE_KEY = 'mayfly_stick_v1';
+/** low: the most thumb travel before you move or trot; normal (the default from 2.10.9): calmer than before;
+ *  high: how the stick felt up to 2.10.8. dead: how far (of the full throw) before you move; throw: the full throw
+ *  as a share of the stick's radius; trot: how far before a walk starts to speed up into a trot; turn: how far
+ *  past the edge between two ways the thumb must go, in eighths of a turn, before the way changes. */
+export const STICK_FEEL: Record<StickSense, { dead: number; throw: number; trot: number; turn: number }> = {
+  low: { dead: 0.5, throw: 0.9, trot: 0.8, turn: 0.35 },
+  normal: { dead: 0.4, throw: 0.8, trot: 0.65, turn: 0.25 },
+  high: { dead: 0.25, throw: 0.62, trot: 0.25, turn: 0 },
+};
+export function stickSense(): StickSense {
+  try { const v = localStorage.getItem(SENSE_KEY); if (v === 'low' || v === 'normal' || v === 'high') return v; } catch { /* ignore */ }
+  return 'normal';
+}
+export function setStickSense(v: StickSense): void {
+  try { localStorage.setItem(SENSE_KEY, v); } catch { /* ignore */ }
+}
+/** The way the stick points, keeping the way it already had until the thumb is clearly into the next one. */
+export function moveWithHold(a: number, was: Move | null, turn: number): Move {
+  const next = moveOfAngle(a);
+  if (!was || next === was || turn <= 0) return next;
+  const ways: Move[] = ['right', 'downright', 'down', 'downleft', 'left', 'upleft', 'up', 'upright'];
+  const centre = ways.indexOf(was) * (Math.PI / 4);
+  let off = Math.abs(a - centre) % (Math.PI * 2);
+  if (off > Math.PI) off = Math.PI * 2 - off;
+  // inside half an eighth plus the hold, it stays the way it was
+  return off < (Math.PI / 8) * (1 + turn) ? was : next;
+}

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.9: his brother's notes (Dec 30, dev copy)
+
+- **Picking female or male.** The Female and Male buttons used to take the place of the animal you picked, so after tapping Deer it could feel like you were picking for the mouse above it. The picked animal now stays on top, with its picture, its name and "Female or male?", and its own two buttons under it (Doe and Stag for the deer, as before, with the symbols). Tapping the animal again closes it, and tapping another animal moves the choice there.
+- **A calmer stick.** The stick moved the animal at a quarter of its push and turned at the slightest wobble. By default it now needs a bit more push to start walking, walks for longer before it speeds up to a trot, and holds its way until your thumb is clearly into the next one. Settings has a new Controls part with Stick sensitivity: Low, Normal (the new default) and High (how it felt before). It is kept on this phone, and the practice clearing uses it too.
+
 ## 2.10.8: the top of the phone, done properly (Dec 30, dev copy)
 
 His iPhone play of 2.10.7: "Not good", and "Back button in Field notes is a scroll away, on a screen that needs no scroll".

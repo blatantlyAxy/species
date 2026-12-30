@@ -8,7 +8,7 @@ import { reducedMotion } from '../motion';
 import { LOCATIONS, SPECIES } from '../../engine/data';
 import { playSfx, setBackdrop } from '../sound/audio';
 import { drawPractice, lightAt, paintPractice } from './roamDraw';
-import { ACT_CLASS, BackChevron, ICONS, Icon, METER_NAME, PixelDisc, fitPixels, moveOfAngle, shrinkPixels } from './roamHud';
+import { ACT_CLASS, BackChevron, ICONS, Icon, METER_NAME, PixelDisc, STICK_FEEL, fitPixels, moveOfAngle, moveWithHold, shrinkPixels, stickSense } from './roamHud';
 import { SeasonClock } from './SeasonClock';
 import { trackPractice } from './roamEvents';
 import { PH, PW, P_DRINK, P_FIND, P_FOOD, P_FOX_FROM, P_START, pByWater, pGround, pInCover, pWalkable } from './practiceMap';
@@ -244,17 +244,19 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
 
   // the thumbstick, as in the valley
   const stick = useRef<HTMLDivElement | null>(null);
+  const sense = useRef(stickSense());
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const stickAt = (e: React.PointerEvent) => {
     const r = stick.current!.getBoundingClientRect(), R = r.width / 2;
     let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
-    const d = Math.hypot(dx, dy), lim = R * 0.62;
+    const feel = STICK_FEEL[sense.current];
+    const d = Math.hypot(dx, dy), lim = R * feel.throw;
     if (d > lim) { dx *= lim / d; dy *= lim / d; }
     setKnob({ x: dx, y: dy });
     const push = Math.min(1, d / lim);
-    if (push < 0.25) { held.current = null; return; }
-    held.current = moveOfAngle(Math.atan2(dy, dx));
-    holdMs.current = Math.round(WALK_MS - (WALK_MS - TROT_MS) * Math.max(0, (push - 0.25) / 0.75));
+    if (push < feel.dead) { held.current = null; return; }
+    held.current = moveWithHold(Math.atan2(dy, dx), held.current, feel.turn);
+    holdMs.current = Math.round(WALK_MS - (WALK_MS - TROT_MS) * Math.max(0, (push - feel.trot) / (1 - feel.trot)));
   };
   const stickDown = (e: React.PointerEvent) => { e.preventDefault(); stick.current?.setPointerCapture(e.pointerId); stickAt(e); if (held.current) { lastStep.current = 0; tryStep(held.current, performance.now()); } };
   const stickMove = (e: React.PointerEvent) => { if (stick.current?.hasPointerCapture(e.pointerId)) stickAt(e); };
