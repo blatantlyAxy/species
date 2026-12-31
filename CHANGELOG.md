@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.10.11: fixes from his iPhone screenshots (Dec 31, dev copy)
+
+Two screenshots from his iPhone, "Issues", and his note: "a fox and a hare being in close proximity and not reacting to each other."
+
+- **Animals answer each other.** The animals passing by now react to one another by the same food chain they use for you: a hunter goes after what it could catch (a fox after a hare, a wolf after a deer), keeps it up for a few steps, then gives up and rests; prey bolts round trees and out of corners; a small animal steps out of a big one's way. When it happens near you, the news says so: "A fox goes after a hare, and the hare bolts."
+- **Nothing covers the season clock.** A note card and the banner for what is happening (ripe food, rain, a hawk) now share one stack, the banner lowest, so they sit one above the other and never on top of each other. When you are low on the screen the stack moves up, beside the map and season clock instead of over them; the birth card at a life's start keeps clear of them too.
+- **The corner fades over animals.** When an animal (or you) walks under the map and season clock, they fade so you can see it.
+- **Winter that reads.** The winter trees were thin white strokes with black edges, which broke into a black-and-white scribble on snow, and the tall grass was a white-and-green checkerboard. Winter oaks and birches now keep their full shape with snow on their crowns (the birch's snow a shade bluer, so its white trunk shows), bushes are dark evergreen under a cap of snow, tall grass is pale dry straw, and the dark twigs scattered on the snow are gone. The pines lost a few stray grey pixels at their edges in every season.
+- **The moose's food looks like food.** Its twigs were drawn as a cross; they are now a willow sprig in leaf.
+- **Animals keep out from behind trees and rocks.** The animals going about their day no longer stand on the tile right behind a tree or a rock, where they were half hidden.
+- **A slimmer banner.** The banner for what is happening is smaller, and its words shorter: "Food has ripened nearby. Get there first."
+
 ## 2.10.10: his brother's second round, and landmarks (Dec 31, dev copy)
 
 His brother, in Akshay's words: players phasing through other animals ("NPCs should not be phased through and should be reactive"), glitchy herd movement ("like the same animal teleporting"), stepping stones that feel "like walking through water", and predator warning buttons that need to "feel more button like and project a sense of emergency". And Akshay's ask: "add more landmarks like the waterfall for players to find."

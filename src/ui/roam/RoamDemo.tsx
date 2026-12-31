@@ -11,7 +11,7 @@ import { FIRST_SPECIES, LOCATIONS, MASTERY_STEPS, PREDATORS, SPECIES, SPECIES_OR
 import type { PredatorId, SpeciesId } from '../../engine/types';
 import type { SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
-import { BORN_MS, CALL_ACTS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
+import { BORN_MS, CALL_ACTS, SEEN_ANIMALS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
 import { RoamGuideList } from './RoamGuide';
 import { ACT_CLASS, BackChevron, ICONS, Icon, METER_NAME, PixelDisc, STICK_FEEL, fitPixels, moveOfAngle, moveWithHold, shrinkPixels, stickSense } from './roamHud';
 import { RoamPractice } from './RoamPractice';
@@ -182,6 +182,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   useEffect(() => { if (p.start) { trackRoamResume(sRef.current); roamLogResume(sRef.current); } else { trackRoamStart(sRef.current, p.lives ?? 0, !!p.practiced); roamLogStart(sRef.current); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canvas = useRef<HTMLCanvasElement | null>(null);
+  const miniBox = useRef<HTMLDivElement | null>(null), miniCheck = useRef(0);
   const box = useRef<HTMLDivElement | null>(null);
   const season = seasonNow(s);
   const region = useMemo(() => paintRegion(season), [season]);
@@ -429,6 +430,14 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         drawFrame(ctx, region, shown, { at: sc ? sc.playerAt : at, flip: sc ? sc.playerFlip : a.flip, wolfAt: sc ? null : wolfAt, packAt: sc ? [] : packAt, ms: still ? 0 : now, walkMs, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving, insetTop: insets.current.top, insetBottom: insets.current.bottom,
           born: bornFx.current && now - bornFx.current.start < BORN_MS ? { ms: still ? BORN_MS - 1 : now - bornFx.current.start, at: bornFx.current.at } : null,
           actFx: actFx.current && now - actFx.current.start < actFx.current.ms ? { id: actFx.current.id, ok: actFx.current.ok, at: actFx.current.at, species: next.species, k: (now - actFx.current.start) / actFx.current.ms } : null });
+        // an animal under the map and season clock in the corner: they fade so it shows through
+        const mb = miniBox.current;
+        if (mb && now - miniCheck.current > 150) {
+          miniCheck.current = now;
+          const cr = c!.getBoundingClientRect(), br = mb.getBoundingClientRect(), kk = c!.width / (cr.width || 1);
+          const bx = (br.left - cr.left) * kk, by = (br.top - cr.top) * kk, bw = br.width * kk, bh = br.height * kk;
+          mb.classList.toggle('under', SEEN_ANIMALS.some((q) => q.x + 13 > bx && q.x + 3 < bx + bw && q.y + 15 > by && q.y + 3 < by + bh));
+        }
       }
       raf = requestAnimationFrame(loop);
     };
@@ -596,15 +605,14 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 
   (window as unknown as { __roam?: unknown }).__roam = {
     state: () => sRef.current, set: (f: (s: RoamState) => RoamState) => set(f(sRef.current)), map: () => region.toDataURL(),
-    goal: () => goalOf(sRef.current), threat: () => set(testThreat(sRef.current)), finds: () => findsLeft(sRef.current), arrow: () => arrowFor(sRef.current, performance.now()), phase: () => phase, scene: () => lastScene.current,
+    goal: () => goalOf(sRef.current), threat: () => set(testThreat(sRef.current)), finds: () => findsLeft(sRef.current), arrow: () => arrowFor(sRef.current, performance.now()), seen: () => SEEN_ANIMALS.slice(), phase: () => phase, scene: () => lastScene.current,
   };
 
   useEffect(() => { if (s.card?.isNew) saveNotes([s.card.id]); }, [s.card?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // where you stand on the screen: when you are low on it, the news goes up top so it never covers you (his note, Dec 28)
   const cvH = canvas.current?.height ?? 0;
   const youPx = s.pos.y * 16 + 8, viewY = Math.max(0, Math.min(ROWS * 16 - cvH, youPx - cvH / 2));
-  // while something is happening, its banner sits low on the map, so the news goes up top
-  const newsTop = !!s.moment || (cvH > 0 && (youPx - viewY) / cvH > 0.55);
+  const newsTop = cvH > 0 && (youPx - viewY) / cvH > 0.55;
   const tod = timeOf(s.t);
   const meters = metersOf(s);
   const goal = goalOf(s);
@@ -722,7 +730,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           </div>
         )}
         {!enc && !goalOpen && !mapOpen && (
-          <div className="roamminibox">
+          <div className="roamminibox" ref={miniBox}>
             <MiniMap region={region} marks={mapMarks(s)} px={2} className="roammini" label="Map of the Taiga. Tap to open it." onClick={() => setMapOpen(true)} />
             {/* the season clock (his notes, Dec 28 and 29): a dial for the year, a hand on today, the seasons ahead in view */}
             {(() => {
@@ -764,16 +772,22 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           </div>
         )}
         {sleeping && <div className="roamzzz" aria-live="polite"><span>z</span><span>z</span><span>Z</span></div>}
-        {s.moment && !s.ended && !enc && !sleeping && !mapOpen && !notesOpen && (
-          // what is happening now, with a bar for the time left (his pick, Dec 30: things that happen)
-          <div className={`roammoment ${s.moment.kind} ${s.moment.phase}`} role={s.moment.phase === 'warn' && s.moment.kind !== 'ripe' ? 'alert' : undefined} aria-live="polite">
-            <span>{s.moment.text}</span>
-            {s.moment.phase === 'warn' && <i style={{ width: `${Math.max(0, Math.min(100, (s.moment.left / s.moment.total) * 100))}%` }} aria-hidden="true" />}
+        {!s.ended && !enc && !mapOpen && !notesOpen && (
+          // 2.10.11 (his iPhone play, Dec 31): the news and what is happening now share one stack, so a note card and
+          // the ripe-food banner sit one above the other and never on top of each other or of the season clock
+          <div className={`roamnewsstack ${newsTop && !(luck && !birth && !isPaused && !goalOpen) ? 'top' : ''}`}>
+            {sleeping
+              ? <div className="roamline" aria-live="polite">You sleep through the night…</div>
+              : <RoamNews text={s.line} card={s.card} top={false} />}
+            {s.moment && !sleeping && (
+              // what is happening now, with a bar for the time left (his pick, Dec 30: things that happen)
+              <div className={`roammoment ${s.moment.kind} ${s.moment.phase}`} role={s.moment.phase === 'warn' && s.moment.kind !== 'ripe' ? 'alert' : undefined} aria-live="polite">
+                <span>{s.moment.text}</span>
+                {s.moment.phase === 'warn' && <i style={{ width: `${Math.max(0, Math.min(100, (s.moment.left / s.moment.total) * 100))}%` }} aria-hidden="true" />}
+              </div>
+            )}
           </div>
         )}
-        {!s.ended && !enc && !mapOpen && !notesOpen && (sleeping
-          ? <div className="roamline" aria-live="polite">You sleep through the night…</div>
-          : <RoamNews text={s.line} card={s.card} top={newsTop} />)}
         {notesOpen && <FieldNotes known={s.known ?? []} onClose={() => setNotesOpen(false)} />}
       </div>
       <div className="roamcontrols">

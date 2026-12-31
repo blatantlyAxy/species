@@ -42,6 +42,62 @@ let PINE = hx('#2f5a3a'), PINE_D = hx('#1f3e2a');
 /** Each kind of place's own ground, from the season's: the woods darker, the high ground grey, paths of bare earth. */
 let BASE: Record<string, RGB> = {};
 let PATH = hx('#c8a870');
+/**
+ * 2.10.11 (his iPhone play, Dec 31): the winter trees, bushes and tall grass from the art pass were bare, thin white
+ * strokes with black edges, so on snowy ground they broke up into a black-and-white scribble and a noisy checkerboard.
+ * Winter now keeps each plant's full autumn shape and dresses it for the season: snow lying on the oak's and the
+ * birch's crowns, a bush that is dark evergreen under a cap of snow, and tall grass gone to pale dry straw. The pine
+ * and the boulder keep their own snowy art. The pines' few stray grey and loose pixels at the edges are cleaned too.
+ */
+const lumOf = (c: RGB) => (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255;
+const satOf = (c: RGB) => { const mx = Math.max(...c), mn = Math.min(...c); return mx ? (mx - mn) / mx : 0; };
+const toHex = (c: RGB) => `#${c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
+/** A copy of `pic` with each leafy colour (bright and strongly coloured) swapped for a colour from `ramp`, darkest first. */
+function redress(pic: Pic, ramp: (row: number, lum: number) => string, minSat = 0.4, minLum = 0.22, crown = 1): Pic {
+  // a colour used mostly low on the picture is the trunk, not the leaves, and keeps its own colour
+  const rowSum = pic.pal.map(() => 0), count = pic.pal.map(() => 0);
+  pic.rows.forEach((row, y) => [...row].forEach((ch) => { if (ch !== '.') { const i = parseInt(ch, 36); rowSum[i] += y; count[i]++; } }));
+  const isLeaf = pic.pal.map((c, i) => { const v = hx(c); return satOf(v) > minSat && lumOf(v) > minLum && (!count[i] || rowSum[i] / count[i] < pic.h * crown); });
+  const pal = pic.pal.slice();
+  const key = new Map<string, string>();
+  // the leaves' own light and dark, from 0 (darkest) to 1 (lightest), so each plant keeps its shading in the new colours
+  const lums = pic.pal.map((c, i) => (isLeaf[i] ? lumOf(hx(c)) : NaN)).filter((v) => !Number.isNaN(v));
+  const lo = Math.min(...lums), hi = Math.max(...lums);
+  const rel = (l: number) => (hi > lo ? (l - lo) / (hi - lo) : 0.5);
+  const rows = pic.rows.map((row, y) => [...row].map((ch) => {
+    if (ch === '.') return ch;
+    const i = parseInt(ch, 36);
+    if (!isLeaf[i]) return ch;
+    const c = ramp(y, rel(lumOf(hx(pic.pal[i]))));
+    let k = key.get(c);
+    if (!k) { pal.push(c); k = (pal.length - 1).toString(36); key.set(c, k); }
+    return k;
+  }).join(''));
+  return { ...pic, pal, rows };
+}
+const SNOW_RAMP = ['#9fb2c6', '#cddbe7', '#f4f8fb'];
+const band = (t: number) => (t < 0.34 ? 0 : t < 0.67 ? 1 : 2);
+const snowOn = (_y: number, t: number) => SNOW_RAMP[band(t)];
+function fixPines() {
+  const sp = ROAM_PROPS.summer.pine, ap = ROAM_PROPS.autumn.pine;
+  sp.rows = sp.rows.map((r) => r.replace(/[89]/g, '.'));
+  ap.rows = ap.rows.map((r, y) => {
+    let o = r.replace(/6/g, '.');
+    if (y === 0 || y === 15) o = o.replace(/0/g, '2');
+    if (y === 12 || y === 13) o = '.' + o.slice(1);
+    return o;
+  });
+}
+fixPines();
+export const WINTER_PROPS: Record<PropName, Pic> = {
+  ...ROAM_PROPS.winter,
+  oak: redress(ROAM_PROPS.autumn.oak, snowOn, 0.3, 0.08, 0.62),
+  // the birch's snow a shade bluer, so its white trunk still stands out under it
+  birch: redress(ROAM_PROPS.autumn.birch, (_y, l) => ['#6a819e', '#97abc2', '#c2d0e0'][band(l)], 0.3, 0.08, 0.62),
+  // dark evergreen leaves under a cap of snow on the top rows
+  bush: redress(ROAM_PROPS.autumn.bush, (y, l) => (y < Math.ceil(ROAM_PROPS.autumn.bush.h * 0.45) ? SNOW_RAMP[band(l)] : ['#1f3e2a', '#2f5a3a', '#3f7048'][band(l)]), 0.2, 0.08),
+  tallgrass: redress(ROAM_PROPS.autumn.tallgrass, (_y, l) => ['#8a6e3c', '#b8995a', '#dcc58c'][band(l)]),
+};
 let PROPS: Record<PropName, Pic> = ROAM_PROPS.autumn;
 let SEASON = 2;
 function usePalette(season: number) {
@@ -49,7 +105,7 @@ function usePalette(season: number) {
   G1 = hx(p.g1); G2 = hx(p.g2); GL = mix(G1, hx('#f4e2b4'), 0.35); CLEAR = mix(G1, hx('#f4e2b4'), 0.45);
   WATER = hx(p.water); WATER_D = hx(p.waterD); BANK = mix(G1, hx('#e8d8a8'), 0.55);
   TG = p.tg.map(hx); LEAF = hx(p.leaf); LEAF_D = hx(p.leafD);
-  SEASON = season; PROPS = season === 2 ? ROAM_PROPS.autumn : season === 3 ? ROAM_PROPS.winter : ROAM_PROPS.summer;
+  SEASON = season; PROPS = season === 2 ? ROAM_PROPS.autumn : season === 3 ? WINTER_PROPS : ROAM_PROPS.summer;
   const snow = season === 3;
   BASE = {
     meadow: G1,
@@ -319,7 +375,8 @@ export function paintRegion(season = 2): HTMLCanvasElement {
     const zone = REGION.zone[ty][tx], biome = LOCATIONS[zone].biome;
     const k = Math.floor(hash(ty, tx) * 4);
     let bit: Pic | null = null;
-    if (season === 3) bit = k < 2 ? ROAM_BITS.snow : biome === 'highlands' ? ROAM_BITS.pebble : ROAM_BITS.twig;
+    // winter: little drifts of snow, and pebbles on the high ground; no dark twigs, which read as scribbles on snow
+    if (season === 3) { bit = k < 2 ? ROAM_BITS.snow : biome === 'highlands' ? ROAM_BITS.pebble : null; if (!bit) continue; }
     else if (biome === 'highlands') bit = k < 3 ? ROAM_BITS.pebble : ROAM_BITS.tuft;
     else if (biome === 'forest') bit = season === 2 && k < 2 ? ROAM_BITS.leaves : k === 0 ? ROAM_BITS.mushroom : k === 1 ? ROAM_BITS.twig : ROAM_BITS.tuft;
     else if (season === 2) bit = k < 2 ? ROAM_BITS.leaves : ROAM_BITS.tuft;
@@ -496,6 +553,11 @@ function bornHop(born: Frame['born'], i: number): number | null {
   return k >= 1 ? 0 : Math.round(Math.sin(k * Math.PI) * 6);
 }
 
+/**
+ * 2.10.11 (his iPhone play, Dec 31: an animal sat under the season clock): where each animal was drawn in the last
+ * frame, in canvas pixels, so the map and season clock in the corner can fade while one is under them.
+ */
+export const SEEN_ANIMALS: { x: number; y: number }[] = [];
 /** Draw one frame of the map into `ctx` (art size). */
 export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasElement, s: RoamState, f: Frame) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
@@ -506,6 +568,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const centre = f.scene ? f.scene.focus : { x: f.at.x + (FLC.x - f.at.x) * lean, y: f.at.y + (FLC.y - f.at.y) * lean };
   const cx = Math.round(centre.x * TILE + 8 - W / 2), cy = Math.round(centre.y * TILE + 8 - H / 2);
   const view = { x: Math.max(0, Math.min(COLS * TILE - W, cx)), y: Math.max(0, Math.min(ROWS * TILE - H, cy)), w: W, h: H };
+  SEEN_ANIMALS.length = 0;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(region, view.x, view.y, W, H, 0, 0, W, H);
   const img = ctx.getImageData(0, 0, W, H);
@@ -583,6 +646,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     const o = flee.get(h.id), hx0 = sp.x + (o?.dx ?? 0), hy0 = sp.y + (o?.dy ?? 0);
     // which way it faces: the way it walks, or its own way when it stands
     const faceLeft = o ? o.flip : walking ? sp.vx < -0.02 || (Math.abs(sp.vx) <= 0.02 && h.face < 0) : h.face < 0;
+    SEEN_ANIMALS.push({ x: sx(hx0), y: sy(hy0) });
     items.push({ y: hy0 * TILE + 15, draw: () => {
       shade(sx(hx0) + 2, sy(hy0) + 16, 12);
       // your own kind: hinds for a stag, otherwise the animal itself; running from a hunter, or walking back after
@@ -710,6 +774,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     // a step drawn from the tile it left, over the tick it took (his ask, Dec 29: animals should run off visibly)
     const k = w.from && w.moved !== undefined ? Math.min(1, ((now - w.moved) * DAY_MS) / 380) : 1;
     const wx = w.from ? w.from.x + (w.at.x - w.from.x) * k : w.at.x, wy = w.from ? w.from.y + (w.at.y - w.from.y) * k : w.at.y;
+    SEEN_ANIMALS.push({ x: sx(wx), y: sy(wy) });
     items.push({ y: wy * TILE + 15, draw: () => { shade(sx(wx) + 2, sy(wy) + 16, 12); drawAnimal(put, w.look, sx(wx), sy(wy), w.face < 0, moving || !!w.flee, f.ms); } });
   }
   // others at the water: everyone comes to the river
@@ -722,6 +787,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       if (!gone.caught && age >= 0 && age < 0.025) { const k = age / 0.025; prey.push({ x: dk.at.x + gone.dir.x * k * 6, y: dk.at.y + gone.dir.y * k * 3, look: dk.sp, flip: gone.dir.x < 0, moving: true }); }
       continue;
     }
+    SEEN_ANIMALS.push({ x: sx(dk.at.x), y: sy(dk.at.y) });
     items.push({ y: dk.at.y * TILE + 15, draw: () => { shade(sx(dk.at.x) + 3, sy(dk.at.y) + 16, 10); pic(put, animalPic(dk.sp as RoamAnimal, false, f.ms), sx(dk.at.x), sy(dk.at.y) + (dk.sp === 'hare' ? 0 : bob), dk.face < 0); } });
   }
   if (f.wolfAt) items.push({ y: f.wolfAt.y * TILE + 15, draw: () => {
@@ -729,6 +795,9 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     drawAnimal(put, AMBUSHER[s.species] === 'fox' ? 'fox' : AMBUSHER[s.species] === 'rival_tiger' ? 'tiger' : 'wolf', sx(f.wolfAt!.x), sy(f.wolfAt!.y), (s.pos.x * TILE) < f.wolfAt!.x * TILE, !!f.wolfMoving, f.ms);
     if (s.wolf?.seen) sprite(put, ['.r.', '.r.', '.r.', '...', '.r.'], sx(f.wolfAt!.x) + 6, sy(f.wolfAt!.y) - 7, false, 0, { r: '#d9534f' });
   } });
+  for (const p of prey) SEEN_ANIMALS.push({ x: sx(p.x), y: sy(p.y) });
+  if (f.wolfAt) SEEN_ANIMALS.push({ x: sx(f.wolfAt.x), y: sy(f.wolfAt.y) });
+  SEEN_ANIMALS.push({ x: sx(f.at.x), y: sy(f.at.y) });
   for (const p of prey) items.push({ y: p.y * TILE + 15, draw: () => {
     shade(sx(p.x) + 2, sy(p.y) + 16, 12);
     // grazing, it sits a pixel lower with its head down; looking round, it stands up with a white mark over it
