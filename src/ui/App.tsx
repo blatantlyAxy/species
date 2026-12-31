@@ -59,7 +59,8 @@ import type {
 const TileScene = PHASER_MAP ? lazy(() => import('./phaser/TileScene')) : null;
 // 2.8.0 groundwork: the hex board demo, Phaser preview only (?hex, or the title screen's button)
 // the hex demo is a test-copy preview only: never in the live site or the store apps
-const HexDemo = PHASER_MAP && TEST_OPEN_ALL ? lazy(() => import('./phaser/HexDemo')) : null;
+// 2.10.12 (his ask, Dec 31: "Can we just take out the hex from everywhere?"): the hex board opens only in its own UI test
+const HexDemo = PHASER_MAP && TEST_OPEN_ALL && typeof __HEX_BOARD__ !== 'undefined' && __HEX_BOARD__ ? lazy(() => import('./phaser/HexDemo')) : null;
 // free roam (his words: "Launch with free roam", Dec 27; "Then if all good, let's ship", Dec 29): every copy plays it,
 // live and the store apps included
 // The hex board's own UI test (scripts/uitest.tsx) sets __HEX_BOARD__ to keep testing that board; no build sets it.
@@ -89,14 +90,16 @@ function dropRoamParams() {
 }
 // 2.8.0 groundwork: the real game on the hex board (Phaser preview only): you live on the board, and the full scene
 // flips into view for the moments that matter (a hunter, a hunt, a mate, your young, a result)
-const HexBoard = PHASER_MAP ? lazy(() => import('./phaser/HexBoard')) : null;
+const HexBoard = PHASER_MAP && !FREE_ROAM ? lazy(() => import('./phaser/HexBoard')) : null;
 const BOARD_RINGS_KEY = 'species_board_rings';
 // his note (Dec 22): travel isn't instantaneous; on the preview, walking next door takes two turns, by a trail hex
-if (HexBoard) setStepTravel(true);
+if (PHASER_MAP) setStepTravel(true);
 const boardRingsSaved = (): 1 | 2 => { try { return localStorage.getItem(BOARD_RINGS_KEY) === '2' ? 2 : 1; } catch { return 1; } };
 /** The tile scene is drawn for a deer in the Phaser build (2.8.0 groundwork). */
 const tilesFor = (species: string) => !HexBoard && !!TileScene && species === 'deer';
 
+/** The old board's own screens, which free roam never shows. */
+const BOARD_SCREENS: string[] = ['select', 'prep', 'birth', 'play', 'hidden', 'unlock', 'debrief'];
 type Screen =
   | 'feedback' | 'guide' | 'credits' | 'menu' | 'intro' | 'select' | 'prep' | 'birth' | 'play' | 'hidden' | 'unlock' | 'debrief' | 'codex' | 'account' | 'settings';
 
@@ -132,6 +135,9 @@ export function App() {
   const [startError, setStartError] = useState<string | null>(null);
   const [introReplay, setIntroReplay] = useState(false);
   const [screen, setScreen] = useState<Screen>('menu');
+  // 2.10.12 (his ask, Dec 31: take the hex board out everywhere): in free roam the old board's screens never show; any
+  // way that would open one (an old life kept on the phone, a stray button) lands on the title screen instead
+  useEffect(() => { if (FREE_ROAM && BOARD_SCREENS.includes(screen)) setScreen('menu'); }, [screen]);
   const [species, setSpecies] = useState<SpeciesId>('mouse');
   const [invest, setInvest] = useState<Partial<Record<Stat, number>>>({});
   const [traits, setTraits] = useState<TraitId[]>([]);
@@ -326,9 +332,7 @@ export function App() {
         <Suspense fallback={<div className="screen pad dim">Loading the map…</div>}>
           <RoamDemo resume={roamDemo === 'resume'} onExit={() => { dropRoamParams(); setRoamDemo(false); }}
             account={account}
-            tour={!account.tutorial.roamPracticeSeen && !tourSwitchedOff()} onTourDone={() => setTutorial((t) => ({ ...t, roamPracticeSeen: true }))}
-            // the hawk and the mayfly live on the board: once open, picking one starts its life there
-            onBoard={(id, s) => { dropRoamParams(); setRoamDemo(false); choose(id, s); }}
+            tour={!account.tutorial.roamPracticeSeen && account.lives < 2 && !tourSwitchedOff()} onTourDone={() => setTutorial((t) => ({ ...t, roamPracticeSeen: true }))}
             onLifeEnd={(r) => {
               // a free-roam life counts on the account like any other: XP, level, mastery, wins and what it unlocks
               const res = finishRun(account, r);
@@ -367,10 +371,10 @@ export function App() {
       {screen === 'menu' && (
         RoamDemo ? (
         // the dev copy: Play is free roam, and Continue carries on the free-roam life kept on this phone
-        <Menu account={account} hasRun={!!kept || (!!run && !run.ended)} hasEnded={false}
-          liveLife={kept ? { kind: kept.kind } : run && !run.ended ? { kind: SPECIES[run.species].name.toLowerCase(), name: run.name } : undefined}
-          // Continue carries on the free-roam life kept on this phone, or a hawk's or mayfly's life on the board
-          onContinue={() => { if (kept) setRoamDemo('resume'); else if (run && !run.ended) { setSpecies(run.species); trackLifeResume(run); noteState(run); setScreen('play'); } }} onStart={() => { if (kept) trackDetail('life_abandon', { mode: 'roam', species: kept.species, day: kept.day }); try { localStorage.removeItem(ROAM_SAVE_KEY); } catch { /* fine */ } setRoamDemo('new'); }}
+        <Menu account={account} hasRun={!!kept} hasEnded={false}
+          liveLife={kept ? { kind: kept.kind } : undefined}
+          // Continue carries on the free-roam life kept on this phone, and nothing else: no life on the old board
+          onContinue={() => { if (kept) setRoamDemo('resume'); }} onStart={() => { if (kept) trackDetail('life_abandon', { mode: 'roam', species: kept.species, day: kept.day }); try { localStorage.removeItem(ROAM_SAVE_KEY); } catch { /* fine */ } setRoamDemo('new'); }}
           onNotes={() => setNotesOpen(true)}
           onCredits={() => setScreen('credits')}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
@@ -393,7 +397,7 @@ export function App() {
       {screen === 'intro' && (introReplay
         ? <Intro onDone={() => { setIntroReplay(false); setScreen('settings'); }} lastLabel="Done" />
         : <Intro onDone={finishIntro} lastLabel="Begin my first life" />)}
-      {screen === 'select' && <Select account={account} onPick={choose} onBack={() => setScreen('menu')}
+      {screen === 'select' && !FREE_ROAM && <Select account={account} onPick={choose} onBack={() => setScreen('menu')}
         // one step opens every hint; free for now, and the place a rewarded unlock would go (2.0)
         onRevealHints={() => setTutorial((t) => ({ ...t, unlockHints: true }))}
         onOpenAll={TEST_OPEN_ALL ? () => setAccount((a) => openAllSpecies(a)) : undefined} />}
@@ -409,7 +413,7 @@ export function App() {
           onCustomise={account.lives === 0 ? () => { setCustomising(true); setScreen('prep'); } : undefined}
           error={startError} onBegin={begin} onBack={() => setScreen(account.lives === 0 ? 'menu' : 'prep')} />
       )}
-      {screen === 'play' && run && (
+      {screen === 'play' && run && !FREE_ROAM && (
         <Play account={account} run={run} onRun={setRun} onFinish={finish} onMenu={() => setScreen('menu')} onSoundToggle={toggleAllSound}
           onTipSeen={(id) => setTutorial((t) => (t.tipsSeen[id] ? t : { ...t, tipsSeen: { ...t.tipsSeen, [id]: true } }))}
           onEventsSeen={(met) => setTutorial((t) => {
@@ -426,7 +430,7 @@ export function App() {
       {screen === 'unlock' && report?.newSpecies?.length ? (
         <UnlockFlash species={report.newSpecies} onContinue={() => setScreen('debrief')} />
       ) : null}
-      {screen === 'debrief' && report && (
+      {screen === 'debrief' && report && !FREE_ROAM && (
         <Debrief report={report} species={report.species} account={account}
           onAgain={(s?: Sex) => choose(report.species, s)} onMenu={() => setScreen('menu')} />
       )}

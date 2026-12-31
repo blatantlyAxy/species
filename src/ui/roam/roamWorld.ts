@@ -17,6 +17,7 @@ import { createAccount, foodDef, foodMenu, getActions, getView, goalDetail, maxH
 import type { Action, CodexId, FoodOption, RunState } from '../../engine';
 import { perform, checkWin } from '../../engine/turn/actions';
 import { beginTurn } from '../../engine/turn/turnStart';
+import { duskOf } from '../../engine/turn/animal';
 import { addFam, stageOf } from '../../engine/turn/animal';
 import { NEST_COVER } from '../../engine/turn/species';
 import { JACK_SEASONS, RIVAL_CHANCE, SIRE_NEED, SUITOR_SCENT_TURNS } from '../../engine/turn/suitors';
@@ -55,8 +56,8 @@ export interface Encounter {
   choices: Choice[];
   done?: { choice: string; outcome: 'safe' | 'hurt' | 'killed'; text: string };
 }
-/** The animals you can live as in free roam: the ones that walk. Hawk and mayfly fly, so they wait. */
-export const ROAM_SPECIES = ['deer', 'mouse', 'hare', 'moose', 'wolf', 'tiger', 'dormouse'] as const;
+/** The animals you can live as in free roam: all of them (his call, Dec 30: "hex board isn't launching, free roam is what goes"), the hawk and the mayfly flying. */
+export const ROAM_SPECIES = ['deer', 'mouse', 'hare', 'moose', 'wolf', 'tiger', 'dormouse', 'hawk', 'mayfly'] as const;
 export type RoamSpecies = typeof ROAM_SPECIES[number];
 export type Sex = 'female' | 'male';
 /**
@@ -68,19 +69,25 @@ export const KIN_PLACE: Record<RoamSpecies, string | null> = {
   // his note (Dec 28): a tiger lives alone and calls for a mate from its own territory, so no tigers wait anywhere;
   // a wolf's own kind is its family where it was born, until it leaves (placeKin); a moose meets one other at the reeds
   deer: 'open_meadow', mouse: 'birch_edge', hare: 'clover_field', moose: 'reed_bank', wolf: null, tiger: null, dormouse: null,
+  // the hawk finds its mate in a sky dance, wherever it is; the mayfly's own kind is the dusk swarm over the river
+  hawk: null, mayfly: null,
 };
 /** How many of your own kind stand at their ground: a moose is a loner, so one; the others a few. */
 const KIN_COUNT: Partial<Record<RoamSpecies, number>> = { moose: 1 };
 /** Animals that hunt: their food is live prey on the map, which can see them coming. */
-export const isHunterSp = (sp: RoamSpecies) => sp === 'tiger' || sp === 'wolf';
+export const isHunterSp = (sp: RoamSpecies) => sp === 'tiger' || sp === 'wolf' || sp === 'hawk';
+/** The animals that fly (2.10.12): they cross water, and the hawk goes over trees and rocks too. */
+export const isFlyerSp = (sp: RoamSpecies) => sp === 'hawk' || sp === 'mayfly';
 /** Engine actions that a loner does in its own territory, with no one beside it (a tiger's call, a tiger's courting). */
 const TERRITORY_ACTS = ['mate', 'court'];
 /** Engine actions that need no one beside you: a cow moose calls a bull to her wherever she is. */
-const ALONE_ACTS: Partial<Record<RoamSpecies, string[]>> = { moose: ['call'], wolf: ['mate'], mouse: ['breed'] };
+const ALONE_ACTS: Partial<Record<RoamSpecies, string[]>> = { moose: ['call'], wolf: ['mate'], mouse: ['breed'], hawk: ['breed'] };
 /** Who lies in wait in the grass, or comes out at dusk, for each animal: the engine's own hunters of it. */
-export const AMBUSHER: Record<RoamSpecies, 'wolf' | 'fox' | 'rival' | 'rival_tiger'> = {
+export const AMBUSHER: Record<RoamSpecies, 'wolf' | 'fox' | 'rival' | 'rival_tiger' | 'swallow'> = {
   // Dec 28 sweep: a tiger has no hunter of its own here; what it meets at night is another tiger on its ground
   deer: 'wolf', moose: 'wolf', tiger: 'rival_tiger', mouse: 'fox', hare: 'fox', dormouse: 'fox', wolf: 'rival',
+  // a hawk down on the ground, eating, can be jumped by a fox; a mayfly's hunters are swallows (and trout, on the water)
+  hawk: 'fox', mayfly: 'swallow',
 };
 /** The hunters at the top: nothing lies in wait for them in the grass, and nothing finds them asleep. */
 const TOP_HUNTER = (sp: RoamSpecies) => sp === 'tiger' || sp === 'wolf';
@@ -89,13 +96,14 @@ const KIN_ACTS = ['roar', 'spar', 'court', 'breed', 'mate', 'call', 'rut', 'vie'
 /** A tiger's own ground: the places it has marked. */
 const inTerritory = (s: Pick<RoamState, 'species' | 'run'>) => s.species === 'tiger' && (s.run.territory ?? []).includes(s.run.loc);
 /** Engine actions the map already gives its own button (or that walking does). */
-const MAP_ACTS = ['eat', 'eat_again', 'nurse_all', 'rest', 'travel', 'follow', 'lead', 'walk', 'swim', 'soar', 'swarm', 'lay',
+const MAP_ACTS = ['eat', 'eat_again', 'nurse_all', 'rest', 'travel', 'follow', 'lead', 'walk', 'swim', 'soar',
   // a hunter's choices come only in a choice, never on the map's button
   'hide', 'bolt', 'fight', 'warn', 'risky', 'submit'];
 /** Short names for the action button. */
 const ACT_WORDS: Record<string, string> = {
   roar: 'Roar', spar: 'Spar', call: 'Call a bull', rut: 'Fight', vie: 'Challenge', settle: 'Settle', scavenge: 'Feast', wake: 'Wake',
   leave: 'Leave home', howl: 'Howl', mark: 'Mark here', hibernate: 'Hibernate',
+  swarm: 'Dance in the swarm', lay: 'Lay your eggs', provide: 'Hunt for the chicks', deliver: 'Bring the catch', eatcatch: 'Eat the catch',
 };
 /**
  * The big button's word for an engine action, per animal (Dec 28 sweep: "Mate" for a tigress's call, "Court" for a
@@ -105,7 +113,8 @@ function actWord(a: Action, sp?: RoamSpecies): string {
   const l = a.label;
   if (a.id === 'mate') return /^Call/.test(l) ? 'Call a mate' : 'Mate';
   if (a.id === 'court') return /^Chase off|^Drive off/.test(l) ? 'Drive off' : /^Chase/.test(l) ? 'Chase' : 'Court';
-  if (a.id === 'breed') return sp === 'mouse' ? 'Nest' : 'Mate';
+  if (a.id === 'breed') return sp === 'mouse' ? 'Nest' : sp === 'hawk' ? 'Build a nest' : 'Mate';
+  if (a.id === 'nurse' && sp === 'hawk') return 'Feed the chicks';
   if (a.id === 'den') return 'Make a den';
   if (a.id === 'tend') return /^Nurse/.test(l) ? 'Nurse' : /^Guard/.test(l) ? 'Guard' : 'Bring food';
   if (a.id === 'nurse') return /^Feed/.test(l) ? 'Feed' : 'Nurse';
@@ -320,7 +329,7 @@ function ensureSuitor(s: RoamState): RoamState {
  * remains cryptic"): a mouse's pups and a hare's leverets in their nest, a tigress's cubs and a wolf's pups in the den,
  * and, once they are out, a tigress's cubs and a cow moose's calf walking behind her.
  */
-export type YoungLook = 'leveret' | 'mousepup' | 'cub' | 'wolfpup' | 'calf';
+export type YoungLook = 'leveret' | 'mousepup' | 'cub' | 'wolfpup' | 'calf' | 'chick';
 export interface YoungView { look: YoungLook; count: number; loc: string; follow: boolean; word: string }
 export function youngOf(s: Pick<RoamState, 'species' | 'run' | 'ended'>): YoungView | null {
   const r = s.run;
@@ -334,6 +343,8 @@ export function youngOf(s: Pick<RoamState, 'species' | 'run' | 'ended'>): YoungV
     return { look: s.species === 'tiger' ? 'cub' : 'wolfpup', count: b.young!, loc: r.loc, follow: true, word: s.species === 'tiger' ? 'cubs' : 'pups' };
   if (b && b.stage === 'den' && (b.young ?? 0) > 0 && b.loc && LOCATIONS[b.loc] && (s.species === 'tiger' || s.species === 'wolf'))
     return { look: s.species === 'tiger' ? 'cub' : 'wolfpup', count: b.young!, loc: b.loc, follow: false, word: s.species === 'tiger' ? 'cubs' : 'pups' };
+  // a hawk's chicks, in the nest (2.10.12)
+  if (r.nest && LOCATIONS[r.nest.loc] && s.species === 'hawk') return { look: 'chick', count: r.nest.pups, loc: r.nest.loc, follow: false, word: r.nest.pups === 1 ? 'chick' : 'chicks' };
   if (s.species === 'moose' && r.calf?.stage === 'with') return { look: 'calf', count: r.calf.count, loc: r.loc, follow: true, word: r.calf.count > 1 ? 'calves' : 'calf' };
   return null;
 }
@@ -345,7 +356,8 @@ function ensureNest(s: RoamState): RoamState {
   const here = zoneAt(s.pos) === y.loc;
   // the young are born where you are (his note, Dec 29: the den was made a bit away from him, the goal waited at the
   // spot where he chose Make a den, and he had to walk back to the den to guard): the nest or den is your own tile
-  if (here) return { ...s, nestAt: { loc: y.loc, at: { ...s.pos } } };
+  // (a hawk can be over a bush or a tree when it nests: then the nest goes on clear ground near it, where it shows)
+  if (here && ['ground', 'clear', 'path', 'bank'].includes(groundAt(s.pos))) return { ...s, nestAt: { loc: y.loc, at: { ...s.pos } } };
   // a clear patch of ground, a step or two from you, with nothing tall right beside it, so the young are easy to see
   const from = here ? s.pos : { x: Math.round(REGION.centre[y.loc].x), y: Math.round(REGION.centre[y.loc].y) };
   // the clover in flower that the map draws on open ground in the Clover Field (roamDraw's own tile hash)
@@ -365,7 +377,7 @@ function ensureNest(s: RoamState): RoamState {
   return at ? { ...s, nestAt: { loc: y.loc, at } } : s;
 }
 /** Steps that look after the young: done beside them. */
-const YOUNG_ACTS = ['nurse', 'tend'];
+const YOUNG_ACTS = ['nurse', 'tend', 'deliver'];
 const besideYoung = (s: RoamState) => !s.nestAt || near(s.nestAt.at, s.pos) <= 2;
 
 function placeKin(s: RoamState): RoamState {
@@ -434,7 +446,8 @@ export function newRoam(seed = Date.now() % 100000, species: RoamSpecies = 'deer
   const name = SPECIES[species].name.toLowerCase();
   return placeKin({
     seed, species, run, pos: start, face: 'left', water: 45,
-    day: 1, t: 0.22, hinds, eaten: [], wolf: null, encounter: null,
+    // a mayfly comes up out of the river at first light, with its whole day ahead of it
+    day: 1, t: species === 'mayfly' ? 0.02 : 0.22, hinds, eaten: [], wolf: null, encounter: null,
     line: stag ? 'Your water is low. The river is right beside you.'
       : species === 'deer' ? `You are a young doe in the ${placeName(run.loc)} of the Taiga, and your herd is all round you. Your water is low: the river runs down the west side of the valley.`
       : `You are a young ${name} in the ${placeName(run.loc)} of the Taiga. Your water is low: the river runs down the west side of the valley.`,
@@ -543,6 +556,7 @@ const PARCHED_HP_PER_DAY = 0.35;
  * isn't copied every frame.
  */
 function thirst(s: RoamState, dt: number): RoamState {
+  if (s.species === 'mayfly') return s.water < 100 ? { ...s, water: 100 } : s;
   if (s.water > THIRSTY) return s.dry ? { ...s, dry: 0 } : s;
   const dry = (s.dry ?? 0) + dt;
   if (dry < 0.04) return { ...s, dry };
@@ -561,9 +575,14 @@ function thirst(s: RoamState, dt: number): RoamState {
 export function passTime(s: RoamState, ms: number): RoamState {
   if (clockStopped(s) || ms <= 0) return s;
   // a young animal's days go by twice as fast, so growing up is not a long wait (his pick, Dec 30: "Faster growing up")
-  const dt = (ms / DAY_MS) * (isGrown(s) ? 1 : YOUNG_SPEED);
+  const dt = s.species === 'mayfly' ? ms / (DAY_MS * MAYFLY_SLOW) : (ms / DAY_MS) * (isGrown(s) ? 1 : YOUNG_SPEED);
   let next: RoamState = thirst({ ...s, water: clamp(s.water - WATER_PER_DAY * dt), t: s.t + dt }, dt);
   if (next.ended) return next;
+  if (s.species === 'mayfly') {
+    next = mayflyHour(next);
+    if (next.ended || next.encounter) return next;
+    return momentTick(next, ms);
+  }
   if (next.t >= 1) next = dawn({ ...next, t: next.t - 1, day: next.day + 1 });
   const tod = timeOf(next.t);
   // a hunter comes out once each night: a wolf pack for the deer, the moose and the tiger, a fox for the small ones
@@ -583,6 +602,35 @@ export function passTime(s: RoamState, ms: number): RoamState {
 
 /** How much faster a young animal's day runs than a grown one's. */
 export const YOUNG_SPEED = 2;
+/**
+ * 2.10.12 (his call, Dec 31: the mayfly plays in free roam too): a mayfly lives one day, so its whole life is one day
+ * on the map, slowed to about four minutes so there is time to live it. Each engine turn of its life is a ninth of
+ * the day: the wings dry in the morning, the swarm rises over the river at dusk, and night ends it.
+ */
+export const MAYFLY_SLOW = 3;
+const MAYFLY_TURNS = 9;
+/** The engine's turn of a mayfly's day, from the time of day. */
+export const mayflyAgeAt = (t: number) => Math.min(MAYFLY_TURNS, Math.floor(Math.max(0, t) * MAYFLY_TURNS));
+function mayflyHour(s: RoamState): RoamState {
+  const want = mayflyAgeAt(s.t);
+  let next = s;
+  while (next.run.age < want && !next.ended && !next.encounter) {
+    const run = structuredClone(next.run);
+    run.last = [];
+    if (run.cooldown > 0) run.cooldown--;
+    run.age++;
+    // night falls on the mayfly's one day
+    if (run.age >= MAYFLY_TURNS) { run.ended = { type: 'old_age', cause: 'Night falls, and your one day is over.' }; return endFrom({ ...next, run }); }
+    beginTurn(run, false);
+    if (!run.ended) checkWin(run);
+    // the engine's upkeep line ("Food -0, Energy -7 over time") means nothing on the map
+    const said = /^Food [-+]/.test(lastLine(run)) ? '' : lastLine(run);
+    next = { ...next, run, line: run.age === duskOf(run) ? 'Dusk. The swarm is rising over the river.' : said || next.line };
+    if (!run.ended && run.event?.kind === 'threat' && run.event.pred) next = openThreat(next, run.event.text);
+    next = endFrom(next);
+  }
+  return next;
+}
 
 // ---------- things that happen (his pick, Dec 30: his wife's play found "there isn't much to do, and there's a lot of wait") ----------
 /** Small animals that a hawk hunts from the sky. */
@@ -648,7 +696,7 @@ function momentTick(s: RoamState, ms: number): RoamState {
 }
 function startMoment(s: RoamState): RoamState {
   const r = rng(s.seed * 23 + s.day * 557 + s.steps * 13 + Math.floor(s.t * 997));
-  const kinds: MomentKind[] = ['ripe', 'rain', ...(HAWK_PREY.has(s.species) && timeOf(s.t) !== 'dusk' ? ['hawk', 'hawk'] as MomentKind[] : [])];
+  const kinds: MomentKind[] = [...(s.species === 'mayfly' ? [] : ['ripe'] as MomentKind[]), 'rain', ...(HAWK_PREY.has(s.species) && timeOf(s.t) !== 'dusk' ? ['hawk', 'hawk'] as MomentKind[] : [])];
   const pool = kinds.filter((k) => k !== s.lastMoment);
   const kind = pool[Math.floor(r() * pool.length)] ?? 'ripe';
   const momentIn = MOMENT_GAP + Math.floor(r() * MOMENT_SPREAD);
@@ -772,7 +820,7 @@ export function preyWatching(s: Pick<RoamState, 'day' | 't'>, at: Pos): boolean 
 export const youBeast = (s: Pick<RoamState, 'species'>): Beast => beastOf(s.species) ?? 'deer';
 /** Food from a catch, by what you caught. */
 const CATCH_FOOD: Partial<Record<Beast, number>> = { deer: 35, wolf: 28, moose: 40, fox: 18, hare: 12, mouse: 4, dormouse: 3 };
-const BEAST_NAME: Record<Beast, string> = { tiger: 'tiger', wolf: 'wolf', moose: 'moose', deer: 'deer', fox: 'fox', hawk: 'hawk', hare: 'hare', dormouse: 'dormouse', mouse: 'mouse' };
+const BEAST_NAME: Record<Beast, string> = { tiger: 'tiger', wolf: 'wolf', moose: 'moose', deer: 'deer', fox: 'fox', hawk: 'hawk', hare: 'hare', dormouse: 'dormouse', mouse: 'mouse', mayfly: 'mayfly' };
 
 /** The wolf's own move: it wanders until it spots you on open ground, then comes straight at you. */
 // ---------- curious finds and little goals (his pick, Dec 28: fill the waiting days) ----------
@@ -992,7 +1040,7 @@ const WANDER_KINDS: { look: Wanderer['look']; codex?: CodexId; name: string; siz
  * by would read as a threat that never comes), and never a hunter's own prey (it would look catchable and isn't).
  */
 function wanderPool(s: Pick<RoamState, 'species'>): typeof WANDER_KINDS {
-  const own: Record<string, Wanderer['look'][]> = { deer: ['hind', 'wolf'], moose: ['moose', 'wolf'], mouse: ['mouse', 'fox'], hare: ['hare', 'fox', 'wolf'], dormouse: ['fox', 'mouse'], wolf: ['wolf', 'hind', 'hare', 'mouse'], tiger: ['hind', 'hare', 'mouse'] };
+  const own: Record<string, Wanderer['look'][]> = { deer: ['hind', 'wolf'], moose: ['moose', 'wolf'], mouse: ['mouse', 'fox'], hare: ['hare', 'fox', 'wolf'], dormouse: ['fox', 'mouse'], wolf: ['wolf', 'hind', 'hare', 'mouse'], tiger: ['hind', 'hare', 'mouse'], hawk: ['mouse', 'hare'], mayfly: [] };
   const skip = own[s.species] ?? [];
   return WANDER_KINDS.filter((k) => !skip.includes(k.look));
 }
@@ -1239,7 +1287,17 @@ export function wolfTick(s: RoamState): RoamState {
 /** The D-pad's eight ways: the four arrows and the corners between them (his note, Dec 27: allow sideways movement). */
 export type Move = Dir | 'upleft' | 'upright' | 'downleft' | 'downright';
 export const MOVE: Record<Move, Pos> = { ...DIR, upleft: { x: -1, y: -1 }, upright: { x: 1, y: -1 }, downleft: { x: -1, y: 1 }, downright: { x: 1, y: 1 } };
-const free = (s: RoamState, p: Pos) => walkable(p) && !blocked(s, p);
+/**
+ * 2.10.12: the animals that fly. The hawk goes anywhere on the map, over trees, rocks, water and other animals; the
+ * mayfly flies over the river as well as the ground, but not through the trees.
+ */
+const flyOver = (s: Pick<RoamState, 'species'>, p: Pos) => {
+  const g = groundAt(p);
+  if (g === 'edge') return false;
+  if (s.species === 'hawk') return true;
+  return s.species === 'mayfly' && (g === 'water' || g === 'ford');
+};
+const free = (s: RoamState, p: Pos) => (s.species === 'hawk' ? flyOver(s, p) : (walkable(p) || flyOver(s, p)) && !blocked(s, p));
 /** Where a move lands: a corner step needs one of its two sides open (no slipping between two trees); against a wall,
  *  a corner step slides along it, so walking into a tree line at an angle keeps you moving. */
 function landing(s: RoamState, m: Move): { to: Pos; dir: Dir } | null {
@@ -1332,7 +1390,7 @@ export function step(s: RoamState, m: Move): RoamState {
   if (entered && !next.ended) next = checkGoals(next);
   if (isHunterSp(s.species) && !next.ended) next = preyNotices(next);
   // the first day is for learning to walk and eat: the grass holds no hunter yet (the sweep lost newborns on day 1)
-  if (groundAt(to) === 'grass' && !next.ended && !TOP_HUNTER(s.species) && next.day > 1) {
+  if (groundAt(to) === 'grass' && !next.ended && !TOP_HUNTER(s.species) && !isFlyerSp(s.species) && next.day > 1) {
     const tod = timeOf(s.t);
     const chance = (tod === 'night' ? 0.1 : tod === 'dusk' ? 0.07 : 0.03) * (groundHolds(next) ? 0.4 : 1) * birthGrass(next, to);
     if (rng(s.seed + next.steps * 7919)() < chance) next = openThreat(next, `The grass moves. ${foeWords(s).Many} ${foeWords(s).many === 'wolves' ? 'were' : 'was'} lying low here.`);
@@ -1477,11 +1535,12 @@ export function actsHere(s: RoamState): Act[] {
   const meal = mealHere(s);
   if (meal && out.length < 2) out.push({ id: 'eat', label: isPreyFood(meal.o) ? 'Pounce' : meal.o.label, icon: 'leaf' });
   else if (out.length < 2 && catchBeside(s)) out.push({ id: 'catch', label: 'Pounce', icon: 'leaf' });
-  if (besideWater(s.pos) && out.length < 2) out.push({ id: 'drink', label: 'Drink', icon: 'drop' });
+  if (besideWater(s.pos) && out.length < 2 && s.species !== 'mayfly') out.push({ id: 'drink', label: 'Drink', icon: 'drop' });
   for (const c of careActs(s)) if (out.length < 2) out.push(c);
   // sleep at dusk and night, or rest when worn out, always has a place: it takes the small button if need be
   const tod = timeOf(s.t);
-  const sleep: Act | null = tod === 'night' || tod === 'dusk' ? { id: 'sleep', label: 'Sleep', icon: 'moon' }
+  // a mayfly has one day and never sleeps it away (it may rest when worn out)
+  const sleep: Act | null = (tod === 'night' || tod === 'dusk') && s.species !== 'mayfly' ? { id: 'sleep', label: 'Sleep', icon: 'moon' }
     : s.run.energy < 25 ? { id: 'rest', label: 'Rest', icon: 'zz' } : null;
   if (sleep) { if (out.length >= 2) out[1] = sleep; else out.push(sleep); }
   // a goal step stays the big button even at dusk; sleep takes the small one
@@ -1526,6 +1585,7 @@ export function act(s: RoamState, id: ActId): RoamState {
     if (!next.encounter && open && !TOP_HUNTER(s.species) && rng(s.seed + s.day * 101)() < 0.35) next = openThreat(next, `You wake to ${foeWords(s).many}. Sleeping in the open was a risk.`);
     else if (!next.encounter) next = { ...next, line: next.line || (open ? 'You sleep out in the open.' : 'You sleep in cover and wake at dawn.') };
   }
+  if (s.species === 'mayfly') return next.ended ? next : mayflyHour(next);
   if (next.t >= 1) next = dawn({ ...next, t: next.t - 1, day: next.day + 1 });
   return next;
 }
@@ -1547,6 +1607,7 @@ export const CARE_MAX = 3;
 const TEACH: Record<RoamSpecies, string> = {
   hare: 'Teach them to freeze', mouse: 'Teach them to hide', tiger: 'Teach them to stalk', wolf: 'Teach them to track',
   moose: 'Teach your calf to wade', deer: 'Teach them to listen', dormouse: 'Teach them to climb',
+  hawk: 'Teach them to fly', mayfly: 'Teach them',
 };
 const TAUGHT: Record<RoamSpecies, string> = {
   hare: 'You thump the ground, and the leverets press flat and still. They learn to freeze at a shadow.',
@@ -1556,6 +1617,8 @@ const TAUGHT: Record<RoamSpecies, string> = {
   moose: 'You wade into the shallows, and your calf follows, splashing. It learns to wade.',
   deer: 'You stand still with ears up, and the young do the same. They learn to listen.',
   dormouse: 'You climb a low branch, and the young scramble after you. They learn to climb.',
+  hawk: 'You flap from the rim of the nest to a branch and back, and the chicks beat their wings after you. They learn to fly.',
+  mayfly: '',
 };
 /**
  * The ground each animal marks when it has no young to keep (his note, Dec 29, from a wolf life: "Mark your ground
@@ -1563,6 +1626,7 @@ const TAUGHT: Record<RoamSpecies, string> = {
  */
 const GROUND_PLACE: Record<RoamSpecies, string | null> = {
   deer: 'open_meadow', hare: 'clover_field', mouse: 'birch_edge', dormouse: 'deep_pines', moose: 'reed_bank', wolf: 'deep_pines', tiger: null,
+  hawk: 'windy_ridge', mayfly: null,
 };
 /** The place you keep: your young's, a tiger's territory, else your kind's own ground. */
 const homeLoc = (s: RoamState) => s.nestAt?.loc ?? (s.run.territory?.[0]) ?? GROUND_PLACE[s.species] ?? s.run.loc;
@@ -1697,6 +1761,8 @@ function escapeFits(s: RoamState, id: string): boolean {
   switch (id) {
     case 'hide':
       if (s.species === 'hare') return true;
+      // a mayfly settles on a reed: by the water or in tall grass
+      if (s.species === 'mayfly') return hiddenAt(p) || anyNear(p, 2, (q) => groundAt(q) === 'water' || groundAt(q) === 'bank');
       if (s.species === 'dormouse') return treesNear(p, 1);
       return inCover(p) || shelterNear(p, 1);
     case 'bolt':
@@ -1779,6 +1845,8 @@ const GLEN_MID: Pos = { x: Math.round(REGION.centre.sheltered_glen.x), y: Math.r
 /** The way to a spot in another place goes through the gaps: the arrow points to the gap into the next place on the engine's path. */
 export function routeTo(s: RoamState, goal: Pos | null): { at: Pos | null; via: string } {
   if (!goal) return { at: goal, via: '' };
+  // a flyer goes straight there, over whatever lies between
+  if (isFlyerSp(s.species)) return { at: goal, via: '' };
   const from = zoneAt(s.pos), to = zoneAt(goal);
   if (from === to) return { at: goal, via: '' };
   // the sweep's bug: at a crooked edge between two places the arrow flipped between the goal and the gap each step,
@@ -2039,7 +2107,38 @@ export function goalOf(s: RoamState): GoalView {
   goalMemo = { key, run: s.run, v };
   return v;
 }
+/**
+ * 2.10.12: the mayfly's one day, in the map's words (the engine counts it in turns, which the map would call days):
+ * dry your wings, wait near the river for dusk, dance in the swarm to find a mate, and lay your eggs on the water
+ * before night. The arrow points to the river whenever you are away from it and it is where you need to be.
+ */
+function mayflyGoal(s: RoamState): GoalView {
+  const r = s.run, grown = isGrown(s), dusk = r.age >= duskOf(r), river = LOCATIONS[r.loc]?.biome === 'river', won = s.ended === 'won';
+  // the nearest open water of the river, as the mayfly flies
+  let water: Pos | null = null;
+  for (let y = 0, bd = 1e9; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const p = { x, y }, d = near(p, s.pos);
+    if (d < bd && groundAt(p) === 'water' && LOCATIONS[zoneAt(p)]?.biome === 'river') { bd = d; water = p; }
+  }
+  const step = (label: string, done: boolean, now: boolean): GoalStep => ({ label, state: done ? 'done' : now ? 'now' : 'later' });
+  const stage = won ? 4 : !grown ? 0 : !dusk ? 1 : !r.mated ? 2 : 3;
+  const steps = [step('Dry your wings', stage > 0, stage === 0), step('Wait for dusk', stage > 1, stage === 1),
+    step('Find a mate in the swarm over the river', stage > 2, stage === 2), step('Lay your eggs on the river', stage > 3, stage === 3)];
+  let chip = 'Goal', next = '', target: Pos | null = null, tangible = false;
+  if (won) { chip = 'Goal won'; next = 'Your eggs are on the river.'; }
+  else if (stage === 0) { chip = 'Dry your wings'; next = 'You have just come up out of the river. Your wings are still soft: stay safe while they dry.'; }
+  else if (stage === 1) {
+    chip = 'Wait for dusk'; next = 'The swarm rises over the river at dusk. Stay near the water and keep clear of swallows.';
+    if (!river) { target = water; next += ' The arrow points to the river.'; }
+  } else if (stage === 2) {
+    if (!river) { chip = 'Fly to the river'; target = water; tangible = true; next = 'The swarm is dancing over the river. The arrow points the way.'; }
+    else { chip = 'Dance in the swarm'; next = 'Tap Dance in the swarm to find a mate. Missed? Try again.'; }
+  } else if (!river) { chip = 'Back to the river'; target = water; tangible = true; next = 'Lay your eggs on the river. The arrow points the way.'; }
+  else { chip = 'Lay your eggs'; next = 'Tap Lay your eggs, on the water.'; }
+  return { goal: 'Join the swarm at dusk, find a mate, and lay your eggs on the river before night.', chip, locked: false, steps, next, target, aim: target, tangible };
+}
 function goalNow(s: RoamState): GoalView {
+  if (s.species === 'mayfly') return mayflyGoal(s);
   const g = goalDetail(s.run);
   const nowIdx = g.steps.findIndex((x) => x.state === 'now');
   const blocker = g.blockers[0];
@@ -2068,6 +2167,13 @@ function goalNow(s: RoamState): GoalView {
       // the eat goal says so on the chip (his note, Dec 27): eat and grow, or plainly eat when Food is low
       chip = s.run.satiety < 50 ? 'Eat: your Food is low' : left ? `Eat and grow: day ${s.run.age + 1} of ${s.run.age + left + 1}` : 'Eat and grow';
     }
+    // a hawk (2.10.12): it nests only in spring and summer, and only high up, in the woods or on the ridge
+    else if (s.species === 'hawk' && /hawks nest in spring/.test(b)) { const w = seasonStep(s, b, false, chip); target = w.at; chip = w.chip; aimNote = w.note; }
+    else if (s.species === 'hawk' && /no high places/.test(b)) {
+      const hi = placeIn(blocker!.slice(blocker!.indexOf('Nearest is')));
+      if (hi) { target = centreOf(hi); tangible = true; chip = 'Fly up high to nest'; aimNote = `Hawks nest high up. The arrow points to the ${placeName(hi)}.`; }
+    }
+    else if (s.species === 'hawk' && /your chicks are at/.test(b) && s.nestAt) { target = s.nestAt.at; tangible = true; chip = 'Back to your chicks'; aimNote = 'The arrow points to the nest.'; }
     else if (/\bfat\b/.test(b)) { target = foodNear(s); chip = 'Eat to store Fat'; aimNote = 'Keep eating past full Food: what you eat now is stored as Fat for the winter sleep. The arrow points to food.'; }
     else if (/\bfood\b/.test(b)) { target = foodNear(s); chip = 'Eat first'; }
     else if (/not at the den|not at the nest|not with the|they are at|the den is at|away from the den|away from the nest|go back to/.test(b) && s.nestAt && youngOf(s) && !youngOf(s)!.follow) {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.10.12: the hex board is gone; the hawk and the mayfly fly in free roam (Jan 1, dev copy)
+
+His iPhone play on 2.10.11: "In the latest build mayfly is playing on the hex board. Moose and other animals are on free roam." "And so does hawk." Then: "Starting dormouse on dev build started tutorial again. That wasn't smooth either, but after a while it switched to a very buggy hex board. Can we just take out the hex from everywhere?"
+
+- **No hex board anywhere.** Every animal now lives in free roam. Picking the hawk or the mayfly no longer opens the board; Continue on the title carries on only the free-roam life kept on the phone (an old board life kept from earlier builds is left alone and never opens); the board's own screens can't open in free roam by any way; and the board's test page is only in the board's own test.
+- **The mayfly flies.** Its whole life is one day on the map, about four minutes long. It comes up out of the river at first light, flies over the water as well as the ground (not through trees), waits for dusk while swallows skim and trout rise, joins the swarm dancing over the river (you see it), finds a mate and lays its eggs on the water before night ends its day. It never eats, drinks or sleeps.
+- **The hawk flies.** It goes anywhere on the map, over trees, rocks, the river and other animals, drawn above everything with its shadow on the ground. It hunts voles and hares, and takes a kill when one is left. In spring or summer it flies up to the woods or the ridge to nest; the female feeds her chicks in the nest until they fledge, and the male hunts and brings each catch home. A fox can jump it when it sleeps out in the open, and rival hawks and crows come for it.
+- **The practice doesn't come back.** Leaving the practice with Back now counts as seen, as finishing or skipping it does, and an account that has lived two or more lives never gets it.
+- **Back to home keeps the life**, even right after it starts, so Continue is always there for it.
+
 ## 2.10.11: fixes from his iPhone screenshots (Dec 31, dev copy)
 
 Two screenshots from his iPhone, "Issues", and his note: "a fox and a hare being in close proximity and not reacting to each other."

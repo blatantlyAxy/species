@@ -725,7 +725,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <div className="row two">
               <button className="btn" onClick={() => { pause(false); setNotesOpen(true); }}>Field notes</button>
               <button className="btn" onClick={() => setPauseHelp((h) => !h)}>{pauseHelp ? 'Hide help' : 'How to play'}</button>
-              <button className="btn wide" onClick={p.onExit}>Back to home</button>
+              <button className="btn wide" onClick={() => { saveRoam(sRef.current); p.onExit(); }}>Back to home</button>
             </div>
           </div>
         )}
@@ -967,13 +967,14 @@ export function canPick(a: PickAccount | undefined, id: SpeciesId): boolean {
  * plain Female and Male unless the animal has a real name, as Doe and Stag, always with the symbols), as the
  * main game's picker shows them. The account's unlocks hold here as on the board (his note, Dec 29, on live 2.10.0:
  * "every species other than mayfly is unlocked by default now"): a first life is a mouse, the others open as they are
- * earned, hidden ones stay hidden until found, and the hawk and the mayfly, once open, live on the board.
+ * earned, hidden ones stay hidden until found. Since 2.10.12 the hawk and the mayfly live here too, flying.
  */
 function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onBoard?: (sp: SpeciesId, sex?: Sex) => void; onExit: () => void; account?: PickAccount }) {
   const [open, setOpen] = useState<SpeciesId | null>(null);
   const a = p.account;
-  const ids = SPECIES_ORDER.filter((id) => isRoamSp(id) || (a && p.onBoard));
-  const go = (id: SpeciesId, sex?: Sex) => (isRoamSp(id) ? p.onPick(id, sex ?? 'female') : p.onBoard?.(id, sex));
+  // every animal lives in free roam (2.10.12, his ask: take the hex board out everywhere)
+  const ids = SPECIES_ORDER.filter((id) => isRoamSp(id));
+  const go = (id: SpeciesId, sex?: Sex) => { if (isRoamSp(id)) p.onPick(id, sex ?? 'female'); };
   const tap = (id: SpeciesId) => {
     if (!canPick(a, id)) return;
     if (isRoamSp(id) || splitsBySex(id)) setOpen(id);
@@ -1030,11 +1031,12 @@ export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLi
   const [life, setLife] = useState<{ species: RoamSpecies; sex: Sex; n: number } | null>(
     kept ? { species: kept.species, sex: kept.run.sex ?? 'female', n: 0 }
       : want && (ROAM_SPECIES as readonly string[]).includes(want) && (TEST_OPEN_ALL || canPick(p.account, want)) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male', n: 0 } : null);
-  // the practice clearing (his note, Dec 29): once per account, before its first free-roam life, skippable
+  // the practice clearing (his note, Dec 29): once per account, before its first free-roam life, skippable; leaving it
+  // with Back counts as seen too (his note, Dec 31: it came back on a later life)
   const [practice, setPractice] = useState(!!p.tour && !kept);
   const [practiced, setPracticed] = useState(false);
   if (!life) return <Picker account={p.account} onBoard={p.onBoard} onPick={(species, sex) => setLife({ species, sex, n: Date.now() })} onExit={p.onExit} />;
-  if (practice) return <RoamPractice species={life.species} sex={life.sex} lives={p.account?.lives ?? 0} onExit={p.onExit} onDone={() => { setPractice(false); setPracticed(true); p.onTourDone?.(); }} />;
+  if (practice) return <RoamPractice species={life.species} sex={life.sex} lives={p.account?.lives ?? 0} onExit={() => { p.onTourDone?.(); p.onExit(); }} onDone={() => { setPractice(false); setPracticed(true); p.onTourDone?.(); }} />;
   return <RoamGame key={`${life.species}-${life.sex}-${life.n}`} species={life.species} sex={life.sex} start={life.n === 0 ? kept : null}
     onExit={p.onExit} onLifeEnd={p.onLifeEnd} onPick={() => { saveRoam(null); setLife(null); }} lives={p.account?.lives ?? 0} practiced={practiced} />;
 }

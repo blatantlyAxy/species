@@ -30,7 +30,7 @@ const COUNTED = STEPS.length - 1;
 const at = (id: StepId) => STEPS.indexOf(id);
 
 /** What each animal eats on the practice food spot, by the food's own sprite. */
-const FOOD_LOOK: Record<RoamSpecies, string> = { mouse: 'seeds', dormouse: 'berries', hare: 'clover', deer: 'grass', moose: 'leaves', wolf: 'carcass', tiger: 'carcass' };
+const FOOD_LOOK: Record<RoamSpecies, string> = { mouse: 'seeds', dormouse: 'berries', hare: 'clover', deer: 'grass', moose: 'leaves', wolf: 'carcass', tiger: 'carcass', hawk: 'carcass', mayfly: 'reeds' };
 const lookOf = (sp: RoamSpecies, sex: Sex) => (sp === 'deer' ? (sex === 'male' ? 'stag_young' : 'hind') : sp);
 
 interface Enc { phase: 'pick' | 'done'; title: string; text: string }

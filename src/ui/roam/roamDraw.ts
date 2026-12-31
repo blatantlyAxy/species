@@ -825,16 +825,19 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       drawAnimal(put, sc.foe, sx(sc.foeAt.x), sy(sc.foeAt.y), sc.foeFlip, true, f.ms);
     } });
   }
-  const meY = f.at.y * TILE + 15;
+  // 2.10.12: a hawk or a mayfly flies, drawn over everything with its shadow on the ground below it
+  const flyer = s.species === 'hawk' || s.species === 'mayfly';
+  const lift = flyer && !sc ? (s.species === 'hawk' ? 7 : 4) + Math.round(Math.sin((f.ms || 0) / (s.species === 'hawk' ? 420 : 180)) * (s.species === 'hawk' ? 1.5 : 1)) : 0;
+  const meY = flyer ? 1e9 : f.at.y * TILE + 15;
   items.push({ y: meY, draw: () => {
-    shade(sx(f.at.x) + 2, sy(f.at.y) + 16, 12);
+    shade(sx(f.at.x) + (flyer ? 4 : 2), sy(f.at.y) + 16, flyer ? 8 : 12);
     const low = sc?.crouch ? 3 : 0;
     const me: Px = sc && (sc.flash || sc.fade > 0)
       ? (x, y, c) => put(x, y, sc.flash ? mix(c, [217, 83, 79], 0.65) : mix(c, [40, 40, 52], sc.fade))
       : put;
     // a young stag has small antlers; a grown one's are full and branching
     const id = s.species === 'deer' ? (s.run.sex === 'female' ? 'hind' : isGrown(s) ? 'stag' : 'stag_young') : s.species;
-    drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low, f.flip, !!f.moving, f.walkMs ?? f.ms);
+    drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low - lift, f.flip, !!f.moving, f.walkMs ?? f.ms);
   } });
   // bulls answer a cow's call over the water: two walk in, clash, and the winner stays beside her
   const fxc = f.actFx;
@@ -851,6 +854,18 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     if (k > 0.45 && k < 0.72 && Math.floor(k * 40) % 2 === 0) sprite(put, ['y.y', '.y.', 'y.y'], sx((b1.x + b2.x) / 2) + 7, sy(o.y) + 2, false, 0, { y: '#fbf236' });
   }
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
+  // the mayfly's dusk swarm (2.10.12): from dusk, a cloud of mayflies dances over the river's open water in view
+  if (s.species === 'mayfly' && s.run.age >= 5 && !sc) {
+    const spots: { x: number; y: number }[] = [];
+    for (let ty = Math.floor(view.y / TILE); ty <= Math.floor((view.y + H) / TILE) && spots.length < 40; ty++)
+      for (let tx = Math.floor(view.x / TILE); tx <= Math.floor((view.x + W) / TILE); tx++)
+        if (groundAt({ x: tx, y: ty }) === 'water' && hash(tx, ty) < 0.35) spots.push({ x: tx, y: ty });
+    spots.slice(0, 16).forEach((p, i) => {
+      const t = (f.ms || 0) / 260 + i * 1.7;
+      const x = Math.round(sx(p.x) + 8 + Math.sin(t) * 5 + Math.cos(t * 0.37) * 3), y = Math.round(sy(p.y) + 2 + Math.cos(t * 1.3) * 4);
+      sprite(put, Math.floor(t) % 2 ? ['w.w', '.k.'] : ['.w.', 'wkw'], x, y, false, 0, { w: '#f4f0d8', k: '#3a3020' });
+    });
+  }
   // a hawk's shadow sweeping over the ground toward you, and past (his pick, Dec 30)
   if (mo?.kind === 'hawk') {
     const p0 = mo.phase === 'warn' ? 1 - mo.left / mo.total : 1 + 0.5 * (1 - mo.left / mo.total);
@@ -935,7 +950,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   }
   // standing in tall grass or a thicket: the blades cover your legs, as in the old games
   const under = groundAt({ x: Math.round(f.at.x), y: Math.round(f.at.y) });
-  if (under === 'grass') { const x0 = sx(f.at.x), y0 = sy(f.at.y), tg = PROPS.tallgrass, from = Math.floor(tg.h * 0.45); pic(put, tg, x0 - 1, y0 + 17 - tg.h, false, from); pic(put, tg, x0 + 5, y0 + 18 - tg.h, true, from); }
+  if (under === 'grass' && !flyer) { const x0 = sx(f.at.x), y0 = sy(f.at.y), tg = PROPS.tallgrass, from = Math.floor(tg.h * 0.45); pic(put, tg, x0 - 1, y0 + 17 - tg.h, false, from); pic(put, tg, x0 + 5, y0 + 18 - tg.h, true, from); }
   // the time of day: one colour over everything on the map
   const L = lightAt(s.t);
   for (let i = 0; i < d.length; i += 4) {
