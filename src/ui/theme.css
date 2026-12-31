@@ -1032,3 +1032,20 @@ html.reducemotion .roamconsole .roamchoices.danger .roamhead, html.reducemotion 
 .roamconsole .roamchoices.danger { gap: 14px; padding-top: 4px; }
 .roamconsole .roamchoices.danger .btn.dangerbtn .hint { padding-left: 0; margin-left: 0; }
 .roamconsole .roamchoices.danger .btn.dangerbtn + .btn.dangerbtn { margin-top: 10px; }
+
+/* 2.10.11 (his iPhone play, Dec 31): the news line or note card and the banner for what is happening now share one
+   stack at the bottom of the map, the banner lowest, so they never cover each other. When you are low on the screen
+   the stack moves up, under the goal and clear of the map and season clock on the right. */
+.roamconsole .roamnewsstack { position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 6; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.roamconsole .roamnewsstack.top { bottom: auto; top: 54px; right: 96px; }
+.roamconsole .roamnewsstack > :is(.roamline, .roamcard, .roammoment) { position: relative; left: auto; right: auto; top: auto; bottom: auto; margin: 0; }
+.roamconsole .roamnewsstack > .roamcard { margin: 0 6px; }
+.roamconsole .roamnewsstack.top > .roamcard { margin: 0; }
+/* the banner, slimmer, so less of the map is behind it */
+.roamconsole .roamnewsstack > .roammoment { padding: 4px 9px 6px; gap: 4px; font-size: 14px; line-height: 1.25; }
+.roamconsole .roamnewsstack > .roammoment i { height: 4px; }
+/* the map and season clock fade while an animal is under them, so it shows through (his iPhone play, Dec 31) */
+.roamconsole .roamminibox { transition: opacity 0.2s ease-out; }
+.roamconsole .roamminibox.under { opacity: 0.35; }
+/* the birth card at a life's start keeps clear of the map and season clock too */
+.roamconsole .roamluck { right: 98px; }

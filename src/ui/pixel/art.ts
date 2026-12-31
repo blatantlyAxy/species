@@ -619,7 +619,8 @@ export const FOOD_SPRITES: Record<FoodSpriteId, string[]> = {
   grass: ['........', '........', 'v...v...', 'v.v.v.v.', 'vvv.vvv.', 'VvvvvVvv', 'vVvVvvVv', 'VVVVVVVV'],
   clover: ['........', '..p..p..', '.ppp.pp.', '..v..v..', '.vvv.vv.', 'vvVvvvVv', '.v.v.v..', 'VVVVVVVV'],
   acorns: ['........', '........', '.BB..BB.', 'BbbB.BbB', '.tt...t.', '.tt..tt.', '..t...t.', '........'],
-  twigs: ['.......b', '......b.', '.b...b..', '..b.b...', '...bb...', '..b..b..', '.b....b.', 'b.......'],
+  // 2.10.11 (his iPhone play, Dec 31): a willow sprig in leaf, so the moose's food reads as something to eat, not a cross
+  twigs: ['..v..V..', '.vVv.vV.', '..b.vb..', '.vVbb.v.', '.Vvb.vV.', '...b....', '...b....', '..bb....'],
   reeds: ['.V...V..', '.v.V.v..', '.v.v.v.V', '.v.v.v.v', 'uv.v.vuv', 'uvuvuvuv', 'uuuuuuuu', 'uGuuGuuu'],
   flowers: ['........', '.y...p..', 'yoy.ppp.', '.y...p..', '.v...v..', '.vv.vv..', '..v.v...', 'VVVVVVVV'],
   nuts: ['........', '...vv...', '..vvvv..', '.tbbbbt.', '.bttttb.', '.btttbb.', '..bbbb..', '........'],
