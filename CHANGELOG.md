@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.10.10: his brother's second round, and landmarks (Dec 31, dev copy)
+
+His brother, in Akshay's words: players phasing through other animals ("NPCs should not be phased through and should be reactive"), glitchy herd movement ("like the same animal teleporting"), stepping stones that feel "like walking through water", and predator warning buttons that need to "feel more button like and project a sense of emergency". And Akshay's ask: "add more landmarks like the waterfall for players to find."
+
+- **Solid animals that answer you.** You can no longer walk through the animals passing by. Walk into one and it reacts by the food chain: one that would run from you or shy from you steps out of your way (or startles and runs), one that stands up to you holds its ground and faces you, and your own kind at their ground nudge you and make room. Those walking with you (a stag's hinds, a doe's herd, a wolf's mate, your young) never block you. Animals passing by no longer step onto each other either.
+- **Herds and packs that move as animals.** Your own kind used to jump a whole tile with each of your steps, which read as one animal teleporting or copying you. Each now walks to its place at its own pace, keeps a little to its own side of the line and hangs back by its own amount, so no two move alike. Deer amble and spread out; wolves keep tight and quick; young trot at your heels.
+- **Stepping stones.** Every step of the Shallow Ford now has a broad, flat stone right under your feet, with a wet rim and foam on the downstream side, so the crossing reads as a path of stones. Its line says so too.
+- **Danger looks like danger.** When a hunter springs on you, its title flashes red and amber, and each choice is a raised button with a red rim and a bold label, dropping in one after another. While the attack plays out first, the buttons show in full colour, a little dimmer, never as grey boxes. The hawk's shadow and the rain's warning flash the same way. Reduce motion turns the flashing off.
+- **Four new landmarks** to find, like the Falls: the Old Pine, the Great Boulder (up on the Windy Ridge), the Beaver Lodge (out in the river) and the Hollow Log. Each says a line when you reach it, adds a Field note under Places, and shows on the maps once found. The Old Pine, the Boulder and the Log are solid, like trees.
+
 ## 2.10.9: his brother's notes (Dec 30, dev copy)
 
 - **Picking female or male.** The Female and Male buttons used to take the place of the animal you picked, so after tapping Deer it could feel like you were picking for the mouse above it. The picked animal now stays on top, with its picture, its name and "Female or male?", and its own two buttons under it (Doe and Stag for the deer, as before, with the symbols). Tapping the animal again closes it, and tapping another animal moves the choice there.

@@ -778,7 +778,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
       </div>
       <div className="roamcontrols">
         {enc ? (
-          <div className={`roamchoices ${ready ? '' : 'wait'}`}>
+          <div className={`roamchoices ${ready ? '' : 'wait'} ${enc.done ? '' : 'danger'}`}>
             {phase === 'alarm' || (!enc.done && phase === 'none') ? (
               <div className="roamhead roamalarm" role="alert"><b>{enc.title}</b> {enc.text}</div>
             ) : phase === 'result' ? (
@@ -789,7 +789,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             {enc.done ? (
               phase === 'after' && <button className="btn primary" onClick={() => set(closeEncounter(sRef.current))}>{enc.done.outcome === 'killed' ? 'See how it ended' : 'Back to the map'}{keyHint('Space')}</button>
             ) : phase !== 'alarm' && enc.choices.map((c, i) => (
-              <button key={c.id} className="btn" disabled={!ready} aria-disabled={!ready} onClick={() => { if (ready) set(choose(sRef.current, c.id)); }}>{keyHint(String(i + 1))}{c.label}<span className="hint">{c.hint}</span></button>
+              <button key={c.id} className="btn dangerbtn" style={{ animationDelay: `${i * 70}ms` }} disabled={!ready} aria-disabled={!ready} onClick={() => { if (ready) set(choose(sRef.current, c.id)); }}>{keyHint(String(i + 1))}<b className="dangerlabel">{c.label}</b><span className="hint">{c.hint}</span></button>
             ))}
           </div>
         ) : s.ended ? (
@@ -839,7 +839,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 const MARK = {
   you: { c: '#f4f4f4', label: 'You' }, food: { c: '#ffd34e', label: 'Food' }, water: { c: '#55c8ff', label: 'Water' },
   kin: { c: '#f2a2b0', label: 'Your kind' }, goal: { c: '#ff8a3d', label: 'Goal' }, hunters: { c: '#d9534f', label: 'Hunters' },
-  finds: { c: '#c48cf2', label: 'Finds' }, falls: { c: '#3ad1b0', label: 'The Falls' }, young: { c: '#ff6fae', label: 'Your young' },
+  finds: { c: '#c48cf2', label: 'Finds' }, falls: { c: '#3ad1b0', label: 'Landmarks' }, young: { c: '#ff6fae', label: 'Your young' },
   place: { c: '#fbf6e8', label: 'Places' }, posts: { c: '#ffe08a', label: 'Scent posts' },
 } as const;
 /**
@@ -888,6 +888,7 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     for (const m of p.marks.kin) dot(m, MARK.kin.c, r + 1);
     for (const f of p.marks.finds) dot(f, MARK.finds.c, r);
     dot(p.marks.falls, MARK.falls.c, r + 1);
+    for (const l of p.marks.landmarks ?? []) dot(l, MARK.falls.c, r + 1);
     for (const h of p.marks.hunters) dot(h, MARK.hunters.c, r + 1);
     if (p.marks.young) dot(p.marks.young, MARK.young.c, r + 1);
     for (const q of p.marks.posts ?? []) dot(q, MARK.posts.c, r);

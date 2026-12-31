@@ -9,7 +9,7 @@
 
 export * from './roamMap';
 import { beastOf, canCatch, reaction, type Beast } from './foodChain';
-import { COLS, DIR, REGION, ROWS, throughGap, groundAt, near, placeBlurb, placeName, rng, walkable, zoneAt, type Dir, type Pos } from './roamMap';
+import { COLS, DIR, LANDMARKS, REGION, ROWS, throughGap, groundAt, near, placeBlurb, placeName, rng, walkable, zoneAt, type Dir, type LandmarkId, type Pos } from './roamMap';
 
 // ---------- the engine underneath ----------
 import { YEAR_LEN } from '../../engine/data';
@@ -158,6 +158,8 @@ export interface RoamState {
   today?: { meals: number; met: number; found: number };
   /** the day you last stood by the Falls, so its line shows once a day */
   fallsSeen?: number;
+  /** each landmark, the day you last stood by it, so its line shows once a day (2.10.10) */
+  landmarksSeen?: Partial<Record<LandmarkId, number>>;
   /** the field notes you hold (fact ids), kept on this phone across lives; the screen loads them in */
   known?: string[];
   /** where your young are on the map: the nest or den's own spot, set when they are born there (his note, Dec 28) */
@@ -214,8 +216,16 @@ export const DRINKERS: Drinker[] = [
   { sp: 'hare', at: besideRiver(39, -1), face: 1 },
   { sp: 'moose', at: besideRiver(59, 1), face: -1 },
 ];
+// 2.10.10 (his brother's note, Dec 31: "players phasing through other animals"): the animals passing by stand in the
+// way too, as your own kind at their ground and the drinkers at the river already did. Those walking with you (a
+// stag's won hinds, a doe's herd, a wolf's mate, your young) never block you, so you can't be boxed in by your own.
 const blocked = (s: RoamState, p: Pos) =>
-  s.hinds.some((h) => h.id >= hindsWon(s) && h.at.x === p.x && h.at.y === p.y) || DRINKERS.some((d, i) => d.at.x === p.x && d.at.y === p.y && !s.drinkersGone?.some((g) => g.i === i));
+  s.hinds.some((h) => h.id >= hindsWon(s) && h.at.x === p.x && h.at.y === p.y) || DRINKERS.some((d, i) => d.at.x === p.x && d.at.y === p.y && !s.drinkersGone?.some((g) => g.i === i))
+  || (s.wanderers ?? []).some((w) => w.at.x === p.x && w.at.y === p.y);
+/** A tile another animal may step onto: open ground with nobody on it, you included. */
+const roomFor = (s: RoamState, p: Pos, self?: Wanderer) =>
+  walkable(p) && !(p.x === s.pos.x && p.y === s.pos.y) && !s.hinds.some((h) => h.at.x === p.x && h.at.y === p.y)
+  && !(s.wanderers ?? []).some((w) => w !== self && w.at.x === p.x && w.at.y === p.y) && !DRINKERS.some((d) => d.at.x === p.x && d.at.y === p.y);
 
 const clamp = (v: number, hi = 100) => Math.max(0, Math.min(hi, Math.round(v * 10) / 10));
 const lastLine = (run: RunState) => days(run.last.filter(Boolean).join(' '));
@@ -811,7 +821,19 @@ const MEET_FACTS: Record<string, Fact> = {
 };
 const FALLS_FACT: Fact = { id: 'place:falls', about: 'falls', title: 'The Falls', body: 'A waterfall forms where a river runs over hard rock onto softer rock, which wears away faster.' };
 /** Every note there is to find, in the order the field notes list them. */
-export const ALL_FACTS: Fact[] = [FALLS_FACT, ...FIND_FACTS, ...Object.values(MEET_FACTS), ...NIGHT_FACTS];
+/** The landmarks you can find (2.10.10, his ask, Dec 31): each a Field note under Places, and a line when you reach it. */
+export const LANDMARK_DEFS: Record<LandmarkId, { name: string; line: string; fact: Fact }> = {
+  old_pine: { name: 'The Old Pine', line: 'The Old Pine. The oldest tree in the Taiga, taller than all the rest.',
+    fact: { id: 'place:old_pine', about: 'falls', title: 'The Old Pine', body: 'A tree grows one ring of wood each year, so its age can be read in its trunk. Some pines live for hundreds of years.' } },
+  great_boulder: { name: 'The Great Boulder', line: 'The Great Boulder. Nothing else up here is half its size.',
+    fact: { id: 'place:great_boulder', about: 'falls', title: 'The Great Boulder', body: 'A boulder like this, alone on open ground, was carried here by a glacier in the last ice age and left behind when the ice melted.' } },
+  beaver_lodge: { name: 'The Beaver Lodge', line: 'The Beaver Lodge. A dome of sticks and mud, out in the river.',
+    fact: { id: 'place:beaver_lodge', about: 'falls', title: 'The Beaver Lodge', body: 'Beavers build their lodge from sticks and mud, with its doors under the water, so most hunters cannot get in.' } },
+  hollow_log: { name: 'The Hollow Log', line: 'The Hollow Log. A great tree fell here long ago, and it is hollow inside.',
+    fact: { id: 'place:hollow_log', about: 'falls', title: 'The Hollow Log', body: 'A fallen tree feeds the forest. Fungi and beetles slowly break it down, and small animals shelter inside it.' } },
+};
+export const LANDMARK_FACTS = Object.values(LANDMARK_DEFS).map((d) => d.fact);
+export const ALL_FACTS: Fact[] = [FALLS_FACT, ...LANDMARK_FACTS, ...FIND_FACTS, ...Object.values(MEET_FACTS), ...NIGHT_FACTS];
 /** A new note to show: the card that comes up on the map, and a new entry in the field notes. */
 function learn(s: RoamState, f: Fact, label: string): RoamState {
   const isNew = !(s.known ?? []).includes(f.id);
@@ -1003,7 +1025,7 @@ function kinMill(s: RoamState): RoamState {
     if (h.id < won || r() > 0.09) return h;
     const d = Object.values(DIR)[Math.floor(r() * 4)];
     const to = { x: h.at.x + d.x, y: h.at.y + d.y };
-    if (!walkable(to) || near(to, h.home) > 2 || (to.x === s.pos.x && to.y === s.pos.y) || s.hinds.some((o) => o.at.x === to.x && o.at.y === to.y)) return h;
+    if (!roomFor(s, to) || near(to, h.home) > 2) return h;
     changed = true;
     return { ...h, from: h.at, at: to, moved: now, face: d.x ? (d.x > 0 ? 1 : -1) as 1 | -1 : h.face };
   });
@@ -1031,7 +1053,7 @@ function wanderTick(s: RoamState): RoamState {
     if (n.flee && n.flee.left > 0) {
       const away = { x: Math.sign(n.at.x - s.pos.x) || n.flee.dir.x, y: Math.sign(n.at.y - s.pos.y) || n.flee.dir.y };
       const tries = [{ x: away.x, y: 0 }, { x: 0, y: away.y }, { x: away.x, y: -away.y || 1 }, { x: -away.x || 1, y: away.y }].filter((d) => d.x || d.y);
-      const to = tries.map((d) => ({ x: n.at.x + d.x, y: n.at.y + d.y })).find((q) => walkable(q) && !(q.x === s.pos.x && q.y === s.pos.y));
+      const to = tries.map((d) => ({ x: n.at.x + d.x, y: n.at.y + d.y })).find((q) => roomFor(s, q, w));
       const left = n.flee.left - 1;
       return { ...n, from: n.at, at: to ?? n.at, face: to && to.x !== n.at.x ? (to.x > n.at.x ? 1 : -1) : n.face, moved: now, flee: left > 0 ? { ...n.flee, left } : undefined } as Wanderer;
     }
@@ -1051,7 +1073,7 @@ function wanderTick(s: RoamState): RoamState {
     if (r() < 0.3) {
       const d = Object.values(DIR)[Math.floor(r() * 4)];
       const to = { x: w.at.x + d.x, y: w.at.y + d.y };
-      if (walkable(to) && !(to.x === s.pos.x && to.y === s.pos.y)) n = { ...w, from: w.at, at: to, face: d.x ? (d.x > 0 ? 1 : -1) : w.face, moved: s.day + s.t };
+      if (roomFor(s, to, w)) n = { ...w, from: w.at, at: to, face: d.x ? (d.x > 0 ? 1 : -1) : w.face, moved: s.day + s.t };
     }
     if (!n.met && near(n.at, s.pos) <= 3) {
       const k = WANDER_KINDS.find((x) => x.look === n.look)!;
@@ -1150,12 +1172,49 @@ function landing(s: RoamState, m: Move): { to: Pos; dir: Dir } | null {
   return null;
 }
 
+/**
+ * Walking into another animal (2.10.10, his brother's note: NPCs "should be reactive"): it answers you, by the food
+ * chain. One that would run from you or shies from you steps out of your way; one that stands up to you holds its
+ * ground and faces you; your own kind nudge you and make room. Said once per animal a day, so holding the stick into
+ * one doesn't flood the news.
+ */
+function bump(s: RoamState, m: Move): RoamState {
+  const d = MOVE[m];
+  const at = { x: s.pos.x + d.x, y: s.pos.y + d.y };
+  const wi = (s.wanderers ?? []).findIndex((w) => w.at.x === at.x && w.at.y === at.y);
+  if (wi >= 0) {
+    const w = s.wanderers![wi];
+    const k = WANDER_KINDS.find((x) => x.look === w.look)!;
+    const wb = beastOf(w.look), how = wb ? reaction(wb, youBeast(s)) : null;
+    const facing = (s.pos.x >= w.at.x ? 1 : -1) as 1 | -1;
+    if (how === 'stand') {
+      const ws = s.wanderers!.map((x, i) => (i === wi ? { ...x, face: facing, spooked: true } : x));
+      return { ...s, wanderers: ws, line: w.spooked && s.line.includes(k.name) ? s.line : `The ${k.name} stands its ground and faces you. You can't push past it.` };
+    }
+    // out of your way: to the side first, so the path opens
+    const sides = d.x && d.y ? [{ x: d.x, y: 0 }, { x: 0, y: d.y }] : d.x ? [{ x: 0, y: 1 }, { x: 0, y: -1 }] : [{ x: 1, y: 0 }, { x: -1, y: 0 }];
+    const dir = [...sides, d].find((q) => roomFor(s, { x: w.at.x + q.x, y: w.at.y + q.y }, w)) ?? d;
+    const ws = s.wanderers!.map((x, i) => (i === wi ? { ...x, spooked: true, flee: { dir, left: how === 'run' ? 6 : 2 }, face: (dir.x ? (dir.x > 0 ? 1 : -1) : x.face) as 1 | -1 } : x));
+    const verb = how === 'run' ? 'startles and runs' : k.size === 'big' ? 'steps out of your way' : 'scoots out of your way';
+    return { ...s, wanderers: ws, line: `The ${k.name} ${verb}.` };
+  }
+  const hi = s.hinds.findIndex((h) => h.id >= hindsWon(s) && h.at.x === at.x && h.at.y === at.y);
+  if (hi >= 0) {
+    const h = s.hinds[hi];
+    const room = [{ x: d.y, y: d.x }, { x: -d.y, y: -d.x }, d].map((q) => ({ x: h.at.x + q.x, y: h.at.y + q.y })).find((q) => roomFor(s, q));
+    const hinds = room ? s.hinds.map((x, i) => (i === hi ? { ...x, from: x.at, at: room, moved: s.day + s.t } : x)) : s.hinds;
+    const who = s.species === 'deer' ? 'A hind' : `A ${{ mouse: 'mouse', hare: 'hare', moose: 'moose', wolf: 'wolf', tiger: 'tiger', dormouse: 'dormouse' }[s.species as string] ?? 'relative'}`;
+    return { ...s, hinds, line: room ? `${who} nudges you and makes room.` : `${who} is in your way and stays put.` };
+  }
+  return s;
+}
+
 /** One step with the D-pad. Tall grass can hide a pack: each step there might start a choice. */
 export function step(s: RoamState, m: Move): RoamState {
   if (clockStopped(s)) return s;
   const land = landing(s, m);
   const dir: Dir = land?.dir ?? (MOVE[m].x < 0 ? 'left' : MOVE[m].x > 0 ? 'right' : (m as Dir));
-  if (!land) return { ...s, face: dir };
+  if (!land) return bump({ ...s, face: dir }, m);
   const to = land.to;
   const run = structuredClone(s.run);
   run.energy = Math.max(0, run.energy - 0.15);
@@ -1180,6 +1239,14 @@ export function step(s: RoamState, m: Move): RoamState {
     next = { ...next, fallsSeen: s.day, line: 'The Falls. The river starts here, pouring over the cliff into a deep pool.' };
     if (!(next.known ?? []).includes(FALLS_FACT.id)) next = learn(next, FALLS_FACT, 'A new place');
   }
+  // a landmark (2.10.10): within three steps, its line once a day, and its note the first time
+  if (!next.ended) for (const l of LANDMARKS) {
+    if (near(to, l.at) > 3 || next.landmarksSeen?.[l.id] === s.day) continue;
+    const d = LANDMARK_DEFS[l.id];
+    next = { ...next, landmarksSeen: { ...next.landmarksSeen, [l.id]: s.day }, line: d.line };
+    if (!(next.known ?? []).includes(d.fact.id)) next = learn(next, d.fact, 'A new place');
+    break;
+  }
   if (!next.ended) next = pickUpFind(next);
   if (entered && !next.ended) next = checkGoals(next);
   if (isHunterSp(s.species) && !next.ended) next = preyNotices(next);
@@ -1195,7 +1262,7 @@ export function step(s: RoamState, m: Move): RoamState {
 function lineFor(p: Pos, s: RoamState): string {
   const g = groundAt(p);
   if (g === 'grass') return 'Tall grass: food grows at its edges, but something could be lying in it.';
-  if (g === 'ford') return 'Stones under the water. You can cross here.';
+  if (g === 'ford') return 'Stepping stones. You hop from one to the next, and your feet stay dry.';
   if (g === 'clear' && isStag(s)) { const roar = engineAct(s, 'roar'); return !roar ? '' : roar.disabled ? days(`The hinds' ground. ${roar.disabled}.`) : 'The hinds watch you. Roar to gather them.'; }
   if (g === 'bush') return 'A thicket. Safe cover for the night.';
   return s.line;
@@ -2034,6 +2101,8 @@ export function roamSaveLabel(s: RoamState): string {
 // ---------- the minimap (his note, Dec 27: bring it back, with food, water and mates on it) ----------
 export interface MapMarks {
   you: Pos; food: Pos[]; water: Pos[]; kin: Pos[]; goal: Pos | null; hunters: Pos[]; finds: Pos[]; falls: Pos;
+  /** the landmarks you have found, in any life (their notes are kept on this phone) */
+  landmarks: Pos[];
   /** your ground's scent posts still to mark */
   posts: Pos[];
   /** each place, by its middle (his note, Dec 28: markers for places, the goal's own place standing out) */
@@ -2057,6 +2126,7 @@ export function mapMarks(s: RoamState): MapMarks {
   const places = Object.keys(REGION.centre).map((id) => ({ id, at: { x: Math.round(REGION.centre[id].x), y: Math.round(REGION.centre[id].y) }, name: placeName(id), goal: id === goalPlace && id !== here, here: id === here }));
   const y = youngOf(s);
   return { you: s.pos, food, water: WATER_SPOTS, kin, goal: g.tangible ? g.aim : null, hunters, finds: findsLeft(s).map((f) => f.at), falls: FALLS_AT,
+    landmarks: LANDMARKS.filter((l) => (s.known ?? []).includes(LANDMARK_DEFS[l.id].fact.id)).map((l) => l.at),
     places, young: y && !y.follow && s.nestAt ? s.nestAt.at : null,
     posts: s.ground && !s.ground.until && isGrown(s) ? s.ground.posts.filter((_, k) => !s.ground!.done[k]) : [] };
 }
