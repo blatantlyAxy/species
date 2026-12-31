@@ -5,6 +5,8 @@
 import { FOOD_SPRITES, PAL, SPRITES, type SpriteId } from '../pixel/art';
 import { ROAM_ANIMALS, ROAM_BITS, ROAM_PROPS, ROAM_SHORE, type Pic, type PropName, type RoamAnimal } from './roamArt';
 import { YOUNG_PICS } from './roamYoung';
+import { LANDMARK_PICS } from './roamLandmarks';
+import { LANDMARKS } from './roamMap';
 import { PH, PRACTICE_GROUND, PW, P_DRINK, P_FIND, P_FOOD, P_POND, pGround } from './practiceMap';
 import { LOCATIONS } from '../../engine/data';
 import { AMBUSHER, COLS, isHunterSp, DAY_MS, DRINKERS, preyFace, preyWatching, sightRange, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, youngOf, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
@@ -307,7 +309,10 @@ export function paintRegion(season = 2): HTMLCanvasElement {
   // the ford's stepping stones (SpriteCook), and small marks on the ground for each kind of place and season
   for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) {
     const g = REGION.ground[ty][tx], x0 = tx * TILE, y0 = ty * TILE, h = hash(tx, ty);
-    if (g === 'ford') { if (h < 0.7) pic(put, ROAM_SHORE.stone, x0 + Math.floor(h * 4) - 1, y0 + 1); continue; }
+    // 2.10.10 (his brother's note, Dec 31: "it feels like walking through water"): one broad, flat stone on every
+    // tile of the ford, right where an animal's feet land, with a wet rim and foam on the downstream side, so the
+    // way across reads as a path of stones you step along
+    if (g === 'ford') { pic(put, FORD_STONE, x0 + 1 + Math.floor(h * 3) - 1, y0 + 8 + (h < 0.5 ? 0 : 1)); continue; }
     if (g !== 'ground' && g !== 'clear') continue;
     if (FOOD_TILE.has(`${tx},${ty}`)) continue; // nothing scattered where food grows, so the food reads clearly
     if (h > 0.22) continue;
@@ -386,6 +391,40 @@ export function lightAt(t: number): Look {
 }
 
 /** A choice played right on the map (his note, Dec 27: no flip): the hunter, the camera easing in, the rest dimmed. */
+/** A stepping stone of the ford: flat and wide, light on top, a dark wet band at the waterline, foam below. */
+const FORD_STONE: Pic = { w: 15, h: 8, pal: ['#1a1c2c', '#d6dedd', '#a8b3b3', '#7f8b8e', '#55636b', '#e8f6fa'], rows: [
+  '...00000000....',
+  '.001111111200..',
+  '01111111122220.',
+  '01222222223330.',
+  '02333333334440.',
+  '.004444444400..',
+  '.5..00000000.5.',
+  '..555.....555..',
+] };
+/** How your own kind moves round you (2.10.10): how fast each walks to its tile (per second, before its own pace),
+ *  and how far to the side of the line it keeps, in tiles. */
+const KIN_FEEL: Record<string, { rate: number; spread: number }> = {
+  deer: { rate: 6, spread: 0.35 }, moose: { rate: 4.5, spread: 0.3 }, wolf: { rate: 10, spread: 0.15 }, tiger: { rate: 8, spread: 0.2 },
+  hare: { rate: 11, spread: 0.3 }, mouse: { rate: 12, spread: 0.25 }, dormouse: { rate: 10, spread: 0.25 },
+};
+/** Each animal's own ways, the same every time: how quick it is, which side it keeps and how far it hangs back (0 to 1). */
+function personal(id: number): { pace: number; side: number; lag: number } {
+  const h = (n: number) => (((id * 2654435761 + n * 40503) >>> 0) % 1000) / 1000;
+  return { pace: h(1), side: h(2), lag: h(3) };
+}
+/** Where each smoothed animal is drawn, by key: it eases toward where it should be, and jumps there only from far off. */
+const smoothAt = new Map<string, { x: number; y: number; ms: number; vx: number; vy: number }>();
+function smooth(key: string, tx: number, ty: number, ms: number, rate: number): { x: number; y: number; vx: number; vy: number; moving: boolean } {
+  let e = smoothAt.get(key);
+  if (!e || Math.hypot(e.x - tx, e.y - ty) > 3 || ms < e.ms) { e = { x: tx, y: ty, ms, vx: 0, vy: 0 }; smoothAt.set(key, e); }
+  const dt = Math.min(100, ms - e.ms);
+  const k = 1 - Math.exp((-dt * rate) / 1000);
+  const nx = e.x + (tx - e.x) * k, ny = e.y + (ty - e.y) * k;
+  e.vx = nx - e.x; e.vy = ny - e.y; e.x = nx; e.y = ny; e.ms = ms;
+  return { x: e.x, y: e.y, vx: e.vx * (1000 / Math.max(1, dt)) / rate, vy: e.vy, moving: Math.hypot(tx - e.x, ty - e.y) > 0.06 };
+}
+
 export interface Scene {
   foe: SpriteId;
   /** where the hunter is drawn, in tiles */
@@ -520,17 +559,35 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const items = scenery(put, view, f.ms / 700);
   const won = hindsWon(s);
   const flee = kinScatter(s, f);
+  // the landmarks (2.10.10): each stands on its tile, its foot on the tile's foot, drawn among the trees
+  for (const l of LANDMARKS) {
+    const lp = LANDMARK_PICS[l.id];
+    const cx = l.id === 'hollow_log' ? l.at.x * TILE : l.at.x * TILE + 8;
+    if (Math.abs(cx - view.x - W / 2) > W || Math.abs(l.at.y * TILE - view.y - H / 2) > H) continue;
+    const footY = l.at.y * TILE + (l.onWater ? 14 : 15);
+    items.push({ y: footY, draw: () => {
+      if (!l.onWater) shade(Math.round(cx - view.x - lp.w / 2) + 2, footY - view.y + 1, lp.w - 4);
+      pic(put, lp, Math.round(cx - view.x - lp.w / 2), footY - view.y - lp.h + 1);
+    } });
+  }
+  // your own kind (2.10.10, his brother's note, Dec 31: herds "teleporting" or doubling): each one walks to its tile at
+  // its own pace instead of jumping there with your step, a little to one side of the one ahead, so a herd moves as
+  // animals and never as copies of you. Deer amble and spread out; wolves keep tight and quick; see KIN_FEEL.
+  const kinFeel = KIN_FEEL[s.species] ?? KIN_FEEL.deer;
   for (const h of s.hinds) {
-    // milling about its ground: a step drawn from the tile it left (his iPhone play, Dec 30: no animal stands still)
-    const mk = h.from && h.moved !== undefined ? Math.min(1, ((now - h.moved) * DAY_MS) / 520) : 1;
-    const bx = h.from && mk < 1 ? h.from.x + (h.at.x - h.from.x) * mk : h.at.x, by = h.from && mk < 1 ? h.from.y + (h.at.y - h.from.y) * mk : h.at.y;
-    const milling = mk < 1;
-    const o = flee.get(h.id), hx0 = bx + (o?.dx ?? 0), hy0 = by + (o?.dy ?? 0);
+    const me = personal(h.id + 1);
+    const follows = h.id < won;
+    const spread = follows ? (me.side - 0.5) * 2 * kinFeel.spread : 0;
+    const sp = smooth(`kin${h.id}`, h.at.x + spread, h.at.y + (follows ? (me.lag - 0.5) * kinFeel.spread * 0.6 : 0), f.ms, kinFeel.rate * (0.75 + me.pace * 0.5));
+    const walking = sp.moving;
+    const o = flee.get(h.id), hx0 = sp.x + (o?.dx ?? 0), hy0 = sp.y + (o?.dy ?? 0);
+    // which way it faces: the way it walks, or its own way when it stands
+    const faceLeft = o ? o.flip : walking ? sp.vx < -0.02 || (Math.abs(sp.vx) <= 0.02 && h.face < 0) : h.face < 0;
     items.push({ y: hy0 * TILE + 15, draw: () => {
       shade(sx(hx0) + 2, sy(hy0) + 16, 12);
       // your own kind: hinds for a stag, otherwise the animal itself; running from a hunter, or walking back after
-      drawAnimal(put, s.species === 'deer' ? 'hind' : s.species, sx(hx0), sy(hy0) + (o?.moving || milling ? 0 : bob), o ? o.flip : h.face < 0, !!o?.moving || milling, f.ms + h.id * 70);
-      if (h.id < won && s.run.sex === 'male' && !o) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
+      drawAnimal(put, s.species === 'deer' ? 'hind' : s.species, sx(hx0), sy(hy0) + (o?.moving || walking ? 0 : (Math.floor(f.ms / (420 + me.pace * 160)) + h.id) % 2), faceLeft, !!o?.moving || walking, f.ms + h.id * 70 + me.lag * 300);
+      if (follows && s.run.sex === 'male' && !o) sprite(put, HEART, Math.round(sx(hx0)) + 6, Math.round(sy(hy0)) - 2 - bob, false, 0, { r: '#f2a2b0' });
     } });
   }
   // your young (his note, Dec 28): in their nest or den, or walking behind you once they are out
@@ -572,12 +629,15 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     } else if (yv.follow) {
       const tr = [f.at, ...s.trail];
       for (let i = 0; i < n; i++) {
-        const at = tr[1 + i * 2] ?? { x: f.at.x - 0.8 * (i + 1), y: f.at.y + 0.3 };
+        const goal = tr[1 + i * 2] ?? { x: f.at.x - 0.8 * (i + 1), y: f.at.y + 0.3 };
+        const me = personal(50 + i);
+        // each young one trots after you at its own pace, a little to one side (2.10.10)
+        const at = smooth(`young${i}`, goal.x + (me.side - 0.5) * 0.5, goal.y + (me.lag - 0.5) * 0.3, f.ms, 9 * (0.8 + me.pace * 0.5));
         const hop = bornHop(f.born, i);
         if (hop === null) continue;
         items.push({ y: at.y * TILE + 14, draw: () => {
           shade(sx(at.x) + 3, sy(at.y) + 16, 9);
-          pic(put, yp, Math.round(sx(at.x) + 8 - yp.w / 2), Math.round(sy(at.y) + 16 - yp.h + (Math.floor(f.ms / 300 + i) % 2) - hop), f.flip);
+          pic(put, yp, Math.round(sx(at.x) + 8 - yp.w / 2), Math.round(sy(at.y) + 16 - yp.h + (at.moving ? Math.floor(f.ms / 160 + i) % 2 : 0) - hop), at.moving ? at.vx < 0 : f.flip);
         } });
       }
     }

@@ -1004,3 +1004,31 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .console:not(.playing) .stickhead .hint { font-size: 13px; font-weight: 500; color: var(--ink-2); }
 .console:not(.playing) .stickopts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .console:not(.playing) .stickopts .btn { margin: 0; justify-content: center; text-align: center; }
+
+/* 2.10.10 (his brother's note, Dec 31: the predator warning's buttons "need to feel more button like and need to
+   project a sense of emergency"): while a threat waits on you, its title flashes red and amber, and each choice is a
+   raised button with a red rim and a bold label, dropping in one after another. While the scene plays out first, the
+   buttons show in full colour, only a little dimmer, never as greyed-out boxes. The hawk's and the rain's warnings
+   flash the same way. */
+@keyframes dangerpulse { 0% { box-shadow: 0 0 0 var(--px) #d9534f; } 50% { box-shadow: 0 0 0 var(--px) #f2b544; } }
+@keyframes dangerin { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+.roamconsole .roamchoices.danger .roamhead { box-shadow: 0 0 0 var(--px) #d9534f; animation: dangerpulse 0.8s steps(1) infinite; }
+.roamconsole .roamchoices.danger .roamhead b { color: #b8322e; text-transform: uppercase; letter-spacing: 0.04em; }
+.roamconsole .roamchoices.danger .btn.dangerbtn {
+  min-height: 58px; padding-top: 4px; padding-bottom: 6px;
+  box-shadow: 0 0 0 var(--px) #b8322e, 0 calc(var(--px) * 2) 0 var(--px) #6e1d1b;
+  animation: dangerin 0.18s ease-out both;
+}
+.roamconsole .roamchoices.danger .btn.dangerbtn .dangerlabel { font-size: 18px; font-weight: 800; color: var(--k); }
+.roamconsole .roamchoices.danger .btn.dangerbtn:active:not(:disabled) { box-shadow: 0 0 0 var(--px) #b8322e; }
+.roamconsole .roamchoices.danger.wait .btn.dangerbtn:disabled { border-image-source: var(--f-btn); color: var(--k); opacity: 0.82; }
+.roamconsole .roamchoices.danger.wait .btn.dangerbtn:disabled .hint { color: #566178; }
+.roamconsole .roammoment.warn:is(.hawk, .rain) { animation: dangerpulse 0.8s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .roamconsole .roamchoices.danger .roamhead, .roamconsole .roammoment.warn:is(.hawk, .rain) { animation: none; }
+  .roamconsole .roamchoices.danger .btn.dangerbtn { animation: none; }
+}
+html.reducemotion .roamconsole .roamchoices.danger .roamhead, html.reducemotion .roamconsole .roamchoices.danger .btn.dangerbtn, html.reducemotion .roamconsole .roammoment.warn { animation: none; }
+.roamconsole .roamchoices.danger { gap: 14px; padding-top: 4px; }
+.roamconsole .roamchoices.danger .btn.dangerbtn .hint { padding-left: 0; margin-left: 0; }
+.roamconsole .roamchoices.danger .btn.dangerbtn + .btn.dangerbtn { margin-top: 10px; }
