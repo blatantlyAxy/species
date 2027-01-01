@@ -332,7 +332,7 @@ export function App() {
         <Suspense fallback={<div className="screen pad dim">Loading the map…</div>}>
           <RoamDemo resume={roamDemo === 'resume'} onExit={() => { dropRoamParams(); setRoamDemo(false); }}
             account={account}
-            tour={!account.tutorial.roamPracticeSeen && account.lives < 2 && !tourSwitchedOff()} onTourDone={() => setTutorial((t) => ({ ...t, roamPracticeSeen: true }))}
+            tour={!account.tutorial.roamPracticeSeen && account.lives === 0 && !tourSwitchedOff()} onTourDone={() => setTutorial((t) => ({ ...t, roamPracticeSeen: true }))}
             onLifeEnd={(r) => {
               // a free-roam life counts on the account like any other: XP, level, mastery, wins and what it unlocks
               const res = finishRun(account, r);

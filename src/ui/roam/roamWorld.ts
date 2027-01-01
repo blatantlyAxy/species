@@ -1297,7 +1297,8 @@ const flyOver = (s: Pick<RoamState, 'species'>, p: Pos) => {
   if (s.species === 'hawk') return true;
   return s.species === 'mayfly' && (g === 'water' || g === 'ford');
 };
-const free = (s: RoamState, p: Pos) => (s.species === 'hawk' ? flyOver(s, p) : (walkable(p) || flyOver(s, p)) && !blocked(s, p));
+// both fly over the animals on the ground rather than bumping into them
+const free = (s: RoamState, p: Pos) => (s.species === 'hawk' ? flyOver(s, p) : s.species === 'mayfly' ? walkable(p) || flyOver(s, p) : walkable(p) && !blocked(s, p));
 /** Where a move lands: a corner step needs one of its two sides open (no slipping between two trees); against a wall,
  *  a corner step slides along it, so walking into a tree line at an angle keeps you moving. */
 function landing(s: RoamState, m: Move): { to: Pos; dir: Dir } | null {

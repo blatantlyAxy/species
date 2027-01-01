@@ -6,6 +6,7 @@ import { FOOD_SPRITES, PAL, SPRITES, type SpriteId } from '../pixel/art';
 import { ROAM_ANIMALS, ROAM_BITS, ROAM_PROPS, ROAM_SHORE, type Pic, type PropName, type RoamAnimal } from './roamArt';
 import { YOUNG_PICS } from './roamYoung';
 import { LANDMARK_PICS } from './roamLandmarks';
+import { flyFrame } from './roamFlyers';
 import { LANDMARKS } from './roamMap';
 import { PH, PRACTICE_GROUND, PW, P_DRINK, P_FIND, P_FOOD, P_POND, pGround } from './practiceMap';
 import { LOCATIONS } from '../../engine/data';
@@ -558,6 +559,8 @@ function bornHop(born: Frame['born'], i: number): number | null {
  * frame, in canvas pixels, so the map and season clock in the corner can fade while one is under them.
  */
 export const SEEN_ANIMALS: { x: number; y: number }[] = [];
+/** When a flyer last took a step, so its wings keep beating between steps. */
+let lastFlyMs = -1e9;
 /** Draw one frame of the map into `ctx` (art size). */
 export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasElement, s: RoamState, f: Frame) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
@@ -837,7 +840,13 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       : put;
     // a young stag has small antlers; a grown one's are full and branching
     const id = s.species === 'deer' ? (s.run.sex === 'female' ? 'hind' : isGrown(s) ? 'stag' : 'stag_young') : s.species;
-    drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low - lift, f.flip, !!f.moving, f.walkMs ?? f.ms);
+    if (flyer) {
+      // the wings keep beating through the short pause between one step and the next while the stick is held
+      if (f.moving) lastFlyMs = f.ms || 0;
+      const beating = !!f.moving || (f.ms || 0) - lastFlyMs < 320;
+      sprite(me, flyFrame(s.species as 'hawk' | 'mayfly', beating, f.ms || 0), sx(f.at.x), sy(f.at.y) + low - lift, f.flip);
+    }
+    else drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low - lift, f.flip, !!f.moving, f.walkMs ?? f.ms);
   } });
   // bulls answer a cow's call over the water: two walk in, clash, and the winner stays beside her
   const fxc = f.actFx;
