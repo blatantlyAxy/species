@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.10.13: the practice stays done; the hawk and the mayfly beat their wings (Jan 1, dev copy)
+
+His play on 2.10.12: "it looks good now and Hawk and Mayfly movement were nice. but two issues - Hawk life: tutorial played again, with hawk. Shouldn't happen. - Hawk and mayfly both lack the sprite movement while actually moving.. nothing like flapping of the wings or soaring is present"
+
+- **The practice shows once, before an account's very first life, and never again.** His dev account had left the dormouse practice with Back on 2.10.11, which did not count as seen then, and had under two lives, so the hawk got it again. Now only an account with no lives at all is offered it, and finishing, skipping or leaving it marks it seen. Checked on an old save for all nine animals: none shows it.
+- **Wings that move.** The hawk beats its wings up, level and down as it flies, with its feet tucked in, and while it hovers in place it glides on level wings with two slow beats every few seconds. The mayfly's wings flick up and back, fast as it flies and slowly as it hovers. The wings keep beating between one step and the next while you hold the stick.
+- **The mayfly flies over animals**, as the hawk does, instead of bumping into them.
+
 ## 2.10.12: the hex board is gone; the hawk and the mayfly fly in free roam (Jan 1, dev copy)
 
 His iPhone play on 2.10.11: "In the latest build mayfly is playing on the hex board. Moose and other animals are on free roam." "And so does hawk." Then: "Starting dormouse on dev build started tutorial again. That wasn't smooth either, but after a while it switched to a very buggy hex board. Can we just take out the hex from everywhere?"
