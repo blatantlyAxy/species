@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.17: no curious find in the practice (Jan 2, dev copy)
+
+His words: "on tutorial, the gnawed cone find dialogue never goes away." and "let's move curious finds out of the tutorial actually."
+
+- **The practice has no curious find now.** The gnawed pine cone and its step are gone from the practice clearing, so the practice is six steps. Curious finds are met in real lives, where their card shows and then goes away on its own.
+
 ## 2.10.16: a stag opens the game (Jan 2, dev copy)
 
 His idea: "A deer trots from far left of the Taiga and greets the user once it's very close to the screen. And then quietly walks away to the far right."
