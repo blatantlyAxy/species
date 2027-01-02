@@ -619,6 +619,9 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 /* key hints as little paper keys */
 .roamconsole .roamkey { background: var(--paper); color: var(--k); border: none; border-radius: 0; box-shadow: 0 0 0 2px var(--k), 0 2px 0 2px var(--k); font-size: 11px; }
 .roamconsole .btn.primary .roamkey { background: #e8f4e0; }
+/* 2.10.15 (his screenshot, Jan 2: "the space looks doubled"): a key chip or a small hint never takes the button's drop shadow */
+.console :is(.roamkey, kbd, .btn .hint, .btn .key) { text-shadow: none; }
+.roamconsole .btn .roamkey { margin: 0 8px; }
 .roamconsole .roamkeyhelp { color: #b8c2d0; font-size: 14px; opacity: 1; }
 /* the A button: a round pixel button with the SpriteCook icon, its label as a tag under it */
 .roamconsole .roamactlabel {

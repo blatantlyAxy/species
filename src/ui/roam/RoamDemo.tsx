@@ -1035,8 +1035,10 @@ export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLi
   // with Back counts as seen too (his note, Dec 31: it came back on a later life)
   const [practice, setPractice] = useState(!!p.tour && !kept);
   const [practiced, setPracticed] = useState(false);
+  // 2.10.15 (his word, Jan 2): "On the very first click of play, just play the tutorial first with the mouse without the
+  // species selector. Then and only then open up the species selection screen." The practice is always the mouse
+  if (practice) return <RoamPractice species="mouse" sex="female" lives={p.account?.lives ?? 0} onExit={() => { p.onTourDone?.(); p.onExit(); }} onDone={() => { setPractice(false); setPracticed(true); p.onTourDone?.(); }} />;
   if (!life) return <Picker account={p.account} onBoard={p.onBoard} onPick={(species, sex) => setLife({ species, sex, n: Date.now() })} onExit={p.onExit} />;
-  if (practice) return <RoamPractice species={life.species} sex={life.sex} lives={p.account?.lives ?? 0} onExit={() => { p.onTourDone?.(); p.onExit(); }} onDone={() => { setPractice(false); setPracticed(true); p.onTourDone?.(); }} />;
   return <RoamGame key={`${life.species}-${life.sex}-${life.n}`} species={life.species} sex={life.sex} start={life.n === 0 ? kept : null}
     onExit={p.onExit} onLifeEnd={p.onLifeEnd} onPick={() => { saveRoam(null); setLife(null); }} lives={p.account?.lives ?? 0} practiced={practiced} />;
 }

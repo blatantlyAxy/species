@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.10.15: the mouse's practice comes first, and clean key chips (Jan 2, dev and test copies)
+
+His words: "the space looks doubled", and "On the very first click of play, just play the tutorial first with the mouse without the species selector. Then and only then open up the species selection screen."
+
+- **Practice first, as the mouse.** A new account's very first Play goes straight into the practice clearing as the mouse, with no animal picker before it. Finishing or skipping the practice opens the picker. It still plays only once per account, and never on an old save.
+
+- **Key chips read cleanly.** On a computer, the small key chips on buttons ("Space" on Live again, "Esc", "M", the danger choices' numbers) were picking up the button's drop shadow, so their letters looked doubled. They're flat now, with a little more room beside the button's words.
+
 ## 2.10.14: open every animal on the test copy (Jan 2, dev and test copies)
 
 His ask: "move 2.10.3 to test. I need to unlock all species to check." (read as 2.10.13, the newest dev build)
