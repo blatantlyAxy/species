@@ -272,14 +272,20 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(skyRowsFor(300, 5000), SKY_MAX, 'sky rows are capped');
   eq([skyRowsFor(0, 500), skyRowsFor(400, 0), skyRowsFor(NaN, 500)], [0, 0, 0], 'an unmeasured stage gets no sky');
 }
-// 2.8.0: the opening splash (deer and wolf face-off) draws every frame fully, and the meadow alone first
+// 2.10.16: the opening splash (the stag that trots up and bows) draws every moment fully, the valley alone first
 {
-  const { SPLASH_W, SPLASH_H, SPLASH_FRAMES, splashFrame } = await import('../src/ui/pixel/splash');
-  const f0 = splashFrame(0);
-  if (f0.length !== SPLASH_W * SPLASH_H) fail('splash frame size');
-  for (let f = 0; f < SPLASH_FRAMES; f++) if (splashFrame(f).some((v) => v === 0)) fail(`unpainted pixels in splash frame ${f}`);
-  if (splashFrame(10).join(',') === f0.join(',')) fail('the animals should have walked in by frame 10');
-  if (splashFrame(12).join(',') !== splashFrame(12).join(',')) fail('a splash frame should always draw the same');
+  const { SPLASH_W, SPLASH_H, SPLASH_MS, SPLASH_GREET_MS, VALLEY_W, splashFrame, splashWidth } = await import('../src/ui/pixel/splash');
+  const { valleyPixels } = await import('./pngread');
+  const valley = await valleyPixels();
+  for (const w of [SPLASH_W, 100, VALLEY_W]) {
+    const f0 = splashFrame(valley, w, 0);
+    if (f0.length !== w * SPLASH_H) fail(`splash frame size at ${w}`);
+    for (let t = 0; t <= SPLASH_MS + 100; t += 50) if (splashFrame(valley, w, t).some((v) => v === 0)) fail(`unpainted pixels in the splash at ${t} ms, ${w} wide`);
+    if (splashFrame(valley, w, SPLASH_GREET_MS).join(',') === f0.join(',')) fail('the stag should be close by the greeting');
+    if (splashFrame(valley, w, SPLASH_MS).join(',') !== f0.join(',')) fail('the stag should be gone by the end of the splash');
+  }
+  if (splashFrame(valley, SPLASH_W, 1200).join(',') !== splashFrame(valley, SPLASH_W, 1200).join(',')) fail('a splash moment should always draw the same');
+  eq([splashWidth(393, 852), splashWidth(1920, 1080), splashWidth(320, 900), splashWidth(0, 0)], [69, 126, 69, 69], 'the splash takes the screen\'s shape, within the valley');
   const { readFileSync } = await import('node:fs');
   if (!readFileSync('public/splash-0.png').subarray(1, 4).equals(Buffer.from('PNG'))) fail('public/splash-0.png is missing; run npm run splash');
   if (!readFileSync('index.html', 'utf8').includes('id="splash"')) fail('index.html should hold the splash');

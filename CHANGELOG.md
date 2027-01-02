@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.10.16: a stag opens the game (Jan 2, dev copy)
+
+His idea: "A deer trots from far left of the Taiga and greets the user once it's very close to the screen. And then quietly walks away to the far right."
+
+- **The new opening.** The game now opens on the Taiga valley from the title screen. A stag trots in small from the far meadow on the left, facing you, splashes across the river and grows as it nears. Close up, it stops, bows to you and looks up, and the Mayfly wordmark rises in the sky. Then it turns and walks away from you, seen from behind, fording back and going off into the distance on the right, and the opening fades into the title screen. About five and a half seconds, with the stag coming in at an easy trot (his note: "maybe slow it a little as it comes in"); a tap skips it, and with reduced motion it shows the stag close up for a moment.
+- **A new stag for it (SpriteCook)**, facing you as it comes in and bows, and seen from behind as it leaves (his note on the first try: "We want a front view while coming in and back view while going away"). Close up it is drawn pixel for pixel at the valley's own size, so it is never coarser than the ground it stands on. Far away it is the same stag made smaller on the same grid.
+- The old deer and wolf face-off on the spring meadow is gone. The still picture the page shows before the game loads is now the empty valley, so the opening starts without a jump.
+
 ## 2.10.15: the mouse's practice comes first, and clean key chips (Jan 2, dev and test copies)
 
 His words: "the space looks doubled", and "On the very first click of play, just play the tutorial first with the mouse without the species selector. Then and only then open up the species selection screen."

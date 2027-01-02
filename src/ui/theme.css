@@ -509,10 +509,12 @@ html:has(.console.playing:not(.roamconsole):not(.hexconsole)), html:has(.console
 
 /* ---------- the splash's wordmark (SpriteCook) ---------- */
 #splash img.splashlogo {
-  inset: auto; left: 50%; top: 13%; width: min(88vw, 432px); height: auto; object-fit: contain; transform: translateX(-50%);
-  image-rendering: pixelated; filter: drop-shadow(0 4px 0 rgba(26, 28, 44, 0.35)); animation: splashlogo 0.5s ease-out 0.4s both;
+  inset: auto; left: 50%; top: 17%; width: min(88vw, 432px); height: auto; object-fit: contain; transform: translateX(-50%);
+  image-rendering: pixelated; filter: drop-shadow(0 4px 0 rgba(26, 28, 44, 0.35)); opacity: 0;
 }
-#splash img.splashlogo.still { animation: none; }
+/* 2.10.16: the wordmark rises as the stag bows to you */
+#splash img.splashlogo.up { animation: splashlogo 0.5s ease-out both; }
+#splash img.splashlogo.still { animation: none; opacity: 1; }
 @keyframes splashlogo { 0% { opacity: 0; transform: translate(-50%, -10px); } 100% { opacity: 1; transform: translate(-50%, 0); } }
 
 /* ---------- title: the valley picture ---------- */
