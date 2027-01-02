@@ -611,6 +611,10 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 /* his note, Dec 29 ("the next text on the button is not center aligned"): a button that is only its label reads
    centred; a choice with a hint under it stays a left-aligned list row, and so does an animal in the picker */
 .roamconsole .btn:not(.roampickbtn):not(:has(.hint)) { text-align: center; justify-content: center; }
+/* 2.11.3 (his screenshot, Jan 2: "Button texts are not centered on the achievements screen"): a label-only button was
+   a block whose 11 px padding and 9 px frame left less room than the text, so the text spilled down past the middle.
+   It is now a flex box that centres its label both ways inside the frame, whatever the button's height. */
+.roamconsole .btn:not(.roampickbtn):not(:has(.hint)) { display: flex; align-items: center; padding-top: 2px; padding-bottom: 2px; line-height: 1.2; }
 .roamconsole .roamhead {
   border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
   color: var(--k); font-size: 16px; padding: 4px 8px;

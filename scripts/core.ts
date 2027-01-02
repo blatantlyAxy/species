@@ -319,6 +319,21 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   if (!got.includes('moose_glen')) fail('a moose swimming across the river should earn Sail ahoy!');
   const dr = { ...W.newRoam(809, 'deer', 'female'), wanderers: [], hinds: [] } as typeof d;
   if (W.groundAt(W.step({ ...dr, pos: { x: w0 - 1, y } }, 'right').pos) === 'water') fail('only a moose swims the river');
+  // 2.11.3, his notes (Jan 2): a hawk over the river keeps dry feet; Top tier view needs every place's heart;
+  // Into the thick of it is the ringed clearing
+  let hk = { ...W.newRoam(810, 'hawk', 'female'), wanderers: [] } as typeof d; hk = { ...hk, pos: { x: w0 - 2, y } };
+  A.resetAchievements(); got.length = 0;
+  A.achStart(hk);
+  for (let i = 0; i < 10; i++) { const n = { ...hk, pos: { x: hk.pos.x + 1, y } }; A.achChange(hk, n); hk = n; }
+  if (got.includes('gen_river')) fail('a hawk flying over the river must not earn Wet feet');
+  const ids = Object.keys(W.REGION.centre);
+  { const c = W.REGION.centre.windy_ridge; hk = { ...W.newRoam(811, 'hawk', 'male'), wanderers: [], pos: { x: Math.round(c.x), y: Math.round(c.y) } } as typeof d; A.achStart(hk); }
+  for (const id of ids.filter((i) => i !== 'shallow_ford')) { const c = W.REGION.centre[id]; const n = { ...hk, pos: { x: Math.round(c.x), y: Math.round(c.y) } }; A.achChange(hk, n); hk = n; }
+  if (got.includes('hawk_places')) fail('Top tier view without Shallow Ford');
+  { const c = W.REGION.centre.shallow_ford; const n = { ...hk, pos: { x: Math.round(c.x), y: Math.round(c.y) } }; A.achChange(hk, n); hk = n; }
+  if (!got.includes('hawk_places')) fail('every place seen should earn Top tier view');
+  const pocket = A.DEEPEST_PINES();
+  if (pocket.length < 10 || !pocket.includes('22,22')) fail('the ringed clearing should be the deepest place');
   const before = got.length;
   A.achChange(d, { ...d, day: d.day + 1 });
   eq(got.length, before, 'an achievement is earned once');

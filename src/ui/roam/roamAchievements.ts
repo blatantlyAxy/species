@@ -76,6 +76,8 @@ interface LifeProgress {
   stillDays: number; dawnSteps: number; duskSteps?: number;
   /** nights in a row without sleeping, and whether you slept since the last dawn */
   awakeNights: number; slept: boolean;
+  /** places this life has really seen: been within a few steps of the heart of each (2.11.3) */
+  places?: string[];
   /** young raised this life that are already counted toward a mouse's six */
   raised: number;
   /** a moose has swum in the river since it was last on a bank */
@@ -152,16 +154,24 @@ const underFalls = (p: Pos) => { const f = REGION.falls; return p.x >= f.x0 && p
 /** The heart of the Deep Pines: the tiles furthest in from every other place (and the ones a step short of that). */
 let deepSet: Set<string> | null = null;
 function deepest(): Set<string> {
+  // his screenshot (Jan 2, "This is what I meant by Deepest place in deep pines"): the clearing ringed all round by
+  // trees and rocks, north-west of the pines. It is the map's one open pocket closed in by trees, rocks and bushes.
   if (deepSet) return deepSet;
-  const tiles: { p: Pos; d: number }[] = [];
+  const wall = (x: number, y: number) => ['tree', 'rock', 'cliff', 'bush', 'edge', 'water'].includes(groundAt({ x, y }));
+  const seen = new Set<string>();
+  let best: string[] = [];
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    if (REGION.zone[y][x] !== 'deep_pines') continue;
-    let d = 99;
-    for (let yy = 0; yy < ROWS; yy++) for (let xx = 0; xx < COLS; xx++) if (REGION.zone[yy][xx] !== 'deep_pines') d = Math.min(d, Math.max(Math.abs(xx - x), Math.abs(yy - y)));
-    tiles.push({ p: { x, y }, d });
+    const k = `${x},${y}`;
+    if (seen.has(k) || wall(x, y)) continue;
+    const comp: Pos[] = [{ x, y }]; seen.add(k);
+    for (let i = 0; i < comp.length; i++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const X = comp[i].x + dx, Y = comp[i].y + dy, kk = `${X},${Y}`;
+      if (X < 0 || Y < 0 || X >= COLS || Y >= ROWS || seen.has(kk) || wall(X, Y)) continue;
+      seen.add(kk); comp.push({ x: X, y: Y });
+    }
+    if (comp.length >= 4 && comp.length < 200 && comp.length > best.length) best = comp.map((p) => `${p.x},${p.y}`);
   }
-  const top = Math.max(...tiles.map((t) => t.d));
-  deepSet = new Set(tiles.filter((t) => t.d >= top - 1).map((t) => `${t.p.x},${t.p.y}`));
+  deepSet = new Set(best);
   return deepSet;
 }
 export const DEEPEST_PINES = () => [...deepest()];
@@ -182,6 +192,20 @@ function caughtDeer(a: RoamState, b: RoamState): boolean {
   return false;
 }
 
+/** The eight places, and how near their heart you must come for a place to count as seen. */
+const PLACE_IDS = Object.keys(REGION.centre);
+const SEEN_WITHIN = 6;
+function notePlaces(life: LifeProgress, p: Pos): boolean {
+  let added = false;
+  for (const id of PLACE_IDS) {
+    const c = REGION.centre[id];
+    if (Math.hypot(p.x - c.x, p.y - c.y) <= SEEN_WITHIN && !(life.places ??= []).includes(id)) { life.places.push(id); added = true; }
+  }
+  return added;
+}
+/** Animals that fly over the river never get their feet wet (his note, Jan 2: "Hawks shouldn't be able to unlock wet feet"). */
+const FLYERS = new Set<RoamSpecies>(['hawk', 'mayfly']);
+
 function lifeOf(s: RoamState): LifeProgress {
   const st = load();
   const id = `${s.seed}-${s.species}-${s.run.sex}`;
@@ -194,7 +218,6 @@ function checkNow(s: RoamState): void {
   const sp = s.species;
   if (s.fallsSeen !== undefined) earn('gen_falls');
   if (sp === 'hawk' && underFalls(s.pos)) earn('hawk_falls');
-  if (sp === 'hawk' && new Set(s.run.visited ?? []).size >= 8) earn('hawk_places');
   if (sp === 'hare' && s.run.loc === 'clover_field') earn('hare_clover');
   if (sp === 'wolf' && (s.run.birth.luck === 'unlucky' || s.run.birth.litter === 'weak')) earn('wolf_runt');
   if (sp === 'wolf' && s.wolfMate && timeOf(s.t) === 'night' && OLD_PINE && near(OLD_PINE, s.pos) <= 4) earn('wolf_date');
@@ -207,7 +230,7 @@ function checkNow(s: RoamState): void {
 
 /** A life begins or is picked up again: anything already true of it counts. */
 export function achStart(s: RoamState): void {
-  try { const life = lifeOf(s); const sd = riverSide(s.pos); if (sd && !life.side) life.side = sd; checkNow(s); save(); } catch { /* never break the game */ }
+  try { const life = lifeOf(s); const sd = riverSide(s.pos); if (sd && !life.side) life.side = sd; notePlaces(life, s.pos); checkNow(s); save(); } catch { /* never break the game */ }
 }
 
 /** Everything a change can earn. Called with the life before and after, like the play events. */
@@ -220,6 +243,10 @@ export function achChange(a: RoamState, b: RoamState): void {
     let dirty = false;
     const sp = b.species;
     checkNow(b);
+    // his note (Jan 2: "I hadn't seen Shallow Ford and got the Top tier view anyway"): a place's edge can reach far
+    // into its neighbours, so a place counts as seen only once you come within a few steps of its heart
+    if (notePlaces(life, b.pos)) dirty = true;
+    if (sp === 'hawk' && (life.places?.length ?? 0) >= PLACE_IDS.length) earn('hawk_places');
     // a threat met and seen off
     if (b.encounter?.done && !a.encounter?.done && b.encounter.done.outcome === 'safe') {
       if (sp === 'hare') earn('hare_escape');
@@ -229,7 +256,7 @@ export function achChange(a: RoamState, b: RoamState): void {
     if (sp === 'moose' && riverWater(b.pos) && !life.swam) { life.swam = true; dirty = true; }
     if ((sp === 'tiger' || sp === 'wolf') && caughtDeer(a, b)) earn(sp === 'tiger' ? 'tiger_deer' : 'wolf_deer');
     if (sp === 'mouse' && ate(a, b) && metersOf(a).food >= 99) earn('mouse_full');
-    if (ate(a, b) && zoneAt(b.pos) === 'deep_pines' && deepest().has(`${b.pos.x},${b.pos.y}`)) earn('gen_deep');
+    if (ate(a, b) && deepest().has(`${b.pos.x},${b.pos.y}`)) earn('gen_deep');
     if (sp === 'mouse' && seasonNow(a) === 3 && seasonNow(b) === 0 && !b.ended) earn('mouse_winter');
     // young raised as a mouse, toward six across lives
     if (sp === 'mouse') {
@@ -243,7 +270,7 @@ export function achChange(a: RoamState, b: RoamState): void {
     if (!life.side) { const sa = riverSide(a.pos); if (sa) life.side = sa; }
     const side = riverSide(b.pos);
     if (side !== 0) {
-      if (life.side && life.side !== side) { earn('gen_river'); if (sp === 'moose' && life.swam) earn('moose_glen'); }
+      if (life.side && life.side !== side) { if (!FLYERS.has(sp)) earn('gen_river'); if (sp === 'moose' && life.swam) earn('moose_glen'); }
       if (life.side !== side || life.swam) { life.side = side; life.swam = false; dirty = true; }
     }
     // the night's sleep, then each dawn: a day without a step, a night without sleep

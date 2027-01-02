@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.11.3: achievements fixes from his test play (Jan 2, dev copy)
+
+His words: "Button texts are not centered on the achievements screen.", "hide the guide text for General achievements and replace with ???", "I hadn't seen Shallow Ford and got the Top tier view anyway", "Hawks shouldn't be able to unlock wet feet" and "This is what I meant by Deepest place in deep pines"
+
+- **Button text centred.** A button with only a label now centres it in its frame, on the achievements screen, Field notes and everywhere else in the game.
+- **General achievements are a secret** until earned: they show ??? where the how-to goes.
+- **Top tier view** needs every place really seen: a place counts once the hawk comes within six steps of its heart, not when it clips the edge of it.
+- **Wet feet** is for animals that wade, hop the stones or swim. A hawk or a mayfly flying over the river doesn't earn it.
+- **Into the thick of it** is the clearing ringed by trees from his screenshot: eat inside it to earn it.
+
 ## 2.11.2: new badges drawn in SpriteCook (Jan 2, dev copy)
 
 His words: "Use the credits to draw the achievement art."
