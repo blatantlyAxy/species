@@ -57,7 +57,9 @@ function sleepLight(k: number, from: number): number {
 }
 
 /** The engine's hunters, drawn as the game's own sprites. */
-const FOE_SPRITE: Record<string, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_tiger: 'tiger', tiger: 'tiger', crows: 'crow' };
+// 2.10.17 (his note, Jan 2: "a wolf came upto me and the prompt said a rival hawk"): every hunter has its own sprite,
+// so a rival hawk, a swallow or a trout is no longer drawn as the wolf it fell back to
+const FOE_SPRITE: Record<PredatorId, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_hawk: 'hawk', rival_tiger: 'tiger', tiger: 'tiger', crows: 'crow', swallow: 'swallow', trout: 'trout' };
 
 /** What a life earned on the account, for the end of it: XP, a new level, animals it opened. */
 export interface LifeEarned { xp: number; levelUp: number; unlocks: string[] }
@@ -316,7 +318,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   const sceneAt = (st: RoamState, at: { x: number; y: number }, now: number): Scene | null => {
     const sc = scene.current;
     if (!sc || !st.encounter) return null;
-    const foe = FOE_SPRITE[st.encounter.pred] ?? 'wolf';
+    const foe = FOE_SPRITE[st.encounter.pred as PredatorId] ?? 'wolf';
     const t = (now - sc.start) / 1000;
     const ease = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 2;
     const side = sc.foeFrom.x < at.x ? -1 : 1;
@@ -811,7 +813,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <div className="roamhead"><b>{s.ended === 'won' ? 'You reached your goal.' : s.ended === 'died' ? 'Your life ends.' : 'You grew old.'}</b> {s.line}
               {earned && earned.xp > 0 && <span className="roamearned">+{earned.xp} XP{earned.levelUp ? `, and you reached level ${earned.levelUp}` : ''}.{earned.unlocks.length ? ` New animal: ${earned.unlocks.join(', ')}.` : ''}</span>}</div>
             <button className="btn primary" onClick={liveAgain}>Live again{keyHint('Space')}</button>
-            <button className="btn" onClick={() => { trackRoamEndAction(s, 'another'); p.onPick(); }}>Live as another animal</button>
+            {/* 2.10.17 (his word, Jan 2): "In this screen, let's have only two buttons. Live again, and back to home." */}
             <button className="btn" onClick={() => { trackRoamEndAction(s, 'title'); p.onExit(); }}>Back to home</button>
           </div>
         ) : (

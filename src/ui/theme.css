@@ -162,7 +162,7 @@ html:has(.console:not(.playing)), html:has(.console:not(.playing)) body {
   background: none; color: var(--k); font-size: 13px; padding: 0 6px; line-height: 1.3; font-weight: 500;
 }
 .console:not(.playing) .badge.lucky { border-image-source: var(--f-tagGo); color: var(--k); }
-.console:not(.playing) .badge.unlucky { border-image-source: var(--f-btnBad); color: #f4f4f4; }
+.console:not(.playing) .badge.unlucky { border-image-source: var(--f-tagBad); color: #f4f4f4; }
 
 /* switches: the state as a little lit tag on the right */
 .console:not(.playing) .btn.switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -428,7 +428,7 @@ html:has(.console.playing:not(.roamconsole):not(.hexconsole)), html:has(.console
   border: calc(var(--px) * 2) solid transparent; border-radius: 0; border-image: var(--f-tagGold) 2 fill / calc(var(--px) * 2) stretch;
   background: none; color: var(--k); font-size: 13px; padding: 2px 8px;
 }
-.console.playing:not(.roamconsole) .goalpill.tight { border-image-source: var(--f-btnBad); color: #f4f4f4; }
+.console.playing:not(.roamconsole) .goalpill.tight { border-image-source: var(--f-tagBad); color: #f4f4f4; }
 .console.playing:not(.roamconsole) .turnline, .console.playing:not(.roamconsole) .seasonline { color: var(--k); }
 .console.playing:not(.roamconsole) .wxchip { background: var(--paper-2); color: var(--k); border-radius: 0; box-shadow: 0 0 0 2px var(--k); }
 /* meters over the picture: paper chips with a pixel track */
@@ -641,7 +641,7 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .roampicklist {
   padding: 12px; gap: 8px; border: calc(var(--px) * 3) solid transparent; border-image: var(--f-panel) 3 fill / calc(var(--px) * 3) stretch;
 }
-.roamconsole .roampickbtn { border-image-source: var(--f-row); border-width: calc(var(--px) * 2); border-image-width: calc(var(--px) * 2); border-image-slice: 2 fill; font-size: 19px; font-weight: 700; min-height: 64px; }
+.roamconsole .roampickbtn { border-image-source: var(--f-rowRound); border-width: calc(var(--px) * 3); border-image-width: calc(var(--px) * 3); border-image-slice: 3 fill; font-size: 19px; font-weight: 700; min-height: 64px; }
 .roamconsole .roampickbtn .pickart {
   width: 48px; height: 42px; display: grid; place-items: end center; flex: none;
   background: linear-gradient(#8fd0f0 0 52%, #6fbf5c 52% 60%, #5faa4f 60%); box-shadow: 0 0 0 var(--px) var(--k);
@@ -1021,11 +1021,13 @@ html:has(.roamconsole), html:has(.roamconsole) body { background: #1a1c2c; }
 .roamconsole .roamchoices.danger .roamhead b { color: #b8322e; text-transform: uppercase; letter-spacing: 0.04em; }
 .roamconsole .roamchoices.danger .btn.dangerbtn {
   min-height: 58px; padding-top: 4px; padding-bottom: 6px;
-  box-shadow: 0 0 0 var(--px) #b8322e, 0 calc(var(--px) * 2) 0 var(--px) #6e1d1b;
+  /* 2.10.17: the red ring follows the button's rounded corners (a box shadow would stay square) */
+  box-shadow: none;
+  filter: drop-shadow(var(--px) 0 0 #b8322e) drop-shadow(calc(var(--px) * -1) 0 0 #b8322e) drop-shadow(0 var(--px) 0 #b8322e) drop-shadow(0 calc(var(--px) * -1) 0 #b8322e) drop-shadow(0 calc(var(--px) * 2) 0 #6e1d1b);
   animation: dangerin 0.18s ease-out both;
 }
 .roamconsole .roamchoices.danger .btn.dangerbtn .dangerlabel { font-size: 18px; font-weight: 800; color: var(--k); }
-.roamconsole .roamchoices.danger .btn.dangerbtn:active:not(:disabled) { box-shadow: 0 0 0 var(--px) #b8322e; }
+.roamconsole .roamchoices.danger .btn.dangerbtn:active:not(:disabled) { filter: drop-shadow(var(--px) 0 0 #b8322e) drop-shadow(calc(var(--px) * -1) 0 0 #b8322e) drop-shadow(0 var(--px) 0 #b8322e) drop-shadow(0 calc(var(--px) * -1) 0 #b8322e); }
 .roamconsole .roamchoices.danger.wait .btn.dangerbtn:disabled { border-image-source: var(--f-btn); color: var(--k); opacity: 0.82; }
 .roamconsole .roamchoices.danger.wait .btn.dangerbtn:disabled .hint { color: #566178; }
 .roamconsole .roammoment.warn:is(.hawk, .rain) { animation: dangerpulse 0.8s steps(1) infinite; }

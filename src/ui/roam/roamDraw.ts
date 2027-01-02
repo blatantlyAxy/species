@@ -366,10 +366,10 @@ export function paintRegion(season = 2): HTMLCanvasElement {
   // the ford's stepping stones (SpriteCook), and small marks on the ground for each kind of place and season
   for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) {
     const g = REGION.ground[ty][tx], x0 = tx * TILE, y0 = ty * TILE, h = hash(tx, ty);
-    // 2.10.10 (his brother's note, Dec 31: "it feels like walking through water"): one broad, flat stone on every
-    // tile of the ford, right where an animal's feet land, with a wet rim and foam on the downstream side, so the
-    // way across reads as a path of stones you step along
-    if (g === 'ford') { pic(put, FORD_STONE, x0 + 1 + Math.floor(h * 3) - 1, y0 + 8 + (h < 0.5 ? 0 : 1)); continue; }
+    // 2.10.17 (his word, Jan 2): "the bridge was correctly drawn earlier, albeit with some gaps. It's the sprite
+    // animation that needed to change": the ford's own stones are back, now on every tile so the way across has no
+    // gaps, and the animal hops from stone to stone (below) instead of walking through the water
+    if (g === 'ford') { pic(put, ROAM_SHORE.stone, x0 + Math.floor(h * 4) - 1, y0 + 1); continue; }
     if (g !== 'ground' && g !== 'clear') continue;
     if (FOOD_TILE.has(`${tx},${ty}`)) continue; // nothing scattered where food grows, so the food reads clearly
     if (h > 0.22) continue;
@@ -449,17 +449,6 @@ export function lightAt(t: number): Look {
 }
 
 /** A choice played right on the map (his note, Dec 27: no flip): the hunter, the camera easing in, the rest dimmed. */
-/** A stepping stone of the ford: flat and wide, light on top, a dark wet band at the waterline, foam below. */
-const FORD_STONE: Pic = { w: 15, h: 8, pal: ['#1a1c2c', '#d6dedd', '#a8b3b3', '#7f8b8e', '#55636b', '#e8f6fa'], rows: [
-  '...00000000....',
-  '.001111111200..',
-  '01111111122220.',
-  '01222222223330.',
-  '02333333334440.',
-  '.004444444400..',
-  '.5..00000000.5.',
-  '..555.....555..',
-] };
 /** How your own kind moves round you (2.10.10): how fast each walks to its tile (per second, before its own pace),
  *  and how far to the side of the line it keeps, in tiles. */
 const KIN_FEEL: Record<string, { rate: number; spread: number }> = {
@@ -846,7 +835,15 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       const beating = !!f.moving || (f.ms || 0) - lastFlyMs < 320;
       sprite(me, flyFrame(s.species as 'hawk' | 'mayfly', beating, f.ms || 0), sx(f.at.x), sy(f.at.y) + low - lift, f.flip);
     }
-    else drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low - lift, f.flip, !!f.moving, f.walkMs ?? f.ms);
+    else {
+      // on the ford the animal hops from one stone to the next: a small arc between tiles, legs still, feet down on
+      // the stone at each tile (his note, Jan 2)
+      const fx0 = Math.floor(f.at.x), fy0 = Math.floor(f.at.y);
+      const ux = f.at.x - fx0, uy = f.at.y - fy0, u = Math.max(ux, uy);
+      const hopping = !sc && [{ x: fx0, y: fy0 }, { x: Math.ceil(f.at.x), y: Math.ceil(f.at.y) }].some((q) => groundAt(q) === 'ford');
+      const hop = hopping && u > 0.01 ? Math.round(Math.sin(Math.PI * u) * 4) : 0;
+      drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low - lift - hop, f.flip, hopping ? false : !!f.moving, f.walkMs ?? f.ms);
+    }
   } });
   // bulls answer a cow's call over the water: two walk in, clash, and the winner stays beside her
   const fxc = f.actFx;

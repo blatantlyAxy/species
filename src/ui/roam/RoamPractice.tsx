@@ -1,8 +1,8 @@
 // The practice clearing (his note, Dec 29, on the first tour: "There are too many elements to focus on the tutorial.
 // A sample of all elements would be nice. A controlled environment for the walkthrough."). Before an account's first
 // free-roam life: a small, quiet clearing with one of each thing, and the screen's parts brought in one step at a
-// time (the stick, then food and the action button, water, a curious find, the sun, a slow fox, the goal and the
-// little map). Skippable; once per account; "Start my life" goes on to the real first life.
+// time (the stick, then food and the action button, water, the sun, a slow fox, the goal and the little map).
+// 2.10.17 (his word, Jan 2): "let's move curious finds out of the tutorial actually"; finds are met in real lives. Skippable; once per account; "Start my life" goes on to the real first life.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { reducedMotion } from '../motion';
 import { LOCATIONS, SPECIES } from '../../engine/data';
@@ -11,8 +11,8 @@ import { drawPractice, lightAt, paintPractice } from './roamDraw';
 import { ACT_CLASS, BackChevron, ICONS, Icon, METER_NAME, PixelDisc, STICK_FEEL, fitPixels, moveOfAngle, moveWithHold, shrinkPixels, stickSense } from './roamHud';
 import { SeasonClock } from './SeasonClock';
 import { trackPractice } from './roamEvents';
-import { PH, PW, P_DRINK, P_FIND, P_FOOD, P_FOX_FROM, P_START, pByWater, pGround, pInCover, pWalkable } from './practiceMap';
-import { ALL_FACTS, MOVE, goalOf, loadNotes, newRoam, saveNotes, type Act, type Meter, type Move, type Pos, type RoamSpecies, type Sex } from './roamWorld';
+import { PH, PW, P_DRINK, P_FOOD, P_FOX_FROM, P_START, pByWater, pGround, pInCover, pWalkable } from './practiceMap';
+import { MOVE, goalOf, newRoam, type Act, type Meter, type Move, type Pos, type RoamSpecies, type Sex } from './roamWorld';
 
 const VIEW_W = 128;
 const WALK_MS = 240, TROT_MS = 170;
@@ -21,11 +21,9 @@ const DAY_MS = 26_000;
 const SLEEP_MS = 2600;
 /** the fox takes a step this often: slow, so there is time to reach the grass */
 const FOX_MS = 950;
-/** the find here: the mouse's gnawed pine cone, a true fact for the Field notes */
-const FIND_ID = 'nest:3';
 
-type StepId = 'walk' | 'eat' | 'drink' | 'find' | 'sun' | 'hide' | 'goal' | 'ready';
-const STEPS: StepId[] = ['walk', 'eat', 'drink', 'find', 'sun', 'hide', 'goal', 'ready'];
+type StepId = 'walk' | 'eat' | 'drink' | 'sun' | 'hide' | 'goal' | 'ready';
+const STEPS: StepId[] = ['walk', 'eat', 'drink', 'sun', 'hide', 'goal', 'ready'];
 const COUNTED = STEPS.length - 1;
 const at = (id: StepId) => STEPS.indexOf(id);
 
@@ -43,8 +41,6 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   const [meters, setMeters] = useState<Record<Meter, number>>({ health: 100, food: 45, water: 30, energy: 70 });
   const [pos, setPos] = useState<Pos>(P_START);
   const [ate, setAte] = useState(false);
-  const [found, setFound] = useState(false);
-  const [note, setNote] = useState(false);
   const [sleeping, setSleeping] = useState(false);
   const [enc, setEnc] = useState<Enc | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
@@ -61,7 +57,6 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   const box = useRef<HTMLDivElement | null>(null);
   const region = useMemo(() => paintPractice(), []);
   const goal = useMemo(() => goalOf(newRoam(7, p.species, p.sex)), [p.species, p.sex]);
-  const fact = ALL_FACTS.find((f) => f.id === FIND_ID);
   // what the player has already done, so a tip for it never comes up (his iPhone play, Dec 30: "automatically phase out
   // tutorial tips once the user has performed that action")
   const done = useRef(new Set<StepId>());
@@ -132,16 +127,6 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
     walked.current++;
     if (STEPS[iRef.current] === 'walk' && walked.current >= 3) next();
   };
-  // stepping onto the find
-  useEffect(() => {
-    if (found || pos.x !== P_FIND.x || pos.y !== P_FIND.y) return;
-    setFound(true); setNote(true); playSfx('notice'); did('find');
-    try { saveNotes([...new Set([...loadNotes(), FIND_ID])]); } catch { /* notes stay as they were */ }
-    const t = setTimeout(() => setNote(false), 4600);
-    if (step === 'find') setTimeout(next, 1800);
-    return () => clearTimeout(t);
-  }, [pos.x, pos.y]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // the loop: time, the fox, and the frame
   useEffect(() => {
     let raf = 0, last = performance.now();
@@ -159,7 +144,6 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
           if (fx.at.x > PW + 1) fox.current = null;
         } else if (Math.abs(fx.at.x - me.x) + Math.abs(fx.at.y - me.y) <= 2) {
           held.current = null;
-          setNote(false); // one card at a time: the find's card goes when the fox comes
           setEnc({ phase: 'pick', title: 'A fox!', text: 'It has come close, and it is looking your way.' });
           playSfx('threat_fox');
         } else {
@@ -184,7 +168,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
         drawPractice(ctx, region, {
           at: me, flip: a.flip, moving: !still && k < 1, walkMs: (a.steps * 2 + (k >= 0.5 ? 1 : 0)) * 125, ms: still ? 0 : now, t, look: lookOf(p.species, p.sex),
           food: ateRef.current ? null : FOOD_LOOK[p.species], glowFood: iRef.current >= at('eat') && !ateRef.current, glowWater: s === 'drink',
-          find: foundRef.current ? null : 'cone', fox: foxView, marker: s === 'walk' || lightAt(t).night > 0.5,
+          find: null, fox: foxView, marker: s === 'walk' || lightAt(t).night > 0.5,
         });
       }
       raf = requestAnimationFrame(loop);
@@ -194,7 +178,6 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
     return () => { cancelAnimationFrame(raf); clearInterval(hud); };
   }, [region]); // eslint-disable-line react-hooks/exhaustive-deps
   const ateRef = useRef(ate); ateRef.current = ate;
-  const foundRef = useRef(found); foundRef.current = found;
 
   // the canvas keeps the game's art width and takes its height from the screen, so pixels stay square
   useEffect(() => {
@@ -273,7 +256,6 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
     walk: { title: 'Walk', text: touch ? 'Drag the round stick to walk. Try walking to the bush.' : 'Walk with the arrow keys, or W A S D. Try walking to the bush.' },
     eat: { title: 'Eat', text: `The yellow markers show food. Stand on the food, and a button shows what you can do there. ${touch ? 'Tap it' : 'Press Space'} to eat.` },
     drink: { title: 'Drink', text: 'The blue bar is your water. Walk to the pond and drink before it runs out.' },
-    find: { title: 'Curious finds', text: 'Something small lies on the ground, with a sparkle. Walk over it to find out what it is. Each find adds a true fact to your Field notes.' },
     sun: { title: 'Day and night', text: 'The sun moves while you walk, and night falls. Here a day goes by fast. When it gets dark, sleep somewhere safe.' },
     hide: { title: 'A hunter', text: 'A fox is coming. Walk into the tall grass, then pick Hide when it finds you. This fox is slow, and only playing.' },
     goal: { title: 'Your goal', text: 'The yellow box at the top is your goal. Tap it for the steps. The little map shows where things are.' },
@@ -282,8 +264,8 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   const card = TEXT[step];
   // the sun step's card sits low, so the sun clock it is about stays in view (his live play, Dec 29)
   const low = i >= at('goal') || step === 'sun';
-  // one thing at a time: the tip steps back while a find, the fox, sleep or the goal sheet is up, and once it is done
-  const faded = cardGone || note || !!enc || sleeping;
+  // one thing at a time: the tip steps back while the fox, sleep or the goal sheet is up, and once it is done
+  const faded = cardGone || !!enc || sleeping;
   const tod = tRef.current;
 
   return (
@@ -337,13 +319,6 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
           </div>
         )}
         {sleeping && <div className="roamzzz" aria-live="polite"><span>z</span><span>z</span><span>Z</span></div>}
-        {note && fact && (
-          <div className="roamcard" aria-live="polite">
-            <span className="roamcardlabel">You found a gnawed pine cone<em>New note</em></span>
-            <b className="roamcardtitle">{fact.title}</b>
-            <span className="roamcardbody">{fact.body}</span>
-          </div>
-        )}
         {!goalOpen && (
           <div key={step} className={`roamtour roampcard ${low ? 'bottom' : ''} ${faded ? 'faded' : ''}`} role="dialog" aria-label="Practice" aria-live="polite" data-tour={step} aria-hidden={faded || undefined}>
             <div className="roamptag" aria-hidden="true">Practice</div>

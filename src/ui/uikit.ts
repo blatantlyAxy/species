@@ -36,27 +36,29 @@ function gridURL(g: Grid): string {
   return `url("${cv.toDataURL('image/png')}")`;
 }
 
-/** A button frame: outline k, rounded corners, a light top row, the face, a two-row shade at the bottom. */
+/** A button frame: outline k, rounded corners, a light top row, the face, a two-row shade at the bottom.
+ * 2.10.17 (his word, Jan 2: "lets add a rounded button feel"): the corners step in three art pixels, not one, so a
+ * button reads round while staying pixel art; the corner still fits the 3-pixel slice the 9-slice border uses. */
 const button = (hi: string, face: string, shade: string): Grid => [
-  '.kkkkkk.',
-  `k${hi.repeat(6)}k`,
+  '...kk...',
+  `.kk${hi.repeat(2)}kk.`,
+  `.k${face.repeat(4)}k.`,
   `k${face.repeat(6)}k`,
   `k${face.repeat(6)}k`,
-  `k${face.repeat(6)}k`,
-  `k${shade.repeat(6)}k`,
-  `k${shade.repeat(6)}k`,
-  '.kkkkkk.',
+  `.k${shade.repeat(4)}k.`,
+  `.kk${shade.repeat(2)}kk.`,
+  '...kk...',
 ];
 /** The same button pressed down: the shade gone, the face sits where the shade was. */
 const pressed = (face: string): Grid => [
-  '.kkkkkk.',
+  '...kk...',
+  `.kk${face.repeat(2)}kk.`,
+  `.k${face.repeat(4)}k.`,
   `k${face.repeat(6)}k`,
   `k${face.repeat(6)}k`,
-  `k${face.repeat(6)}k`,
-  `k${face.repeat(6)}k`,
-  `k${face.repeat(6)}k`,
-  `k${face.repeat(6)}k`,
-  '.kkkkkk.',
+  `.k${face.repeat(4)}k.`,
+  `.kk${face.repeat(2)}kk.`,
+  '...kk...',
 ];
 
 const FRAMES: Record<string, Grid> = {
@@ -82,6 +84,17 @@ const FRAMES: Record<string, Grid> = {
     'kQQQQQQk',
     '.kkkkkk.',
   ],
+  // 2.10.17: a row that is a button (the animal picker's rows), with the buttons' rounder corners
+  rowRound: [
+    '...kk...',
+    '.kkQQkk.',
+    '.kQQQQk.',
+    'kQQQQQQk',
+    'kQQQQQQk',
+    '.kQQQQk.',
+    '.kkQQkk.',
+    '...kk...',
+  ],
   rowOn: [
     '.kkkkkk.',
     'kyyyyyyk',
@@ -101,14 +114,14 @@ const FRAMES: Record<string, Grid> = {
   btnBad: button('p', 'r', 'R'),
   btnBadDown: pressed('r'),
   btnOff: [
-    '.kkkkkk.',
-    'kggggggk',
+    '...kk...',
+    '.kkggkk.',
+    '.kgPPgk.',
     'kgPPPPgk',
     'kgPPPPgk',
-    'kgPPPPgk',
-    'kgPPPPgk',
-    'kggggggk',
-    '.kkkkkk.',
+    '.kgPPgk.',
+    '.kkggkk.',
+    '...kk...',
   ],
   // text boxes: outline, a shade row at the top as if the box were sunk into the page
   field: [
@@ -137,6 +150,7 @@ const FRAMES: Record<string, Grid> = {
   tagGo: ['.kkkk.', 'kLLLLk', 'kLLLLk', 'kLLLLk', 'kLLLLk', '.kkkk.'],
   tagDim: ['.kkkk.', 'kggggk', 'kggggk', 'kggggk', 'kggggk', '.kkkk.'],
   tagGold: ['.kkkk.', 'kyyyyk', 'kyyyyk', 'kyyyyk', 'kyyyyk', '.kkkk.'],
+  tagBad: ['.kkkk.', 'krrrrk', 'krrrrk', 'krrrrk', 'krrrrk', '.kkkk.'],
   // a meter's empty track
   track: ['.kkkk.', 'kDDDDk', 'kDDDDk', 'kDDDDk', 'kDDDDk', '.kkkk.'],
 };

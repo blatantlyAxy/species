@@ -1402,7 +1402,7 @@ export function step(s: RoamState, m: Move): RoamState {
 function lineFor(p: Pos, s: RoamState): string {
   const g = groundAt(p);
   if (g === 'grass') return 'Tall grass: food grows at its edges, but something could be lying in it.';
-  if (g === 'ford') return 'Stepping stones. You hop from one to the next, and your feet stay dry.';
+  if (g === 'ford') return 'Stones under the water. You can cross here.';
   if (g === 'clear' && isStag(s)) { const roar = engineAct(s, 'roar'); return !roar ? '' : roar.disabled ? days(`The hinds' ground. ${roar.disabled}.`) : 'The hinds watch you. Roar to gather them.'; }
   if (g === 'bush') return 'A thicket. Safe cover for the night.';
   return s.line;
@@ -1598,6 +1598,7 @@ export function foeWords(s: Pick<RoamState, 'species'>) {
   return p === 'fox' ? { one: 'a fox', One: 'A fox', many: 'a fox', Many: 'A fox', Name: 'A fox' }
     : p === 'rival' ? { one: 'a strange wolf', One: 'A strange wolf', many: 'a strange wolf', Many: 'A strange wolf', Name: 'Strange wolf' }
     : p === 'rival_tiger' ? { one: 'another tiger', One: 'Another tiger', many: 'another tiger', Many: 'Another tiger', Name: 'Another tiger' }
+    : p === 'swallow' ? { one: 'a swallow', One: 'A swallow', many: 'a swallow', Many: 'A swallow', Name: 'A swallow' }
     : { one: 'a wolf', One: 'A wolf', many: 'wolves', Many: 'Wolves', Name: 'Wolves' };
 }
 /** For checks in the browser: a hunter comes, as one would in the grass. */
