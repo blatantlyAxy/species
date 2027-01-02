@@ -4,8 +4,8 @@
 
 His idea: "A deer trots from far left of the Taiga and greets the user once it's very close to the screen. And then quietly walks away to the far right."
 
-- **The new opening.** The game now opens on the Taiga valley from the title screen. A stag trots in small from the far meadow on the left, comes down the river's left bank, splashes across where the river bends toward you and grows as it nears. Close up, it stops, bows to you and looks up, and the Mayfly wordmark rises in the sky. Then it walks off, slower, past the pines to the right, and the opening fades into the title screen. About four and a half seconds; a tap skips it, and with reduced motion it shows the stag close up for a moment.
-- **A new stag for it (SpriteCook).** Close up, the stag is drawn pixel for pixel at the valley's own size, so it is never coarser than the ground it stands on, with its own trot and bow. Far away it is the same stag made smaller on the same grid.
+- **The new opening.** The game now opens on the Taiga valley from the title screen. A stag trots in small from the far meadow on the left, facing you, splashes across the river and grows as it nears. Close up, it stops, bows to you and looks up, and the Mayfly wordmark rises in the sky. Then it turns and walks away from you, seen from behind, fording back and going off into the distance on the right, and the opening fades into the title screen. About five seconds; a tap skips it, and with reduced motion it shows the stag close up for a moment.
+- **A new stag for it (SpriteCook)**, facing you as it comes in and bows, and seen from behind as it leaves (his note on the first try: "We want a front view while coming in and back view while going away"). Close up it is drawn pixel for pixel at the valley's own size, so it is never coarser than the ground it stands on. Far away it is the same stag made smaller on the same grid.
 - The old deer and wolf face-off on the spring meadow is gone. The still picture the page shows before the game loads is now the empty valley, so the opening starts without a jump.
 
 ## 2.10.15: the mouse's practice comes first, and clean key chips (Jan 2, dev and test copies)

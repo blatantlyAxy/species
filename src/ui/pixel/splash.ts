@@ -1,14 +1,15 @@
 // 2.10.16 (his idea, Jan 2: "A deer trots from far left of the Taiga and greets the user once it's very close to the
 // screen. And then quietly walks away to the far right."): the opening splash. The title's own valley (SpriteCook) is
-// the Taiga; the free-roam stag trots in small from the far meadow on the left, comes down the river's right bank
-// toward you, growing as it nears, stops close and bows to you (deer bow to greet), and the Mayfly wordmark rises in the
-// sky. Then it walks off, slower, past the pines to the right, and the splash fades into the title screen.
-// About 4.6 seconds; a tap or a key skips it. With reduced motion it shows the stag close up for a moment.
+// the Taiga. A stag (SpriteCook) trots in small from the far meadow on the left, facing you, splashes across the river
+// and grows as it nears; close up it bows to you and looks up, and the Mayfly wordmark rises in the sky. Then it turns
+// and walks away from you, seen from behind, into the distance on the right, and the splash fades into the title.
+// (His note on the first version: "We want a front view while coming in and back view while going away".)
+// About 4.9 seconds; a tap or a key skips it. With reduced motion it shows the stag close up for a moment.
 //
 // Everything is drawn on the valley's own pixel grid (one picture pixel to one splash pixel), the stag included, so it
 // never looks finer or coarser than the ground it walks on. The first frame (the valley, no stag yet) is also a file,
 // public/splash-0.png (npm run splash writes it), so the page shows it before the game's code has loaded.
-import { SPLASH_DEER_BOW, SPLASH_DEER_H, SPLASH_DEER_PAL, SPLASH_DEER_TROT, SPLASH_DEER_W } from './splashDeer';
+import { SPLASH_DEER_BOWING, SPLASH_DEER_COMING, SPLASH_DEER_GOING, SPLASH_DEER_PAL, SPLASH_DEER_TURNING, type SplashPose } from './splashDeer';
 
 /** the valley picture (src/ui/art/valley.png) */
 export const VALLEY_W = 126;
@@ -30,7 +31,8 @@ export function splashWidth(vw: number, vh: number): number {
 const T_IN = 250; // the empty valley first, as the still picture shows it
 const T_NEAR = 1950; // the trot ends, close to you
 const T_LEAVE = 3100; // the walk away starts
-const T_GONE = 4600;
+const T_GONE = 4900;
+const T_TURN = 200; // side on, turning away
 export const SPLASH_MS = T_GONE;
 /** when the wordmark rises (the greeting) */
 export const SPLASH_LOGO_MS = T_NEAR;
@@ -38,9 +40,8 @@ export const SPLASH_LOGO_MS = T_NEAR;
 export const SPLASH_GREET_MS = T_NEAR + 10;
 
 // ---- the stag (SpriteCook, drawn at the valley's pixel size when it is closest: splashDeer.ts) ----
-const FRAMES: string[][] = [...SPLASH_DEER_TROT, ...SPLASH_DEER_BOW];
-const TROT = 0; const BOW = SPLASH_DEER_TROT.length;
-const DW = SPLASH_DEER_W; const DH = SPLASH_DEER_H;
+// facing you as it comes in and bows, seen from behind as it walks away (his note, Jan 2: "We want a front view while
+// coming in and back view while going away")
 const CH = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 const rgb = (hex: string): number => {
@@ -70,38 +71,41 @@ const bez = (p: Pt[], t: number): Pt => {
   return [a * p[0][0] + b * p[1][0] + c * p[2][0] + d * p[3][0], a * p[0][1] + b * p[1][1] + c * p[2][1] + d * p[3][1]];
 };
 // In valley pixels (x of the stag's middle, y of its feet). The trot comes down the river's left bank, splashes across
-// the water where it bends toward you, and stops on the near grass; the walk away goes off past the pines on the right.
+// the water where it bends toward you, and stops on the near grass; the walk away fords back and goes off into the
+// distance on the right, by the pines.
 const trotPath = (cropX: number): Pt[] => [[cropX - 8, 27], [48, 30], [48, 54], NEAR];
-const leavePath = (cropX: number, w: number): Pt[] => [NEAR, [84, 64], [104, 53], [cropX + w + 20, 47]];
+const leavePath = (cropX: number, w: number): Pt[] => [NEAR, [70, 50], [88, 33], [cropX + w + 6, 29]];
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
 const easeIn = (t: number) => t * t * (3 - 2 * t) * 0.5 + t * t * 0.5;
 
 const BOW_MS = [150, 150, 170, 230, 170, 150, 180]; // the bow's frames 1 to 7 (0 is the stag standing)
-interface Pose { x: number; y: number; frame: number }
+interface Pose { x: number; y: number; set: SplashPose; frame: number }
 function pose(t: number, cropX: number, w: number): Pose | null {
   if (t < T_IN || t >= T_GONE) return null;
   if (t < T_NEAR) {
     const k = (t - T_IN) / (T_NEAR - T_IN);
     const [x, y] = bez(trotPath(cropX), easeOut(k) * 0.4 + k * 0.6);
-    return { x, y, frame: TROT + (Math.floor((t - T_IN) / 80) % SPLASH_DEER_TROT.length) };
+    return { x, y, set: SPLASH_DEER_COMING, frame: Math.floor((t - T_IN) / 80) % SPLASH_DEER_COMING.frames.length };
   }
   if (t < T_LEAVE) {
     // the greeting: a slow bow, then it looks up at you and holds
-    let g = t - T_NEAR - 120; let frame = BOW;
-    if (g >= 0) for (let i = 0; i < BOW_MS.length; i++) { frame = BOW + 1 + i; if (g < BOW_MS[i]) break; g -= BOW_MS[i]; }
-    return { x: NEAR[0], y: NEAR[1], frame };
+    let g = t - T_NEAR - 120; let frame = 0;
+    if (g >= 0) for (let i = 0; i < BOW_MS.length; i++) { frame = 1 + i; if (g < BOW_MS[i]) break; g -= BOW_MS[i]; }
+    return { x: NEAR[0], y: NEAR[1], set: SPLASH_DEER_BOWING, frame };
   }
-  const k = (t - T_LEAVE) / (T_GONE - T_LEAVE);
+  // it turns side on for a moment, then walks away from you
+  if (t < T_LEAVE + T_TURN) return { x: NEAR[0], y: NEAR[1], set: SPLASH_DEER_TURNING, frame: 0 };
+  const k = (t - T_LEAVE - T_TURN) / (T_GONE - T_LEAVE - T_TURN);
   const [x, y] = bez(leavePath(cropX, w), easeIn(k));
-  return { x, y, frame: TROT + (Math.floor((t - T_LEAVE) / 135) % SPLASH_DEER_TROT.length) };
+  return { x, y, set: SPLASH_DEER_GOING, frame: Math.floor((t - T_LEAVE - T_TURN) / 140) % SPLASH_DEER_GOING.frames.length };
 }
 
 /**
  * The stag's frame at a size, on the splash grid: each splash pixel shows the colour most of its block of stag pixels
  * has, and is clear when most of the block is. At size 1 that is the frame itself.
  */
-function shrink(frame: number, ow: number, oh: number): (number | -1)[] {
-  const rows = FRAMES[frame];
+function shrink(set: SplashPose, frame: number, ow: number, oh: number): (number | -1)[] {
+  const rows = set.frames[frame]; const DW = set.w; const DH = set.h;
   const out: (number | -1)[] = new Array(ow * oh).fill(-1);
   for (let Y = 0; Y < oh; Y++) for (let X = 0; X < ow; X++) {
     const ya = Math.floor((Y * DH) / oh); const yb = Math.max(ya + 1, Math.floor(((Y + 1) * DH) / oh));
@@ -134,7 +138,7 @@ export function splashFrame(valley: Uint32Array, w: number, t: number): Uint32Ar
   const p = pose(t, cropX, w);
   if (!p) return px;
   const s = sizeAt(p.y);
-  const ow = Math.max(4, Math.round(DW * s)); const oh = Math.max(4, Math.round(DH * s));
+  const ow = Math.max(4, Math.round(p.set.w * s)); const oh = Math.max(4, Math.round(p.set.h * s));
   const feet = Math.round(SKY_ROWS + p.y);
   const mid = p.x - cropX;
   const left = Math.round(mid - ow / 2); const top = feet - oh;
@@ -147,7 +151,7 @@ export function splashFrame(valley: Uint32Array, w: number, t: number): Uint32Ar
     if (e > 1 || X < 0 || X >= w || Y < 0 || Y >= SPLASH_H) continue;
     px[Y * w + X] = mix(px[Y * w + X], SHADE, 0.3);
   }
-  const ink = shrink(p.frame, ow, oh);
+  const ink = shrink(p.set, p.frame, ow, oh);
   for (let Y = 0; Y < oh; Y++) {
     const yy = top + Y;
     if (yy < 0 || yy >= SPLASH_H) continue;
@@ -160,7 +164,7 @@ export function splashFrame(valley: Uint32Array, w: number, t: number): Uint32Ar
   if (s >= 0.4) {
     const hoofW = Math.max(2, Math.round(5 * s)); const sink = Math.max(1, Math.round(2 * s));
     const FOAM = rgb('#f4f4f4'); const SPRAY = rgb('#c4e8f4');
-    HOOVES.forEach((f, n) => {
+    (p.set === SPLASH_DEER_GOING ? HOOVES_BACK : HOOVES_FRONT).forEach((f, n) => {
       const hx = Math.round(mid + f * ow);
       const vx = cropX + hx; const vy = Math.round(p.y) - 1;
       if (vx < 0 || vx >= VALLEY_W || vy < 0 || vy >= VALLEY_H || !isWater(valley[vy * VALLEY_W + vx])) return;
@@ -185,7 +189,8 @@ export function splashFrame(valley: Uint32Array, w: number, t: number): Uint32Ar
 }
 
 /** where the stag's four hooves are, across its width from its middle */
-const HOOVES = [-0.36, -0.2, 0.1, 0.26];
+const HOOVES_FRONT = [-0.34, -0.16, 0.06, 0.2];
+const HOOVES_BACK = [-0.2, -0.07, 0.07, 0.2];
 const isWater = (v: number) => { const r = v & 255; const g = (v >>> 8) & 255; const b = (v >>> 16) & 255; return b > g + 10 && b > 150 && r < 200; };
 
 /** The valley picture's pixels, read from its image (in the browser). */
