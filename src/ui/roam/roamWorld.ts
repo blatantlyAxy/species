@@ -1598,6 +1598,7 @@ export function foeWords(s: Pick<RoamState, 'species'>) {
   return p === 'fox' ? { one: 'a fox', One: 'A fox', many: 'a fox', Many: 'A fox', Name: 'A fox' }
     : p === 'rival' ? { one: 'a strange wolf', One: 'A strange wolf', many: 'a strange wolf', Many: 'A strange wolf', Name: 'Strange wolf' }
     : p === 'rival_tiger' ? { one: 'another tiger', One: 'Another tiger', many: 'another tiger', Many: 'Another tiger', Name: 'Another tiger' }
+    : p === 'swallow' ? { one: 'a swallow', One: 'A swallow', many: 'a swallow', Many: 'A swallow', Name: 'A swallow' }
     : { one: 'a wolf', One: 'A wolf', many: 'wolves', Many: 'Wolves', Name: 'Wolves' };
 }
 /** For checks in the browser: a hunter comes, as one would in the grass. */

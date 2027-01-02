@@ -1,8 +1,10 @@
 # Changelog
 
-## 2.10.17: no curious find in the practice (Jan 2, dev copy)
+## 2.10.17: no curious find in the practice, and the right animal in a danger (Jan 2, dev and test copies)
 
-His words: "on tutorial, the gnawed cone find dialogue never goes away." and "let's move curious finds out of the tutorial actually."
+His words: "on tutorial, the gnawed cone find dialogue never goes away.", "let's move curious finds out of the tutorial actually." and "a wolf came upto me and the prompt said a rival hawk."
+
+- **The animal you see is the one the danger names.** A rival hawk now swoops in as a hawk, not a wolf. A swallow and a trout come as themselves for the mayfly too; all three had been drawn as a wolf.
 
 - **The practice has no curious find now.** The gnawed pine cone and its step are gone from the practice clearing, so the practice is six steps. Curious finds are met in real lives, where their card shows and then goes away on its own.
 

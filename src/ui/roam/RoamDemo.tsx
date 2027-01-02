@@ -57,7 +57,9 @@ function sleepLight(k: number, from: number): number {
 }
 
 /** The engine's hunters, drawn as the game's own sprites. */
-const FOE_SPRITE: Record<string, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_tiger: 'tiger', tiger: 'tiger', crows: 'crow' };
+// 2.10.17 (his note, Jan 2: "a wolf came upto me and the prompt said a rival hawk"): every hunter has its own sprite,
+// so a rival hawk, a swallow or a trout is no longer drawn as the wolf it fell back to
+const FOE_SPRITE: Record<PredatorId, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_hawk: 'hawk', rival_tiger: 'tiger', tiger: 'tiger', crows: 'crow', swallow: 'swallow', trout: 'trout' };
 
 /** What a life earned on the account, for the end of it: XP, a new level, animals it opened. */
 export interface LifeEarned { xp: number; levelUp: number; unlocks: string[] }
@@ -316,7 +318,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   const sceneAt = (st: RoamState, at: { x: number; y: number }, now: number): Scene | null => {
     const sc = scene.current;
     if (!sc || !st.encounter) return null;
-    const foe = FOE_SPRITE[st.encounter.pred] ?? 'wolf';
+    const foe = FOE_SPRITE[st.encounter.pred as PredatorId] ?? 'wolf';
     const t = (now - sc.start) / 1000;
     const ease = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 2;
     const side = sc.foeFrom.x < at.x ? -1 : 1;
