@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.15: clean key chips (Jan 2, dev and test copies)
+
+His screenshot: "the space looks doubled"
+
+- **Key chips read cleanly.** On a computer, the small key chips on buttons ("Space" on Live again, "Esc", "M", the danger choices' numbers) were picking up the button's drop shadow, so their letters looked doubled. They're flat now, with a little more room beside the button's words.
+
 ## 2.10.14: open every animal on the test copy (Jan 2, dev and test copies)
 
 His ask: "move 2.10.3 to test. I need to unlock all species to check." (read as 2.10.13, the newest dev build)
