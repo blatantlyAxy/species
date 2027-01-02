@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.14: open every animal on the test copy (Jan 2, dev and test copies)
+
+His ask: "move 2.10.3 to test. I need to unlock all species to check." (read as 2.10.13, the newest dev build)
+
+- **Test copy only: open all species.** The dev and test copies' title screens have the test button back: one tap opens all nine animals, the mayfly and the dormouse included, so each can be picked in free roam. It shows only while something is still locked, and never on the live game.
+
 ## 2.10.13: the practice stays done; the hawk and the mayfly beat their wings (Jan 1, dev copy)
 
 His play on 2.10.12: "it looks good now and Hawk and Mayfly movement were nice. but two issues - Hawk life: tutorial played again, with hawk. Shouldn't happen. - Hawk and mayfly both lack the sprite movement while actually moving.. nothing like flapping of the wings or soaring is present"
