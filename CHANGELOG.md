@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.18: courting and rivals on the map (Jan 2, dev and test copies)
+
+His note: "Tiger's courting doesn't have any animation."
+
+- **Courting and rivals play out on the map.** When you court or mate (the tiger, hare, dormouse, wolf, mouse and hawk), your mate walks up, or the one beside you turns to you, and hearts rise between you. When you spar, clash in the rut or challenge for rank (deer and moose), a rival walks in, you butt heads with a flash, and it walks off. The moose's call keeps its own scene, and the mayfly keeps its dusk swarm.
+
 ## 2.10.17: no curious find in the practice, and the right animal in a danger (Jan 2, dev and test copies)
 
 His words: "on tutorial, the gnawed cone find dialogue never goes away.", "let's move curious finds out of the tutorial actually." and "a wolf came upto me and the prompt said a rival hawk."
