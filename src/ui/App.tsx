@@ -68,6 +68,8 @@ declare const __HEX_BOARD__: boolean | undefined;
 const FREE_ROAM = !(typeof __HEX_BOARD__ !== 'undefined' && __HEX_BOARD__);
 const RoamDemo = FREE_ROAM ? lazy(() => import('./roam/RoamDemo')) : null;
 const RoamNotes = FREE_ROAM ? lazy(() => import('./roam/RoamDemo').then((m) => ({ default: m.FieldNotesScreen }))) : null;
+/** his achievements sheet (Jan 2 2027): the screen beside Field notes */
+const RoamAchievements = FREE_ROAM ? lazy(() => import('./roam/AchievementsScreen')) : null;
 // his note (Dec 27, "some plays are hex, others open roam"): on the dev copy, Play is free roam, always. The life
 // you're living there is kept on the phone under this key (roamWorld's saveRoam), read here without loading the map.
 const ROAM_SAVE_KEY = 'mayfly_roam_life';
@@ -151,6 +153,7 @@ export function App() {
   const [customising, setCustomising] = useState(false);
   const [hexDemo, setHexDemo] = useState(() => !!HexDemo && new URLSearchParams(location.search).has('hex'));
   const [notesOpen, setNotesOpen] = useState(false);
+  const [achOpen, setAchOpen] = useState(false);
   const [roamDemo, setRoamDemo] = useState<false | 'new' | 'resume'>(() => (!!RoamDemo && typeof location !== 'undefined' && new URLSearchParams(location.search).has('roam') ? (roamKept() ? 'resume' : 'new') : false));
   // the kept free-roam life, read again each time the title shows
   const kept = useMemo(() => (RoamDemo && !roamDemo ? roamKept() : null), [roamDemo]);
@@ -317,6 +320,15 @@ export function App() {
     noteTap(el.getAttribute('aria-label') || el.textContent || '');
   };
 
+  if (achOpen && RoamAchievements) {
+    return (
+      <div className="console playing roamconsole">
+        <Suspense fallback={<div className="screen pad dim">Loading your achievements…</div>}>
+          <RoamAchievements onBack={() => setAchOpen(false)} livesAs={account.livesAs} />
+        </Suspense>
+      </div>
+    );
+  }
   if (notesOpen && RoamNotes) {
     return (
       <div className="console playing roamconsole">
@@ -376,6 +388,7 @@ export function App() {
           // Continue carries on the free-roam life kept on this phone, and nothing else: no life on the old board
           onContinue={() => { if (kept) setRoamDemo('resume'); }} onStart={() => { if (kept) trackDetail('life_abandon', { mode: 'roam', species: kept.species, day: kept.day }); try { localStorage.removeItem(ROAM_SAVE_KEY); } catch { /* fine */ } setRoamDemo('new'); }}
           onNotes={() => setNotesOpen(true)}
+          onAchievements={RoamAchievements ? () => setAchOpen(true) : undefined}
           onCredits={() => setScreen('credits')}
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onFeedback={openFeedback}
@@ -476,6 +489,8 @@ function Menu(p: {
   onCodex: () => void; onAccount: () => void; onSettings: () => void; onGuide: () => void; onSoundToggle: () => void;
   onHexDemo?: () => void;
   onNotes?: () => void;
+  /** free roam: the Achievements screen, beside Field notes (his sheet, Jan 2 2027) */
+  onAchievements?: () => void;
   /** free roam: Credits and Send feedback in their own row under Field notes (his pick, Dec 29) */
   onCredits?: () => void;
   onFeedback: () => void; onOpenAll?: () => void; onSignatures?: (open: boolean) => void; liveLife?: { kind: string; name?: string };
@@ -556,7 +571,12 @@ function Menu(p: {
           <button className="btn tile" onClick={p.onAccount}><Icon id="star" size={32} />Account</button>
           <button className="btn tile" onClick={p.onSettings}><Icon id="gear" size={32} />Settings</button>
         </div>
-        {p.onNotes && <button className="btn notesbtn" data-action="field-notes" onClick={p.onNotes}><Icon id="leaf" size={20} />Field notes</button>}
+        {p.onNotes && (p.onAchievements ? (
+          <div className="row two titlesmall notesrow">
+            <button className="btn notesbtn" data-action="field-notes" onClick={p.onNotes}><Icon id="leaf" size={20} />Field notes</button>
+            <button className="btn notesbtn" data-action="achievements" onClick={p.onAchievements}><Icon id="star" size={20} />Achievements</button>
+          </div>
+        ) : <button className="btn notesbtn" data-action="field-notes" onClick={p.onNotes}><Icon id="leaf" size={20} />Field notes</button>)}
         {/* his pick, Dec 29: Credits and Send feedback side by side in their own row; Feedback shows only here */}
         {p.onCredits && (
           <div className="row two titlesmall">

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.11.0: achievements (Jan 2, dev copy)
+
+His sheet: 28 achievements, by animal and general, with his names and conditions.
+
+- **Achievements screen.** The title screen has Achievements beside Field notes. Each one shows its badge, its name and what to do, grouped by animal as on his sheet, with the day it was earned. Earned badges are gold; the rest are grey.
+- **Earned as you play.** When you earn one, a small card with its badge shows on the map for a few seconds. What you earn stays on this phone across lives. Lives you lived as each animal before today count toward The Veteran.
+- **Badges.** 15 come from the set drawn on Dec 28, and 13 new ones are drawn for this list.
+
 ## 2.10.19: no box around the practice's food (Jan 2, dev copy)
 
 His pick: "Drop the box"
