@@ -1,5 +1,6 @@
 // 2.8.0 groundwork: the hex board as a React piece: a Phaser game sized to its box at the screen's pixel density,
 // drawing a BoardModel (see hexBoard.ts). Used by the demo (HexDemo.tsx) and by the game's play screen.
+import { watchSize } from '../resize';
 import { useEffect, useRef } from 'react';
 import * as Phaser from 'phaser';
 import { HexScene } from './HexScene';
@@ -34,7 +35,7 @@ export default function HexBoard(p: {
       game.scale.refresh();
       scene.current?.layout(w, h, dpr);
     };
-    const ro = new ResizeObserver(size);
+    const ro = watchSize(size) ?? new ResizeObserver(size);
     ro.observe(el);
     sc.ready.then((r) => {
       scene.current = r;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.11.4: no crash screen for a resize notice (Jan 2, hotfix)
+
+His crash report from live on iPhone: "ResizeObserver loop completed with undelivered notifications."
+
+- **No crash screen for it.** That line is a browser warning, not a fault, and the game kept running under the crash screen. The crash screen now lets it pass; real errors still show it.
+- **The cause is gone too.** The parts that fit themselves to the screen (the map, the practice, the scenes, the scroll watch, the tour) now resize on the next frame, so they never set the warning off.
+
 ## 2.11.3: achievements fixes from his test play (Jan 2, dev copy)
 
 His words: "Button texts are not centered on the achievements screen.", "hide the guide text for General achievements and replace with ???", "I hadn't seen Shallow Ford and got the Top tier view anyway", "Hawks shouldn't be able to unlock wet feet" and "This is what I meant by Deepest place in deep pines"

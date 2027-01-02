@@ -1,3 +1,4 @@
+import { isResizeLoopNotice } from './resize';
 import { ScreenHead } from './Kit';
 import { Component, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -301,7 +302,8 @@ export class CrashBoundary extends Component<{ children: ReactNode }, { error: u
     window.removeEventListener('unhandledrejection', this.onRej);
   }
   // uncaught errors and failed promises also reach PostHog through its own error tracking (posthog.ts)
-  onWin = (e: ErrorEvent) => this.setState({ error: e.error ?? new Error(e.message) });
+  // the browser's notice about a resize loop is a warning, not a crash (his report, Jan 2): never show the crash screen for it
+  onWin = (e: ErrorEvent) => { if (isResizeLoopNotice(e.message)) return; this.setState({ error: e.error ?? new Error(e.message) }); };
   onRej = (e: PromiseRejectionEvent) => this.setState({ error: e.reason });
   discard = async () => {
     // in the apps the native copy goes too, or the crashing life would be restored at the next launch

@@ -8,6 +8,7 @@
 // out from under them, so the top of every screen (the Menu button, the event card's title) sat hidden. In a frame
 // inside such a browser <html> also gets the class "inapp", and styles.css keeps the game clear of both edges.
 // "?inapp" in the address (with "?embed") turns it on for testing.
+import { watchSize } from './resize';
 
 function params(): URLSearchParams {
   try {
@@ -161,8 +162,8 @@ export function watchScrolling(): void {
       if (wanted > 8 && el.scrollTop === top) { scrollWatch.deadWheels += 1; changed(); }
     }, 250);
   }, { passive: true });
-  if (typeof ResizeObserver !== 'undefined') {
-    const ro = new ResizeObserver(() => changed());
+  const ro = watchSize(() => changed());
+  if (ro) {
     ro.observe(el);
     const watchChild = () => { const c = el.firstElementChild; if (c) ro.observe(c); };
     watchChild();
