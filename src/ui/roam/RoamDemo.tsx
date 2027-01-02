@@ -813,7 +813,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <div className="roamhead"><b>{s.ended === 'won' ? 'You reached your goal.' : s.ended === 'died' ? 'Your life ends.' : 'You grew old.'}</b> {s.line}
               {earned && earned.xp > 0 && <span className="roamearned">+{earned.xp} XP{earned.levelUp ? `, and you reached level ${earned.levelUp}` : ''}.{earned.unlocks.length ? ` New animal: ${earned.unlocks.join(', ')}.` : ''}</span>}</div>
             <button className="btn primary" onClick={liveAgain}>Live again{keyHint('Space')}</button>
-            <button className="btn" onClick={() => { trackRoamEndAction(s, 'another'); p.onPick(); }}>Live as another animal</button>
+            {/* 2.10.17 (his word, Jan 2): "In this screen, let's have only two buttons. Live again, and back to home." */}
             <button className="btn" onClick={() => { trackRoamEndAction(s, 'title'); p.onExit(); }}>Back to home</button>
           </div>
         ) : (
