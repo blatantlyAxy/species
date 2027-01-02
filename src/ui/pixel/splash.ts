@@ -4,7 +4,7 @@
 // and grows as it nears; close up it bows to you and looks up, and the Mayfly wordmark rises in the sky. Then it turns
 // and walks away from you, seen from behind, into the distance on the right, and the splash fades into the title.
 // (His note on the first version: "We want a front view while coming in and back view while going away".)
-// About 4.9 seconds; a tap or a key skips it. With reduced motion it shows the stag close up for a moment.
+// About 5.5 seconds; a tap or a key skips it. With reduced motion it shows the stag close up for a moment.
 //
 // Everything is drawn on the valley's own pixel grid (one picture pixel to one splash pixel), the stag included, so it
 // never looks finer or coarser than the ground it walks on. The first frame (the valley, no stag yet) is also a file,
@@ -29,9 +29,9 @@ export function splashWidth(vw: number, vh: number): number {
 
 // ---- the timeline (ms) ----
 const T_IN = 250; // the empty valley first, as the still picture shows it
-const T_NEAR = 1950; // the trot ends, close to you
-const T_LEAVE = 3100; // the walk away starts
-const T_GONE = 4900;
+const T_NEAR = 2500; // the trot ends, close to you (his note: "maybe slow it a little as it comes in")
+const T_LEAVE = 3650; // the walk away starts
+const T_GONE = 5450;
 const T_TURN = 200; // side on, turning away
 export const SPLASH_MS = T_GONE;
 /** when the wordmark rises (the greeting) */
@@ -85,7 +85,7 @@ function pose(t: number, cropX: number, w: number): Pose | null {
   if (t < T_NEAR) {
     const k = (t - T_IN) / (T_NEAR - T_IN);
     const [x, y] = bez(trotPath(cropX), easeOut(k) * 0.4 + k * 0.6);
-    return { x, y, set: SPLASH_DEER_COMING, frame: Math.floor((t - T_IN) / 80) % SPLASH_DEER_COMING.frames.length };
+    return { x, y, set: SPLASH_DEER_COMING, frame: Math.floor((t - T_IN) / 95) % SPLASH_DEER_COMING.frames.length };
   }
   if (t < T_LEAVE) {
     // the greeting: a slow bow, then it looks up at you and holds
