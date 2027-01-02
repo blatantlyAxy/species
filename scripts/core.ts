@@ -290,6 +290,33 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   if (!readFileSync('public/splash-0.png').subarray(1, 4).equals(Buffer.from('PNG'))) fail('public/splash-0.png is missing; run npm run splash');
   if (!readFileSync('index.html', 'utf8').includes('id="splash"')) fail('index.html should hold the splash');
 }
+// 2.11.0: achievements (his sheet, Jan 2 2027): every one has a badge, and the checks earn them from a life's changes
+{
+  const mem: Record<string, string> = {};
+  const g = globalThis as unknown as { localStorage?: Storage };
+  const hadStorage = g.localStorage;
+  g.localStorage = { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => { mem[k] = v; }, removeItem: (k: string) => { delete mem[k]; } } as unknown as Storage;
+  const A = await import('../src/ui/roam/roamAchievements');
+  const W = await import('../src/ui/roam/roamWorld');
+  A.resetAchievements();
+  eq(A.ACHIEVEMENTS.length, 28, 'his sheet has 28 achievements');
+  eq(new Set(A.ACHIEVEMENTS.map((a) => a.id)).size, 28, 'achievement ids are unique');
+  for (const a of A.ACHIEVEMENTS) if (!A.badgeArt(a, true) || !A.badgeArt(a, false)) fail(`no badge for ${a.title}`);
+  const got: string[] = [];
+  const off = A.onEarned((a) => got.push(a.id));
+  const h = W.newRoam(101, 'hawk', 'female'); A.achStart(h);
+  A.achChange(h, { ...h, pos: { x: W.REGION.falls.x0, y: 2 } });
+  const m1 = W.newRoam(401, 'mayfly', 'female'); A.achStart(m1); A.achChange(m1, { ...m1, ended: 'won' });
+  const m2 = W.newRoam(402, 'mayfly', 'female'); A.achStart(m2); A.achChange(m2, { ...m2, ended: 'won' });
+  let d = W.newRoam(202, 'deer', 'female'); A.achStart(d);
+  for (let i = 0; i < 5; i++) { const n = { ...d, day: d.day + 1 }; A.achChange(d, n); d = n; }
+  eq(got.sort(), ['gen_awake', 'gen_still', 'hawk_falls', 'mayfly_again', 'mayfly_win'], 'the hawk under the Falls, two mayfly wins, five still days and three sleepless nights');
+  const before = got.length;
+  A.achChange(d, { ...d, day: d.day + 1 });
+  eq(got.length, before, 'an achievement is earned once');
+  off(); A.resetAchievements();
+  g.localStorage = hadStorage;
+}
 // --- the card's line leaves the sums to its chips ---
 {
   const { cardLine } = await import('../src/ui/PlayParts');

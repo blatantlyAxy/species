@@ -17,6 +17,8 @@ import { ACT_CLASS, BackChevron, ICONS, Icon, METER_NAME, PixelDisc, STICK_FEEL,
 import { RoamPractice } from './RoamPractice';
 import { roamLogChange, roamLogResume, roamLogStart } from './roamLog';
 import { trackRoamAct, trackRoamChange, trackRoamEndAction, trackRoamLeave, trackRoamResume, trackRoamStart } from './roamEvents';
+import { achChange, achStart, badgeArt, onEarned, type AchDef } from './roamAchievements';
+import { PicImg } from './AchievementsScreen';
 import { SeasonClock } from './SeasonClock';
 import { celebrateBuzz } from '../native';
 import { playSfx, setBackdrop } from '../sound/audio';
@@ -176,12 +178,12 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   const withNotes = (r: RoamState): RoamState => ({ ...r, known: [...new Set([...loadNotes(), ...(r.known ?? [])])] });
   const sRef = useRef<RoamState>(withNotes(p.start ?? newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined, p.species, p.sex)));
   const [, render] = useReducer((n: number) => n + 1, 0);
-  const set = (next: RoamState) => { if (next !== sRef.current) { trackRoamChange(sRef.current, next); roamLogChange(sRef.current, next); sRef.current = next; render(); } };
+  const set = (next: RoamState) => { if (next !== sRef.current) { trackRoamChange(sRef.current, next); roamLogChange(sRef.current, next); achChange(sRef.current, next); sRef.current = next; render(); } };
   const s = sRef.current;
   const still = reducedMotion();
   // the life's first event (his rule, Dec 29: "build it observable"): a new life, or a kept one picked up again
   const livesHere = useRef(0);
-  useEffect(() => { if (p.start) { trackRoamResume(sRef.current); roamLogResume(sRef.current); } else { trackRoamStart(sRef.current, p.lives ?? 0, !!p.practiced); roamLogStart(sRef.current); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (p.start) { trackRoamResume(sRef.current); roamLogResume(sRef.current); } else { trackRoamStart(sRef.current, p.lives ?? 0, !!p.practiced); roamLogStart(sRef.current); } achStart(sRef.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const miniBox = useRef<HTMLDivElement | null>(null), miniCheck = useRef(0);
@@ -399,7 +401,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         anim.current.wolfFrom = before ? { ...before } : null; anim.current.packFrom = beforePack.map((m) => ({ ...m })); anim.current.wolfAt = now;
       }
       sRef.current = next;
-      if (next !== was) { trackRoamChange(was, next); roamLogChange(was, next); }
+      if (next !== was) { trackRoamChange(was, next); roamLogChange(was, next); achChange(was, next); }
       // the life is kept on the phone every few seconds, and the moment it ends
       saveMs += dt;
       if (saveMs > SAVE_MS || next.ended !== cur.ended) { saveMs = 0; saveRoam(next); }
@@ -622,6 +624,13 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   // the place's name drops in at the top as you walk into it, the way the old games did
   const loc = s.run.loc;
   const [sign, setSign] = useState<string | null>(null);
+  // an achievement earned shows as a small card for a few seconds (his sheet, Jan 2)
+  const [achShown, setAchShown] = useState<{ a: AchDef; n: number } | null>(null);
+  useEffect(() => {
+    let n = 0, timer = 0;
+    const off = onEarned((a) => { n += 1; setAchShown({ a, n }); window.clearTimeout(timer); timer = window.setTimeout(() => setAchShown(null), 4200); });
+    return () => { off(); window.clearTimeout(timer); };
+  }, []);
   // the life's end counts on the account once (XP, level, mastery), and says what it earned
   const [earned, setEarned] = useState<LifeEarned | null>(null);
   const counted = useRef<RoamState['run'] | null>(null);
@@ -680,6 +689,12 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
       <div className="roamview" ref={box}>
         <canvas ref={canvas} className="roammap" aria-label={`The map around you, in the ${placeName(loc)}`} />
         {sign && !goalOpen && !enc && <div className="roamsign" key={sign} aria-live="polite">{sign}</div>}
+        {achShown && !enc && (() => { const art = badgeArt(achShown.a, true); return (
+          <div className="roamach" key={achShown.n} role="status" aria-live="polite">
+            {art && <PicImg pic={art} px={2} />}
+            <span><em>Achievement</em><b>{achShown.a.title}</b></span>
+          </div>
+        ); })()}
         {!enc && (
           <button className="roamgoal" aria-expanded={goalOpen} aria-label={`Goal: ${goal.chip}. Tap for the steps.`} onClick={toggleGoal}>
             <Icon kind={goal.locked ? 'lock' : 'heart'} size={10} />{goal.chip}<span className="roamgoalmore" aria-hidden="true">{goalOpen ? '▴' : '▾'}</span>{keyHint('G')}
