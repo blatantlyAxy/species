@@ -309,8 +309,16 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   const m1 = W.newRoam(401, 'mayfly', 'female'); A.achStart(m1); A.achChange(m1, { ...m1, ended: 'won' });
   const m2 = W.newRoam(402, 'mayfly', 'female'); A.achStart(m2); A.achChange(m2, { ...m2, ended: 'won' });
   let d = W.newRoam(202, 'deer', 'female'); A.achStart(d);
-  for (let i = 0; i < 5; i++) { const n = { ...d, day: d.day + 1 }; A.achChange(d, n); d = n; }
-  eq(got.sort(), ['gen_awake', 'gen_still', 'hawk_falls', 'mayfly_again', 'mayfly_win'], 'the hawk under the Falls, two mayfly wins, five still days and three sleepless nights');
+  for (let i = 0; i < 3; i++) { const dusk = { ...d, t: 0.6 }; A.achChange({ ...d, t: 0.5 }, dusk); const n = { ...dusk, day: dusk.day + 1, t: 0.1 }; A.achChange(dusk, n); d = n; }
+  eq(got.sort(), ['gen_awake', 'gen_still', 'hawk_falls', 'mayfly_again', 'mayfly_win'], 'the hawk under the Falls, two mayfly wins, two still nights and three sleepless nights');
+  // his pick (Jan 2): a moose swims across the river, and only a moose may
+  const y = 40, row = W.REGION.ground[y], w0 = row.findIndex((t) => t === 'water' || t === 'ford');
+  let mo = { ...W.newRoam(808, 'moose', 'female'), wanderers: [], hinds: [] } as typeof d; mo = { ...mo, pos: { x: w0 - 1, y } };
+  A.achStart(mo);
+  for (let i = 0; i < 8; i++) { const n = W.step(mo, 'right'); A.achChange(mo, n); mo = n; }
+  if (!got.includes('moose_glen')) fail('a moose swimming across the river should earn Sail ahoy!');
+  const dr = { ...W.newRoam(809, 'deer', 'female'), wanderers: [], hinds: [] } as typeof d;
+  if (W.groundAt(W.step({ ...dr, pos: { x: w0 - 1, y } }, 'right').pos) === 'water') fail('only a moose swims the river');
   const before = got.length;
   A.achChange(d, { ...d, day: d.day + 1 });
   eq(got.length, before, 'an achievement is earned once');
