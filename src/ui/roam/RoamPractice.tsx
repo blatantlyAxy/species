@@ -254,7 +254,7 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
   const young = `a young ${(SPECIES[p.species]?.name ?? p.species).toLowerCase()}`;
   const TEXT: Record<StepId, { title: string; text: string }> = {
     walk: { title: 'Walk', text: touch ? 'Drag the round stick to walk. Try walking to the bush.' : 'Walk with the arrow keys, or W A S D. Try walking to the bush.' },
-    eat: { title: 'Eat', text: `The yellow markers show food. Stand on the food, and a button shows what you can do there. ${touch ? 'Tap it' : 'Press Space'} to eat.` },
+    eat: { title: 'Eat', text: `There is food by the pond. Walk onto it, and a button shows what you can do there. ${touch ? 'Tap it' : 'Press Space'} to eat.` },
     drink: { title: 'Drink', text: 'The blue bar is your water. Walk to the pond and drink before it runs out.' },
     sun: { title: 'Day and night', text: 'The sun moves while you walk, and night falls. Here a day goes by fast. When it gets dark, sleep somewhere safe.' },
     hide: { title: 'A hunter', text: 'A fox is coming. Walk into the tall grass, then pick Hide when it finds you. This fox is slow, and only playing.' },

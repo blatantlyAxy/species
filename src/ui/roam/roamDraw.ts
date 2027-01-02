@@ -1298,17 +1298,18 @@ export function drawPractice(ctx: CanvasRenderingContext2D, region: HTMLCanvasEl
   }
   // the soft corners round what you can use
   const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(f.ms / 320));
-  const corners = (at: Pos, col: RGB, star: boolean) => {
+  const corners = (at: Pos, col: RGB, star: boolean, box = true) => {
     const x0 = sx(at.x), y0 = sy(at.y);
     const blend: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] += (c[0] - d[o]) * pulse; d[o + 1] += (c[1] - d[o + 1]) * pulse; d[o + 2] += (c[2] - d[o + 2]) * pulse; };
-    for (const [cx2, cy2, dx, dy] of [[0, 2, 1, -1], [15, 2, -1, -1], [0, 17, 1, 1], [15, 17, -1, 1]]) for (let i = 0; i < 3; i++) { blend(x0 + cx2 + dx * i, y0 + cy2, col); blend(x0 + cx2, y0 + cy2 - dy * i, col); }
+    if (box) for (const [cx2, cy2, dx, dy] of [[0, 2, 1, -1], [15, 2, -1, -1], [0, 17, 1, 1], [15, 17, -1, 1]]) for (let i = 0; i < 3; i++) { blend(x0 + cx2 + dx * i, y0 + cy2, col); blend(x0 + cx2, y0 + cy2 - dy * i, col); }
     if (star) {
       const size = 1 + Math.round(1.5 + 1.5 * Math.sin(f.ms / 260 + at.x)), tx = x0 + 8, ty = y0 + 1;
       const dot = (x: number, y: number) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = 255; d[o + 1] = 246; d[o + 2] = 196; };
       dot(tx, ty); for (let i = 1; i <= size; i++) { dot(tx + i, ty); dot(tx - i, ty); dot(tx, ty + i); dot(tx, ty - i); }
     }
   };
-  if (f.glowFood && f.food) corners(P_FOOD, [255, 211, 78], true);
+  // 2.10.19 (his pick, Jan 2: "Drop the box"): the practice's food has no yellow box, only its little twinkle
+  if (f.glowFood && f.food) corners(P_FOOD, [255, 211, 78], true, false);
   if (f.glowWater) corners(P_DRINK, [159, 224, 255], false);
   if (f.marker) sprite(put, ARROW, sx(f.at.x) + 5, sy(f.at.y) - 9 - (Math.floor(f.ms / 300) % 2), false, 0, { k: '#1a1c2c', y: '#f4f4f4' });
   ctx.putImageData(img, 0, 0);
