@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.19: no box around the practice's food (Jan 2, dev copy)
+
+His pick: "Drop the box"
+
+- **The practice's food has no yellow box.** Only its little twinkle shows, as on the map, and the tip now reads "There is food by the pond. Walk onto it, and a button shows what you can do there."
+
 ## 2.10.18: courting and rivals on the map (Jan 2, dev and test copies)
 
 His note: "Tiger's courting doesn't have any animation."
