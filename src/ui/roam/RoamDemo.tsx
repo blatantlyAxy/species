@@ -11,7 +11,7 @@ import { FIRST_SPECIES, LOCATIONS, MASTERY_STEPS, PREDATORS, SPECIES, SPECIES_OR
 import type { PredatorId, SpeciesId } from '../../engine/types';
 import type { SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
-import { BORN_MS, CALL_ACTS, SEEN_ANIMALS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
+import { BORN_MS, CALL_ACTS, CLASH_FX, COURT_FX, SEEN_ANIMALS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
 import { RoamGuideList } from './RoamGuide';
 import { ACT_CLASS, BackChevron, ICONS, Icon, METER_NAME, PixelDisc, STICK_FEEL, fitPixels, moveOfAngle, moveWithHold, shrinkPixels, stickSense } from './roamHud';
 import { RoamPractice } from './RoamPractice';
@@ -476,7 +476,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     if (after === before) return;
     closeSheets();
     // a call goes out over the map, and a cow's call brings the bulls (his note, Dec 28: it showed only words)
-    if (CALL_ACTS.includes(id)) {
+    if (CALL_ACTS.includes(id) || COURT_FX.includes(id) || CLASH_FX.includes(id)) {
       const ok = id === 'call' ? !!after.run.calf && !before.run.calf : true;
       actFx.current = { id, ok, start: performance.now(), at: { ...before.pos }, ms: actFxMs(id, ok, before.species) };
     }
@@ -608,6 +608,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   (window as unknown as { __roam?: unknown }).__roam = {
     state: () => sRef.current, set: (f: (s: RoamState) => RoamState) => set(f(sRef.current)), map: () => region.toDataURL(),
     goal: () => goalOf(sRef.current), threat: () => set(testThreat(sRef.current)), finds: () => findsLeft(sRef.current), arrow: () => arrowFor(sRef.current, performance.now()), seen: () => SEEN_ANIMALS.slice(), phase: () => phase, scene: () => lastScene.current,
+    fx: (id: string) => { actFx.current = { id, ok: true, start: performance.now(), at: { ...sRef.current.pos }, ms: actFxMs(id, true, sRef.current.species) }; },
   };
 
   useEffect(() => { if (s.card?.isNew) saveNotes([s.card.id]); }, [s.card?.n]); // eslint-disable-line react-hooks/exhaustive-deps

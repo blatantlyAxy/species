@@ -7,6 +7,7 @@ His words: "on tutorial, the gnawed cone find dialogue never goes away.", "let's
 - **Only two buttons when a life ends.** Live again and Back to home; Live as another animal is gone from that screen.
 - **Rounder buttons.** Every button's corners now step in three pixels, so they read round and stay pixel art. The animal picker's rows match, and a danger choice's red rim follows the rounded corners.
 - **The river crossing.** The ford's own stones are back, now on every tile so there are no gaps. Your animal hops from stone to stone, with its legs still, instead of walking through the water, and the ford's line is back to "Stones under the water. You can cross here."
+- **Courting and rivals play out on the map.** When you court or mate (the tiger, hare, dormouse, wolf, mouse and hawk), your mate walks up, or the one beside you turns to you, and hearts rise between you. When you spar, clash in the rut or challenge for rank (deer and moose), a rival walks in, you butt heads with a flash, and it walks off. The moose's call keeps its own scene, and the mayfly keeps its dusk swarm.
 - **The animal you see is the one the danger names.** A rival hawk now swoops in as a hawk, not a wolf. A swallow and a trout come as themselves for the mayfly too; all three had been drawn as a wolf.
 
 - **The practice has no curious find now.** The gnawed pine cone and its step are gone from the practice clearing, so the practice is six steps. Curious finds are met in real lives, where their card shows and then goes away on its own.

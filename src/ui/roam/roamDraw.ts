@@ -531,7 +531,11 @@ export interface Frame {
 export const BORN_MS = 4200;
 const SPARK = ['..w..', '..w..', 'wwyww', '..w..', '..w..'];
 /** How long a call's picture plays on the map: rings alone, or bulls coming to fight over a cow. */
-export const actFxMs = (id: string, ok: boolean, species: string) => (id === 'call' && ok && species === 'moose' ? 4800 : 1400);
+/** 2.10.17 (his note, Jan 2: "Tiger's courting doesn't have any animation"): courting and clashing play out on the map.
+ *  A mate comes in (or the one beside you turns to you) and hearts rise; a rival walks in, you butt heads, it leaves. */
+export const COURT_FX = ['court', 'mate', 'breed'];
+export const CLASH_FX = ['rut', 'spar', 'vie'];
+export const actFxMs = (id: string, ok: boolean, species: string) => (id === 'call' && ok && species === 'moose' ? 4800 : COURT_FX.includes(id) || CLASH_FX.includes(id) ? 2400 : 1400);
 /** Steps that call out: they send rings over the map. */
 export const CALL_ACTS = ['call', 'roar', 'howl', 'mate', 'rut', 'court', 'spar', 'vie'];
 
@@ -817,6 +821,45 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       drawAnimal(put, sc.foe, sx(sc.foeAt.x), sy(sc.foeAt.y), sc.foeFlip, true, f.ms);
     } });
   }
+  // 2.10.17: courting and clashing (COURT_FX, CLASH_FX): the one who comes, where, and how you lean toward it
+  const cfx = f.actFx && !sc && (COURT_FX.includes(f.actFx.id) || CLASH_FX.includes(f.actFx.id)) ? f.actFx : null;
+  let nudge = 0;
+  if (cfx) {
+    const k = cfx.k, o = cfx.at, clash = CLASH_FX.includes(cfx.id);
+    const easeIn = (t: number) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 2;
+    // a mate of your own kind already beside you turns to you; otherwise one walks in from the side, and leaves after
+    const near = clash ? undefined : s.hinds.map((h) => h.at).filter((p) => Math.abs(p.x - o.x) <= 2.5 && Math.abs(p.y - o.y) <= 1.5)
+      .sort((p, q) => Math.abs(p.x - o.x) + Math.abs(p.y - o.y) - Math.abs(q.x - o.x) - Math.abs(q.y - o.y))[0];
+    const side = near ? (near.x >= o.x ? 1 : -1) : 1;
+    const look = s.species === 'deer' ? (cfx.id === 'vie' ? 'hind' : cfx.id === 'spar' || cfx.id === 'rut' ? 'stag' : s.run.sex === 'female' ? 'stag' : 'hind') : s.species;
+    const shake = clash && k > 0.38 && k < 0.7 ? Math.abs(Math.sin(k * 60)) : 0;
+    nudge = near ? side * 0.3 * Math.sin(Math.PI * Math.min(1, k / 0.8)) : side * (clash ? 0.25 * shake : 0.2 * Math.sin(Math.PI * Math.min(1, Math.max(0, (k - 0.3) / 0.5))));
+    let mx = near ? near.x : o.x + side * 1.15, my = near ? near.y : o.y;
+    if (!near) {
+      if (k < 0.32) mx = o.x + side * (5 - 3.85 * easeIn(k / 0.32));
+      else if (k > 0.78) mx = o.x + side * (1.15 + 5 * easeIn((k - 0.78) / 0.22));
+      mx -= side * 0.25 * shake;
+      const leaving = k > 0.78, moving = k < 0.32 || leaving;
+      items.push({ y: my * TILE + 15, draw: () => {
+        shade(sx(mx) + 2, sy(my) + 16, 12);
+        drawAnimal(put, look, sx(mx), sy(my) + (moving ? 0 : bob), leaving ? side < 0 : side > 0, moving, f.ms + 60);
+      } });
+    }
+    const midX = (o.x + mx) / 2, topY = Math.min(o.y, my);
+    items.push({ y: 1e9 + 1, draw: () => {
+      if (clash) {
+        // the clash: a flash of stars where heads meet
+        if (shake > 0.6) sprite(put, ['y.y', '.y.', 'y.y'], sx(midX) + 7, sy(topY) + 2, false, 0, { y: '#fbf236' });
+        return;
+      }
+      // hearts rising between you, one after another
+      for (let i = 0; i < 3; i++) {
+        const t = (k - 0.25 - i * 0.18) / 0.4;
+        if (t <= 0 || t >= 1) continue;
+        sprite(put, HEART, Math.round(sx(midX) + 6 + Math.sin(t * 6 + i) * 2), Math.round(sy(topY) - 1 - t * 16), false, 0, { r: t > 0.8 ? '#f7c6cf' : '#e8506a' });
+      }
+    } });
+  }
   // 2.10.12: a hawk or a mayfly flies, drawn over everything with its shadow on the ground below it
   const flyer = s.species === 'hawk' || s.species === 'mayfly';
   const lift = flyer && !sc ? (s.species === 'hawk' ? 7 : 4) + Math.round(Math.sin((f.ms || 0) / (s.species === 'hawk' ? 420 : 180)) * (s.species === 'hawk' ? 1.5 : 1)) : 0;
@@ -833,7 +876,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       // the wings keep beating through the short pause between one step and the next while the stick is held
       if (f.moving) lastFlyMs = f.ms || 0;
       const beating = !!f.moving || (f.ms || 0) - lastFlyMs < 320;
-      sprite(me, flyFrame(s.species as 'hawk' | 'mayfly', beating, f.ms || 0), sx(f.at.x), sy(f.at.y) + low - lift, f.flip);
+      sprite(me, flyFrame(s.species as 'hawk' | 'mayfly', beating, f.ms || 0), sx(f.at.x + nudge), sy(f.at.y) + low - lift, f.flip);
     }
     else {
       // on the ford the animal hops from one stone to the next: a small arc between tiles, legs still, feet down on
@@ -842,7 +885,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       const ux = f.at.x - fx0, uy = f.at.y - fy0, u = Math.max(ux, uy);
       const hopping = !sc && [{ x: fx0, y: fy0 }, { x: Math.ceil(f.at.x), y: Math.ceil(f.at.y) }].some((q) => groundAt(q) === 'ford');
       const hop = hopping && u > 0.01 ? Math.round(Math.sin(Math.PI * u) * 4) : 0;
-      drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low - lift - hop, f.flip, hopping ? false : !!f.moving, f.walkMs ?? f.ms);
+      drawAnimal(me, id, sx(f.at.x + nudge), sy(f.at.y) + low - lift - hop, cfx ? (nudge !== 0 ? nudge < 0 : f.flip) : f.flip, hopping ? false : !!f.moving, f.walkMs ?? f.ms);
     }
   } });
   // bulls answer a cow's call over the water: two walk in, clash, and the winner stays beside her
@@ -937,7 +980,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     }
   }
   // the call itself: rings going out from you over the map
-  if (fxc && CALL_ACTS.includes(fxc.id) && fxc.k < 0.5) {
+  if (fxc && CALL_ACTS.includes(fxc.id) && !COURT_FX.includes(fxc.id) && !CLASH_FX.includes(fxc.id) && fxc.k < 0.5) {
     const cx0 = sx(f.at.x) + 8, cy0 = sy(f.at.y) + 4;
     for (let i = 0; i < 3; i++) {
       const t = fxc.k * 2 - i * 0.18;
