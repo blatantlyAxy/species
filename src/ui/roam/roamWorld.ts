@@ -1298,7 +1298,20 @@ const flyOver = (s: Pick<RoamState, 'species'>, p: Pos) => {
   return s.species === 'mayfly' && (g === 'water' || g === 'ford');
 };
 // both fly over the animals on the ground rather than bumping into them
-const free = (s: RoamState, p: Pos) => (s.species === 'hawk' ? flyOver(s, p) : s.species === 'mayfly' ? walkable(p) || flyOver(s, p) : walkable(p) && !blocked(s, p));
+/**
+ * 2.11.1 (his pick, Jan 2: "Yes I meant swimming across the river", for the moose's Sail ahoy!): a moose is a strong
+ * swimmer, so it may swim the river itself, anywhere along it below the Falls. The Falls and the Glen's pool stay water.
+ */
+export function riverWater(p: Pos): boolean {
+  if (p.y < REGION.falls.base || groundAt(p) !== 'water') return false;
+  const row = REGION.ground[p.y];
+  const w0 = row.findIndex((g) => g === 'water' || g === 'ford');
+  let w1 = w0;
+  while (w1 + 1 < row.length && (row[w1 + 1] === 'water' || row[w1 + 1] === 'ford')) w1++;
+  return p.x >= w0 && p.x <= w1;
+}
+const free = (s: RoamState, p: Pos) => (s.species === 'hawk' ? flyOver(s, p) : s.species === 'mayfly' ? walkable(p) || flyOver(s, p)
+  : s.species === 'moose' ? (walkable(p) || riverWater(p)) && !blocked(s, p) : walkable(p) && !blocked(s, p));
 /** Where a move lands: a corner step needs one of its two sides open (no slipping between two trees); against a wall,
  *  a corner step slides along it, so walking into a tree line at an angle keeps you moving. */
 function landing(s: RoamState, m: Move): { to: Pos; dir: Dir } | null {

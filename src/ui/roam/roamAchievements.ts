@@ -7,7 +7,7 @@ import { BADGES } from './launchArt';
 import { NEW_BADGE_ART } from './achArt';
 import type { Pic } from './roamArt';
 import {
-  ALL_FACTS, foodOn, foodSprite, groundAt, LANDMARK_FACTS, LANDMARKS, metersOf, near, NIGHT_FACTS, REGION, ROAM_SPECIES,
+  ALL_FACTS, foodOn, riverWater, foodSprite, groundAt, LANDMARK_FACTS, LANDMARKS, metersOf, near, NIGHT_FACTS, REGION, ROAM_SPECIES,
   seasonNow, timeOf, zoneAt, type Pos, type RoamSpecies, type RoamState,
 } from './roamWorld';
 import { COLS, ROWS } from './roamMap';
@@ -31,10 +31,10 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: 'hawk_falls', group: 'Hawks', title: 'Exclusivity', how: 'Fly under the waterfall', species: 'hawk', art: 'exclusive' },
   { id: 'hawk_places', group: 'Hawks', title: 'Top tier view', how: 'See every place', species: 'hawk', art: 'world_places' },
   { id: 'moose_kick', group: 'Moose', title: 'Too big to care', how: 'Kick out a predator', species: 'moose', art: 'moose_strong' },
-  { id: 'moose_glen', group: 'Moose', title: 'Sail ahoy!', how: 'Cross the glen', species: 'moose', art: 'world_glen' },
+  { id: 'moose_glen', group: 'Moose', title: 'Sail ahoy!', how: 'Swim across the river', species: 'moose', art: 'world_glen' },
   { id: 'tiger_rain', group: 'Tiger', title: 'Shiver me whiskers', how: 'Get drenched', species: 'tiger', art: 'drenched' },
   { id: 'tiger_deer', group: 'Tiger', title: 'Apex', how: 'Bring down a deer as a tiger', species: 'tiger', art: 'tiger_hunt' },
-  { id: 'wolf_date', group: 'Wolf', title: 'Date night', how: 'See the Great Pine with your mate at night', species: 'wolf', art: 'date' },
+  { id: 'wolf_date', group: 'Wolf', title: 'Date night', how: 'See the Old Pine with your mate at night', species: 'wolf', art: 'date' },
   { id: 'wolf_runt', group: 'Wolf', title: 'Runt of the litter', how: 'Bad luck at birth', species: 'wolf', art: 'wolf_den' },
   { id: 'wolf_deer', group: 'Wolf', title: 'Swipe', how: 'Catch your first deer', species: 'wolf', art: 'wolf_lead' },
   { id: 'hare_escape', group: 'Hare', title: 'Hare today, Gone tomorrow', how: 'Escape from a predator', species: 'hare', art: 'hare_outrun' },
@@ -43,12 +43,12 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: 'mayfly_again', group: 'Mayfly', title: 'Karma', how: 'Win again', species: 'mayfly', art: 'karma' },
   { id: 'mouse_six', group: 'Mouse', title: 'Cheaper by the dozen', how: 'Raise a total of six', species: 'mouse', art: 'mouse_litter' },
   { id: 'mouse_winter', group: 'Mouse', title: 'Snow Problem', how: 'Survive first winter', species: 'mouse', art: 'mouse_winter' },
-  { id: 'mouse_full', group: 'Mouse', title: 'Ratatouile', how: 'Eat after you’re full', species: 'mouse', art: 'rat' },
+  { id: 'mouse_full', group: 'Mouse', title: 'Ratatouille', how: 'Eat after you’re full', species: 'mouse', art: 'rat' },
   { id: 'deer_fawns', group: 'Deer', title: 'Oh Deer, A Baby!', how: 'Raise your first fawns', species: 'deer', sex: 'female', art: 'deer_fawn' },
   { id: 'deer_stud', group: 'Deer', title: 'The Stud', how: 'Win as a Stag', species: 'deer', sex: 'male', art: 'deer_rut' },
   { id: 'gen_finds', group: 'General', title: 'A cat’s mind', how: 'Find every curious find in one biome', species: null, art: 'cat' },
   { id: 'gen_falls', group: 'General', title: 'Tourist', how: 'See the waterfall for the first time', species: null, art: 'tourist' },
-  { id: 'gen_still', group: 'General', title: 'Nobody in the dorm!', how: 'Don’t move for 5 consecutive turns', species: null, art: 'still' },
+  { id: 'gen_still', group: 'General', title: 'Nobody in the dorm!', how: 'Don’t move for 2 nights in a row', species: null, art: 'still' },
   { id: 'gen_awake', group: 'General', title: 'Insomniac', how: 'Stay awake for 3 nights', species: null, art: 'world_night' },
   { id: 'gen_chase', group: 'General', title: 'Journalist', how: 'Watch a chase', species: null, art: 'journal' },
   { id: 'gen_water', group: 'General', title: 'Thirst trap', how: 'Get killed near water', species: null, art: 'thirst' },
@@ -72,14 +72,14 @@ interface LifeProgress {
   id: string;
   /** the side of the river you were last on: -1 west, 1 east */
   side?: -1 | 1;
-  /** days in a row without a step, and the step count at the last dawn */
-  stillDays: number; dawnSteps: number;
+  /** nights in a row without a step (from dusk to dawn), and the step count when the last night began */
+  stillDays: number; dawnSteps: number; duskSteps?: number;
   /** nights in a row without sleeping, and whether you slept since the last dawn */
   awakeNights: number; slept: boolean;
   /** young raised this life that are already counted toward a mouse's six */
   raised: number;
-  /** a moose in the Sheltered Glen: the place it came in from */
-  glenFrom?: string;
+  /** a moose has swum in the river since it was last on a bank */
+  swam?: boolean;
 }
 interface Store {
   v: 1;
@@ -207,7 +207,7 @@ function checkNow(s: RoamState): void {
 
 /** A life begins or is picked up again: anything already true of it counts. */
 export function achStart(s: RoamState): void {
-  try { lifeOf(s); checkNow(s); save(); } catch { /* never break the game */ }
+  try { const life = lifeOf(s); const sd = riverSide(s.pos); if (sd && !life.side) life.side = sd; checkNow(s); save(); } catch { /* never break the game */ }
 }
 
 /** Everything a change can earn. Called with the life before and after, like the play events. */
@@ -225,11 +225,8 @@ export function achChange(a: RoamState, b: RoamState): void {
       if (sp === 'hare') earn('hare_escape');
       if (sp === 'moose' && ['fight', 'warn', 'stand', 'charge', 'kick'].includes(b.encounter.done.choice)) earn('moose_kick');
     }
-    // a moose through the Sheltered Glen: in from one place, out to another
-    if (sp === 'moose' && a.run.loc !== b.run.loc) {
-      if (b.run.loc === 'sheltered_glen') { life.glenFrom = a.run.loc; dirty = true; }
-      else if (a.run.loc === 'sheltered_glen') { if (life.glenFrom && life.glenFrom !== b.run.loc) earn('moose_glen'); life.glenFrom = undefined; dirty = true; }
-    }
+    // a moose in the river itself, swimming (his pick, Jan 2): it counts once it climbs out on the other bank
+    if (sp === 'moose' && riverWater(b.pos) && !life.swam) { life.swam = true; dirty = true; }
     if ((sp === 'tiger' || sp === 'wolf') && caughtDeer(a, b)) earn(sp === 'tiger' ? 'tiger_deer' : 'wolf_deer');
     if (sp === 'mouse' && ate(a, b) && metersOf(a).food >= 99) earn('mouse_full');
     if (ate(a, b) && zoneAt(b.pos) === 'deep_pines' && deepest().has(`${b.pos.x},${b.pos.y}`)) earn('gen_deep');
@@ -243,17 +240,21 @@ export function achChange(a: RoamState, b: RoamState): void {
     // someone else's chase, seen from where you are
     if (b.line !== a.line && /goes after an? /.test(b.line)) earn('gen_chase');
     // across the river: standing on the other bank from the one you were last on
+    if (!life.side) { const sa = riverSide(a.pos); if (sa) life.side = sa; }
     const side = riverSide(b.pos);
     if (side !== 0) {
-      if (life.side && life.side !== side) earn('gen_river');
-      if (life.side !== side) { life.side = side; dirty = true; }
+      if (life.side && life.side !== side) { earn('gen_river'); if (sp === 'moose' && life.swam) earn('moose_glen'); }
+      if (life.side !== side || life.swam) { life.side = side; life.swam = false; dirty = true; }
     }
     // the night's sleep, then each dawn: a day without a step, a night without sleep
     if (b.line !== a.line && /^You sleep\b| You sleep\b/.test(b.line)) { life.slept = true; dirty = true; }
+    // his pick (Jan 2): two nights in a row without a step, each night from dusk to the next dawn
+    if (timeOf(b.t) === 'dusk' && timeOf(a.t) !== 'dusk' && b.day === a.day) { life.duskSteps = b.steps; dirty = true; }
     if (b.day > a.day && !b.ended) {
-      life.stillDays = b.steps === life.dawnSteps ? life.stillDays + 1 : 0;
-      life.dawnSteps = b.steps;
-      if (life.stillDays >= 5) earn('gen_still');
+      const stillNight = life.duskSteps !== undefined && b.steps === life.duskSteps;
+      life.stillDays = stillNight ? life.stillDays + 1 : 0;
+      life.dawnSteps = b.steps; life.duskSteps = undefined;
+      if (life.stillDays >= 2) earn('gen_still');
       if (sp !== 'mayfly') {
         life.awakeNights = life.slept ? 0 : life.awakeNights + 1;
         if (life.awakeNights >= 3) earn('gen_awake');

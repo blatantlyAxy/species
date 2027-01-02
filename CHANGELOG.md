@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.11.1: his four achievement picks (Jan 2, dev copy)
+
+His words: "Yes I meant swimming across the river.", "Make nobody in the dorm 2 nights not 5", "Date night is by Old Pine" and "Change the spelling"
+
+- **Sail ahoy! is a swim.** A moose can now swim the river anywhere below the Falls, and swimming across it earns Sail ahoy! The other animals still cross at the ford.
+- **Nobody in the dorm!** takes two nights in a row without a step, each from dusk to dawn.
+- **Date night** now says the Old Pine, the tree's name in the game.
+- **Ratatouille** is spelled as the film spells it.
+
 ## 2.11.0: achievements (Jan 2, dev copy)
 
 His sheet: 28 achievements, by animal and general, with his names and conditions.
