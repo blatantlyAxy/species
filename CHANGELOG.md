@@ -4,6 +4,9 @@
 
 His words: "on tutorial, the gnawed cone find dialogue never goes away.", "let's move curious finds out of the tutorial actually." and "a wolf came upto me and the prompt said a rival hawk."
 
+- **Only two buttons when a life ends.** Live again and Back to home; Live as another animal is gone from that screen.
+- **Rounder buttons.** Every button's corners now step in three pixels, so they read round and stay pixel art. The animal picker's rows match, and a danger choice's red rim follows the rounded corners.
+- **The river crossing.** The ford's own stones are back, now on every tile so there are no gaps. Your animal hops from stone to stone, with its legs still, instead of walking through the water, and the ford's line is back to "Stones under the water. You can cross here."
 - **The animal you see is the one the danger names.** A rival hawk now swoops in as a hawk, not a wolf. A swallow and a trout come as themselves for the mayfly too; all three had been drawn as a wolf.
 
 - **The practice has no curious find now.** The gnawed pine cone and its step are gone from the practice clearing, so the practice is six steps. Curious finds are met in real lives, where their card shows and then goes away on its own.

@@ -1402,7 +1402,7 @@ export function step(s: RoamState, m: Move): RoamState {
 function lineFor(p: Pos, s: RoamState): string {
   const g = groundAt(p);
   if (g === 'grass') return 'Tall grass: food grows at its edges, but something could be lying in it.';
-  if (g === 'ford') return 'Stepping stones. You hop from one to the next, and your feet stay dry.';
+  if (g === 'ford') return 'Stones under the water. You can cross here.';
   if (g === 'clear' && isStag(s)) { const roar = engineAct(s, 'roar'); return !roar ? '' : roar.disabled ? days(`The hinds' ground. ${roar.disabled}.`) : 'The hinds watch you. Roar to gather them.'; }
   if (g === 'bush') return 'A thicket. Safe cover for the night.';
   return s.line;
