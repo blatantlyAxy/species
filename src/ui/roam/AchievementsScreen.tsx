@@ -52,7 +52,8 @@ export default function AchievementsScreen(p: { onBack: () => void; livesAs?: Pa
                         {art && <PicImg pic={art} px={2} />}
                         <span>
                           <b>{a.title}{a.sex ? SEX_MARK[a.sex] : ''}</b>
-                          <span className="achhow">{a.how}</span>
+                          {/* his note (Jan 2): the General ones keep what to do a secret until earned */}
+                          <span className="achhow">{a.group === 'General' && !on ? '???' : a.how}</span>
                           {on && <span className="achwhen">Earned {when(got[a.id])}</span>}
                         </span>
                       </li>
