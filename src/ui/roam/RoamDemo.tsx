@@ -2,6 +2,7 @@
 // its eight places stitched into one map. Walk with the thumbstick, the keyboard or a gamepad; the big button shows only
 // when there is something to do where you stand. The day runs while you roam and stops while a choice is on screen; a
 // hunter's choice plays right on the map.
+import { watchSize } from '../resize';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Icon as KitIcon, MenuSprite } from '../Kit';
 import { reducedMotion } from '../motion';
@@ -460,8 +461,8 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
       fitPixels(c, w, h, VIEW_W);
     };
     fit();
-    const ro = new ResizeObserver(fit); ro.observe(el);
-    return () => ro.disconnect();
+    const ro = watchSize(fit); ro?.observe(el);
+    return () => ro?.disconnect();
   }, []);
 
   const acts = actsHere(s);

@@ -1,3 +1,4 @@
+import { watchSize } from './resize';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -156,7 +157,7 @@ export function Tour(p: { steps: TourStep[]; onDone: (skipped: boolean, seen: nu
     window.addEventListener('resize', update);
     window.addEventListener('scroll', update, true);
     const el = document.querySelector(step.target);
-    const ro = typeof ResizeObserver === 'function' && el ? new ResizeObserver(update) : null;
+    const ro = el ? watchSize(update) : null;
     if (ro && el) ro.observe(el);
     return () => {
       if (raf) cancelAnimationFrame(raf);

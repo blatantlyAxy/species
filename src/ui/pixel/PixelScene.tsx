@@ -1,3 +1,4 @@
+import { watchSize } from '../resize';
 import { reducedMotion } from '../motion';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FOE_X, FOOD_PX, FOOD_SPOTS, FOOD_SPRITES, GROUND_Y, PAL, PLAYER_LIFT, SPRITES, PLAYER_X, SCENE_H, SCENE_W, SKY_MAX, SPRITE_PX, drawScene, foeSpot, foeTop, foodTop, groundLook, isFlying } from './art';
@@ -237,8 +238,8 @@ export function PixelScene(p: {
     if (!box) { setSky(0); return; }
     const measure = () => setSky(skyRowsFor(box.clientWidth, box.clientHeight));
     measure();
-    if (typeof ResizeObserver !== 'function') return;
-    const ro = new ResizeObserver(measure);
+    const ro = watchSize(measure);
+    if (!ro) return;
     ro.observe(box);
     return () => ro.disconnect();
   }, [p.fill]);
