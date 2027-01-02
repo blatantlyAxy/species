@@ -1,36 +1,47 @@
-// 2.8.0 polish (his ask, Dec 26: "a more fullscreen appearance... a deer and a wolf face off. And then open the app"):
-// the opening splash. A deer walks in from the left and a wolf from the right on the spring meadow, MAYFLY fades
-// in above them, the wolf crouches, both lunge with a white flash, and the splash fades into the title screen.
-// About 3.4 seconds; a tap or a key skips it. With reduced motion it shows the face-off still for a moment.
+// 2.10.16 (his idea, Jan 2: "A deer trots from far left of the Taiga and greets the user once it's very close to the
+// screen. And then quietly walks away to the far right."): the opening splash. The title's own valley (SpriteCook) is
+// the Taiga; the free-roam stag trots in small from the far meadow on the left, comes down the river's right bank
+// toward you, growing as it nears, stops close and bows to you (deer bow to greet), and the Mayfly wordmark rises in the
+// sky. Then it walks off, slower, past the pines to the right, and the splash fades into the title screen.
+// About 4.6 seconds; a tap or a key skips it. With reduced motion it shows the stag close up for a moment.
 //
-// The first frame (the meadow, no animals yet) is also a file, public/splash-0.png (npm run splash writes it), so
-// the page shows it before the game's code has loaded instead of a blank screen.
-import { GROUND_Y, PAL, SCENE_H, SCENE_W, SKY_MAX, SPRITES, SPRITE_PX, drawScene } from './art';
-import type { SceneSpec, SpriteId } from './art';
-import { pixelRuns, pixelTextWidth } from './PixelText';
+// Everything is drawn on the valley's own pixel grid (one picture pixel to one splash pixel), the stag included, so it
+// never looks finer or coarser than the ground it walks on. The first frame (the valley, no stag yet) is also a file,
+// public/splash-0.png (npm run splash writes it), so the page shows it before the game's code has loaded.
+import { SPLASH_DEER_BOW, SPLASH_DEER_H, SPLASH_DEER_PAL, SPLASH_DEER_TROT, SPLASH_DEER_W } from './splashDeer';
 
-/** The splash picture is the middle of the scene, cut tall like a phone, so the two animals are big. */
-export const SPLASH_W = 104;
-export const SPLASH_H = 224;
-const CROP_X = 28;
-export const SPLASH_FRAMES = 34;
-export const SPLASH_FRAME_MS = 100;
+/** the valley picture (src/ui/art/valley.png) */
+export const VALLEY_W = 126;
+export const VALLEY_H = 70;
+/** The splash is as tall as a phone: the valley at the bottom, sky above it for the wordmark. */
+export const SPLASH_H = 150;
+/** the width on an iPhone (and the width of public/splash-0.png) */
+export const SPLASH_W = 69;
+const SKY_ROWS = SPLASH_H - VALLEY_H;
+const SKY = '#8ac7da';
 
-const sky = Math.min(SKY_MAX, SPLASH_H - SCENE_H + 8);
-const base: Omit<SceneSpec, 'frame'> = { biome: 'meadow', season: 0, place: 'Clover Field', player: 'deer', hidePlayer: true } as Omit<SceneSpec, 'frame'>;
-const backs: Uint32Array[] = [];
-
-function back(frame: number): Uint32Array {
-  const k = frame % 2;
-  if (!backs[k]) {
-    const full = drawScene({ ...base, frame: k } as SceneSpec, sky);
-    const out = new Uint32Array(SPLASH_W * SPLASH_H);
-    const top = full.h - SPLASH_H;
-    for (let y = 0; y < SPLASH_H; y++) for (let x = 0; x < SPLASH_W; x++) out[y * SPLASH_W + x] = full.px[(top + y) * full.w + CROP_X + x];
-    backs[k] = out;
-  }
-  return backs[k];
+/** The splash's width for a screen: the phone's own shape, from a narrow phone up to the whole valley. */
+export function splashWidth(vw: number, vh: number): number {
+  if (!(vw > 0) || !(vh > 0)) return SPLASH_W;
+  return Math.max(SPLASH_W, Math.min(VALLEY_W, Math.round((SPLASH_H * vw) / vh)));
 }
+
+// ---- the timeline (ms) ----
+const T_IN = 250; // the empty valley first, as the still picture shows it
+const T_NEAR = 1950; // the trot ends, close to you
+const T_LEAVE = 3100; // the walk away starts
+const T_GONE = 4600;
+export const SPLASH_MS = T_GONE;
+/** when the wordmark rises (the greeting) */
+export const SPLASH_LOGO_MS = T_NEAR;
+/** a moment of the greeting, for the reduced-motion still and the tests */
+export const SPLASH_GREET_MS = T_NEAR + 10;
+
+// ---- the stag (SpriteCook, drawn at the valley's pixel size when it is closest: splashDeer.ts) ----
+const FRAMES: string[][] = [...SPLASH_DEER_TROT, ...SPLASH_DEER_BOW];
+const TROT = 0; const BOW = SPLASH_DEER_TROT.length;
+const DW = SPLASH_DEER_W; const DH = SPLASH_DEER_H;
+const CH = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 const rgb = (hex: string): number => {
   const n = parseInt(hex.slice(1), 16);
@@ -41,109 +52,210 @@ const mix = (a: number, b: number, t: number): number => {
   const m = (s: number) => Math.round(ch(a, s) + (ch(b, s) - ch(a, s)) * t) << s;
   return ((0xff << 24) | m(16) | m(8) | m(0)) >>> 0;
 };
+const INK = SPLASH_DEER_PAL.map(rgb);
+const INK_AT = new Map([...CH].map((c, i) => [c, i]));
+const SHADE = rgb('#1a1c2c');
 
-function sprite(px: Uint32Array, id: SpriteId, x0: number, y0: number, flip: boolean) {
-  const rows = SPRITES[id];
-  for (let j = 0; j < rows.length; j++) for (let i = 0; i < rows[j].length; i++) {
-    const ch = rows[j][flip ? rows[j].length - 1 - i : i];
-    if (ch === '.') continue;
-    const c = rgb(PAL[ch]);
-    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
-      const X = Math.round(x0) + i * 2 + dx; const Y = Math.round(y0) + j * 2 + dy;
-      if (X >= 0 && X < SPLASH_W && Y >= 0 && Y < SPLASH_H) px[Y * SPLASH_W + X] = c;
-    }
+// ---- where the stag is ----
+// Perspective: a stag standing lower on the picture is nearer, so bigger. Its size (splash pixels per stag pixel)
+// follows the valley row its feet stand on, from about 0.2 on the far meadow to exactly 1 close to you, where it is
+// drawn pixel for pixel on the valley's grid.
+const NEAR: Pt = [64, 66.9];
+const HORIZON = 16.6;
+const sizeAt = (feetY: number) => Math.max(0.18, Math.min(1, (feetY - HORIZON) / (NEAR[1] - HORIZON)));
+type Pt = [number, number];
+const bez = (p: Pt[], t: number): Pt => {
+  const u = 1 - t;
+  const a = u * u * u; const b = 3 * u * u * t; const c = 3 * u * t * t; const d = t * t * t;
+  return [a * p[0][0] + b * p[1][0] + c * p[2][0] + d * p[3][0], a * p[0][1] + b * p[1][1] + c * p[2][1] + d * p[3][1]];
+};
+// In valley pixels (x of the stag's middle, y of its feet). The trot comes down the river's left bank, splashes across
+// the water where it bends toward you, and stops on the near grass; the walk away goes off past the pines on the right.
+const trotPath = (cropX: number): Pt[] => [[cropX - 8, 27], [48, 30], [48, 54], NEAR];
+const leavePath = (cropX: number, w: number): Pt[] => [NEAR, [84, 64], [104, 53], [cropX + w + 20, 47]];
+const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
+const easeIn = (t: number) => t * t * (3 - 2 * t) * 0.5 + t * t * 0.5;
+
+const BOW_MS = [150, 150, 170, 230, 170, 150, 180]; // the bow's frames 1 to 7 (0 is the stag standing)
+interface Pose { x: number; y: number; frame: number }
+function pose(t: number, cropX: number, w: number): Pose | null {
+  if (t < T_IN || t >= T_GONE) return null;
+  if (t < T_NEAR) {
+    const k = (t - T_IN) / (T_NEAR - T_IN);
+    const [x, y] = bez(trotPath(cropX), easeOut(k) * 0.4 + k * 0.6);
+    return { x, y, frame: TROT + (Math.floor((t - T_IN) / 80) % SPLASH_DEER_TROT.length) };
   }
-}
-
-function shadow(px: Uint32Array, x0: number, y: number) {
-  const c = rgb('#1a1c2c');
-  for (let i = 4; i < 28; i++) for (let j = 0; j < 2; j++) {
-    const X = Math.round(x0) + i;
-    if (X >= 0 && X < SPLASH_W) px[(y + j) * SPLASH_W + X] = c;
+  if (t < T_LEAVE) {
+    // the greeting: a slow bow, then it looks up at you and holds
+    let g = t - T_NEAR - 120; let frame = BOW;
+    if (g >= 0) for (let i = 0; i < BOW_MS.length; i++) { frame = BOW + 1 + i; if (g < BOW_MS[i]) break; g -= BOW_MS[i]; }
+    return { x: NEAR[0], y: NEAR[1], frame };
   }
+  const k = (t - T_LEAVE) / (T_GONE - T_LEAVE);
+  const [x, y] = bez(leavePath(cropX, w), easeIn(k));
+  return { x, y, frame: TROT + (Math.floor((t - T_LEAVE) / 135) % SPLASH_DEER_TROT.length) };
 }
-
-function wordmark(px: Uint32Array, alpha: number) {
-  if (alpha <= 0) return;
-  const runs = pixelRuns('Mayfly');
-  const s = 2; const w = (pixelTextWidth('Mayfly') + 1) * s;
-  const x0 = Math.round((SPLASH_W - w) / 2); const y0 = 34;
-  const ink = rgb('#ffd34e'); const dark = rgb('#0c0e15');
-  const put = (x: number, y: number, c: number) => {
-    if (x < 0 || x >= SPLASH_W || y < 0 || y >= SPLASH_H) return;
-    const i = y * SPLASH_W + x; px[i] = alpha >= 1 ? c : mix(px[i], c, alpha);
-  };
-  for (const [ox, oy, c] of [[1, 1, dark], [0, 0, ink]] as const) {
-    for (const [rx, ry, l] of runs) for (let k = 0; k < l * s; k++) for (let d = 0; d < s; d++) put(x0 + (rx + ox) * s + k, y0 + (ry + oy) * s + d, c);
-  }
-}
-
-/** 3.0 screens (his ask, Dec 27): the SpriteCook Mayfly wordmark shows over the splash in place of the drawn one. */
-let splashLogo = false;
 
 /**
- * One frame of the splash, as packed pixels (the canvas's byte order). Frames 0 to 9: both walk in; 10 to 21: the
- * stare (the wolf crouches from 16); 22 to 24: the lunge, with a flash on 23; 25 on: they settle back.
+ * The stag's frame at a size, on the splash grid: each splash pixel shows the colour most of its block of stag pixels
+ * has, and is clear when most of the block is. At size 1 that is the frame itself.
  */
-export function splashFrame(f: number): Uint32Array {
-  const px = back(f).slice();
-  const t = Math.min(1, f / 9); const ease = 1 - (1 - t) * (1 - t);
-  let dx = -SPRITE_PX + (34 - CROP_X + SPRITE_PX) * ease;
-  let wx = SPLASH_W + (94 - CROP_X - SPLASH_W) * ease;
-  if (f >= 22 && f <= 24) { dx += (f - 21) * 3; wx -= (f - 21) * 3; }
-  if (f > 24) { const back = 9 - Math.min(9, (f - 24) * 3); dx += back; wx -= back; }
-  const groundY = SPLASH_H - (SCENE_H - GROUND_Y);
-  const bob = f % 2;
-  if (f > 0) {
-    shadow(px, dx, groundY - 1); shadow(px, wx, groundY - 1);
-    sprite(px, f < 10 && f % 2 ? 'deer_run' : 'deer', dx, groundY - SPRITE_PX - bob, false);
-    sprite(px, f >= 16 && f <= 24 ? 'wolf_crouch' : 'wolf', wx, groundY - SPRITE_PX - (f < 16 ? bob : 0), true);
+function shrink(frame: number, ow: number, oh: number): (number | -1)[] {
+  const rows = FRAMES[frame];
+  const out: (number | -1)[] = new Array(ow * oh).fill(-1);
+  for (let Y = 0; Y < oh; Y++) for (let X = 0; X < ow; X++) {
+    const ya = Math.floor((Y * DH) / oh); const yb = Math.max(ya + 1, Math.floor(((Y + 1) * DH) / oh));
+    const xa = Math.floor((X * DW) / ow); const xb = Math.max(xa + 1, Math.floor(((X + 1) * DW) / ow));
+    const count = new Map<number, number>(); let clear = 0; let all = 0;
+    for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) {
+      all++;
+      const c = rows[y][x];
+      if (c === '.') { clear++; continue; }
+      const i = INK_AT.get(c) ?? 0;
+      count.set(i, (count.get(i) ?? 0) + 1);
+    }
+    if (clear * 2 > all) continue;
+    let best = -1; let n = 0;
+    for (const [i, k] of count) if (k > n) { best = i; n = k; }
+    out[Y * ow + X] = best;
   }
-  if (!splashLogo) wordmark(px, Math.max(0, Math.min(1, (f - 4) / 5)));
-  if (f === 23) { const w = rgb('#ffffff'); for (let i = 0; i < px.length; i++) px[i] = mix(px[i], w, 0.55); }
+  return out;
+}
+
+/**
+ * One moment of the splash, as packed pixels (the canvas's byte order), `w` wide and SPLASH_H tall. `valley` is the
+ * valley picture's pixels (VALLEY_W x VALLEY_H, same order). `t` is the time since the splash started, in ms.
+ */
+export function splashFrame(valley: Uint32Array, w: number, t: number): Uint32Array {
+  const px = new Uint32Array(w * SPLASH_H);
+  const cropX = Math.round((VALLEY_W - w) / 2);
+  px.fill(rgb(SKY), 0, w * SKY_ROWS);
+  for (let y = 0; y < VALLEY_H; y++) for (let x = 0; x < w; x++) px[(SKY_ROWS + y) * w + x] = valley[y * VALLEY_W + cropX + x];
+  const p = pose(t, cropX, w);
+  if (!p) return px;
+  const s = sizeAt(p.y);
+  const ow = Math.max(4, Math.round(DW * s)); const oh = Math.max(4, Math.round(DH * s));
+  const feet = Math.round(SKY_ROWS + p.y);
+  const mid = p.x - cropX;
+  const left = Math.round(mid - ow / 2); const top = feet - oh;
+  // a soft shadow under the feet
+  const sw = Math.round(ow * 0.78); const sh = Math.max(1, Math.round(4 * s));
+  const sx0 = Math.round(mid - sw / 2);
+  for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) {
+    const X = sx0 + i; const Y = feet - Math.ceil(sh / 2) + j;
+    const e = ((i + 0.5) / sw - 0.5) ** 2 * 4 + ((j + 0.5) / sh - 0.5) ** 2 * 4;
+    if (e > 1 || X < 0 || X >= w || Y < 0 || Y >= SPLASH_H) continue;
+    px[Y * w + X] = mix(px[Y * w + X], SHADE, 0.3);
+  }
+  const ink = shrink(p.frame, ow, oh);
+  for (let Y = 0; Y < oh; Y++) {
+    const yy = top + Y;
+    if (yy < 0 || yy >= SPLASH_H) continue;
+    for (let X = 0; X < ow; X++) {
+      const i = ink[Y * ow + X]; const xx = left + X;
+      if (i >= 0 && xx >= 0 && xx < w) px[yy * w + xx] = INK[i];
+    }
+  }
+  // splashing through the river: hooves in the water sink under it, with foam and drops round them
+  if (s >= 0.4) {
+    const hoofW = Math.max(2, Math.round(5 * s)); const sink = Math.max(1, Math.round(2 * s));
+    const FOAM = rgb('#f4f4f4'); const SPRAY = rgb('#c4e8f4');
+    HOOVES.forEach((f, n) => {
+      const hx = Math.round(mid + f * ow);
+      const vx = cropX + hx; const vy = Math.round(p.y) - 1;
+      if (vx < 0 || vx >= VALLEY_W || vy < 0 || vy >= VALLEY_H || !isWater(valley[vy * VALLEY_W + vx])) return;
+      for (let j = 0; j < sink; j++) for (let i = -hoofW; i <= hoofW; i++) {
+        const X = hx + i; const Y = feet - 1 - j; const sy = p.y - 1 - j;
+        if (X < 0 || X >= w || Y < 0) continue;
+        const v = valley[Math.max(0, Math.round(sy)) * VALLEY_W + Math.min(VALLEY_W - 1, Math.max(0, cropX + X))];
+        if (isWater(v)) px[Y * w + X] = v;
+      }
+      for (let i = -hoofW; i <= hoofW; i++) if ((i + n + Math.floor(t / 90)) % 3 !== 0) {
+        const X = hx + i; const Y = feet - 1 - sink;
+        if (X >= 0 && X < w && Y >= 0) px[Y * w + X] = FOAM;
+      }
+      const ph = (Math.floor(t / 70) + n * 2) % 5;
+      for (const [dx, dy] of [[-hoofW - 1, ph % 3 + 1], [hoofW + 1, (ph + 1) % 3 + 1], [-1, ph + 2], [2, ((ph + 2) % 4) + 2]]) {
+        const X = hx + Math.round(dx * Math.max(1, s)); const Y = feet - 1 - sink - Math.round(dy * Math.max(1, s));
+        if (X >= 0 && X < w && Y >= 0) px[Y * w + X] = dy > 2 ? SPRAY : FOAM;
+      }
+    });
+  }
   return px;
+}
+
+/** where the stag's four hooves are, across its width from its middle */
+const HOOVES = [-0.36, -0.2, 0.1, 0.26];
+const isWater = (v: number) => { const r = v & 255; const g = (v >>> 8) & 255; const b = (v >>> 16) & 255; return b > g + 10 && b > 150 && r < 200; };
+
+/** The valley picture's pixels, read from its image (in the browser). */
+function loadValley(url: string): Promise<Uint32Array> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const cv = document.createElement('canvas');
+        cv.width = VALLEY_W; cv.height = VALLEY_H;
+        const ctx = cv.getContext('2d');
+        if (!ctx) { reject(new Error('no canvas')); return; }
+        ctx.drawImage(img, 0, 0);
+        resolve(new Uint32Array(ctx.getImageData(0, 0, VALLEY_W, VALLEY_H).data.buffer.slice(0)));
+      } catch (e) { reject(e); }
+    };
+    img.onerror = () => reject(new Error('valley'));
+    img.src = url;
+  });
 }
 
 /**
  * Play the splash over the page, then fade it out and remove it. `host` is the #splash element from index.html.
  * Resolves when it is gone. Any error just removes it, so the splash can never keep the game from opening.
  */
-export function playSplash(host: HTMLElement, reduced: boolean, logoUrl?: string): Promise<void> {
+export function playSplash(host: HTMLElement, reduced: boolean, valleyUrl: string, logoUrl?: string): Promise<void> {
   return new Promise((resolve) => {
-    if (logoUrl) {
-      splashLogo = true;
-      const logo = document.createElement('img');
-      logo.src = logoUrl; logo.alt = ''; logo.className = `splashlogo${reduced ? ' still' : ''}`;
-      host.appendChild(logo);
-    }
-    let done = false; let timer = 0;
+    let done = false; let timer = 0; let raf = 0;
+    let logo: HTMLImageElement | null = null;
     const finish = () => {
-      if (done) return; done = true; window.clearTimeout(timer);
+      if (done) return; done = true; window.clearTimeout(timer); cancelAnimationFrame(raf);
       host.classList.add('gone');
       for (const ev of ['pointerdown', 'keydown'] as const) window.removeEventListener(ev, finish, true);
       window.setTimeout(() => { host.remove(); resolve(); }, 450);
     };
-    try {
+    for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, finish, true);
+    if (logoUrl) {
+      logo = document.createElement('img');
+      logo.src = logoUrl; logo.alt = ''; logo.className = `splashlogo${reduced ? ' still' : ''}`;
+      host.appendChild(logo);
+    }
+    // never longer than this, whatever happens
+    timer = window.setTimeout(finish, SPLASH_MS + 2500);
+    loadValley(valleyUrl).then((valley) => {
+      if (done) return;
+      const w = splashWidth(window.innerWidth, window.innerHeight);
       const cv = document.createElement('canvas');
-      cv.width = SPLASH_W; cv.height = SPLASH_H; cv.className = 'splashcanvas';
+      cv.width = w; cv.height = SPLASH_H; cv.className = 'splashcanvas';
       const ctx = cv.getContext('2d');
       if (!ctx) { finish(); return; }
-      const img = ctx.createImageData(SPLASH_W, SPLASH_H);
-      const show = (f: number) => { img.data.set(new Uint8ClampedArray(splashFrame(f).buffer)); ctx.putImageData(img, 0, 0); };
-      show(reduced ? 20 : 0);
-      host.insertBefore(cv, host.querySelector('.splashlogo'));
-      for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, finish, true);
-      if (reduced) { timer = window.setTimeout(finish, 1200); return; }
-      let f = 0;
-      const step = () => {
-        f += 1;
-        if (f >= SPLASH_FRAMES) { finish(); return; }
-        try { show(f); } catch { finish(); return; }
-        timer = window.setTimeout(step, SPLASH_FRAME_MS);
+      const img = ctx.createImageData(w, SPLASH_H);
+      const show = (t: number) => { img.data.set(new Uint8ClampedArray(splashFrame(valley, w, t).buffer)); ctx.putImageData(img, 0, 0); };
+      if (reduced) {
+        show(SPLASH_GREET_MS);
+        host.insertBefore(cv, logo);
+        window.clearTimeout(timer); timer = window.setTimeout(finish, 1400);
+        return;
+      }
+      show(0);
+      host.insertBefore(cv, logo);
+      const start = performance.now();
+      const tick = (now: number) => {
+        if (done) return;
+        const t = now - start;
+        if (t >= SPLASH_MS) { finish(); return; }
+        if (logo && t >= SPLASH_LOGO_MS) logo.classList.add('up');
+        try { show(t); } catch { finish(); return; }
+        raf = requestAnimationFrame(tick);
       };
-      timer = window.setTimeout(step, SPLASH_FRAME_MS);
-    } catch {
-      finish();
-    }
+      raf = requestAnimationFrame(tick);
+    }).catch(() => finish());
   });
 }
