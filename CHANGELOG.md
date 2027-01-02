@@ -1,5 +1,157 @@
 # Changelog
 
+## 2.11.3: achievements fixes from his test play (Jan 2, dev copy)
+
+His words: "Button texts are not centered on the achievements screen.", "hide the guide text for General achievements and replace with ???", "I hadn't seen Shallow Ford and got the Top tier view anyway", "Hawks shouldn't be able to unlock wet feet" and "This is what I meant by Deepest place in deep pines"
+
+- **Button text centred.** A button with only a label now centres it in its frame, on the achievements screen, Field notes and everywhere else in the game.
+- **General achievements are a secret** until earned: they show ??? where the how-to goes.
+- **Top tier view** needs every place really seen: a place counts once the hawk comes within six steps of its heart, not when it clips the edge of it.
+- **Wet feet** is for animals that wade, hop the stones or swim. A hawk or a mayfly flying over the river doesn't earn it.
+- **Into the thick of it** is the clearing ringed by trees from his screenshot: eat inside it to earn it.
+
+## 2.11.2: new badges drawn in SpriteCook (Jan 2, dev copy)
+
+His words: "Use the credits to draw the achievement art."
+
+- **13 badges redrawn.** The 13 badges added for his sheet (Exclusivity, Shiver me whiskers, Date night, Happy and Hare-y, Karma, Ratatouille, A cat's mind, Tourist, Nobody in the dorm!, Journalist, Thirst trap, Into the thick of it, Academic) are now drawn in SpriteCook, in the same gold coin and grey locked look as the other 15.
+
+## 2.11.1: his four achievement picks (Jan 2, dev copy)
+
+His words: "Yes I meant swimming across the river.", "Make nobody in the dorm 2 nights not 5", "Date night is by Old Pine" and "Change the spelling"
+
+- **Sail ahoy! is a swim.** A moose can now swim the river anywhere below the Falls, and swimming across it earns Sail ahoy! The other animals still cross at the ford.
+- **Nobody in the dorm!** takes two nights in a row without a step, each from dusk to dawn.
+- **Date night** now says the Old Pine, the tree's name in the game.
+- **Ratatouille** is spelled as the film spells it.
+
+## 2.11.0: achievements (Jan 2, dev copy)
+
+His sheet: 28 achievements, by animal and general, with his names and conditions.
+
+- **Achievements screen.** The title screen has Achievements beside Field notes. Each one shows its badge, its name and what to do, grouped by animal as on his sheet, with the day it was earned. Earned badges are gold; the rest are grey.
+- **Earned as you play.** When you earn one, a small card with its badge shows on the map for a few seconds. What you earn stays on this phone across lives. Lives you lived as each animal before today count toward The Veteran.
+- **Badges.** 15 come from the set drawn on Dec 28, and 13 new ones are drawn for this list.
+
+## 2.10.19: no box around the practice's food (Jan 2, dev copy)
+
+His pick: "Drop the box"
+
+- **The practice's food has no yellow box.** Only its little twinkle shows, as on the map, and the tip now reads "There is food by the pond. Walk onto it, and a button shows what you can do there."
+
+## 2.10.18: courting and rivals on the map (Jan 2, dev and test copies)
+
+His note: "Tiger's courting doesn't have any animation."
+
+- **Courting and rivals play out on the map.** When you court or mate (the tiger, hare, dormouse, wolf, mouse and hawk), your mate walks up, or the one beside you turns to you, and hearts rise between you. When you spar, clash in the rut or challenge for rank (deer and moose), a rival walks in, you butt heads with a flash, and it walks off. The moose's call keeps its own scene, and the mayfly keeps its dusk swarm.
+
+## 2.10.17: no curious find in the practice, and the right animal in a danger (Jan 2, dev and test copies)
+
+His words: "on tutorial, the gnawed cone find dialogue never goes away.", "let's move curious finds out of the tutorial actually." and "a wolf came upto me and the prompt said a rival hawk."
+
+- **Only two buttons when a life ends.** Live again and Back to home; Live as another animal is gone from that screen.
+- **Rounder buttons.** Every button's corners now step in three pixels, so they read round and stay pixel art. The animal picker's rows match, and a danger choice's red rim follows the rounded corners.
+- **The river crossing.** The ford's own stones are back, now on every tile so there are no gaps. Your animal hops from stone to stone, with its legs still, instead of walking through the water, and the ford's line is back to "Stones under the water. You can cross here."
+- **The animal you see is the one the danger names.** A rival hawk now swoops in as a hawk, not a wolf. A swallow and a trout come as themselves for the mayfly too; all three had been drawn as a wolf.
+
+- **The practice has no curious find now.** The gnawed pine cone and its step are gone from the practice clearing, so the practice is six steps. Curious finds are met in real lives, where their card shows and then goes away on its own.
+
+## 2.10.16: a stag opens the game (Jan 2, dev copy)
+
+His idea: "A deer trots from far left of the Taiga and greets the user once it's very close to the screen. And then quietly walks away to the far right."
+
+- **The new opening.** The game now opens on the Taiga valley from the title screen. A stag trots in small from the far meadow on the left, facing you, splashes across the river and grows as it nears. Close up, it stops, bows to you and looks up, and the Mayfly wordmark rises in the sky. Then it turns and walks away from you, seen from behind, fording back and going off into the distance on the right, and the opening fades into the title screen. About five and a half seconds, with the stag coming in at an easy trot (his note: "maybe slow it a little as it comes in"); a tap skips it, and with reduced motion it shows the stag close up for a moment.
+- **A new stag for it (SpriteCook)**, facing you as it comes in and bows, and seen from behind as it leaves (his note on the first try: "We want a front view while coming in and back view while going away"). Close up it is drawn pixel for pixel at the valley's own size, so it is never coarser than the ground it stands on. Far away it is the same stag made smaller on the same grid.
+- The old deer and wolf face-off on the spring meadow is gone. The still picture the page shows before the game loads is now the empty valley, so the opening starts without a jump.
+
+## 2.10.15: the mouse's practice comes first, and clean key chips (Jan 2, dev and test copies)
+
+His words: "the space looks doubled", and "On the very first click of play, just play the tutorial first with the mouse without the species selector. Then and only then open up the species selection screen."
+
+- **Practice first, as the mouse.** A new account's very first Play goes straight into the practice clearing as the mouse, with no animal picker before it. Finishing or skipping the practice opens the picker. It still plays only once per account, and never on an old save.
+
+- **Key chips read cleanly.** On a computer, the small key chips on buttons ("Space" on Live again, "Esc", "M", the danger choices' numbers) were picking up the button's drop shadow, so their letters looked doubled. They're flat now, with a little more room beside the button's words.
+
+## 2.10.14: open every animal on the test copy (Jan 2, dev and test copies)
+
+His ask: "move 2.10.3 to test. I need to unlock all species to check." (read as 2.10.13, the newest dev build)
+
+- **Test copy only: open all species.** The dev and test copies' title screens have the test button back: one tap opens all nine animals, the mayfly and the dormouse included, so each can be picked in free roam. It shows only while something is still locked, and never on the live game.
+
+## 2.10.13: the practice stays done; the hawk and the mayfly beat their wings (Jan 1, dev copy)
+
+His play on 2.10.12: "it looks good now and Hawk and Mayfly movement were nice. but two issues - Hawk life: tutorial played again, with hawk. Shouldn't happen. - Hawk and mayfly both lack the sprite movement while actually moving.. nothing like flapping of the wings or soaring is present"
+
+- **The practice shows once, before an account's very first life, and never again.** His dev account had left the dormouse practice with Back on 2.10.11, which did not count as seen then, and had under two lives, so the hawk got it again. Now only an account with no lives at all is offered it, and finishing, skipping or leaving it marks it seen. Checked on an old save for all nine animals: none shows it.
+- **Wings that move.** The hawk beats its wings up, level and down as it flies, with its feet tucked in, and while it hovers in place it glides on level wings with two slow beats every few seconds. The mayfly's wings flick up and back, fast as it flies and slowly as it hovers. The wings keep beating between one step and the next while you hold the stick.
+- **The mayfly flies over animals**, as the hawk does, instead of bumping into them.
+
+## 2.10.12: the hex board is gone; the hawk and the mayfly fly in free roam (Jan 1, dev copy)
+
+His iPhone play on 2.10.11: "In the latest build mayfly is playing on the hex board. Moose and other animals are on free roam." "And so does hawk." Then: "Starting dormouse on dev build started tutorial again. That wasn't smooth either, but after a while it switched to a very buggy hex board. Can we just take out the hex from everywhere?"
+
+- **No hex board anywhere.** Every animal now lives in free roam. Picking the hawk or the mayfly no longer opens the board; Continue on the title carries on only the free-roam life kept on the phone (an old board life kept from earlier builds is left alone and never opens); the board's own screens can't open in free roam by any way; and the board's test page is only in the board's own test.
+- **The mayfly flies.** Its whole life is one day on the map, about four minutes long. It comes up out of the river at first light, flies over the water as well as the ground (not through trees), waits for dusk while swallows skim and trout rise, joins the swarm dancing over the river (you see it), finds a mate and lays its eggs on the water before night ends its day. It never eats, drinks or sleeps.
+- **The hawk flies.** It goes anywhere on the map, over trees, rocks, the river and other animals, drawn above everything with its shadow on the ground. It hunts voles and hares, and takes a kill when one is left. In spring or summer it flies up to the woods or the ridge to nest; the female feeds her chicks in the nest until they fledge, and the male hunts and brings each catch home. A fox can jump it when it sleeps out in the open, and rival hawks and crows come for it.
+- **The practice doesn't come back.** Leaving the practice with Back now counts as seen, as finishing or skipping it does, and an account that has lived two or more lives never gets it.
+- **Back to home keeps the life**, even right after it starts, so Continue is always there for it.
+
+## 2.10.11: fixes from his iPhone screenshots (Dec 31, dev copy)
+
+Two screenshots from his iPhone, "Issues", and his note: "a fox and a hare being in close proximity and not reacting to each other."
+
+- **Animals answer each other.** The animals passing by now react to one another by the same food chain they use for you: a hunter goes after what it could catch (a fox after a hare, a wolf after a deer), keeps it up for a few steps, then gives up and rests; prey bolts round trees and out of corners; a small animal steps out of a big one's way. When it happens near you, the news says so: "A fox goes after a hare, and the hare bolts."
+- **Nothing covers the season clock.** A note card and the banner for what is happening (ripe food, rain, a hawk) now share one stack, the banner lowest, so they sit one above the other and never on top of each other. When you are low on the screen the stack moves up, beside the map and season clock instead of over them; the birth card at a life's start keeps clear of them too.
+- **The corner fades over animals.** When an animal (or you) walks under the map and season clock, they fade so you can see it.
+- **Winter that reads.** The winter trees were thin white strokes with black edges, which broke into a black-and-white scribble on snow, and the tall grass was a white-and-green checkerboard. Winter oaks and birches now keep their full shape with snow on their crowns (the birch's snow a shade bluer, so its white trunk shows), bushes are dark evergreen under a cap of snow, tall grass is pale dry straw, and the dark twigs scattered on the snow are gone. The pines lost a few stray grey pixels at their edges in every season.
+- **The moose's food looks like food.** Its twigs were drawn as a cross; they are now a willow sprig in leaf.
+- **Animals keep out from behind trees and rocks.** The animals going about their day no longer stand on the tile right behind a tree or a rock, where they were half hidden.
+- **A slimmer banner.** The banner for what is happening is smaller, and its words shorter: "Food has ripened nearby. Get there first."
+
+## 2.10.10: his brother's second round, and landmarks (Dec 31, dev copy)
+
+His brother, in Akshay's words: players phasing through other animals ("NPCs should not be phased through and should be reactive"), glitchy herd movement ("like the same animal teleporting"), stepping stones that feel "like walking through water", and predator warning buttons that need to "feel more button like and project a sense of emergency". And Akshay's ask: "add more landmarks like the waterfall for players to find."
+
+- **Solid animals that answer you.** You can no longer walk through the animals passing by. Walk into one and it reacts by the food chain: one that would run from you or shy from you steps out of your way (or startles and runs), one that stands up to you holds its ground and faces you, and your own kind at their ground nudge you and make room. Those walking with you (a stag's hinds, a doe's herd, a wolf's mate, your young) never block you. Animals passing by no longer step onto each other either.
+- **Herds and packs that move as animals.** Your own kind used to jump a whole tile with each of your steps, which read as one animal teleporting or copying you. Each now walks to its place at its own pace, keeps a little to its own side of the line and hangs back by its own amount, so no two move alike. Deer amble and spread out; wolves keep tight and quick; young trot at your heels.
+- **Stepping stones.** Every step of the Shallow Ford now has a broad, flat stone right under your feet, with a wet rim and foam on the downstream side, so the crossing reads as a path of stones. Its line says so too.
+- **Danger looks like danger.** When a hunter springs on you, its title flashes red and amber, and each choice is a raised button with a red rim and a bold label, dropping in one after another. While the attack plays out first, the buttons show in full colour, a little dimmer, never as grey boxes. The hawk's shadow and the rain's warning flash the same way. Reduce motion turns the flashing off.
+- **Four new landmarks** to find, like the Falls: the Old Pine, the Great Boulder (up on the Windy Ridge), the Beaver Lodge (out in the river) and the Hollow Log. Each says a line when you reach it, adds a Field note under Places, and shows on the maps once found. The Old Pine, the Boulder and the Log are solid, like trees.
+
+## 2.10.9: his brother's notes (Dec 30, dev copy)
+
+- **Picking female or male.** The Female and Male buttons used to take the place of the animal you picked, so after tapping Deer it could feel like you were picking for the mouse above it. The picked animal now stays on top, with its picture, its name and "Female or male?", and its own two buttons under it (Doe and Stag for the deer, as before, with the symbols). Tapping the animal again closes it, and tapping another animal moves the choice there.
+- **A calmer stick.** The stick moved the animal at a quarter of its push and turned at the slightest wobble. By default it now needs a bit more push to start walking, walks for longer before it speeds up to a trot, and holds its way until your thumb is clearly into the next one. Settings has a new Controls part with Stick sensitivity: Low, Normal (the new default) and High (how it felt before). It is kept on this phone, and the practice clearing uses it too.
+
+## 2.10.8: the top of the phone, done properly (Dec 30, dev copy)
+
+His iPhone play of 2.10.7: "Not good", and "Back button in Field notes is a scroll away, on a screen that needs no scroll".
+
+- The real cause of pages sitting under the clock: one style rule gave every screen outside a life a flat 18px at the top, which overrode the phone's safe area. Screens now start below the clock and camera on every iPhone (Credits, Account, Settings, the species picker, Send feedback), so titles and Back buttons show whole. 2.10.7's dark strip stays only to cover what scrolls up under the clock.
+- The strip 2.10.7 added at the bottom of the screen is gone; it cut into sheets and buttons. In the apps the TEST or DEV label now sits in the clock's strip, under the time, where it covers nothing.
+- Field notes are as tall as what they hold, so "Back to home" (from the title) and "Back to the map" (in a life) show without scrolling. A long list of notes scrolls inside the sheet.
+- Checked with Chrome set to an iPhone's real safe-area sizes (62 at the top, 34 at the bottom), not a stand-in.
+
+## 2.10.7: less waiting, and fixes from his iPhone app play (Dec 30, dev copy)
+
+His wife's play, in his words: "there isn't much to do, and there's a lot of wait." Then his pick from the list: "Let's build 2,3, and 4".
+
+- **Growing up goes faster.** Until your animal is grown, a day passes about twice as fast, so the early days of eating and growing don't drag.
+- **Things happen.** About every half minute, once you've taken a few steps, something comes up, never the same thing twice in a row and never at night or with a hunter near: a hawk's shadow sweeps in (small animals have a few seconds to get into tall grass or a bush; caught in the open, the fright costs 10 Energy), ripe food appears a few steps away for 15 seconds (Food +22, or a carcass's leftovers for hunters), or a rain shower (or snow in winter) comes over, and sheltering under a tree or in cover gives Energy back instead of taking it. A banner says what it is, with a bar for the time left.
+- **Night finds.** At night two finds come out near you: fireflies, an owl, a moth or a bat. Walk up to one and it goes into Field notes, under a new Night page.
+- **Eyes.** The stag and the moose had no eyes in any frame, and the male hawk's was too dark to see; all three now have one.
+- **Logs.** Free-roam lives were never written to the life's log, so the feedback page said "No lives logged yet" whatever was played. Each free-roam life is now logged: every line the game showed, by day, with the meters at the start of the day, and how the life ended. As before, nothing leaves the phone unless the player sends it.
+- **The top of the phone (iPhone app).** The page could scroll up under the clock and battery, and the feedback page's top bar stuck under them. The status bar's strip now has a band of the page's colour, sticky bars stop below it, and the page is set back in place when the keyboard closes. In the apps the TEST or DEV label sits in the strip above the home bar instead of over titles like Credits.
+- **Buttons.** The pause menu's buttons line up (Back to home across both columns, each pair the same height). Once a life is over, the back button goes home instead of opening the pause menu with "Carry on". The back chevron is drawn on pixels, so it sits in the middle of its button. The feedback page's top button says "Back", so it no longer wraps to two lines. The birth luck card no longer shows over the pause menu, the map or the goal sheet.
+
+## 2.10.6: notes from his iPhone play of 2.10.5 (Dec 30, dev copy)
+
+- Practice clearing: the step's tip steps back (fades out) while a find's card, the fox, sleep or the goal sheet is up, and fades out once its own action is done, then the next tip fades in. A tip whose action the player has already done never comes up (a find picked up while walking skips the find tip; drinking before the drink step skips that one), so eating and drinking work from the first step. When the fox comes, a find's card goes, so only one card asks for attention at a time. The eating tip now says "The yellow markers show food".
+- "Back to the title" is "Back to home" on every free-roam screen and back button.
+- Your own kind no longer stand still where they live: they mill about their ground, a step now and then, never more than two tiles away. A stag's won hinds, a doe's herd and a paired wolf's mate still walk with you. Thirteen other animals now roam the valley each day (six before), one in each of the eight places and the rest anywhere.
+- Pixel art, checked against his six rules: the map is drawn at a whole number of screen pixels to each art pixel (exactly 8 on his iPhone), the two little maps take each pixel's colour from what most of its block holds (no blended colours, no smoothing) and their rings are whole pixels, and the shadows under animals are cool and blue-violet rather than grey.
+- The mouse keeps its eye open while it runs (the four run frames had lost it), and a moose walk frame no longer has a hoof floating under it.
+
 ## 2.10.5: two small things seen while recording the Reddit clips (Dec 29, dev copy)
 
 - On a tall phone the practice clearing no longer leaves a plain dark strip under its trees: the woods carry on past the clearing's edge, above and below.

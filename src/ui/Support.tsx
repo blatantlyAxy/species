@@ -224,7 +224,7 @@ export function Feedback(p: { context: string; onClose: () => void }) {
     <div className="screen pad stack fbscreen">
       {/* 1.14.4: Back and Send log stay pinned to the top, in reach even where the screen cannot be scrolled */}
       <div className="stickytop" data-part="fbbar">
-        <button className="btn center" onClick={p.onClose}>Back to the game</button>
+        <button className="btn center" onClick={p.onClose}>Back</button>
         <button className="btn primary center" onClick={log.send} disabled={log.busy || !log.life} aria-busy={log.busy}>
           {log.busy ? 'Sending...' : log.life ? 'Send log' : 'No log yet'}
         </button>

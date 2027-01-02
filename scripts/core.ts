@@ -272,17 +272,73 @@ const throws = (f: () => unknown, m: string) => { try { f(); } catch { return; }
   eq(skyRowsFor(300, 5000), SKY_MAX, 'sky rows are capped');
   eq([skyRowsFor(0, 500), skyRowsFor(400, 0), skyRowsFor(NaN, 500)], [0, 0, 0], 'an unmeasured stage gets no sky');
 }
-// 2.8.0: the opening splash (deer and wolf face-off) draws every frame fully, and the meadow alone first
+// 2.10.16: the opening splash (the stag that trots up and bows) draws every moment fully, the valley alone first
 {
-  const { SPLASH_W, SPLASH_H, SPLASH_FRAMES, splashFrame } = await import('../src/ui/pixel/splash');
-  const f0 = splashFrame(0);
-  if (f0.length !== SPLASH_W * SPLASH_H) fail('splash frame size');
-  for (let f = 0; f < SPLASH_FRAMES; f++) if (splashFrame(f).some((v) => v === 0)) fail(`unpainted pixels in splash frame ${f}`);
-  if (splashFrame(10).join(',') === f0.join(',')) fail('the animals should have walked in by frame 10');
-  if (splashFrame(12).join(',') !== splashFrame(12).join(',')) fail('a splash frame should always draw the same');
+  const { SPLASH_W, SPLASH_H, SPLASH_MS, SPLASH_GREET_MS, VALLEY_W, splashFrame, splashWidth } = await import('../src/ui/pixel/splash');
+  const { valleyPixels } = await import('./pngread');
+  const valley = await valleyPixels();
+  for (const w of [SPLASH_W, 100, VALLEY_W]) {
+    const f0 = splashFrame(valley, w, 0);
+    if (f0.length !== w * SPLASH_H) fail(`splash frame size at ${w}`);
+    for (let t = 0; t <= SPLASH_MS + 100; t += 50) if (splashFrame(valley, w, t).some((v) => v === 0)) fail(`unpainted pixels in the splash at ${t} ms, ${w} wide`);
+    if (splashFrame(valley, w, SPLASH_GREET_MS).join(',') === f0.join(',')) fail('the stag should be close by the greeting');
+    if (splashFrame(valley, w, SPLASH_MS).join(',') !== f0.join(',')) fail('the stag should be gone by the end of the splash');
+  }
+  if (splashFrame(valley, SPLASH_W, 1200).join(',') !== splashFrame(valley, SPLASH_W, 1200).join(',')) fail('a splash moment should always draw the same');
+  eq([splashWidth(393, 852), splashWidth(1920, 1080), splashWidth(320, 900), splashWidth(0, 0)], [69, 126, 69, 69], 'the splash takes the screen\'s shape, within the valley');
   const { readFileSync } = await import('node:fs');
   if (!readFileSync('public/splash-0.png').subarray(1, 4).equals(Buffer.from('PNG'))) fail('public/splash-0.png is missing; run npm run splash');
   if (!readFileSync('index.html', 'utf8').includes('id="splash"')) fail('index.html should hold the splash');
+}
+// 2.11.0: achievements (his sheet, Jan 2 2027): every one has a badge, and the checks earn them from a life's changes
+{
+  const mem: Record<string, string> = {};
+  const g = globalThis as unknown as { localStorage?: Storage };
+  const hadStorage = g.localStorage;
+  g.localStorage = { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => { mem[k] = v; }, removeItem: (k: string) => { delete mem[k]; } } as unknown as Storage;
+  const A = await import('../src/ui/roam/roamAchievements');
+  const W = await import('../src/ui/roam/roamWorld');
+  A.resetAchievements();
+  eq(A.ACHIEVEMENTS.length, 28, 'his sheet has 28 achievements');
+  eq(new Set(A.ACHIEVEMENTS.map((a) => a.id)).size, 28, 'achievement ids are unique');
+  for (const a of A.ACHIEVEMENTS) if (!A.badgeArt(a, true) || !A.badgeArt(a, false)) fail(`no badge for ${a.title}`);
+  const got: string[] = [];
+  const off = A.onEarned((a) => got.push(a.id));
+  const h = W.newRoam(101, 'hawk', 'female'); A.achStart(h);
+  A.achChange(h, { ...h, pos: { x: W.REGION.falls.x0, y: 2 } });
+  const m1 = W.newRoam(401, 'mayfly', 'female'); A.achStart(m1); A.achChange(m1, { ...m1, ended: 'won' });
+  const m2 = W.newRoam(402, 'mayfly', 'female'); A.achStart(m2); A.achChange(m2, { ...m2, ended: 'won' });
+  let d = W.newRoam(202, 'deer', 'female'); A.achStart(d);
+  for (let i = 0; i < 3; i++) { const dusk = { ...d, t: 0.6 }; A.achChange({ ...d, t: 0.5 }, dusk); const n = { ...dusk, day: dusk.day + 1, t: 0.1 }; A.achChange(dusk, n); d = n; }
+  eq(got.sort(), ['gen_awake', 'gen_still', 'hawk_falls', 'mayfly_again', 'mayfly_win'], 'the hawk under the Falls, two mayfly wins, two still nights and three sleepless nights');
+  // his pick (Jan 2): a moose swims across the river, and only a moose may
+  const y = 40, row = W.REGION.ground[y], w0 = row.findIndex((t) => t === 'water' || t === 'ford');
+  let mo = { ...W.newRoam(808, 'moose', 'female'), wanderers: [], hinds: [] } as typeof d; mo = { ...mo, pos: { x: w0 - 1, y } };
+  A.achStart(mo);
+  for (let i = 0; i < 8; i++) { const n = W.step(mo, 'right'); A.achChange(mo, n); mo = n; }
+  if (!got.includes('moose_glen')) fail('a moose swimming across the river should earn Sail ahoy!');
+  const dr = { ...W.newRoam(809, 'deer', 'female'), wanderers: [], hinds: [] } as typeof d;
+  if (W.groundAt(W.step({ ...dr, pos: { x: w0 - 1, y } }, 'right').pos) === 'water') fail('only a moose swims the river');
+  // 2.11.3, his notes (Jan 2): a hawk over the river keeps dry feet; Top tier view needs every place's heart;
+  // Into the thick of it is the ringed clearing
+  let hk = { ...W.newRoam(810, 'hawk', 'female'), wanderers: [] } as typeof d; hk = { ...hk, pos: { x: w0 - 2, y } };
+  A.resetAchievements(); got.length = 0;
+  A.achStart(hk);
+  for (let i = 0; i < 10; i++) { const n = { ...hk, pos: { x: hk.pos.x + 1, y } }; A.achChange(hk, n); hk = n; }
+  if (got.includes('gen_river')) fail('a hawk flying over the river must not earn Wet feet');
+  const ids = Object.keys(W.REGION.centre);
+  { const c = W.REGION.centre.windy_ridge; hk = { ...W.newRoam(811, 'hawk', 'male'), wanderers: [], pos: { x: Math.round(c.x), y: Math.round(c.y) } } as typeof d; A.achStart(hk); }
+  for (const id of ids.filter((i) => i !== 'shallow_ford')) { const c = W.REGION.centre[id]; const n = { ...hk, pos: { x: Math.round(c.x), y: Math.round(c.y) } }; A.achChange(hk, n); hk = n; }
+  if (got.includes('hawk_places')) fail('Top tier view without Shallow Ford');
+  { const c = W.REGION.centre.shallow_ford; const n = { ...hk, pos: { x: Math.round(c.x), y: Math.round(c.y) } }; A.achChange(hk, n); hk = n; }
+  if (!got.includes('hawk_places')) fail('every place seen should earn Top tier view');
+  const pocket = A.DEEPEST_PINES();
+  if (pocket.length < 10 || !pocket.includes('22,22')) fail('the ringed clearing should be the deepest place');
+  const before = got.length;
+  A.achChange(d, { ...d, day: d.day + 1 });
+  eq(got.length, before, 'an achievement is earned once');
+  off(); A.resetAchievements();
+  g.localStorage = hadStorage;
 }
 // --- the card's line leaves the sums to its chips ---
 {

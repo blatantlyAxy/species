@@ -37,12 +37,14 @@ const click = async (el: HTMLElement) => { await act(async () => { el.dispatchEv
 const find = (t: string) => buttons().find((b) => (b.textContent ?? '').includes(t));
 const fail = (m: string): never => { throw new Error(m + '\n' + document.body.textContent!.slice(0, 400)); };
 
-// 2.9.0 (his word, Dec 29: "I want to move it to test"): the test copy plays free roam, like dev. Every animal is
-// open in free roam, so the hex board's "open all species" and signature switches have no place on its title; the
-// title offers Play and Field notes, and the test label stays
+// 2.9.0 (his word, Dec 29: "I want to move it to test"): the test copy plays free roam, like dev. The board's
+// signature switches have no place on its title; since 2.10.14 its own "open all species" switch is back (his ask);
+// the title offers Play and Field notes, and the test label stays
 {
   const text = document.body.textContent!;
-  if (find('open all species')) fail('test copy (free roam): the hex board\'s open-all switch should not show');
+  // 2.10.14 (his ask, Jan 2: "I need to unlock all species to check"): the test copy's own switch opens every animal
+  if (!find('open all species')) fail('test copy (free roam): the test-only open-all switch is missing');
+  if (find('open all signatures') || find('lock all signatures')) fail('test copy (free roam): the board\'s signature switch should not show');
   if (!find('Field notes')) fail('test copy (free roam): no Field notes on the title');
   if (!buttons().some((b) => (b.textContent ?? '').trim() === 'Play')) fail('test copy (free roam): no Play on the title');
   if (text.toLowerCase().includes('she-wolf')) fail('no "she-wolf" anywhere');

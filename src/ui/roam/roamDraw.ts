@@ -5,9 +5,12 @@
 import { FOOD_SPRITES, PAL, SPRITES, type SpriteId } from '../pixel/art';
 import { ROAM_ANIMALS, ROAM_BITS, ROAM_PROPS, ROAM_SHORE, type Pic, type PropName, type RoamAnimal } from './roamArt';
 import { YOUNG_PICS } from './roamYoung';
+import { LANDMARK_PICS } from './roamLandmarks';
+import { flyFrame } from './roamFlyers';
+import { LANDMARKS } from './roamMap';
 import { PH, PRACTICE_GROUND, PW, P_DRINK, P_FIND, P_FOOD, P_POND, pGround } from './practiceMap';
 import { LOCATIONS } from '../../engine/data';
-import { AMBUSHER, COLS, DAY_MS, DRINKERS, preyFace, preyWatching, sightRange, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, youngOf, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
+import { AMBUSHER, COLS, isHunterSp, DAY_MS, DRINKERS, preyFace, preyWatching, sightRange, findsLeft, type FindKind, PREY_LOOK, REGION, RIVER_W, ROWS, TILE, foodOn, foodSprite, groundAt, hindsWon, isGrown, isPreyFood, youngOf, packSize, riverLeft, seasonNow, timeOf, type Pos, type RoamState } from './roamWorld';
 
 type RGB = [number, number, number];
 const hx = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -40,6 +43,62 @@ let PINE = hx('#2f5a3a'), PINE_D = hx('#1f3e2a');
 /** Each kind of place's own ground, from the season's: the woods darker, the high ground grey, paths of bare earth. */
 let BASE: Record<string, RGB> = {};
 let PATH = hx('#c8a870');
+/**
+ * 2.10.11 (his iPhone play, Dec 31): the winter trees, bushes and tall grass from the art pass were bare, thin white
+ * strokes with black edges, so on snowy ground they broke up into a black-and-white scribble and a noisy checkerboard.
+ * Winter now keeps each plant's full autumn shape and dresses it for the season: snow lying on the oak's and the
+ * birch's crowns, a bush that is dark evergreen under a cap of snow, and tall grass gone to pale dry straw. The pine
+ * and the boulder keep their own snowy art. The pines' few stray grey and loose pixels at the edges are cleaned too.
+ */
+const lumOf = (c: RGB) => (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255;
+const satOf = (c: RGB) => { const mx = Math.max(...c), mn = Math.min(...c); return mx ? (mx - mn) / mx : 0; };
+const toHex = (c: RGB) => `#${c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
+/** A copy of `pic` with each leafy colour (bright and strongly coloured) swapped for a colour from `ramp`, darkest first. */
+function redress(pic: Pic, ramp: (row: number, lum: number) => string, minSat = 0.4, minLum = 0.22, crown = 1): Pic {
+  // a colour used mostly low on the picture is the trunk, not the leaves, and keeps its own colour
+  const rowSum = pic.pal.map(() => 0), count = pic.pal.map(() => 0);
+  pic.rows.forEach((row, y) => [...row].forEach((ch) => { if (ch !== '.') { const i = parseInt(ch, 36); rowSum[i] += y; count[i]++; } }));
+  const isLeaf = pic.pal.map((c, i) => { const v = hx(c); return satOf(v) > minSat && lumOf(v) > minLum && (!count[i] || rowSum[i] / count[i] < pic.h * crown); });
+  const pal = pic.pal.slice();
+  const key = new Map<string, string>();
+  // the leaves' own light and dark, from 0 (darkest) to 1 (lightest), so each plant keeps its shading in the new colours
+  const lums = pic.pal.map((c, i) => (isLeaf[i] ? lumOf(hx(c)) : NaN)).filter((v) => !Number.isNaN(v));
+  const lo = Math.min(...lums), hi = Math.max(...lums);
+  const rel = (l: number) => (hi > lo ? (l - lo) / (hi - lo) : 0.5);
+  const rows = pic.rows.map((row, y) => [...row].map((ch) => {
+    if (ch === '.') return ch;
+    const i = parseInt(ch, 36);
+    if (!isLeaf[i]) return ch;
+    const c = ramp(y, rel(lumOf(hx(pic.pal[i]))));
+    let k = key.get(c);
+    if (!k) { pal.push(c); k = (pal.length - 1).toString(36); key.set(c, k); }
+    return k;
+  }).join(''));
+  return { ...pic, pal, rows };
+}
+const SNOW_RAMP = ['#9fb2c6', '#cddbe7', '#f4f8fb'];
+const band = (t: number) => (t < 0.34 ? 0 : t < 0.67 ? 1 : 2);
+const snowOn = (_y: number, t: number) => SNOW_RAMP[band(t)];
+function fixPines() {
+  const sp = ROAM_PROPS.summer.pine, ap = ROAM_PROPS.autumn.pine;
+  sp.rows = sp.rows.map((r) => r.replace(/[89]/g, '.'));
+  ap.rows = ap.rows.map((r, y) => {
+    let o = r.replace(/6/g, '.');
+    if (y === 0 || y === 15) o = o.replace(/0/g, '2');
+    if (y === 12 || y === 13) o = '.' + o.slice(1);
+    return o;
+  });
+}
+fixPines();
+export const WINTER_PROPS: Record<PropName, Pic> = {
+  ...ROAM_PROPS.winter,
+  oak: redress(ROAM_PROPS.autumn.oak, snowOn, 0.3, 0.08, 0.62),
+  // the birch's snow a shade bluer, so its white trunk still stands out under it
+  birch: redress(ROAM_PROPS.autumn.birch, (_y, l) => ['#6a819e', '#97abc2', '#c2d0e0'][band(l)], 0.3, 0.08, 0.62),
+  // dark evergreen leaves under a cap of snow on the top rows
+  bush: redress(ROAM_PROPS.autumn.bush, (y, l) => (y < Math.ceil(ROAM_PROPS.autumn.bush.h * 0.45) ? SNOW_RAMP[band(l)] : ['#1f3e2a', '#2f5a3a', '#3f7048'][band(l)]), 0.2, 0.08),
+  tallgrass: redress(ROAM_PROPS.autumn.tallgrass, (_y, l) => ['#8a6e3c', '#b8995a', '#dcc58c'][band(l)]),
+};
 let PROPS: Record<PropName, Pic> = ROAM_PROPS.autumn;
 let SEASON = 2;
 function usePalette(season: number) {
@@ -47,7 +106,7 @@ function usePalette(season: number) {
   G1 = hx(p.g1); G2 = hx(p.g2); GL = mix(G1, hx('#f4e2b4'), 0.35); CLEAR = mix(G1, hx('#f4e2b4'), 0.45);
   WATER = hx(p.water); WATER_D = hx(p.waterD); BANK = mix(G1, hx('#e8d8a8'), 0.55);
   TG = p.tg.map(hx); LEAF = hx(p.leaf); LEAF_D = hx(p.leafD);
-  SEASON = season; PROPS = season === 2 ? ROAM_PROPS.autumn : season === 3 ? ROAM_PROPS.winter : ROAM_PROPS.summer;
+  SEASON = season; PROPS = season === 2 ? ROAM_PROPS.autumn : season === 3 ? WINTER_PROPS : ROAM_PROPS.summer;
   const snow = season === 3;
   BASE = {
     meadow: G1,
@@ -307,14 +366,18 @@ export function paintRegion(season = 2): HTMLCanvasElement {
   // the ford's stepping stones (SpriteCook), and small marks on the ground for each kind of place and season
   for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) {
     const g = REGION.ground[ty][tx], x0 = tx * TILE, y0 = ty * TILE, h = hash(tx, ty);
-    if (g === 'ford') { if (h < 0.7) pic(put, ROAM_SHORE.stone, x0 + Math.floor(h * 4) - 1, y0 + 1); continue; }
+    // 2.10.17 (his word, Jan 2): "the bridge was correctly drawn earlier, albeit with some gaps. It's the sprite
+    // animation that needed to change": the ford's own stones are back, now on every tile so the way across has no
+    // gaps, and the animal hops from stone to stone (below) instead of walking through the water
+    if (g === 'ford') { pic(put, ROAM_SHORE.stone, x0 + Math.floor(h * 4) - 1, y0 + 1); continue; }
     if (g !== 'ground' && g !== 'clear') continue;
     if (FOOD_TILE.has(`${tx},${ty}`)) continue; // nothing scattered where food grows, so the food reads clearly
     if (h > 0.22) continue;
     const zone = REGION.zone[ty][tx], biome = LOCATIONS[zone].biome;
     const k = Math.floor(hash(ty, tx) * 4);
     let bit: Pic | null = null;
-    if (season === 3) bit = k < 2 ? ROAM_BITS.snow : biome === 'highlands' ? ROAM_BITS.pebble : ROAM_BITS.twig;
+    // winter: little drifts of snow, and pebbles on the high ground; no dark twigs, which read as scribbles on snow
+    if (season === 3) { bit = k < 2 ? ROAM_BITS.snow : biome === 'highlands' ? ROAM_BITS.pebble : null; if (!bit) continue; }
     else if (biome === 'highlands') bit = k < 3 ? ROAM_BITS.pebble : ROAM_BITS.tuft;
     else if (biome === 'forest') bit = season === 2 && k < 2 ? ROAM_BITS.leaves : k === 0 ? ROAM_BITS.mushroom : k === 1 ? ROAM_BITS.twig : ROAM_BITS.tuft;
     else if (season === 2) bit = k < 2 ? ROAM_BITS.leaves : ROAM_BITS.tuft;
@@ -386,6 +449,29 @@ export function lightAt(t: number): Look {
 }
 
 /** A choice played right on the map (his note, Dec 27: no flip): the hunter, the camera easing in, the rest dimmed. */
+/** How your own kind moves round you (2.10.10): how fast each walks to its tile (per second, before its own pace),
+ *  and how far to the side of the line it keeps, in tiles. */
+const KIN_FEEL: Record<string, { rate: number; spread: number }> = {
+  deer: { rate: 6, spread: 0.35 }, moose: { rate: 4.5, spread: 0.3 }, wolf: { rate: 10, spread: 0.15 }, tiger: { rate: 8, spread: 0.2 },
+  hare: { rate: 11, spread: 0.3 }, mouse: { rate: 12, spread: 0.25 }, dormouse: { rate: 10, spread: 0.25 },
+};
+/** Each animal's own ways, the same every time: how quick it is, which side it keeps and how far it hangs back (0 to 1). */
+function personal(id: number): { pace: number; side: number; lag: number } {
+  const h = (n: number) => (((id * 2654435761 + n * 40503) >>> 0) % 1000) / 1000;
+  return { pace: h(1), side: h(2), lag: h(3) };
+}
+/** Where each smoothed animal is drawn, by key: it eases toward where it should be, and jumps there only from far off. */
+const smoothAt = new Map<string, { x: number; y: number; ms: number; vx: number; vy: number }>();
+function smooth(key: string, tx: number, ty: number, ms: number, rate: number): { x: number; y: number; vx: number; vy: number; moving: boolean } {
+  let e = smoothAt.get(key);
+  if (!e || Math.hypot(e.x - tx, e.y - ty) > 3 || ms < e.ms) { e = { x: tx, y: ty, ms, vx: 0, vy: 0 }; smoothAt.set(key, e); }
+  const dt = Math.min(100, ms - e.ms);
+  const k = 1 - Math.exp((-dt * rate) / 1000);
+  const nx = e.x + (tx - e.x) * k, ny = e.y + (ty - e.y) * k;
+  e.vx = nx - e.x; e.vy = ny - e.y; e.x = nx; e.y = ny; e.ms = ms;
+  return { x: e.x, y: e.y, vx: e.vx * (1000 / Math.max(1, dt)) / rate, vy: e.vy, moving: Math.hypot(tx - e.x, ty - e.y) > 0.06 };
+}
+
 export interface Scene {
   foe: SpriteId;
   /** where the hunter is drawn, in tiles */
@@ -445,7 +531,11 @@ export interface Frame {
 export const BORN_MS = 4200;
 const SPARK = ['..w..', '..w..', 'wwyww', '..w..', '..w..'];
 /** How long a call's picture plays on the map: rings alone, or bulls coming to fight over a cow. */
-export const actFxMs = (id: string, ok: boolean, species: string) => (id === 'call' && ok && species === 'moose' ? 4800 : 1400);
+/** 2.10.17 (his note, Jan 2: "Tiger's courting doesn't have any animation"): courting and clashing play out on the map.
+ *  A mate comes in (or the one beside you turns to you) and hearts rise; a rival walks in, you butt heads, it leaves. */
+export const COURT_FX = ['court', 'mate', 'breed'];
+export const CLASH_FX = ['rut', 'spar', 'vie'];
+export const actFxMs = (id: string, ok: boolean, species: string) => (id === 'call' && ok && species === 'moose' ? 4800 : COURT_FX.includes(id) || CLASH_FX.includes(id) ? 2400 : 1400);
 /** Steps that call out: they send rings over the map. */
 export const CALL_ACTS = ['call', 'roar', 'howl', 'mate', 'rut', 'court', 'spar', 'vie'];
 
@@ -457,6 +547,13 @@ function bornHop(born: Frame['born'], i: number): number | null {
   return k >= 1 ? 0 : Math.round(Math.sin(k * Math.PI) * 6);
 }
 
+/**
+ * 2.10.11 (his iPhone play, Dec 31: an animal sat under the season clock): where each animal was drawn in the last
+ * frame, in canvas pixels, so the map and season clock in the corner can fade while one is under them.
+ */
+export const SEEN_ANIMALS: { x: number; y: number }[] = [];
+/** When a flyer last took a step, so its wings keep beating between steps. */
+let lastFlyMs = -1e9;
 /** Draw one frame of the map into `ctx` (art size). */
 export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasElement, s: RoamState, f: Frame) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
@@ -467,12 +564,13 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const centre = f.scene ? f.scene.focus : { x: f.at.x + (FLC.x - f.at.x) * lean, y: f.at.y + (FLC.y - f.at.y) * lean };
   const cx = Math.round(centre.x * TILE + 8 - W / 2), cy = Math.round(centre.y * TILE + 8 - H / 2);
   const view = { x: Math.max(0, Math.min(COLS * TILE - W, cx)), y: Math.max(0, Math.min(ROWS * TILE - H, cy)), w: W, h: H };
+  SEEN_ANIMALS.length = 0;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(region, view.x, view.y, W, H, 0, 0, W, H);
   const img = ctx.getImageData(0, 0, W, H);
   const d = img.data;
   const put: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; };
-  const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] *= 0.7; d[o + 1] *= 0.7; d[o + 2] *= 0.72; } };
+  const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] = d[o] * 0.6 + 12; d[o + 1] = d[o + 1] * 0.62 + 10; d[o + 2] = d[o + 2] * 0.7 + 30; } }; // a cool shadow, not a grey one (his pixel-art rules, Dec 30: hue shifting)
   const sx = (tx: number) => Math.round(tx * TILE - view.x), sy = (ty: number) => Math.round(ty * TILE - view.y);
   // foods still on the ground
   // what the engine says this stag can eat here today, drawn as that food's own sprite
@@ -497,6 +595,14 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) sprite(put, FOOD_SPRITES[id], fx + dx, fy + dy, false, 0, OUTLINE_PAL);
     sprite(put, FOOD_SPRITES[id], fx, fy);
   }
+  // ripe food that comes and goes (his pick, Dec 30: things that happen)
+  const mo = s.moment;
+  if (mo?.kind === 'ripe' && mo.at) {
+    const id = (isHunterSp(s.species) ? 'carcass' : 'berries') as keyof typeof FOOD_SPRITES;
+    const fx = sx(mo.at.x) + 4, fy = sy(mo.at.y) + 5;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) sprite(put, FOOD_SPRITES[id], fx + dx, fy + dy, false, 0, OUTLINE_PAL);
+    sprite(put, FOOD_SPRITES[id], fx, fy);
+  }
   // curious finds (his pick, Dec 28), each with a dark outline and a slow glint
   for (const fd of findsLeft(s)) {
     if (Math.abs(fd.at.x * TILE - view.x - W / 2) > W || Math.abs(fd.at.y * TILE - view.y - H / 2) > H) continue;
@@ -512,13 +618,36 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   const items = scenery(put, view, f.ms / 700);
   const won = hindsWon(s);
   const flee = kinScatter(s, f);
+  // the landmarks (2.10.10): each stands on its tile, its foot on the tile's foot, drawn among the trees
+  for (const l of LANDMARKS) {
+    const lp = LANDMARK_PICS[l.id];
+    const cx = l.id === 'hollow_log' ? l.at.x * TILE : l.at.x * TILE + 8;
+    if (Math.abs(cx - view.x - W / 2) > W || Math.abs(l.at.y * TILE - view.y - H / 2) > H) continue;
+    const footY = l.at.y * TILE + (l.onWater ? 14 : 15);
+    items.push({ y: footY, draw: () => {
+      if (!l.onWater) shade(Math.round(cx - view.x - lp.w / 2) + 2, footY - view.y + 1, lp.w - 4);
+      pic(put, lp, Math.round(cx - view.x - lp.w / 2), footY - view.y - lp.h + 1);
+    } });
+  }
+  // your own kind (2.10.10, his brother's note, Dec 31: herds "teleporting" or doubling): each one walks to its tile at
+  // its own pace instead of jumping there with your step, a little to one side of the one ahead, so a herd moves as
+  // animals and never as copies of you. Deer amble and spread out; wolves keep tight and quick; see KIN_FEEL.
+  const kinFeel = KIN_FEEL[s.species] ?? KIN_FEEL.deer;
   for (const h of s.hinds) {
-    const o = flee.get(h.id), hx0 = h.at.x + (o?.dx ?? 0), hy0 = h.at.y + (o?.dy ?? 0);
+    const me = personal(h.id + 1);
+    const follows = h.id < won;
+    const spread = follows ? (me.side - 0.5) * 2 * kinFeel.spread : 0;
+    const sp = smooth(`kin${h.id}`, h.at.x + spread, h.at.y + (follows ? (me.lag - 0.5) * kinFeel.spread * 0.6 : 0), f.ms, kinFeel.rate * (0.75 + me.pace * 0.5));
+    const walking = sp.moving;
+    const o = flee.get(h.id), hx0 = sp.x + (o?.dx ?? 0), hy0 = sp.y + (o?.dy ?? 0);
+    // which way it faces: the way it walks, or its own way when it stands
+    const faceLeft = o ? o.flip : walking ? sp.vx < -0.02 || (Math.abs(sp.vx) <= 0.02 && h.face < 0) : h.face < 0;
+    SEEN_ANIMALS.push({ x: sx(hx0), y: sy(hy0) });
     items.push({ y: hy0 * TILE + 15, draw: () => {
       shade(sx(hx0) + 2, sy(hy0) + 16, 12);
       // your own kind: hinds for a stag, otherwise the animal itself; running from a hunter, or walking back after
-      drawAnimal(put, s.species === 'deer' ? 'hind' : s.species, sx(hx0), sy(hy0) + (o?.moving ? 0 : bob), o ? o.flip : h.face < 0, !!o?.moving, f.ms + h.id * 70);
-      if (h.id < won && s.run.sex === 'male' && !o) sprite(put, HEART, sx(h.at.x) + 6, sy(h.at.y) - 2 - bob, false, 0, { r: '#f2a2b0' });
+      drawAnimal(put, s.species === 'deer' ? 'hind' : s.species, sx(hx0), sy(hy0) + (o?.moving || walking ? 0 : (Math.floor(f.ms / (420 + me.pace * 160)) + h.id) % 2), faceLeft, !!o?.moving || walking, f.ms + h.id * 70 + me.lag * 300);
+      if (follows && s.run.sex === 'male' && !o) sprite(put, HEART, Math.round(sx(hx0)) + 6, Math.round(sy(hy0)) - 2 - bob, false, 0, { r: '#f2a2b0' });
     } });
   }
   // your young (his note, Dec 28): in their nest or den, or walking behind you once they are out
@@ -560,12 +689,15 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     } else if (yv.follow) {
       const tr = [f.at, ...s.trail];
       for (let i = 0; i < n; i++) {
-        const at = tr[1 + i * 2] ?? { x: f.at.x - 0.8 * (i + 1), y: f.at.y + 0.3 };
+        const goal = tr[1 + i * 2] ?? { x: f.at.x - 0.8 * (i + 1), y: f.at.y + 0.3 };
+        const me = personal(50 + i);
+        // each young one trots after you at its own pace, a little to one side (2.10.10)
+        const at = smooth(`young${i}`, goal.x + (me.side - 0.5) * 0.5, goal.y + (me.lag - 0.5) * 0.3, f.ms, 9 * (0.8 + me.pace * 0.5));
         const hop = bornHop(f.born, i);
         if (hop === null) continue;
         items.push({ y: at.y * TILE + 14, draw: () => {
           shade(sx(at.x) + 3, sy(at.y) + 16, 9);
-          pic(put, yp, Math.round(sx(at.x) + 8 - yp.w / 2), Math.round(sy(at.y) + 16 - yp.h + (Math.floor(f.ms / 300 + i) % 2) - hop), f.flip);
+          pic(put, yp, Math.round(sx(at.x) + 8 - yp.w / 2), Math.round(sy(at.y) + 16 - yp.h + (at.moving ? Math.floor(f.ms / 160 + i) % 2 : 0) - hop), at.moving ? at.vx < 0 : f.flip);
         } });
       }
     }
@@ -638,6 +770,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     // a step drawn from the tile it left, over the tick it took (his ask, Dec 29: animals should run off visibly)
     const k = w.from && w.moved !== undefined ? Math.min(1, ((now - w.moved) * DAY_MS) / 380) : 1;
     const wx = w.from ? w.from.x + (w.at.x - w.from.x) * k : w.at.x, wy = w.from ? w.from.y + (w.at.y - w.from.y) * k : w.at.y;
+    SEEN_ANIMALS.push({ x: sx(wx), y: sy(wy) });
     items.push({ y: wy * TILE + 15, draw: () => { shade(sx(wx) + 2, sy(wy) + 16, 12); drawAnimal(put, w.look, sx(wx), sy(wy), w.face < 0, moving || !!w.flee, f.ms); } });
   }
   // others at the water: everyone comes to the river
@@ -650,6 +783,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       if (!gone.caught && age >= 0 && age < 0.025) { const k = age / 0.025; prey.push({ x: dk.at.x + gone.dir.x * k * 6, y: dk.at.y + gone.dir.y * k * 3, look: dk.sp, flip: gone.dir.x < 0, moving: true }); }
       continue;
     }
+    SEEN_ANIMALS.push({ x: sx(dk.at.x), y: sy(dk.at.y) });
     items.push({ y: dk.at.y * TILE + 15, draw: () => { shade(sx(dk.at.x) + 3, sy(dk.at.y) + 16, 10); pic(put, animalPic(dk.sp as RoamAnimal, false, f.ms), sx(dk.at.x), sy(dk.at.y) + (dk.sp === 'hare' ? 0 : bob), dk.face < 0); } });
   }
   if (f.wolfAt) items.push({ y: f.wolfAt.y * TILE + 15, draw: () => {
@@ -657,6 +791,9 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     drawAnimal(put, AMBUSHER[s.species] === 'fox' ? 'fox' : AMBUSHER[s.species] === 'rival_tiger' ? 'tiger' : 'wolf', sx(f.wolfAt!.x), sy(f.wolfAt!.y), (s.pos.x * TILE) < f.wolfAt!.x * TILE, !!f.wolfMoving, f.ms);
     if (s.wolf?.seen) sprite(put, ['.r.', '.r.', '.r.', '...', '.r.'], sx(f.wolfAt!.x) + 6, sy(f.wolfAt!.y) - 7, false, 0, { r: '#d9534f' });
   } });
+  for (const p of prey) SEEN_ANIMALS.push({ x: sx(p.x), y: sy(p.y) });
+  if (f.wolfAt) SEEN_ANIMALS.push({ x: sx(f.wolfAt.x), y: sy(f.wolfAt.y) });
+  SEEN_ANIMALS.push({ x: sx(f.at.x), y: sy(f.at.y) });
   for (const p of prey) items.push({ y: p.y * TILE + 15, draw: () => {
     shade(sx(p.x) + 2, sy(p.y) + 16, 12);
     // grazing, it sits a pixel lower with its head down; looking round, it stands up with a white mark over it
@@ -684,16 +821,72 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       drawAnimal(put, sc.foe, sx(sc.foeAt.x), sy(sc.foeAt.y), sc.foeFlip, true, f.ms);
     } });
   }
-  const meY = f.at.y * TILE + 15;
+  // 2.10.17: courting and clashing (COURT_FX, CLASH_FX): the one who comes, where, and how you lean toward it
+  const cfx = f.actFx && !sc && (COURT_FX.includes(f.actFx.id) || CLASH_FX.includes(f.actFx.id)) ? f.actFx : null;
+  let nudge = 0;
+  if (cfx) {
+    const k = cfx.k, o = cfx.at, clash = CLASH_FX.includes(cfx.id);
+    const easeIn = (t: number) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 2;
+    // a mate of your own kind already beside you turns to you; otherwise one walks in from the side, and leaves after
+    const near = clash ? undefined : s.hinds.map((h) => h.at).filter((p) => Math.abs(p.x - o.x) <= 2.5 && Math.abs(p.y - o.y) <= 1.5)
+      .sort((p, q) => Math.abs(p.x - o.x) + Math.abs(p.y - o.y) - Math.abs(q.x - o.x) - Math.abs(q.y - o.y))[0];
+    const side = near ? (near.x >= o.x ? 1 : -1) : 1;
+    const look = s.species === 'deer' ? (cfx.id === 'vie' ? 'hind' : cfx.id === 'spar' || cfx.id === 'rut' ? 'stag' : s.run.sex === 'female' ? 'stag' : 'hind') : s.species;
+    const shake = clash && k > 0.38 && k < 0.7 ? Math.abs(Math.sin(k * 60)) : 0;
+    nudge = near ? side * 0.3 * Math.sin(Math.PI * Math.min(1, k / 0.8)) : side * (clash ? 0.25 * shake : 0.2 * Math.sin(Math.PI * Math.min(1, Math.max(0, (k - 0.3) / 0.5))));
+    let mx = near ? near.x : o.x + side * 1.15, my = near ? near.y : o.y;
+    if (!near) {
+      if (k < 0.32) mx = o.x + side * (5 - 3.85 * easeIn(k / 0.32));
+      else if (k > 0.78) mx = o.x + side * (1.15 + 5 * easeIn((k - 0.78) / 0.22));
+      mx -= side * 0.25 * shake;
+      const leaving = k > 0.78, moving = k < 0.32 || leaving;
+      items.push({ y: my * TILE + 15, draw: () => {
+        shade(sx(mx) + 2, sy(my) + 16, 12);
+        drawAnimal(put, look, sx(mx), sy(my) + (moving ? 0 : bob), leaving ? side < 0 : side > 0, moving, f.ms + 60);
+      } });
+    }
+    const midX = (o.x + mx) / 2, topY = Math.min(o.y, my);
+    items.push({ y: 1e9 + 1, draw: () => {
+      if (clash) {
+        // the clash: a flash of stars where heads meet
+        if (shake > 0.6) sprite(put, ['y.y', '.y.', 'y.y'], sx(midX) + 7, sy(topY) + 2, false, 0, { y: '#fbf236' });
+        return;
+      }
+      // hearts rising between you, one after another
+      for (let i = 0; i < 3; i++) {
+        const t = (k - 0.25 - i * 0.18) / 0.4;
+        if (t <= 0 || t >= 1) continue;
+        sprite(put, HEART, Math.round(sx(midX) + 6 + Math.sin(t * 6 + i) * 2), Math.round(sy(topY) - 1 - t * 16), false, 0, { r: t > 0.8 ? '#f7c6cf' : '#e8506a' });
+      }
+    } });
+  }
+  // 2.10.12: a hawk or a mayfly flies, drawn over everything with its shadow on the ground below it
+  const flyer = s.species === 'hawk' || s.species === 'mayfly';
+  const lift = flyer && !sc ? (s.species === 'hawk' ? 7 : 4) + Math.round(Math.sin((f.ms || 0) / (s.species === 'hawk' ? 420 : 180)) * (s.species === 'hawk' ? 1.5 : 1)) : 0;
+  const meY = flyer ? 1e9 : f.at.y * TILE + 15;
   items.push({ y: meY, draw: () => {
-    shade(sx(f.at.x) + 2, sy(f.at.y) + 16, 12);
+    shade(sx(f.at.x) + (flyer ? 4 : 2), sy(f.at.y) + 16, flyer ? 8 : 12);
     const low = sc?.crouch ? 3 : 0;
     const me: Px = sc && (sc.flash || sc.fade > 0)
       ? (x, y, c) => put(x, y, sc.flash ? mix(c, [217, 83, 79], 0.65) : mix(c, [40, 40, 52], sc.fade))
       : put;
     // a young stag has small antlers; a grown one's are full and branching
     const id = s.species === 'deer' ? (s.run.sex === 'female' ? 'hind' : isGrown(s) ? 'stag' : 'stag_young') : s.species;
-    drawAnimal(me, id, sx(f.at.x), sy(f.at.y) + low, f.flip, !!f.moving, f.walkMs ?? f.ms);
+    if (flyer) {
+      // the wings keep beating through the short pause between one step and the next while the stick is held
+      if (f.moving) lastFlyMs = f.ms || 0;
+      const beating = !!f.moving || (f.ms || 0) - lastFlyMs < 320;
+      sprite(me, flyFrame(s.species as 'hawk' | 'mayfly', beating, f.ms || 0), sx(f.at.x + nudge), sy(f.at.y) + low - lift, f.flip);
+    }
+    else {
+      // on the ford the animal hops from one stone to the next: a small arc between tiles, legs still, feet down on
+      // the stone at each tile (his note, Jan 2)
+      const fx0 = Math.floor(f.at.x), fy0 = Math.floor(f.at.y);
+      const ux = f.at.x - fx0, uy = f.at.y - fy0, u = Math.max(ux, uy);
+      const hopping = !sc && [{ x: fx0, y: fy0 }, { x: Math.ceil(f.at.x), y: Math.ceil(f.at.y) }].some((q) => groundAt(q) === 'ford');
+      const hop = hopping && u > 0.01 ? Math.round(Math.sin(Math.PI * u) * 4) : 0;
+      drawAnimal(me, id, sx(f.at.x + nudge), sy(f.at.y) + low - lift - hop, cfx ? (nudge !== 0 ? nudge < 0 : f.flip) : f.flip, hopping ? false : !!f.moving, f.walkMs ?? f.ms);
+    }
   } });
   // bulls answer a cow's call over the water: two walk in, clash, and the winner stays beside her
   const fxc = f.actFx;
@@ -710,6 +903,41 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     if (k > 0.45 && k < 0.72 && Math.floor(k * 40) % 2 === 0) sprite(put, ['y.y', '.y.', 'y.y'], sx((b1.x + b2.x) / 2) + 7, sy(o.y) + 2, false, 0, { y: '#fbf236' });
   }
   items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
+  // the mayfly's dusk swarm (2.10.12): from dusk, a cloud of mayflies dances over the river's open water in view
+  if (s.species === 'mayfly' && s.run.age >= 5 && !sc) {
+    const spots: { x: number; y: number }[] = [];
+    for (let ty = Math.floor(view.y / TILE); ty <= Math.floor((view.y + H) / TILE) && spots.length < 40; ty++)
+      for (let tx = Math.floor(view.x / TILE); tx <= Math.floor((view.x + W) / TILE); tx++)
+        if (groundAt({ x: tx, y: ty }) === 'water' && hash(tx, ty) < 0.35) spots.push({ x: tx, y: ty });
+    spots.slice(0, 16).forEach((p, i) => {
+      const t = (f.ms || 0) / 260 + i * 1.7;
+      const x = Math.round(sx(p.x) + 8 + Math.sin(t) * 5 + Math.cos(t * 0.37) * 3), y = Math.round(sy(p.y) + 2 + Math.cos(t * 1.3) * 4);
+      sprite(put, Math.floor(t) % 2 ? ['w.w', '.k.'] : ['.w.', 'wkw'], x, y, false, 0, { w: '#f4f0d8', k: '#3a3020' });
+    });
+  }
+  // a hawk's shadow sweeping over the ground toward you, and past (his pick, Dec 30)
+  if (mo?.kind === 'hawk') {
+    const p0 = mo.phase === 'warn' ? 1 - mo.left / mo.total : 1 + 0.5 * (1 - mo.left / mo.total);
+    // it comes in from the left, low across the open middle of the screen, and reaches you as the warning ends
+    const bx = sx(f.at.x) + 8 - (1 - p0) * 110, by = sy(f.at.y) + 2 - (1 - p0) * 18 + Math.sin(f.ms / 300) * 2;
+    const flap = Math.floor(f.ms / 220) % 2;
+    // seen from above: spread wings, a fanned tail and the head toward where it flies
+    const HAWK = flap ? ['k.............k', 'kk...........kk', '.kkk...k...kkk.', '..kkkkkkkkkkk..', '...kkkkkkkkk...', '.......kk......', '......kkk......', '.....kk.kk.....']
+      : ['...............', 'kkk.........kkk', '.kkkkk.k.kkkkk.', '..kkkkkkkkkkk..', '....kkkkkkk....', '.......kk......', '......kkk......', '.....kk.kk.....'];
+    HAWK.forEach((row, ry) => [...row].forEach((ch, rx) => {
+      if (ch !== 'k') return;
+      for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const x = Math.round(bx - 15 + rx * 2 + ox), y = Math.round(by - 8 + ry * 2 + oy);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const o = (y * W + x) * 4; d[o] = d[o] * 0.42 + 8; d[o + 1] = d[o + 1] * 0.45 + 6; d[o + 2] = d[o + 2] * 0.55 + 24;
+      }
+    }));
+  }
+  // tonight's owl, sitting low on its patch (its eyes glow after the dark comes over)
+  const nf = s.nightFinds?.day === s.day && timeOf(s.t) === 'night' ? s.nightFinds.list.filter((x) => !x.got) : [];
+  for (const n of nf) if (n.kind === 'owl') {
+    sprite(put, ['.k....k.', '.kbbbbk.', 'kbbbbbbk', 'kbbyybbk', 'kblbblbk', '.kbllbk.', '.kbbbbk.', '..kkkk..', '..y..y..'], sx(n.at.x) + 4, sy(n.at.y) + 6, false, 0, { k: '#1a1c2c', b: '#7a5a3a', l: '#c9a477', y: '#e8c547' });
+  }
   // the Falls: water streaming down from the map's edge, churning where it lands, and spray thrown up off the pool
   const FL = REGION.falls;
   const fallX0 = sx(FL.x0), fallX1 = sx(FL.x1 + 1), fallY0 = sy(0), fallY1 = sy(FL.base);
@@ -752,7 +980,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
     }
   }
   // the call itself: rings going out from you over the map
-  if (fxc && CALL_ACTS.includes(fxc.id) && fxc.k < 0.5) {
+  if (fxc && CALL_ACTS.includes(fxc.id) && !COURT_FX.includes(fxc.id) && !CLASH_FX.includes(fxc.id) && fxc.k < 0.5) {
     const cx0 = sx(f.at.x) + 8, cy0 = sy(f.at.y) + 4;
     for (let i = 0; i < 3; i++) {
       const t = fxc.k * 2 - i * 0.18;
@@ -771,7 +999,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
   }
   // standing in tall grass or a thicket: the blades cover your legs, as in the old games
   const under = groundAt({ x: Math.round(f.at.x), y: Math.round(f.at.y) });
-  if (under === 'grass') { const x0 = sx(f.at.x), y0 = sy(f.at.y), tg = PROPS.tallgrass, from = Math.floor(tg.h * 0.45); pic(put, tg, x0 - 1, y0 + 17 - tg.h, false, from); pic(put, tg, x0 + 5, y0 + 18 - tg.h, true, from); }
+  if (under === 'grass' && !flyer) { const x0 = sx(f.at.x), y0 = sy(f.at.y), tg = PROPS.tallgrass, from = Math.floor(tg.h * 0.45); pic(put, tg, x0 - 1, y0 + 17 - tg.h, false, from); pic(put, tg, x0 + 5, y0 + 18 - tg.h, true, from); }
   // the time of day: one colour over everything on the map
   const L = lightAt(s.t);
   for (let i = 0; i < d.length; i += 4) {
@@ -795,6 +1023,53 @@ export function drawFrame(ctx: CanvasRenderingContext2D, region: HTMLCanvasEleme
       const o = (y * W + x) * 4, k = 0.28 * (1 - dd);
       d[o] = d[o] + (232 - d[o]) * k; d[o + 1] = d[o + 1] + (240 - d[o + 1]) * k; d[o + 2] = d[o + 2] + (248 - d[o + 2]) * k;
     }
+  }
+  // tonight's glowing finds, drawn over the dark so they shine (his pick, Dec 30: night finds)
+  const glow: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; };
+  const soft = (x: number, y: number, c: RGB, k: number) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] += (c[0] - d[o]) * k; d[o + 1] += (c[1] - d[o + 1]) * k; d[o + 2] += (c[2] - d[o + 2]) * k; };
+  for (const n of nf) {
+    const cx0 = sx(n.at.x) + 8, cy0 = sy(n.at.y) + 8;
+    if (cx0 < -20 || cy0 < -20 || cx0 > W + 20 || cy0 > H + 20) continue;
+    if (n.kind === 'fireflies') for (let i = 0; i < 6; i++) {
+      const a = f.ms / (900 + i * 130) + i * 2.1, x = Math.round(cx0 + Math.cos(a) * (4 + i % 3 * 2)), y = Math.round(cy0 - 2 + Math.sin(a * 1.3) * 4);
+      if (Math.sin(f.ms / 260 + i * 1.7) < -0.6) continue;
+      glow(x, y, [240, 255, 150]);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) soft(x + dx, y + dy, [210, 245, 120], 0.6);
+      for (const [dx, dy] of [[1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [-2, 0], [0, 2], [0, -2]]) soft(x + dx, y + dy, [170, 220, 100], 0.25);
+    }
+    if (n.kind === 'owl' && Math.floor(f.ms / 2400) % 5 !== 0) { glow(cx0 - 2 + 0, sy(n.at.y) + 8, [255, 214, 70]); glow(cx0 + 1, sy(n.at.y) + 8, [255, 214, 70]); }
+    if (n.kind === 'moth') {
+      const a = f.ms / 520, x = Math.round(cx0 + Math.cos(a) * 5), y = Math.round(cy0 - 3 + Math.sin(a * 2) * 3), up = Math.floor(f.ms / 120) % 2;
+      sprite(glow, up ? ['ww.ww', 'wwcww', '..c..'] : ['.....', 'wwcww', '.wcw.'], x - 2, y, false, 0, { w: '#ece2ff', c: '#8f7cb3' });
+      soft(x, y + 3, [236, 226, 255], 0.25);
+    }
+    if (n.kind === 'bat') {
+      const a = f.ms / 700, x = Math.round(cx0 + Math.cos(a) * 7), y = Math.round(cy0 - 6 + Math.sin(a * 2) * 3), up = Math.floor(f.ms / 140) % 2;
+      sprite(glow, up ? ['v...v', 'vv.vv', '.vvv.', '..p..'] : ['.....', 'vvvvv', '.vvv.', '..p..'], x - 2, y, false, 0, { v: '#3b3557', p: '#d8cfee' });
+      for (const [dx, dy] of [[-3, 1], [3, 1]]) soft(x + dx, y + dy, [180, 170, 220], 0.35);
+    }
+  }
+  // rain or snow falling (his pick, Dec 30): a few drops as it comes, then the shower
+  if (mo?.kind === 'rain' && (mo.phase === 'on' || mo.left < 2000)) {
+    const heavy = mo.phase === 'on' ? 1 : 0.3;
+    const n0 = Math.round((W * H) / (mo.snow ? 200 : 120) * heavy);
+    for (let i = 0; i < n0; i++) {
+      const h = ((i * 2654435761) >>> 0) / 4294967296, h2 = ((i * 40503 + 977) % 1000) / 1000;
+      if (mo.snow) {
+        const x = Math.round((h * W + Math.sin(f.ms / 900 + i) * 3) % W), y = Math.round((h2 * H + f.ms / 40) % H);
+        glow(x, y, [244, 248, 255]);
+      } else {
+        const x0 = Math.round((h * W - f.ms / 30) % W + W) % W, y0 = Math.round((h2 * H + f.ms / 9) % H);
+        for (let k = 0; k < 3; k++) soft(x0 - k, y0 + k * 2, [214, 228, 255], 0.75);
+      }
+    }
+    if (mo.phase === 'on') for (let i = 0; i < d.length; i += 4) { d[i] *= 0.9; d[i + 1] *= 0.92; d[i + 2] = Math.min(255, d[i + 2] * 0.98 + 6); }
+  }
+  // ripe food's yellow markers and twinkle, the same as any food's
+  if (mo?.kind === 'ripe' && mo.at) {
+    const x0 = sx(mo.at.x), y0 = sy(mo.at.y), pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(f.ms / 200));
+    for (const [cx2, cy2, dx, dy] of [[0, 2, 1, -1], [15, 2, -1, -1], [0, 17, 1, 1], [15, 17, -1, 1]]) for (let i = 0; i < 3; i++) { soft(x0 + cx2 + dx * i, y0 + cy2, [255, 211, 78], pulse); soft(x0 + cx2, y0 + cy2 - dy * i, [255, 211, 78], pulse); }
+    if (Math.floor(f.ms / 300) % 2 === 0) sprite(glow, SPARK, x0 + 6, y0 - 4, false, 0, { w: '#ffffff', y: '#fff27a' });
   }
   // the rest of the map dims a little round a choice, so the two of you stand out
   if (sc && sc.dim > 0) {
@@ -972,7 +1247,7 @@ export function drawPractice(ctx: CanvasRenderingContext2D, region: HTMLCanvasEl
   const img = ctx.getImageData(0, 0, W, H);
   const d = img.data;
   const put: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; };
-  const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] *= 0.7; d[o + 1] *= 0.7; d[o + 2] *= 0.72; } };
+  const shade = (x: number, y: number, w: number) => { for (let i = 0; i < w; i++) { const px = x + i; if (px < 0 || y < 0 || px >= W || y >= H) continue; const o = (y * W + px) * 4; d[o] = d[o] * 0.6 + 12; d[o + 1] = d[o + 1] * 0.62 + 10; d[o + 2] = d[o + 2] * 0.7 + 30; } }; // a cool shadow, not a grey one (his pixel-art rules, Dec 30: hue shifting)
   const sx = (tx: number) => Math.round(tx * TILE), sy = (ty: number) => Math.round(ty * TILE - oy);
   if (f.food && f.food in FOOD_SPRITES) {
     const rows = FOOD_SPRITES[f.food as keyof typeof FOOD_SPRITES], fx = sx(P_FOOD.x) + 4, fy = sy(P_FOOD.y) + 5;
@@ -1023,17 +1298,18 @@ export function drawPractice(ctx: CanvasRenderingContext2D, region: HTMLCanvasEl
   }
   // the soft corners round what you can use
   const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(f.ms / 320));
-  const corners = (at: Pos, col: RGB, star: boolean) => {
+  const corners = (at: Pos, col: RGB, star: boolean, box = true) => {
     const x0 = sx(at.x), y0 = sy(at.y);
     const blend: Px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] += (c[0] - d[o]) * pulse; d[o + 1] += (c[1] - d[o + 1]) * pulse; d[o + 2] += (c[2] - d[o + 2]) * pulse; };
-    for (const [cx2, cy2, dx, dy] of [[0, 2, 1, -1], [15, 2, -1, -1], [0, 17, 1, 1], [15, 17, -1, 1]]) for (let i = 0; i < 3; i++) { blend(x0 + cx2 + dx * i, y0 + cy2, col); blend(x0 + cx2, y0 + cy2 - dy * i, col); }
+    if (box) for (const [cx2, cy2, dx, dy] of [[0, 2, 1, -1], [15, 2, -1, -1], [0, 17, 1, 1], [15, 17, -1, 1]]) for (let i = 0; i < 3; i++) { blend(x0 + cx2 + dx * i, y0 + cy2, col); blend(x0 + cx2, y0 + cy2 - dy * i, col); }
     if (star) {
       const size = 1 + Math.round(1.5 + 1.5 * Math.sin(f.ms / 260 + at.x)), tx = x0 + 8, ty = y0 + 1;
       const dot = (x: number, y: number) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; d[o] = 255; d[o + 1] = 246; d[o + 2] = 196; };
       dot(tx, ty); for (let i = 1; i <= size; i++) { dot(tx + i, ty); dot(tx - i, ty); dot(tx, ty + i); dot(tx, ty - i); }
     }
   };
-  if (f.glowFood && f.food) corners(P_FOOD, [255, 211, 78], true);
+  // 2.10.19 (his pick, Jan 2: "Drop the box"): the practice's food has no yellow box, only its little twinkle
+  if (f.glowFood && f.food) corners(P_FOOD, [255, 211, 78], true, false);
   if (f.glowWater) corners(P_DRINK, [159, 224, 255], false);
   if (f.marker) sprite(put, ARROW, sx(f.at.x) + 5, sy(f.at.y) - 9 - (Math.floor(f.ms / 300) % 2), false, 0, { k: '#1a1c2c', y: '#f4f4f4' });
   ctx.putImageData(img, 0, 0);

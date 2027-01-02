@@ -10,7 +10,7 @@
  *
  * Top of the chain first. The hawk is listed for when it flies over the map; nothing reads it yet.
  */
-export type Beast = 'tiger' | 'wolf' | 'moose' | 'deer' | 'fox' | 'hawk' | 'hare' | 'dormouse' | 'mouse';
+export type Beast = 'tiger' | 'wolf' | 'moose' | 'deer' | 'fox' | 'hawk' | 'hare' | 'dormouse' | 'mouse' | 'mayfly';
 
 export interface Link { size: number; runsFrom: Beast[]; shiesFrom: Beast[]; standsUpTo: Beast[]; hunts: Beast[] }
 
@@ -24,6 +24,8 @@ export const FOOD_CHAIN: Record<Beast, Link> = {
   hare: { size: 2, runsFrom: ['tiger', 'wolf', 'fox', 'hawk'], shiesFrom: ['moose', 'deer'], standsUpTo: [], hunts: [] },
   dormouse: { size: 1, runsFrom: ['fox', 'hawk'], shiesFrom: ['tiger', 'wolf', 'moose', 'deer', 'hare'], standsUpTo: [], hunts: [] },
   mouse: { size: 1, runsFrom: ['tiger', 'wolf', 'fox', 'hawk'], shiesFrom: ['moose', 'deer', 'hare'], standsUpTo: [], hunts: [] },
+  // 2.10.12: the mayfly in free roam. Nothing on the ground hunts it or minds it; it lifts away from what walks at it
+  mayfly: { size: 0, runsFrom: [], shiesFrom: ['tiger', 'wolf', 'moose', 'deer', 'fox', 'hare', 'dormouse', 'mouse'], standsUpTo: [], hunts: [] },
 };
 
 /** How a map look or a player's species reads in the table. */

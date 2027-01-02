@@ -11,11 +11,14 @@ import { FIRST_SPECIES, LOCATIONS, MASTERY_STEPS, PREDATORS, SPECIES, SPECIES_OR
 import type { PredatorId, SpeciesId } from '../../engine/types';
 import type { SpriteId } from '../pixel/art';
 const restoreTravel = { was: false };
-import { BORN_MS, CALL_ACTS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
+import { BORN_MS, CALL_ACTS, CLASH_FX, COURT_FX, SEEN_ANIMALS, actFxMs, drawFrame, paintRegion, type Scene } from './roamDraw';
 import { RoamGuideList } from './RoamGuide';
-import { ACT_CLASS, ICONS, Icon, METER_NAME, PixelDisc, moveOfAngle } from './roamHud';
+import { ACT_CLASS, BackChevron, ICONS, Icon, METER_NAME, PixelDisc, STICK_FEEL, fitPixels, moveOfAngle, moveWithHold, shrinkPixels, stickSense } from './roamHud';
 import { RoamPractice } from './RoamPractice';
+import { roamLogChange, roamLogResume, roamLogStart } from './roamLog';
 import { trackRoamAct, trackRoamChange, trackRoamEndAction, trackRoamLeave, trackRoamResume, trackRoamStart } from './roamEvents';
+import { achChange, achStart, badgeArt, onEarned, type AchDef } from './roamAchievements';
+import { PicImg } from './AchievementsScreen';
 import { SeasonClock } from './SeasonClock';
 import { celebrateBuzz } from '../native';
 import { playSfx, setBackdrop } from '../sound/audio';
@@ -56,7 +59,9 @@ function sleepLight(k: number, from: number): number {
 }
 
 /** The engine's hunters, drawn as the game's own sprites. */
-const FOE_SPRITE: Record<string, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_tiger: 'tiger', tiger: 'tiger', crows: 'crow' };
+// 2.10.17 (his note, Jan 2: "a wolf came upto me and the prompt said a rival hawk"): every hunter has its own sprite,
+// so a rival hawk, a swallow or a trout is no longer drawn as the wolf it fell back to
+const FOE_SPRITE: Record<PredatorId, SpriteId> = { wolf: 'wolf', rival: 'wolf', dholes: 'wolf', fox: 'fox', hawk: 'hawk', rival_hawk: 'hawk', rival_tiger: 'tiger', tiger: 'tiger', crows: 'crow', swallow: 'swallow', trout: 'trout' };
 
 /** What a life earned on the account, for the end of it: XP, a new level, animals it opened. */
 export interface LifeEarned { xp: number; levelUp: number; unlocks: string[] }
@@ -116,7 +121,7 @@ function FieldNotes(p: { known: string[]; onClose: () => void; closeLabel?: stri
   const have = new Set(p.known);
   const groups: { about: string; facts: Fact[] }[] = [];
   for (const f of ALL_FACTS) { const g = groups.find((x) => x.about === f.about); if (g) g.facts.push(f); else groups.push({ about: f.about, facts: [f] }); }
-  const NAME: Record<string, string> = { falls: 'Places', deer: 'Deer', hawk: 'Hawks', fox: 'Foxes', wolf: 'Wolves', mouse: 'Mice', hare: 'Hares', moose: 'Moose' };
+  const NAME: Record<string, string> = { night: 'Night', falls: 'Places', deer: 'Deer', hawk: 'Hawks', fox: 'Foxes', wolf: 'Wolves', mouse: 'Mice', hare: 'Hares', moose: 'Moose' };
   /** each animal drawn as on the Account screen; places get the leaf */
   const ART: Record<string, SpriteId> = { deer: 'deer', hawk: 'hawk', fox: 'fox', wolf: 'wolf', mouse: 'mouse', hare: 'hare', moose: 'moose' };
   // his ask, Dec 29: each species shown as on the Account screen, and only tapping one opens its notes
@@ -140,7 +145,7 @@ function FieldNotes(p: { known: string[]; onClose: () => void; closeLabel?: stri
               const n = x.facts.filter((f) => have.has(f.id)).length;
               return (
                 <button key={x.about} type="button" className={`roamnotesrow${n === 0 ? ' none' : ''}`} data-about={x.about} onClick={() => setOpen(x.about)}>
-                  <span className="pickart">{ART[x.about] ? <MenuSprite id={ART[x.about]} px={2} locked={n === 0} /> : <KitIcon id="leaf" size={24} />}</span>
+                  <span className="pickart">{ART[x.about] ? <MenuSprite id={ART[x.about]} px={2} locked={n === 0} /> : <KitIcon id={x.about === 'night' ? 'moon' : 'leaf'} size={24} />}</span>
                   <span><b>{NAME[x.about] ?? x.about}</b><span className="small">{n} of {x.facts.length}</span></span>
                   <i aria-hidden="true">›</i>
                 </button>
@@ -159,7 +164,7 @@ function FieldNotes(p: { known: string[]; onClose: () => void; closeLabel?: stri
 export function FieldNotesScreen(p: { onBack: () => void }) {
   return (
     <div className="roamnotesscreen" data-screen="notes">
-      <FieldNotes known={loadNotes()} onClose={p.onBack} closeLabel="Back to the title" />
+      <FieldNotes known={loadNotes()} onClose={p.onBack} closeLabel="Back to home" />
     </div>
   );
 }
@@ -173,14 +178,15 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   const withNotes = (r: RoamState): RoamState => ({ ...r, known: [...new Set([...loadNotes(), ...(r.known ?? [])])] });
   const sRef = useRef<RoamState>(withNotes(p.start ?? newRoam(Number(new URLSearchParams(location.search).get('seed')) || undefined, p.species, p.sex)));
   const [, render] = useReducer((n: number) => n + 1, 0);
-  const set = (next: RoamState) => { if (next !== sRef.current) { trackRoamChange(sRef.current, next); sRef.current = next; render(); } };
+  const set = (next: RoamState) => { if (next !== sRef.current) { trackRoamChange(sRef.current, next); roamLogChange(sRef.current, next); achChange(sRef.current, next); sRef.current = next; render(); } };
   const s = sRef.current;
   const still = reducedMotion();
   // the life's first event (his rule, Dec 29: "build it observable"): a new life, or a kept one picked up again
   const livesHere = useRef(0);
-  useEffect(() => { if (p.start) trackRoamResume(sRef.current); else trackRoamStart(sRef.current, p.lives ?? 0, !!p.practiced); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (p.start) { trackRoamResume(sRef.current); roamLogResume(sRef.current); } else { trackRoamStart(sRef.current, p.lives ?? 0, !!p.practiced); roamLogStart(sRef.current); } achStart(sRef.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canvas = useRef<HTMLCanvasElement | null>(null);
+  const miniBox = useRef<HTMLDivElement | null>(null), miniCheck = useRef(0);
   const box = useRef<HTMLDivElement | null>(null);
   const season = seasonNow(s);
   const region = useMemo(() => paintRegion(season), [season]);
@@ -314,7 +320,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   const sceneAt = (st: RoamState, at: { x: number; y: number }, now: number): Scene | null => {
     const sc = scene.current;
     if (!sc || !st.encounter) return null;
-    const foe = FOE_SPRITE[st.encounter.pred] ?? 'wolf';
+    const foe = FOE_SPRITE[st.encounter.pred as PredatorId] ?? 'wolf';
     const t = (now - sc.start) / 1000;
     const ease = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 2;
     const side = sc.foeFrom.x < at.x ? -1 : 1;
@@ -395,7 +401,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         anim.current.wolfFrom = before ? { ...before } : null; anim.current.packFrom = beforePack.map((m) => ({ ...m })); anim.current.wolfAt = now;
       }
       sRef.current = next;
-      if (next !== was) trackRoamChange(was, next);
+      if (next !== was) { trackRoamChange(was, next); roamLogChange(was, next); achChange(was, next); }
       // the life is kept on the phone every few seconds, and the moment it ends
       saveMs += dt;
       if (saveMs > SAVE_MS || next.ended !== cur.ended) { saveMs = 0; saveRoam(next); }
@@ -428,6 +434,14 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
         drawFrame(ctx, region, shown, { at: sc ? sc.playerAt : at, flip: sc ? sc.playerFlip : a.flip, wolfAt: sc ? null : wolfAt, packAt: sc ? [] : packAt, ms: still ? 0 : now, walkMs, target: arrowFor(next, now), glows: glowsOf(next), scene: sc, moving, wolfMoving, insetTop: insets.current.top, insetBottom: insets.current.bottom,
           born: bornFx.current && now - bornFx.current.start < BORN_MS ? { ms: still ? BORN_MS - 1 : now - bornFx.current.start, at: bornFx.current.at } : null,
           actFx: actFx.current && now - actFx.current.start < actFx.current.ms ? { id: actFx.current.id, ok: actFx.current.ok, at: actFx.current.at, species: next.species, k: (now - actFx.current.start) / actFx.current.ms } : null });
+        // an animal under the map and season clock in the corner: they fade so it shows through
+        const mb = miniBox.current;
+        if (mb && now - miniCheck.current > 150) {
+          miniCheck.current = now;
+          const cr = c!.getBoundingClientRect(), br = mb.getBoundingClientRect(), kk = c!.width / (cr.width || 1);
+          const bx = (br.left - cr.left) * kk, by = (br.top - cr.top) * kk, bw = br.width * kk, bh = br.height * kk;
+          mb.classList.toggle('under', SEEN_ANIMALS.some((q) => q.x + 13 > bx && q.x + 3 < bx + bw && q.y + 15 > by && q.y + 3 < by + bh));
+        }
       }
       raf = requestAnimationFrame(loop);
     };
@@ -443,8 +457,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     const fit = () => {
       const w = el.clientWidth, h = el.clientHeight;
       if (w < 40 || h < 40) return;
-      const want = Math.max(96, Math.round(VIEW_W * h / w));
-      if (c.width !== VIEW_W || c.height !== want) { c.width = VIEW_W; c.height = want; }
+      fitPixels(c, w, h, VIEW_W);
     };
     fit();
     const ro = new ResizeObserver(fit); ro.observe(el);
@@ -465,7 +478,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
     if (after === before) return;
     closeSheets();
     // a call goes out over the map, and a cow's call brings the bulls (his note, Dec 28: it showed only words)
-    if (CALL_ACTS.includes(id)) {
+    if (CALL_ACTS.includes(id) || COURT_FX.includes(id) || CLASH_FX.includes(id)) {
       const ok = id === 'call' ? !!after.run.calf && !before.run.calf : true;
       actFx.current = { id, ok, start: performance.now(), at: { ...before.pos }, ms: actFxMs(id, ok, before.species) };
     }
@@ -490,7 +503,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   };
   const secondary = () => { const k = keysNow.current; if (!k.enc && !k.ended && k.acts[1]) doAct(k.acts[1].id); };
   const toggleGoal = () => { setGoalOpen((o) => { if (o) showWay(); return !o; }); };
-  const liveAgain = () => { trackRoamEndAction(sRef.current, 'again'); livesHere.current++; const n = withNotes(newRoam(undefined, p.species, p.sex)); trackRoamStart(n, (p.lives ?? 0) + livesHere.current, false); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; lock.current = null; set(n); saveRoam(n); };
+  const liveAgain = () => { trackRoamEndAction(sRef.current, 'again'); livesHere.current++; const n = withNotes(newRoam(undefined, p.species, p.sex)); trackRoamStart(n, (p.lives ?? 0) + livesHere.current, false); roamLogStart(n); anim.current.from = { ...n.pos }; anim.current.to = { ...n.pos }; lock.current = null; set(n); saveRoam(n); };
 
   // ---- the keyboard (his note, Dec 27: keep it playable in a browser) ----
   // WASD or the arrows walk (two at once for a corner), Space or Enter is the big button, E the small one,
@@ -567,19 +580,22 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 
   // ---- the thumbstick (his note, Dec 27: an Xbox-style stick in place of the arrows) ----
   const stick = useRef<HTMLDivElement | null>(null);
+  const sense = useRef(stickSense());
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const stickAt = (e: React.PointerEvent) => {
     const r = stick.current!.getBoundingClientRect();
     const R = r.width / 2;
     let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
-    const d = Math.hypot(dx, dy), lim = R * 0.62;
+    // 2.10.9 (his brother's note, Dec 30): calmer by default, with a setting; see STICK_FEEL
+    const feel = STICK_FEEL[sense.current];
+    const d = Math.hypot(dx, dy), lim = R * feel.throw;
     if (d > lim) { dx *= lim / d; dy *= lim / d; }
     setKnob({ x: dx, y: dy });
     const push = Math.min(1, d / lim);
-    if (push < 0.25) { held.current = null; return; }
-    held.current = moveOfAngle(Math.atan2(dy, dx));
+    if (push < feel.dead) { held.current = null; return; }
+    held.current = moveWithHold(Math.atan2(dy, dx), held.current, feel.turn);
     // a light push walks, a full push trots
-    holdMs.current = Math.round(WALK_MS - (WALK_MS - TROT_MS) * Math.max(0, (push - 0.25) / 0.75));
+    holdMs.current = Math.round(WALK_MS - (WALK_MS - TROT_MS) * Math.max(0, (push - feel.trot) / (1 - feel.trot)));
   };
   const stickDown = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -593,7 +609,8 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 
   (window as unknown as { __roam?: unknown }).__roam = {
     state: () => sRef.current, set: (f: (s: RoamState) => RoamState) => set(f(sRef.current)), map: () => region.toDataURL(),
-    goal: () => goalOf(sRef.current), threat: () => set(testThreat(sRef.current)), finds: () => findsLeft(sRef.current), arrow: () => arrowFor(sRef.current, performance.now()), phase: () => phase, scene: () => lastScene.current,
+    goal: () => goalOf(sRef.current), threat: () => set(testThreat(sRef.current)), finds: () => findsLeft(sRef.current), arrow: () => arrowFor(sRef.current, performance.now()), seen: () => SEEN_ANIMALS.slice(), phase: () => phase, scene: () => lastScene.current,
+    fx: (id: string) => { actFx.current = { id, ok: true, start: performance.now(), at: { ...sRef.current.pos }, ms: actFxMs(id, true, sRef.current.species) }; },
   };
 
   useEffect(() => { if (s.card?.isNew) saveNotes([s.card.id]); }, [s.card?.n]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -607,6 +624,13 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   // the place's name drops in at the top as you walk into it, the way the old games did
   const loc = s.run.loc;
   const [sign, setSign] = useState<string | null>(null);
+  // an achievement earned shows as a small card for a few seconds (his sheet, Jan 2)
+  const [achShown, setAchShown] = useState<{ a: AchDef; n: number } | null>(null);
+  useEffect(() => {
+    let n = 0, timer = 0;
+    const off = onEarned((a) => { n += 1; setAchShown({ a, n }); window.clearTimeout(timer); timer = window.setTimeout(() => setAchShown(null), 4200); });
+    return () => { off(); window.clearTimeout(timer); };
+  }, []);
   // the life's end counts on the account once (XP, level, mastery), and says what it earned
   const [earned, setEarned] = useState<LifeEarned | null>(null);
   const counted = useRef<RoamState['run'] | null>(null);
@@ -648,7 +672,10 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
   return (
     <div className={`roam ${touch ? 'touch' : 'keys'}`} data-screen="roam" data-tod={tod}>
       <div className="roambar">
-        <button className="barbtn" aria-label="Pause" onClick={() => pause(true)}>‹</button>
+        {/* once the life is over there is nothing to pause: back goes home, as the end card's own button does (his note, Dec 30) */}
+        {s.ended
+          ? <button className="barbtn" aria-label="Back to home" onClick={() => { trackRoamEndAction(s, 'title'); p.onExit(); }}><BackChevron /></button>
+          : <button className="barbtn" aria-label="Pause" onClick={() => pause(true)}><BackChevron /></button>}
         <div className="roammeters">
           {(['health', 'food', 'water', 'energy'] as Meter[]).map((m) => (
             <div key={m} className={`roammeter ${meters[m] <= 25 ? 'low' : ''}`} role="meter" aria-label={METER_NAME[m]}
@@ -662,6 +689,12 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
       <div className="roamview" ref={box}>
         <canvas ref={canvas} className="roammap" aria-label={`The map around you, in the ${placeName(loc)}`} />
         {sign && !goalOpen && !enc && <div className="roamsign" key={sign} aria-live="polite">{sign}</div>}
+        {achShown && !enc && (() => { const art = badgeArt(achShown.a, true); return (
+          <div className="roamach" key={achShown.n} role="status" aria-live="polite">
+            {art && <PicImg pic={art} px={2} />}
+            <span><em>Achievement</em><b>{achShown.a.title}</b></span>
+          </div>
+        ); })()}
         {!enc && (
           <button className="roamgoal" aria-expanded={goalOpen} aria-label={`Goal: ${goal.chip}. Tap for the steps.`} onClick={toggleGoal}>
             <Icon kind={goal.locked ? 'lock' : 'heart'} size={10} />{goal.chip}<span className="roamgoalmore" aria-hidden="true">{goalOpen ? '▴' : '▾'}</span>{keyHint('G')}
@@ -710,12 +743,12 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <div className="row two">
               <button className="btn" onClick={() => { pause(false); setNotesOpen(true); }}>Field notes</button>
               <button className="btn" onClick={() => setPauseHelp((h) => !h)}>{pauseHelp ? 'Hide help' : 'How to play'}</button>
-              <button className="btn" onClick={p.onExit}>Back to the title</button>
+              <button className="btn wide" onClick={() => { saveRoam(sRef.current); p.onExit(); }}>Back to home</button>
             </div>
           </div>
         )}
         {!enc && !goalOpen && !mapOpen && (
-          <div className="roamminibox">
+          <div className="roamminibox" ref={miniBox}>
             <MiniMap region={region} marks={mapMarks(s)} px={2} className="roammini" label="Map of the Taiga. Tap to open it." onClick={() => setMapOpen(true)} />
             {/* the season clock (his notes, Dec 28 and 29): a dial for the year, a hand on today, the seasons ahead in view */}
             {(() => {
@@ -744,7 +777,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <button className="btn primary" onClick={() => setMapOpen(false)}>Back to the map{keyHint('M')}</button>
           </div>
         )}
-        {luck && !birth && !enc && (
+        {luck && !birth && !enc && !isPaused && !mapOpen && !goalOpen && (
           <div className={`roamluck ${luck.luck}`} aria-live="polite">
             <b>{luck.title}</b>
             <span>{luck.text}</span>
@@ -757,14 +790,27 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
           </div>
         )}
         {sleeping && <div className="roamzzz" aria-live="polite"><span>z</span><span>z</span><span>Z</span></div>}
-        {!s.ended && !enc && !mapOpen && !notesOpen && (sleeping
-          ? <div className="roamline" aria-live="polite">You sleep through the night…</div>
-          : <RoamNews text={s.line} card={s.card} top={newsTop} />)}
+        {!s.ended && !enc && !mapOpen && !notesOpen && (
+          // 2.10.11 (his iPhone play, Dec 31): the news and what is happening now share one stack, so a note card and
+          // the ripe-food banner sit one above the other and never on top of each other or of the season clock
+          <div className={`roamnewsstack ${newsTop && !(luck && !birth && !isPaused && !goalOpen) ? 'top' : ''}`}>
+            {sleeping
+              ? <div className="roamline" aria-live="polite">You sleep through the night…</div>
+              : <RoamNews text={s.line} card={s.card} top={false} />}
+            {s.moment && !sleeping && (
+              // what is happening now, with a bar for the time left (his pick, Dec 30: things that happen)
+              <div className={`roammoment ${s.moment.kind} ${s.moment.phase}`} role={s.moment.phase === 'warn' && s.moment.kind !== 'ripe' ? 'alert' : undefined} aria-live="polite">
+                <span>{s.moment.text}</span>
+                {s.moment.phase === 'warn' && <i style={{ width: `${Math.max(0, Math.min(100, (s.moment.left / s.moment.total) * 100))}%` }} aria-hidden="true" />}
+              </div>
+            )}
+          </div>
+        )}
         {notesOpen && <FieldNotes known={s.known ?? []} onClose={() => setNotesOpen(false)} />}
       </div>
       <div className="roamcontrols">
         {enc ? (
-          <div className={`roamchoices ${ready ? '' : 'wait'}`}>
+          <div className={`roamchoices ${ready ? '' : 'wait'} ${enc.done ? '' : 'danger'}`}>
             {phase === 'alarm' || (!enc.done && phase === 'none') ? (
               <div className="roamhead roamalarm" role="alert"><b>{enc.title}</b> {enc.text}</div>
             ) : phase === 'result' ? (
@@ -775,7 +821,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             {enc.done ? (
               phase === 'after' && <button className="btn primary" onClick={() => set(closeEncounter(sRef.current))}>{enc.done.outcome === 'killed' ? 'See how it ended' : 'Back to the map'}{keyHint('Space')}</button>
             ) : phase !== 'alarm' && enc.choices.map((c, i) => (
-              <button key={c.id} className="btn" disabled={!ready} aria-disabled={!ready} onClick={() => { if (ready) set(choose(sRef.current, c.id)); }}>{keyHint(String(i + 1))}{c.label}<span className="hint">{c.hint}</span></button>
+              <button key={c.id} className="btn dangerbtn" style={{ animationDelay: `${i * 70}ms` }} disabled={!ready} aria-disabled={!ready} onClick={() => { if (ready) set(choose(sRef.current, c.id)); }}>{keyHint(String(i + 1))}<b className="dangerlabel">{c.label}</b><span className="hint">{c.hint}</span></button>
             ))}
           </div>
         ) : s.ended ? (
@@ -783,8 +829,8 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
             <div className="roamhead"><b>{s.ended === 'won' ? 'You reached your goal.' : s.ended === 'died' ? 'Your life ends.' : 'You grew old.'}</b> {s.line}
               {earned && earned.xp > 0 && <span className="roamearned">+{earned.xp} XP{earned.levelUp ? `, and you reached level ${earned.levelUp}` : ''}.{earned.unlocks.length ? ` New animal: ${earned.unlocks.join(', ')}.` : ''}</span>}</div>
             <button className="btn primary" onClick={liveAgain}>Live again{keyHint('Space')}</button>
-            <button className="btn" onClick={() => { trackRoamEndAction(s, 'another'); p.onPick(); }}>Live as another animal</button>
-            <button className="btn" onClick={() => { trackRoamEndAction(s, 'title'); p.onExit(); }}>Back to the title</button>
+            {/* 2.10.17 (his word, Jan 2): "In this screen, let's have only two buttons. Live again, and back to home." */}
+            <button className="btn" onClick={() => { trackRoamEndAction(s, 'title'); p.onExit(); }}>Back to home</button>
           </div>
         ) : (
           <>
@@ -825,7 +871,7 @@ function RoamGame(p: { onExit: () => void; species: RoamSpecies; sex: Sex; onPic
 const MARK = {
   you: { c: '#f4f4f4', label: 'You' }, food: { c: '#ffd34e', label: 'Food' }, water: { c: '#55c8ff', label: 'Water' },
   kin: { c: '#f2a2b0', label: 'Your kind' }, goal: { c: '#ff8a3d', label: 'Goal' }, hunters: { c: '#d9534f', label: 'Hunters' },
-  finds: { c: '#c48cf2', label: 'Finds' }, falls: { c: '#3ad1b0', label: 'The Falls' }, young: { c: '#ff6fae', label: 'Your young' },
+  finds: { c: '#c48cf2', label: 'Finds' }, falls: { c: '#3ad1b0', label: 'Landmarks' }, young: { c: '#ff6fae', label: 'Your young' },
   place: { c: '#fbf6e8', label: 'Places' }, posts: { c: '#ffe08a', label: 'Scent posts' },
 } as const;
 /**
@@ -835,8 +881,9 @@ const MARK = {
 function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; className: string; label: string; onClick?: () => void; names?: boolean }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const thumb = useMemo(() => {
+    const small = shrinkPixels(p.region, Math.max(1, Math.round(p.region.width / (COLS * p.px))));
     const t = document.createElement('canvas'); t.width = COLS * p.px; t.height = ROWS * p.px;
-    const c = t.getContext('2d')!; c.imageSmoothingEnabled = true; c.drawImage(p.region, 0, 0, t.width, t.height);
+    const c = t.getContext('2d')!; c.imageSmoothingEnabled = false; c.drawImage(small, 0, 0, t.width, t.height);
     return t;
   }, [p.region, p.px]);
   useEffect(() => {
@@ -845,9 +892,15 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     const k = p.px;
     c.imageSmoothingEnabled = false;
     c.drawImage(thumb, 0, 0);
+    // a square ring of whole pixels, w thick, R out from the centre (no half-pixel lines, which blur)
+    const ring = (cx: number, cy: number, R: number, w: number, col: string) => {
+      c.fillStyle = col;
+      c.fillRect(cx - R, cy - R, 2 * R, w); c.fillRect(cx - R, cy + R - w, 2 * R, w); c.fillRect(cx - R, cy - R, w, 2 * R); c.fillRect(cx + R - w, cy - R, w, 2 * R);
+    };
     const dot = (at: { x: number; y: number }, col: string, r = 1) => {
-      c.fillStyle = '#1a1c2c'; c.fillRect(at.x * k + k / 2 - r - 1, at.y * k + k / 2 - r - 1, 2 * r + 2, 2 * r + 2);
-      c.fillStyle = col; c.fillRect(at.x * k + k / 2 - r, at.y * k + k / 2 - r, 2 * r, 2 * r);
+      const x = Math.round(at.x * k + k / 2), y = Math.round(at.y * k + k / 2), q = Math.round(r);
+      c.fillStyle = '#1a1c2c'; c.fillRect(x - q - 1, y - q - 1, 2 * q + 2, 2 * q + 2);
+      c.fillStyle = col; c.fillRect(x - q, y - q, 2 * q, 2 * q);
     };
     const r = 2; // big enough to see on the small map, not so big the food runs together on the big one
     // each place: a small diamond at its middle (his note, Dec 28)
@@ -867,15 +920,15 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     for (const m of p.marks.kin) dot(m, MARK.kin.c, r + 1);
     for (const f of p.marks.finds) dot(f, MARK.finds.c, r);
     dot(p.marks.falls, MARK.falls.c, r + 1);
+    for (const l of p.marks.landmarks ?? []) dot(l, MARK.falls.c, r + 1);
     for (const h of p.marks.hunters) dot(h, MARK.hunters.c, r + 1);
     if (p.marks.young) dot(p.marks.young, MARK.young.c, r + 1);
     for (const q of p.marks.posts ?? []) dot(q, MARK.posts.c, r);
     if (p.marks.goal) {
       // the goal: a big orange mark with a ring that breathes, so it is the first thing the eye finds after you
       dot(p.marks.goal, MARK.goal.c, r + 2);
-      const cx = p.marks.goal.x * k + k / 2, cy = p.marks.goal.y * k + k / 2, R = r + (pulse ? 6 : 5);
-      c.lineWidth = 3; c.strokeStyle = '#1a1c2c'; c.strokeRect(cx - R - 0.5, cy - R - 0.5, 2 * R + 1, 2 * R + 1);
-      c.lineWidth = 1.5; c.strokeStyle = MARK.goal.c; c.strokeRect(cx - R - 0.5, cy - R - 0.5, 2 * R + 1, 2 * R + 1);
+      const cx = Math.round(p.marks.goal.x * k + k / 2), cy = Math.round(p.marks.goal.y * k + k / 2), R = r + (pulse ? 6 : 5);
+      ring(cx, cy, R + 1, 3, '#1a1c2c'); ring(cx, cy, R, 1, MARK.goal.c);
     }
     // on the big map, each place's name by its marker
     if (p.names) {
@@ -890,8 +943,8 @@ function MiniMap(p: { region: HTMLCanvasElement; marks: MapMarks; px: number; cl
     // you: always shown, white in a dark ring, with a ring that pulses so the eye finds it
     dot(p.marks.you, MARK.you.c, r + 1);
     if (Math.floor(performance.now() / 450) % 2 === 0) {
-      const cx = p.marks.you.x * k + k / 2, cy = p.marks.you.y * k + k / 2, R = r + 4;
-      c.strokeStyle = '#f4f4f4'; c.lineWidth = Math.max(1, k / 2); c.strokeRect(cx - R, cy - R, 2 * R, 2 * R);
+      const cx = Math.round(p.marks.you.x * k + k / 2), cy = Math.round(p.marks.you.y * k + k / 2), R = r + 4;
+      ring(cx, cy, R, Math.max(1, Math.round(k / 2)), '#f4f4f4');
     }
   });
   const el = <canvas ref={ref} className="roamminicanvas" width={COLS * p.px} height={ROWS * p.px} />;
@@ -932,13 +985,14 @@ export function canPick(a: PickAccount | undefined, id: SpeciesId): boolean {
  * plain Female and Male unless the animal has a real name, as Doe and Stag, always with the symbols), as the
  * main game's picker shows them. The account's unlocks hold here as on the board (his note, Dec 29, on live 2.10.0:
  * "every species other than mayfly is unlocked by default now"): a first life is a mouse, the others open as they are
- * earned, hidden ones stay hidden until found, and the hawk and the mayfly, once open, live on the board.
+ * earned, hidden ones stay hidden until found. Since 2.10.12 the hawk and the mayfly live here too, flying.
  */
 function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onBoard?: (sp: SpeciesId, sex?: Sex) => void; onExit: () => void; account?: PickAccount }) {
   const [open, setOpen] = useState<SpeciesId | null>(null);
   const a = p.account;
-  const ids = SPECIES_ORDER.filter((id) => isRoamSp(id) || (a && p.onBoard));
-  const go = (id: SpeciesId, sex?: Sex) => (isRoamSp(id) ? p.onPick(id, sex ?? 'female') : p.onBoard?.(id, sex));
+  // every animal lives in free roam (2.10.12, his ask: take the hex board out everywhere)
+  const ids = SPECIES_ORDER.filter((id) => isRoamSp(id));
+  const go = (id: SpeciesId, sex?: Sex) => { if (isRoamSp(id)) p.onPick(id, sex ?? 'female'); };
   const tap = (id: SpeciesId) => {
     if (!canPick(a, id)) return;
     if (isRoamSp(id) || splitsBySex(id)) setOpen(id);
@@ -946,7 +1000,7 @@ function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onBoard?: (sp:
   };
   return (
     <div className="roam roampick" data-screen="roam-pick">
-      <div className="roambar"><button className="barbtn" aria-label="Back to the title screen" onClick={p.onExit}>‹</button><b>Who will you be?</b></div>
+      <div className="roambar"><button className="barbtn" aria-label="Back to home" onClick={p.onExit}><BackChevron /></button><b>Who will you be?</b></div>
       <div className="roampicklist">
         {ids.map((sp) => {
           const ok = canPick(a, sp), d = SPECIES[sp];
@@ -957,9 +1011,17 @@ function Picker(p: { onPick: (sp: RoamSpecies, sex: Sex) => void; onBoard?: (sp:
           return (
             <div key={sp} className={`roampickrow ${open === sp ? 'open' : ''} ${ok ? '' : 'locked'}`}>
               {open === sp ? (
-                <div className="roamsexes" role="group" aria-label={`${d.name}: female or male`}>
-                  <button className="btn" onClick={() => go(sp, 'female')}>{sexLabel(sp, 'female')}</button>
-                  <button className="btn" onClick={() => go(sp, 'male')}>{sexLabel(sp, 'male')}</button>
+                // his brother's note (Dec 30): the picker had replaced the animal, so a deer's Female and Male could
+                // read as the mouse's. The animal stays on top of its own Female and Male, in the same place.
+                <div className="roamsexbox" role="group" aria-label={`${d.name}: female or male`}>
+                  <button className="roamsexhead" onClick={() => setOpen(null)} aria-label={`${d.name}, picked. Tap to pick another animal.`}>
+                    <span className="pickart"><MenuSprite id={sp as SpriteId} px={2} /></span>
+                    <span className="roampickname"><span>{d.name}</span><small>Female or male?</small></span>
+                  </button>
+                  <div className="roamsexes">
+                    <button className="btn" onClick={() => go(sp, 'female')}>{sexLabel(sp, 'female')}</button>
+                    <button className="btn" onClick={() => go(sp, 'male')}>{sexLabel(sp, 'male')}</button>
+                  </div>
                 </div>
               ) : (
                 <button className="btn roampickbtn" data-sp={sp} disabled={!ok} aria-disabled={!ok} onClick={() => tap(sp)}>
@@ -987,11 +1049,14 @@ export default function RoamDemo(p: { onExit: () => void; resume?: boolean; onLi
   const [life, setLife] = useState<{ species: RoamSpecies; sex: Sex; n: number } | null>(
     kept ? { species: kept.species, sex: kept.run.sex ?? 'female', n: 0 }
       : want && (ROAM_SPECIES as readonly string[]).includes(want) && (TEST_OPEN_ALL || canPick(p.account, want)) ? { species: want, sex: q.get('sex') === 'female' ? 'female' : 'male', n: 0 } : null);
-  // the practice clearing (his note, Dec 29): once per account, before its first free-roam life, skippable
+  // the practice clearing (his note, Dec 29): once per account, before its first free-roam life, skippable; leaving it
+  // with Back counts as seen too (his note, Dec 31: it came back on a later life)
   const [practice, setPractice] = useState(!!p.tour && !kept);
   const [practiced, setPracticed] = useState(false);
+  // 2.10.15 (his word, Jan 2): "On the very first click of play, just play the tutorial first with the mouse without the
+  // species selector. Then and only then open up the species selection screen." The practice is always the mouse
+  if (practice) return <RoamPractice species="mouse" sex="female" lives={p.account?.lives ?? 0} onExit={() => { p.onTourDone?.(); p.onExit(); }} onDone={() => { setPractice(false); setPracticed(true); p.onTourDone?.(); }} />;
   if (!life) return <Picker account={p.account} onBoard={p.onBoard} onPick={(species, sex) => setLife({ species, sex, n: Date.now() })} onExit={p.onExit} />;
-  if (practice) return <RoamPractice species={life.species} sex={life.sex} lives={p.account?.lives ?? 0} onExit={p.onExit} onDone={() => { setPractice(false); setPracticed(true); p.onTourDone?.(); }} />;
   return <RoamGame key={`${life.species}-${life.sex}-${life.n}`} species={life.species} sex={life.sex} start={life.n === 0 ? kept : null}
     onExit={p.onExit} onLifeEnd={p.onLifeEnd} onPick={() => { saveRoam(null); setLife(null); }} lives={p.account?.lives ?? 0} practiced={practiced} />;
 }

@@ -1,0 +1,21 @@
+Mayfly {VERSION} (test copy, free roam) on your own iPhone, with Xcode and a free Apple ID
+
+This is the test copy: it shows the TEST label and the test buttons, and its plays count as test in PostHog, not as live players.
+
+Needs: a Mac with Xcode 26 (free in the Mac App Store; it needs macOS 15.6 or later), your iPhone, a cable, internet.
+
+1. Unzip this folder anywhere. Open ios/App/App.xcodeproj in Xcode. Wait for "Resolving packages" to finish (first time only, needs internet).
+2. Xcode > Settings > Accounts > "+" > Apple Account. Sign in with your normal Apple ID.
+3. In the left bar click "App" (blue icon), then the "App" target, then "Signing & Capabilities".
+   Tick "Automatically manage signing" and pick Team: "<your name> (Personal Team)".
+   Leave the bundle ID as dev.startswithakshay.species.personal (the store app keeps dev.startswithakshay.species).
+4. Plug in the iPhone, unlock it, tap "Trust This Computer".
+   On the iPhone: Settings > Privacy & Security > Developer Mode > On, then restart and confirm.
+5. In Xcode's top bar pick your iPhone as the device, then press Run (the play button). The first build takes a few minutes.
+6. The first time, iPhone says "Untrusted Developer": Settings > General > VPN & Device Management > your Apple ID > Trust.
+7. Open Mayfly from the home screen.
+
+A free Apple ID's app stops opening after 7 days. Plug in and press Run again; your saves stay.
+A free Apple ID can have at most 3 such apps on a phone at once.
+
+Already have an older copy on the phone? Run this one over it the same way: same bundle ID, so it replaces the old app and keeps your saves. Your free Apple ID week starts again from this install.

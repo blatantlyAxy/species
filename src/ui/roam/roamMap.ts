@@ -303,8 +303,34 @@ export const REGION = makeWorld();
 
 export const groundAt = (p: Pos): Ground | 'edge' => (p.x < 0 || p.y < 0 || p.x >= COLS || p.y >= ROWS ? 'edge' : REGION.ground[p.y][p.x]);
 export const zoneAt = (p: Pos): string => REGION.zone[Math.max(0, Math.min(ROWS - 1, p.y))][Math.max(0, Math.min(COLS - 1, p.x))];
-export const walkable = (p: Pos) => { const t = groundAt(p); return t !== 'edge' && t !== 'water' && t !== 'tree' && t !== 'rock' && t !== 'cliff'; };
 export const near = (a: Pos, b: Pos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+
+// ---------- landmarks (2.10.10, his ask, Dec 31: "add more landmarks like the waterfall for players to find") ----------
+export type LandmarkId = 'old_pine' | 'great_boulder' | 'beaver_lodge' | 'hollow_log';
+/** Where each landmark stands: the tile under it (on land it is solid, like a tree) and the place it is in. The beaver
+ *  lodge sits out in the river, so it blocks nothing. Each is put on open ground with open ground all round it, so it
+ *  never closes a way through. */
+export const LANDMARKS: { id: LandmarkId; at: Pos; onWater?: boolean }[] = (() => {
+  const foods = new Set(REGION.foods.map((f) => `${f.at.x},${f.at.y}`));
+  const g = (x: number, y: number) => (x < 0 || y < 0 || x >= COLS || y >= ROWS ? 'edge' : REGION.ground[y][x]);
+  const roomy = (x: number, y: number) => {
+    for (let dy = -2; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) { const t = g(x + dx, y + dy); if (t !== 'ground' || foods.has(`${x + dx},${y + dy}`)) return false; }
+    return true;
+  };
+  const nearest = (want: Pos, ok: (x: number, y: number) => boolean): Pos => {
+    let best: Pos | null = null, bd = 1e9;
+    for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) if (ok(x, y)) { const d = Math.abs(x - want.x) + Math.abs(y - want.y); if (d < bd) { bd = d; best = { x, y }; } }
+    return best ?? want;
+  };
+  const pine = nearest({ x: 47, y: 33 }, roomy);
+  const boulder = nearest({ x: 26, y: 6 }, roomy);
+  const log = nearest({ x: 46, y: 58 }, roomy);
+  // the lodge: a river tile with the bank beside it on its left, low on the river
+  const lodge = nearest({ x: 10, y: 55 }, (x, y) => g(x, y) === 'water' && g(x - 1, y) === 'bank' && g(x + 1, y) === 'water' && g(x, y - 1) === 'water' && g(x, y + 1) === 'water');
+  return [{ id: 'old_pine', at: pine }, { id: 'great_boulder', at: boulder }, { id: 'beaver_lodge', at: lodge, onWater: true }, { id: 'hollow_log', at: log }];
+})();
+const LANDMARK_TILES = new Set(LANDMARKS.filter((l) => !l.onWater).flatMap((l) => (l.id === 'hollow_log' ? [-1, 0] : [0]).map((dx) => `${l.at.x + dx},${l.at.y}`)));
+export const walkable = (p: Pos) => { const t = groundAt(p); return t !== 'edge' && t !== 'water' && t !== 'tree' && t !== 'rock' && t !== 'cliff' && !LANDMARK_TILES.has(`${p.x},${p.y}`); };
 /** Where the path from one place into its neighbour crosses the wall. */
 export const gapBetween = (a: string, b: string): Pos | null => REGION.gaps.find((g) => (g.a === a && g.b === b) || (g.a === b && g.b === a))?.at ?? null;
 /** A spot a few steps into place `b` through its gap from place `a`. */

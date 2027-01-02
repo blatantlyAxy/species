@@ -12,14 +12,26 @@ import { reducedMotion } from './ui/motion';
 import './ui/styles.css';
 import './ui/theme.css';
 import { installUiKit } from './ui/uikit';
-import { LOGO as logoUrl } from './ui/art/assets';
+import { VALLEY as valleyUrl } from './ui/art/assets';
+import { LOGO_CLEAR as logoUrl } from './ui/art/titleArt';
 
 installUiKit();
+// 2.10.7: the store apps draw under the phone's status bar, so styles.css keeps a band there (his note, Dec 30)
+if (isNativeApp()) {
+  document.documentElement.classList.add('native');
+  // after the keyboard closes, the iPhone app can leave the page shifted up past its end: put it back in range
+  document.addEventListener('focusout', () => setTimeout(() => {
+    const a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    window.scrollTo(0, Math.min(window.scrollY, max));
+  }, 150));
+}
 initSound();
 showStageBadge();
 markFramed();
 
-// 2.8.0: the opening splash (the deer and wolf face-off) plays over the title while the game starts under it. Not for
+// the opening splash (2.10.16: the stag that trots up and bows) plays over the title while the game starts under it. Not for
 // automated browsers (the test players), and not with ?nosplash; ?splash forces it.
 {
   const host = document.getElementById('splash');
@@ -28,7 +40,7 @@ markFramed();
     const skip = q.has('nosplash') || (navigator.webdriver && !q.has('splash'));
     let still = reducedMotion();
     try { still = still || !!JSON.parse(localStorage.getItem('species_account_v1') || '{}')?.settings?.reduceMotion; } catch { /* ignore */ }
-    if (skip) host.remove(); else void playSplash(host, still, logoUrl);
+    if (skip) host.remove(); else void playSplash(host, still, valleyUrl, logoUrl);
   }
 }
 
