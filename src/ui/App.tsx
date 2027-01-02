@@ -380,7 +380,9 @@ export function App() {
           onCodex={() => setScreen('codex')} onAccount={() => setScreen('account')} onSettings={() => setScreen('settings')}
           onFeedback={openFeedback}
           onSoundToggle={toggleAllSound}
-          onGuide={openGuide} />
+          onGuide={openGuide}
+          // the dev and test copies only (his ask, Jan 2: "I need to unlock all species to check"); never on live
+          onOpenAll={TEST_OPEN_ALL ? () => setAccount((a) => openAllSpecies(a)) : undefined} />
         ) : (
         <Menu account={account} hasRun={!!run && !run.ended} hasEnded={!!run?.ended}
           liveLife={run && !run.ended ? { kind: SPECIES[run.species].name.toLowerCase(), name: run.name } : undefined}
