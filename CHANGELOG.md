@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.11.2: new badges drawn in SpriteCook (Jan 2, dev copy)
+
+His words: "Use the credits to draw the achievement art."
+
+- **13 badges redrawn.** The 13 badges added for his sheet (Exclusivity, Shiver me whiskers, Date night, Happy and Hare-y, Karma, Ratatouille, A cat's mind, Tourist, Nobody in the dorm!, Journalist, Thirst trap, Into the thick of it, Academic) are now drawn in SpriteCook, in the same gold coin and grey locked look as the other 15.
+
 ## 2.11.1: his four achievement picks (Jan 2, dev copy)
 
 His words: "Yes I meant swimming across the river.", "Make nobody in the dorm 2 nights not 5", "Date night is by Old Pine" and "Change the spelling"
