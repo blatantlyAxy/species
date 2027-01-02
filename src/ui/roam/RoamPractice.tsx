@@ -3,6 +3,7 @@
 // free-roam life: a small, quiet clearing with one of each thing, and the screen's parts brought in one step at a
 // time (the stick, then food and the action button, water, the sun, a slow fox, the goal and the little map).
 // 2.10.17 (his word, Jan 2): "let's move curious finds out of the tutorial actually"; finds are met in real lives. Skippable; once per account; "Start my life" goes on to the real first life.
+import { watchSize } from '../resize';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { reducedMotion } from '../motion';
 import { LOCATIONS, SPECIES } from '../../engine/data';
@@ -185,8 +186,8 @@ export function RoamPractice(p: { species: RoamSpecies; sex: Sex; lives?: number
     if (!el || !c) return;
     const fit = () => { const w = el.clientWidth, h = el.clientHeight; if (w < 40 || h < 40) return; fitPixels(c, w, h, VIEW_W); };
     fit();
-    const ro = new ResizeObserver(fit); ro.observe(el);
-    return () => ro.disconnect();
+    const ro = watchSize(fit); ro?.observe(el);
+    return () => ro?.disconnect();
   }, []);
 
   // keys: arrows or W A S D to walk, Space for the button, 1 and 2 for a choice, Enter for Next
